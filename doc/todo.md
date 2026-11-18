@@ -81,6 +81,8 @@ tests pass.
 
 ## Bench
 
+- [x] Gated bring-up spec: `doc/bring_up_test_spec.md` (gates 0–7, one new
+      variable per gate, pass before proceeding).
 - [~] Stress test plan written (`tmc2209_characterization.md` §15): two
       endstop→endstop runs for the span reference, 1 h at max speed, then the
       stop delta; acceptance set from the data. Execution needs hardware and
