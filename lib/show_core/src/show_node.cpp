@@ -57,6 +57,15 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
     if (node == NULL || sync == NULL) return -1;
     if (sync->dt_us == 0 || sync->n == 0) return -1;
 
+    /* A duplicate or older sync must not rewind window_start.  The panel
+     * increments seq by one per window, so a signed modular delta > 0 is the
+     * only acceptable case once synced.  Check before unwrap(), which mutates
+     * the unwrap state. */
+    if (node->synced) {
+        const int8_t delta = (int8_t)(uint8_t)(sync->seq - node->sync_seq);
+        if (delta <= 0) return 0;
+    }
+
     const int64_t window_start =
         mc_sync_time_unwrap(&node->sync_time, sync->t_us_low);
     const int64_t expected = window_start - kLeadUs;
@@ -89,15 +98,18 @@ int show_node_motion_motor(show_node_t *node, int motor,
     if (!node->synced) return 0;          /* frames before sync are dropped */
     if (motor < 0 || motor >= MC_AXES_PER_NODE) return 0;
 
-    if (node->pending_count[motor] >= SHOW_PENDING_MAX) {
+    uint16_t *count = &node->pending_count[motor];
+    if (*count >= SHOW_PENDING_RING) {
         fault(node, MC_STATUS_FAULT_UNDERRUN);
         return -1;
     }
-    show_pending_t *p = &node->pending[motor][node->pending_count[motor]];
+    const uint16_t idx =
+        (uint16_t)((node->pending_head[motor] + *count) % SHOW_PENDING_RING);
+    show_pending_t *p = &node->pending[motor][idx];
     p->seg = *seg;
     p->start_us = node->window_start_us;
     p->tseg_us = node->tseg_us;
-    node->pending_count[motor]++;
+    ++*count;
     return 0;
 }
 
@@ -140,7 +152,7 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
      * segment's chunks have all been emitted. */
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
         while (node->pending_count[i] > 0) {
-            show_pending_t *p = &node->pending[i][0];
+            show_pending_t *p = &node->pending[i][node->pending_head[i]];
             if (p->start_us > node->last_tick_us) break;
             if (node->active[i] && node->last_tick_us < node->active_end_us[i])
                 break;
@@ -154,9 +166,9 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
             }
             node->active[i] = 1;
             node->active_end_us[i] = p->start_us + p->tseg_us;
+            node->pending_head[i] =
+                (uint16_t)((node->pending_head[i] + 1) % SHOW_PENDING_RING);
             node->pending_count[i]--;
-            memmove(&node->pending[i][0], &node->pending[i][1],
-                    sizeof(node->pending[i][0]) * (size_t)node->pending_count[i]);
         }
     }
 

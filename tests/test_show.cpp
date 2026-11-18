@@ -538,3 +538,207 @@ static int test_s9_drift(void) {
 }
 
 static int reg_s9 = add_test("S9", test_s9_drift);
+
+/* ------------------------------------------------------------------ */
+/*  S10 — parser rejects values the wire cannot carry                  */
+/* ------------------------------------------------------------------ */
+
+static int test_s10_parse_limits(void) {
+    char err[64];
+    show_hbp_t hbp;
+
+    /* n must fit uint8. */
+    std::vector<mc_segment_t> four(4, seg_um(1000000, 0));
+    std::vector<uint8_t> big_n = build_hbp(2, 2, 10, 300, 1, four);
+    ASSERT(!big_n.empty());
+    ASSERT(show_hbp_parse(big_n.data(), big_n.size(), &hbp, err,
+                          sizeof(err)) == -1);
+
+    /* dt_ms * 1000 must fit uint16. */
+    std::vector<uint8_t> big_dt = build_hbp(2, 2, 100, 1, 1, four);
+    ASSERT(!big_dt.empty());
+    ASSERT(show_hbp_parse(big_dt.data(), big_dt.size(), &hbp, err,
+                          sizeof(err)) == -1);
+
+    /* 120 balls in a 3 ms window cannot fit the 60 % bus budget. */
+    std::vector<mc_segment_t> full(120 * 2, seg_um(1000000, 0));
+    std::vector<uint8_t> short_window = build_hbp(10, 12, 1, 3, 2, full);
+    ASSERT(!short_window.empty());
+    ASSERT(show_hbp_parse(short_window.data(), short_window.size(), &hbp, err,
+                          sizeof(err)) == -1);
+
+    /* The 30 ms golden geometry is accepted. */
+    std::vector<mc_segment_t> ok(120, seg_um(1000000, 0));
+    std::vector<uint8_t> good = build_hbp(10, 12, 10, 3, 1, ok);
+    ASSERT(!good.empty());
+    ASSERT(show_hbp_parse(good.data(), good.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(hbp.window_ms == 30);
+    return 0;
+}
+
+static int reg_s10 = add_test("S10", test_s10_parse_limits);
+
+/* ------------------------------------------------------------------ */
+/*  S11 — duplicate / older sync frames cannot rewind the window        */
+/* ------------------------------------------------------------------ */
+
+static int test_s11_sync_seq(void) {
+    show_node_t node;
+    show_node_init(&node);
+    mc_sync_t s;
+    s.dt_us = 10000;
+    s.n = 3;
+    s.t_us_low = 0;
+    s.seq = 5;
+    ASSERT(show_node_sync(&node, &s, 1000000) == 0);
+    ASSERT(node.sync_seq == 5);
+    const int64_t offset = node.offset_us;
+    const int64_t ws = node.window_start_us;
+
+    /* Duplicate seq is dropped and leaves the clock untouched. */
+    ASSERT(show_node_sync(&node, &s, 2000000) == 0);
+    ASSERT(node.sync_seq == 5);
+    ASSERT(node.offset_us == offset);
+    ASSERT(node.window_start_us == ws);
+
+    /* Older seq is dropped even though it carries a later t_us_low. */
+    s.seq = 4;
+    s.t_us_low = 30000;
+    ASSERT(show_node_sync(&node, &s, 3000000) == 0);
+    ASSERT(node.sync_seq == 5);
+    ASSERT(node.window_start_us == ws);
+
+    /* The following seq is accepted. */
+    s.seq = 6;
+    s.t_us_low = 30000;
+    ASSERT(show_node_sync(&node, &s, 4000000) == 0);
+    ASSERT(node.sync_seq == 6);
+    ASSERT(node.window_start_us == 30000);
+    return 0;
+}
+
+static int reg_s11 = add_test("S11", test_s11_sync_seq);
+
+/* ------------------------------------------------------------------ */
+/*  S12 — the pending ring buffers a whole lookahead, then faults      */
+/* ------------------------------------------------------------------ */
+
+static int test_s12_pending_ring(void) {
+    show_node_t node;
+    show_node_init(&node);
+    mc_posmap_t map;
+    map.position[0] = 0;   /* motor 0 drives grid position 0 */
+    map.position[1] = MC_POS_UNASSIGNED;
+    map.position[2] = MC_POS_UNASSIGNED;
+    map.position[3] = MC_POS_UNASSIGNED;
+    map.seq = 1;
+    ASSERT(show_node_set_posmap(&node, &map) == 0);
+
+    const int64_t window_us = 30000;
+    mc_sync_t s;
+    s.dt_us = 10000;
+    s.n = 3;
+    mc_segment_t seg;
+    seg.p0 = mc_um_to_code(1000000);
+    seg.v0 = 0;
+    seg.a0 = 0;
+    seg.j = 0;
+
+    for (int w = 0; w < SHOW_PENDING_RING; ++w) {
+        s.t_us_low = (uint32_t)((int64_t)w * window_us);
+        s.seq = (uint8_t)w;
+        ASSERT(show_node_sync(&node, &s, (int64_t)w * window_us) == 0);
+        ASSERT(show_node_motion(&node, mc_position_field(0), &seg, 0) == 0);
+    }
+    ASSERT(node.pending_count[0] == SHOW_PENDING_RING);
+
+    /* One frame beyond the ring is an underrun, not silent loss. */
+    s.t_us_low = (uint32_t)((int64_t)SHOW_PENDING_RING * window_us);
+    s.seq = (uint8_t)SHOW_PENDING_RING;
+    ASSERT(show_node_sync(&node, &s,
+                          (int64_t)SHOW_PENDING_RING * window_us) == 0);
+    ASSERT(show_node_motion(&node, mc_position_field(0), &seg, 0) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    return 0;
+}
+
+static int reg_s12 = add_test("S12", test_s12_pending_ring);
+
+/* ------------------------------------------------------------------ */
+/*  S13 — per-axis drum calibration drives the step conversion         */
+/* ------------------------------------------------------------------ */
+
+static int test_s13_axis_calibration(void) {
+    mc_core_reset();
+    ASSERT(mc_axis_steps_per_mm_q16(0) == MC_STEPS_PER_MM_Q16);
+
+    /* A 20 mm drum at 1/16 is exactly twice the 40 mm default. */
+    const int32_t half_drum = 2 * MC_STEPS_PER_MM_Q16;
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, half_drum) == 0);
+    ASSERT(mc_axis_steps_per_mm_q16(0) == half_drum);
+    ASSERT(mc_axis_steps_per_mm_q16(1) == MC_STEPS_PER_MM_Q16);
+    ASSERT(mc_set_axis_steps_per_mm_q16(MC_AXIS_COUNT, half_drum) == -1);
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, 0) == -1);
+
+    ASSERT(mc_um_to_steps_axis(0, 2000000) == 101859);
+    ASSERT(mc_um_to_steps_axis(1, 2000000) == 50930);
+    const int32_t back0 =
+        mc_steps_to_um_axis(0, mc_um_to_steps_axis(0, 2000000));
+    const int32_t back1 =
+        mc_steps_to_um_axis(1, mc_um_to_steps_axis(1, 2000000));
+    ASSERT(back0 > 2000000 - 20 && back0 < 2000000 + 20);
+    ASSERT(back1 > 2000000 - 20 && back1 < 2000000 + 20);
+
+    /* Calibration is configuration, not show state: reset keeps it. */
+    mc_core_reset();
+    ASSERT(mc_axis_steps_per_mm_q16(0) == half_drum);
+
+    /* 100 mm/s for 4 ms is 400 µm: 20.4 half-drum steps, 10.2 default. */
+    mc_segment_t seg;
+    seg.p0 = mc_um_to_code(0);
+    seg.v0 = mc_speed_encode(100000);
+    seg.a0 = 0;
+    seg.j = 0;
+    ASSERT(mc_trajectory_push(0, 0, 0, 10000, &seg) == 0);
+    ASSERT(mc_trajectory_push(1, 0, 0, 10000, &seg) == 0);
+    int16_t steps[4];
+    uint16_t ticks = 0;
+    ASSERT(mc_step_chunk(steps, &ticks, 4000, 4000) == 0);
+    ASSERT(steps[0] == 20);
+    ASSERT(steps[1] == 10);
+
+    mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16);
+    mc_core_reset();
+    return 0;
+}
+
+static int reg_s13 = add_test("S13", test_s13_axis_calibration);
+
+/* ------------------------------------------------------------------ */
+/*  S14 — drum circumference maps to steps/mm                          */
+/* ------------------------------------------------------------------ */
+
+static int test_s14_drum_circumference(void) {
+    ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(0) ==
+           MC_STEPS_PER_MM_Q16);
+
+    /* 125.7 mm circumference ≈ the 40 mm drum. */
+    const int32_t q = mc_steps_per_mm_q16_from_circumference_0p1mm(1257);
+    ASSERT(q > 1668000 && q < 1668800);
+
+    /* A 20 mm drum (62.8 mm circumference) is about double. */
+    const int32_t q20 = mc_steps_per_mm_q16_from_circumference_0p1mm(628);
+    ASSERT(q20 > 2 * q - 5000 && q20 < 2 * q + 5000);
+
+    /* Out-of-range circumferences are rejected, not clamped. */
+    ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(100) == 0);
+    ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(5000) == 0);
+
+    /* The derived value is a valid axis calibration. */
+    ASSERT(mc_set_axis_steps_per_mm_q16(2, q) == 0);
+    ASSERT(mc_axis_steps_per_mm_q16(2) == q);
+    mc_set_axis_steps_per_mm_q16(2, MC_STEPS_PER_MM_Q16);
+    return 0;
+}
+
+static int reg_s14 = add_test("S14", test_s14_drum_circumference);

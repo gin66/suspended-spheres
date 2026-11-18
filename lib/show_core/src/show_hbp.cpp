@@ -93,26 +93,32 @@ bool get_grid(const char *json, int *cols, int *rows) {
     return true;
 }
 
-uint32_t crc_table[256];
-bool crc_ready = false;
-
-void crc_init(void) {
-    for (uint32_t i = 0; i < 256; ++i) {
-        uint32_t c = i;
-        for (int k = 0; k < 8; ++k)
-            c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-        crc_table[i] = c;
+struct crc_table_t {
+    uint32_t v[256];
+    crc_table_t() {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            v[i] = c;
+        }
     }
-    crc_ready = true;
+};
+
+/* Function-local static: C++11 guarantees a single thread-safe init, so the
+ * table cannot race if two callers ever parse on different cores. */
+const crc_table_t &crc_table(void) {
+    static const crc_table_t table;
+    return table;
 }
 
 }  // namespace
 
 uint32_t show_crc32(const uint8_t *data, size_t len) {
-    if (!crc_ready) crc_init();
+    const crc_table_t &t = crc_table();
     uint32_t c = 0xFFFFFFFFu;
     for (size_t i = 0; i < len; ++i)
-        c = crc_table[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
+        c = t.v[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
     return c ^ 0xFFFFFFFFu;
 }
 
@@ -157,6 +163,21 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
     }
     (void)get_i64(header, "playback_ms", &playback);
 
+    /* The wire fields are uint8 / uint16, so refuse a file that would be
+     * silently truncated before it reaches a node. */
+    if (n > 255) {
+        set_error(error, error_cap, "HBP2 n does not fit uint8");
+        return -1;
+    }
+    if (dt > 65) {
+        set_error(error, error_cap, "HBP2 dt_ms does not fit uint16");
+        return -1;
+    }
+    if (window_count > 0x7FFFFFFF || frame_count > 0x7FFFFFFF) {
+        set_error(error, error_cap, "HBP2 counts overflow int");
+        return -1;
+    }
+
     char codec[16];
     if (!get_string(header, "codec", codec, sizeof(codec)) ||
         strcmp(codec, "none") != 0) {
@@ -179,17 +200,36 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         return -1;
     }
 
+    /* A window carries one sync plus one frame per position.  If it is so
+     * short that this burst cannot fit inside the bus budget, the master can
+     * never sustain the take; reject it here instead of faulting mid-show. */
+    {
+        const int64_t frames_per_window = 1 + balls;
+        const int64_t bits = mc_bus_frame_cost_bits();
+        const int64_t budget = mc_bus_budget_percent();
+        /* ceil(frames · bits / (10 · budget)) ms at 1 Mbit/s */
+        const int64_t min_window_ms =
+            (frames_per_window * bits + 10 * budget - 1) / (10 * budget);
+        if (window_ms < min_window_ms) {
+            set_error(error, error_cap, "HBP2 window too short for CAN budget");
+            return -1;
+        }
+    }
+
     const size_t count_pos = 8 + hlen;
     const uint32_t block_count = le32(data + count_pos);
     const size_t table_pos = count_pos + 4;
-    if (block_count == 0 ||
-        table_pos + (size_t)block_count * 24 > size) {
+    /* 64-bit: both the table length and the body extent are attacker
+     * controlled, and size_t is only 32-bit on the ESP32. */
+    const uint64_t table_end =
+        (uint64_t)table_pos + (uint64_t)block_count * 24u;
+    if (block_count == 0 || table_end > (uint64_t)size) {
         set_error(error, error_cap, "truncated HBP2 block table");
         return -1;
     }
 
-    const size_t body_start = table_pos + (size_t)block_count * 24;
-    size_t expect_offset = body_start;
+    const size_t body_start = (size_t)table_end;
+    uint64_t expect_offset = table_end;
     int64_t expect_window = 0;
     for (uint32_t b = 0; b < block_count; ++b) {
         const uint8_t *e = data + table_pos + (size_t)b * 24;
@@ -199,7 +239,9 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         const uint32_t stored = le32(e + 12);
         const uint32_t crc = le32(e + 16);
         const uint32_t offset = le32(e + 20);
-        if (wc == 0 || raw != wc * (uint32_t)balls * 8u || stored != raw) {
+        const uint64_t block_raw = (uint64_t)wc * (uint64_t)balls * 8u;
+        if (wc == 0 || block_raw > 0xFFFFFFFFu || raw != (uint32_t)block_raw ||
+            stored != raw) {
             set_error(error, error_cap, "bad HBP2 block size");
             return -1;
         }
@@ -207,7 +249,8 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
             set_error(error, error_cap, "HBP2 block out of order");
             return -1;
         }
-        if (offset != expect_offset || (size_t)offset + raw > size) {
+        if ((uint64_t)offset != expect_offset ||
+            (uint64_t)offset + raw > (uint64_t)size) {
             set_error(error, error_cap, "HBP2 block offset out of range");
             return -1;
         }
@@ -219,7 +262,7 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         expect_offset += raw;
     }
     if (expect_window != window_count ||
-        expect_offset - body_start != (size_t)frame_count * 8) {
+        expect_offset - body_start != (uint64_t)frame_count * 8u) {
         set_error(error, error_cap, "HBP2 block table does not cover the body");
         return -1;
     }

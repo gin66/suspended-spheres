@@ -97,7 +97,12 @@ int show_plan_window(const show_hbp_t *hbp, int window, int64_t t_start_us,
 #define SHOW_CHUNK_US 2000
 #define SHOW_SYNC_TIMEOUT_US 100000
 #define SHOW_LOOKAHEAD_US 10000
-#define SHOW_PENDING_MAX 2
+
+/* Buffered future windows per axis.  A large lookahead is sent ahead so a
+ * dropped frame leaves time to resend.  256 × 24 B × 4 axes ≈ 24 KB and
+ * covers 5 s even at the ~27 ms minimum 120-ball window.  The master must
+ * cap its lookahead at SHOW_PENDING_RING × window_ms. */
+#define SHOW_PENDING_RING 256
 
 typedef struct {
     mc_segment_t seg;
@@ -121,9 +126,10 @@ typedef struct {
     int64_t window_start_us;
     int64_t tseg_us;
 
-    /* Per-axis pending frames (frames arrive ~20 ms before T) */
-    show_pending_t pending[MC_AXES_PER_NODE][SHOW_PENDING_MAX];
-    int pending_count[MC_AXES_PER_NODE];
+    /* Per-axis pending frames (ring; oldest at pending_head) */
+    show_pending_t pending[MC_AXES_PER_NODE][SHOW_PENDING_RING];
+    uint16_t pending_head[MC_AXES_PER_NODE];
+    uint16_t pending_count[MC_AXES_PER_NODE];
 
     /* Per-axis active segment end, and whether a segment is active */
     int64_t active_end_us[MC_AXES_PER_NODE];

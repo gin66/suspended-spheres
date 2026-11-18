@@ -447,11 +447,30 @@ void mc_core_reset(void);
 #define MC_STEPS_PER_MM_Q16 1668861
 int32_t mc_steps_per_mm_q16(void);
 
+/* Per-axis calibration: Q16.16 microsteps per millimetre from the drum
+ * circumference and microstepping.  The default is MC_STEPS_PER_MM_Q16.
+ * mc_core_reset() keeps the calibration.  Range guards against a bad config
+ * (roughly a 10 mm … 100 mm drum at 1/16 … 1/32). */
+#define MC_STEPS_PER_MM_Q16_MIN 100000      /*   1.53 steps/mm */
+#define MC_STEPS_PER_MM_Q16_MAX 20000000    /* 305.2  steps/mm */
+int mc_set_axis_steps_per_mm_q16(int axis, int32_t q16);
+int32_t mc_axis_steps_per_mm_q16(int axis);
+
+/* Convert a drum circumference (0.1 mm) to Q16.16 steps/mm at 200 steps/rev
+ * and 1/16 microstepping.  0 returns the firmware default; an out-of-range
+ * circumference returns 0 so the caller can fall back. */
+int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
+    uint16_t circumference_0p1mm);
+
 /* Round a micrometre position to the nearest whole step. */
 int32_t mc_um_to_steps(int32_t um);
 
 /* Convert whole steps back to micrometres (inverse of mc_um_to_steps). */
 int32_t mc_steps_to_um(int32_t steps);
+
+/* Axis-calibrated variants used by the playback path. */
+int32_t mc_um_to_steps_axis(int axis, int32_t um);
+int32_t mc_steps_to_um_axis(int axis, int32_t steps);
 
 /* Compute one timed chunk ending at t_us. The tick count is
  * chunk_us × 16. Returns 0 on success, -1 when the chunk is outside the

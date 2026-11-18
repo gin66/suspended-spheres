@@ -1,0 +1,97 @@
+# Show-path hardening — work plan
+
+Tracking the fixes and design changes agreed after the `5acb16b` review.
+Keep this file and the task list in sync; tick items only after the host
+tests pass.
+
+## HBP2 parser
+
+- [x] Validate wire-field bounds at load: `n <= 255`, `dt_ms <= 65`
+      (`dt_ms*1000` must fit `uint16`), and `window_ms` long enough to carry
+      `1+balls` frames inside the 60 % bus budget. Reject with a clear error.
+      Test: S10.
+- [x] Make block-table size/offset arithmetic 64-bit so crafted headers
+      cannot overflow the `uint32` products.
+- [x] Make the CRC32 table compile-time / init-once thread-safe
+      (function-local static).
+
+## Show node
+
+- [x] Validate the sync sequence and drop duplicate/older sync frames so
+      `window_start` cannot rewind. Test: S11.
+- [x] Replace the fixed 2-deep pending array with a ring.
+      `SHOW_PENDING_RING = 256` (~24 KB); the master caps its lookahead at
+      `RING × window_ms`. Test: S12.
+- [ ] Bound the first-order drift correction and keep it on the anchoring
+      sync only (not on early/buffered window markers).
+
+## Show player / concurrency
+
+- [ ] Read `s_status.state` under `s_lock` everywhere.
+- [ ] Move the 121-frame CAN burst out of the show task (paced feeder or
+      lower-priority worker) so WiFi/LVGL are not starved.
+
+## Protocol
+
+- [ ] Miss report: report the last 10 windows only. 4 motors × 10 bits = 40
+      bits in one 8-byte CAN frame; the other 24 bits carry a window/group
+      base, report counter and flags. Panel resends clear bits before the
+      window plays. Cost ≈ 1.3 % at 30 boards / 10 windows.
+- [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
+- [ ] Configurable master→node lookahead: 1 s start, 5 s cap. Motion frames
+      and their window timing are buffered seconds ahead; a dedicated
+      start/go sync (~20 ms lead) anchors execution for all nodes. The fixed
+      20 ms lead is the start-message lead, not the frame send-ahead, so the
+      existing drift correction (`offset += drift/16` in `show_node_sync`)
+      stays valid. Real work: bind each buffered frame to its window start
+      instead of `node->window_start_us` at receive, and apply the drift
+      update only on the anchoring/periodic sync. Update constants, buffer,
+      pacing and `memory_map`.
+
+## Calibration / stroke
+
+- [~] Add a global default drum circumference (or diameter) plus a per-motor
+      override, persisted in NVS (config schema bump); derive per-axis
+      steps/mm Q16.16 at runtime.
+      DONE: `mc_set_axis_steps_per_mm_q16` / `mc_um_to_steps_axis` /
+      `mc_steps_to_um_axis` (S13); `mc_steps_per_mm_q16_from_circumference_0p1mm`
+      (S14); config v3 fields `drum_circumference_0p1mm` +
+      `drum_override_0p1mm[]`, `config_store_set_*` / `config_store_drum_*`,
+      v2→v3 migration (G3). Remaining: send to the node over CAN and apply.
+- [~] Replace the fixed `MC_STEPS_PER_MM_Q16` in the node path with the
+      per-axis calibration.
+      DONE: `mc_trajectory_push` and `mc_step_chunk` use the axis conversion.
+      Remaining: the node must call the setter from a config/CAN value.
+- [ ] Top→bottom→top run against the StallGuard stops to measure max
+      rotations/stroke per motor; store as the internal reference and report
+      it to the panel over CAN (new CAL field/frame or extend HEALTH).
+- [ ] Panel UI shows each motor's endstop-to-endstop rotations/stroke;
+      regenerate the host PNGs and keep `layout audit: clean`.
+
+## Bench
+
+- [ ] Stress test: (a) two endstop→endstop runs to set/verify the reference
+      span; (b) 1 h of high-speed motion inside the range; (c) drive to the
+      endstop and measure the delta vs the reference (lost steps show as the
+      stop being reached N steps early/late). Log drift, driver temperature
+      and faults; define the acceptance limit in `doc/bench/tmc2209/`.
+      Needs hardware.
+
+## Bus budget / tests / docs
+
+- [ ] Recompute whitepaper §3.3/§4.6 for the configured lookahead, real
+      1 Hz status+health (60 frames/s), the ~100 frames/s miss report and the
+      calibration-report cadence; reconcile
+      `mc_bus_load_percent_with_overhead` (350 vs 80 vs 60 frames/s).
+- [~] Host tests: S10–S14 (parser limits, sync seq, ring, axis calibration,
+      circumference→steps/mm) and R6-G3 (v2→v3 config migration) are in.
+      Remaining: miss-report masks + resend, CAL decode, send-ahead pacing,
+      short-window node behaviour.
+- [ ] Update `Fly_Micro4_addressing`, `motion_streaming_whitepaper`,
+      `motion_streaming_tdd`, `mechanical_analysis`, `memory_map`,
+      `esp32gui_whitepaper`/UI design, the config schema and `doc/bench`.
+
+## Parked
+
+- [x] 11-bit mm + 5 spare-bit max-stroke reference — parked by request; the
+      16-bit position code stays.

@@ -745,6 +745,11 @@ typedef struct {
 
 static mc_axis_t g_axes[MC_AXIS_COUNT];
 
+/* Per-axis drum calibration; deliberately not cleared by mc_core_reset(). */
+static int32_t g_steps_per_mm_q16[MC_AXIS_COUNT] = {
+    MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16,
+    MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16};
+
 static int32_t abs_i32(int32_t v) {
     return v < 0 ? -v : v;
 }
@@ -867,7 +872,7 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
     ax->state = MC_AXIS_PLAYING;
     ax->fault = 0;
     ax->held_um = (int32_t)p_end;
-    ax->step_pos = mc_um_to_steps(p0_um);
+    ax->step_pos = mc_um_to_steps_axis(axis_id, p0_um);
     return 0;
 }
 
@@ -915,6 +920,22 @@ int32_t mc_steps_per_mm_q16(void) {
     return MC_STEPS_PER_MM_Q16;
 }
 
+int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
+    uint16_t circumference_0p1mm) {
+    if (circumference_0p1mm == 0)
+        return MC_STEPS_PER_MM_Q16;
+    /* 200 full steps/rev × 16 = 3200 microsteps; steps/mm =
+     * 3200 / (circ_0p1mm / 10) = 32000 / circ_0p1mm. */
+    if (circumference_0p1mm < 200 || circumference_0p1mm > 4000)
+        return 0;
+    const int64_t q16 =
+        ((int64_t)32000 * 65536 + circumference_0p1mm / 2) /
+        circumference_0p1mm;
+    if (q16 < MC_STEPS_PER_MM_Q16_MIN || q16 > MC_STEPS_PER_MM_Q16_MAX)
+        return 0;
+    return (int32_t)q16;
+}
+
 static int64_t round_div(int64_t num, int64_t den) {
     if (num >= 0)
         return (num + den / 2) / den;
@@ -931,6 +952,35 @@ int32_t mc_steps_to_um(int32_t steps) {
     /* um = round(steps × 1000 mm × 65536 / steps_per_mm_q16) */
     return (int32_t)round_div((int64_t)steps * 1000LL * 65536LL,
                               (int64_t)MC_STEPS_PER_MM_Q16);
+}
+
+int mc_set_axis_steps_per_mm_q16(int axis, int32_t q16) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    if (q16 < MC_STEPS_PER_MM_Q16_MIN || q16 > MC_STEPS_PER_MM_Q16_MAX)
+        return -1;
+    g_steps_per_mm_q16[axis] = q16;
+    return 0;
+}
+
+int32_t mc_axis_steps_per_mm_q16(int axis) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    return g_steps_per_mm_q16[axis];
+}
+
+int32_t mc_um_to_steps_axis(int axis, int32_t um) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 0;
+    return (int32_t)round_div((int64_t)um * g_steps_per_mm_q16[axis],
+                              1000LL * 65536LL);
+}
+
+int32_t mc_steps_to_um_axis(int axis, int32_t steps) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 0;
+    return (int32_t)round_div((int64_t)steps * 1000LL * 65536LL,
+                              (int64_t)g_steps_per_mm_q16[axis]);
 }
 
 int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
@@ -960,7 +1010,7 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
             return -1;
         }
 
-        int32_t target = mc_um_to_steps(um);
+        int32_t target = mc_um_to_steps_axis(i, um);
         int32_t delta = target - ax->step_pos;
         if (delta > MC_MAX_STEPS_PER_CHUNK || delta < -MC_MAX_STEPS_PER_CHUNK) {
             ax->state = MC_AXIS_HOLD;
