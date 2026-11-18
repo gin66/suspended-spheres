@@ -20,13 +20,13 @@ note and CSV (see `doc/bench/tmc2209/README.md`).
 
 | Item | Requirement |
 |------|-------------|
-| Nodes | 1 for gates 1–3, 4–8 for gate 4, **5 real + a CAN emulator** for gate 5; 30 real only for the pre-acceptance gate 5R |
+| Nodes | 1 for gates 1–3, 4–8 for gate 4, **5 real** for gate 5; 30 real only for the tabled pre-acceptance gate 5R |
 | Panel | Waveshare 7", `esp32can` release build or `esp32can_bench` |
 | CAN | classic 2.0B, 1 Mbit/s, 11-bit IDs only |
 | Termination | 120 Ω at the panel end (CAN jumper) and at the last Fly (J3 inserted); **all other Fly J3 open** |
 | Supply | current-limited bench supply, E-stop or main switch within reach |
 | Logic | every motion starts with the travel clear and the E-stop ready |
-| Tools | bench USB serial for Fly and panel, a PC USB-CAN analyzer/sender (listen-only for gates 2–4, sender for gate 5), a stopwatch |
+| Tools | bench USB serial for Fly and panel, a stopwatch. A PC CAN analyzer/sender is **optional** and not required for any gate. |
 
 **Wiring rule:** panel and Fly CANH/CANL are a single bus, not a star. The two
 120 Ω ends are the panel and the last node; a bus with only one termination
@@ -90,24 +90,27 @@ Stop if any axis is silent, runs backwards, or loses the UART. Fix wiring or
 
 ## Gate 2 — two nodes on CAN, discovery only
 
-Goal: the ID map and the addressing handshake, with no motion.
+Goal: the ID map and the addressing handshake, with no motion. This gate
+uses the panel as the only CAN master; no PC CAN tool is required.
 
-1. Wire the panel (or a USB-CAN adapter) and two Fly boards; fit both ends'
-   termination. Start CAN at 1 Mbit/s (`canon` on the panel, or the adapter).
-2. Send `ASK` (type 11, board 0). Both boards answer `DISC` (type 8) with
-   their UUID; they may collide on the shared DISC ID, so repeat the ask.
-3. `ASSIGN` board 0 and board 1 (type 10, board = new ID, payload = UUID +
-   two zero bytes). Read each Fly's serial `status`: the RAM board ID is set.
-4. Confirm an assigned board no longer answers `ASK`; send `re-identify`
-   (type 4, board 31, action `0x7F`) and confirm it answers again.
-5. `VERSION_REQ` to board 31 (payload zeros); both assigned boards answer
-   `VERSION_RSP` with a `1 ms × (board mod 10)` stagger.
+1. Wire the panel and two Fly boards; fit both ends' termination. Start CAN
+   at 1 Mbit/s (`canon` on the panel).
+2. Let the panel commission: it sends `ASK` every 5 s, receives each `DISC`
+   UUID and sends `ASSIGN` (type 10), then `POSMAP`/`DRUM`. Read each Fly's
+   serial `status`: the RAM board ID is set and matches the panel.
+3. Panel console `query`: both assigned boards answer `VERSION_RSP`
+   (`1 ms × (board mod 10)` stagger); the panel shows both versions.
+4. Reboot the panel: it broadcasts re-identify at boot, both nodes drop their
+   RAM IDs and are discovered again; no manual assignment is needed.
+5. Optional (if a PC analyzer is available): confirm the bit-10 motion/
+   control split and the control IDs; otherwise the node `status` and panel
+   logs are the evidence.
 
 - [ ] both boards get distinct IDs; `status` matches on each.
-- [ ] assigned boards are silent on `ASK`; re-identify brings them back.
-- [ ] both version responses arrive, in distinct slots.
-- [ ] no CAN error frames; the analyzer decodes bit 10 = 1 only for motion
-      (none here) and control fields as expected.
+- [ ] assigned boards are silent on later `ASK`; a panel reboot re-discovers
+      them without a duplicate.
+- [ ] both version responses arrive.
+- [ ] no CAN error frames and no bus-off on the panel `can`.
 
 Do not proceed if addressing is ambiguous or the bus shows errors.
 
@@ -120,28 +123,26 @@ take. This is the first motion over CAN.
 
 1. Panel `TEST & CONFIG`: grid **10 × 12**; leave drum at `default`.
 2. Commission the one board; assign grid positions 0–3 to its axes 0–3.
-   Confirm the panel sends POSMAP and DRUM (CAN capture, type 6).
+   The panel sends POSMAP and DRUM as part of assignment.
 3. `SHOW`: load `golden_sine.hbp`; `PLAY`. Watch balls 0–3 only; the other
    116 positions have no owner.
-4. Capture the first two windows on the analyzer. Confirm:
-   - type-0 frames for window W arrive about **1 s before** the type-2 sync
-     for W;
-   - the sync carries the window start `T` and is sent about 20 ms before `T`;
-   - each motion ID has bit 10 = 1 and the low 3 bits = `W & 7`.
-5. Watch for type-9 `MISS` frames (one per 8 windows). With no loss the
-   flags byte is 0.
+4. Confirm send-ahead **without a PC analyzer**: the node status/log shows a
+   non-zero `buffer_depth` before the window's `T` (frames are ~1 s ahead),
+   and the run has no `SYNC_LOST`/`UNDERRUN`.
+   Optional (if a PC analyzer is available): type-0 frames for window W
+   arrive about 1 s before its type-2 sync; the sync is ~20 ms before `T`;
+   each motion ID has bit 10 = 1 and low 3 bits = `W & 7`.
+5. Optional (with an analyzer): type-9 `MISS` frames arrive once per 8
+   windows with flag 0. Without one, the panel log is the evidence.
 6. Exercise `PAUSE` (stops on a window boundary), `RESUME`, `STOP` (the panel
    confirms idle), and `CYCLE` (only enabled when the take is loopable).
 
 - [ ] the four balls follow the take; no node fault in the panel log.
-- [ ] frames precede their sync by ≈1 s; the sync is on time.
-- [ ] the node reports a non-zero `buffer_depth` before `T` (status/log).
-- [ ] `MISS` frames appear every 8 windows with flag 0.
+- [ ] `buffer_depth` is non-zero before `T`; no underrun.
 - [ ] pause/resume has no position jump; stop is confirmed; cycle behaves.
 
 If the node faults with `SYNC_LOST`/`UNDERRUN`, the send-ahead or the tag
-binding is wrong: capture the window and check the ID tag before changing
-anything.
+binding is wrong: check the tag/buffer evidence before changing anything.
 
 ---
 
@@ -168,54 +169,55 @@ Goal: multi-node filtering, bus load, the miss/resend path and a long take.
 
 ---
 
-## Gate 5 — scaled status and fault path (5 real + CAN emulator)
+## Gate 5 — five-node reliability target (no PC CAN tool)
 
-30 physical boards are not a development gate. Broadcast movement only needs
-a handful of real nodes; the remaining boards only contribute status/faults,
-which a CAN-sender can emulate. Real topology and safety paths are covered
-here; the real 30-board run is the pre-acceptance gate 5R.
+30 physical boards are not a development gate, and no PC CAN interface is
+assumed. Broadcast movement only needs the real boards; boards 6–30 add
+status/faults, which the host covers (SYS1 and the commission sim). This gate
+therefore targets a **failure rate of zero** on the boards that exist.
 
-Rig: 5 real Fly boards (board IDs 0–4) with mapped positions, plus a PC
-USB-CAN sender emulating boards 5–29 at 1 Mbit/s.
+Rig: 5 real Fly boards (board IDs 0–4), mapped, with the panel and proper
+termination. A PC CAN analyzer is optional.
 
-The emulator must:
+1. Commission the 5 boards; map positions across them; play a take mapped
+   to all five for at least **30 min** (or the 60 s take repeated).
+2. At start and end, read and record:
+   - panel `can`: state, `bus_errors`, `tx_failed`, `rx_dropped`, bus-off;
+   - each node `stats`: UART IFCNT mismatch growth;
+   - each node `status`: `state`, `fault_flags`, `DRV_STATUS`;
+   - the panel log: `MISS` reports with any clear bit, and underruns.
+3. Compute the deltas over the run.
 
-- answer `VERSION_REQ` (type 12, board 31) with `VERSION_RSP` (type 13) for
-  each emulated board;
-- send `STATUS` (type 3) and `HEALTH` (type 14) at 1 Hz with a
-  `33 ms × board` phase offset, using the bit-10 control IDs — this is the
-  same cadence as a real node;
-- optionally answer `DISC`/`ASK` and accept `ASSIGN` with synthetic UUIDs
-  (or the panel config pre-loads the emulated rows);
-- **never send motion** — movement is broadcast, and only the real nodes
-  act on it;
-- inject on demand: one board `FAULT` / `fault_flags != 0`, one board's
-  heartbeats stopped (offline), then restore.
+**Target: all deltas are zero.**
 
-1. Commission the 5 real boards and start the emulator. The panel shows 30
-   boards and capacity 120.
-2. Play a take mapped to the 5 real boards. Only their balls move; emulated
-   positions are unmapped and ignored; no node fault.
-3. Check the bus: 30 status+health at 1 Hz plus the motion stream, inside
-   §4.6; the 5 real nodes report **zero** CAN errors (`can`, node `stats`).
-4. Inject an emulated-board fault: the panel reports it and stops the show
-   (any known board fault is a show fault). Stop one emulated board's
-   heartbeats: the panel reports it offline; restart it.
-5. Inject a fault on a real node: the show stops; clear and recover.
-6. Safety: disconnect CAN (bus-off) → nodes stop and the panel holds;
-   remove power with the E-stop → all motion stops; attempt a panel OTA
-   while a show runs → refused.
+| Quantity | Target over the run |
+|----------|---------------------|
+| CAN error frames / error-counter growth | 0 |
+| bus-off events | 0 |
+| panel `tx_failed` / `rx_dropped` | 0 |
+| node UART IFCNT mismatch growth | 0 |
+| node `fault_flags` (nominal run) | 0 |
+| underruns / `SYNC_LOST` | 0 |
+| `MISS` reports with a clear bit (nominal wiring) | 0 |
+| driver `OTPW`/`OT` | never set |
 
-- [ ] panel sees 30 boards / 120 positions; only real mapped balls move.
-- [ ] bus load and the real nodes' error counters are clean.
-- [ ] emulated fault/offline are reported; a real-node fault stops the show.
+4. Controlled fault, one real node at a time: unplug its CAN, then power
+   cycle it. Expect one reported fault/offline, the show stops (any known
+   fault is a show fault), and recovery after reconnect/re-identify.
+5. Safety: bus-off (disconnect CAN) → nodes stop and the panel holds;
+   E-stop power removal → all motion stops; panel OTA during a show →
+   refused.
+
+- [ ] the 30 min run meets every zero target.
+- [ ] one real-node fault is reported exactly once and stops the show.
 - [ ] bus-off, E-stop and OTA-while-playing behave as specified.
 
-### Pre-acceptance gate 5R — real 30 nodes
+### Tabled: gate 5R — real 30 nodes
 
-Repeat gate 5 with 30 real boards and no emulator. This proves the physical
-topology and the wiring/termination at scale; it is the acceptance run, not a
-development gate.
+The physical 30-board run (and any CAN-sender that emulates boards 6–30) is
+**tabled** until 30 boards or a PC CAN interface is available. The status/
+fault path for boards 6–30 stays covered by the host SYS1/commission tests
+until then; 5R becomes the pre-acceptance run, not a development gate.
 
 ---
 
@@ -264,7 +266,7 @@ Goal: the mechanical reference and the update path.
 | 3 | | | | | |
 | 4 | | | | | |
 | 5 | | | | | |
-| 5R (pre-acceptance, 30 real) | | | | | |
+| 5R (tabled, 30 real) | | | | | |
 | 6 | | | | | |
 | 7 | | | | | |
 
