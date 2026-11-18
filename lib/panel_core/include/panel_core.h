@@ -24,7 +24,8 @@ extern "C" {
 #define PC_GRID_MAX_ROWS  12
 
 #define PC_CONFIG_MAGIC    0x53534346u  /* "SSCF" */
-#define PC_CONFIG_VERSION  2u
+/* v3 = v2 plus the drum calibration fields before crc. */
+#define PC_CONFIG_VERSION  3u
 
 #pragma pack(push, 1)
 typedef struct {
@@ -55,9 +56,19 @@ typedef struct {
     uint8_t  brightness;
     pc_position_t positions[PC_MAX_POSITIONS];
     pc_board_t boards[PC_MAX_BOARDS];
+    /* Drum calibration: 0.1 mm circumference.  0 means "use the firmware
+     * default" for the global value, or "inherit the global value" for an
+     * override.  Indexed by grid position. */
+    uint16_t drum_circumference_0p1mm;
+    uint16_t drum_override_0p1mm[PC_MAX_POSITIONS];
     uint32_t crc;
 } pc_config_v2_t;
 #pragma pack(pop)
+
+/* Size of the version-2 record (the v3 layout without the drum fields). */
+#define PC_CONFIG_V2_LEGACY_SIZE \
+    (sizeof(pc_config_v2_t) - sizeof(uint16_t) - \
+     sizeof(uint16_t) * PC_MAX_POSITIONS)
 
 uint32_t pc_crc32(const void *data, size_t len);
 
@@ -66,6 +77,15 @@ uint32_t pc_crc32(const void *data, size_t len);
  * for old rows; the operator re-assigns). */
 int pc_config_v2_pack(const pc_config_v2_t *cfg, uint8_t *out, size_t cap);
 int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out);
+
+/* Migrate a version-2 blob (no drum fields) to the current version.  The
+ * common prefix is copied and the drum fields default to "not set". */
+int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
+                                pc_config_v2_t *out);
+
+/* Drum circumference in 0.1 mm: 0 is the firmware default; otherwise accept a
+ * mechanical range of 20 mm … 400 mm. */
+bool pc_drum_circumference_valid(uint16_t circumference_0p1mm);
 
 void pc_config_v2_defaults(pc_config_v2_t *cfg);
 int  pc_config_v2_find_position(const pc_config_v2_t *cfg,

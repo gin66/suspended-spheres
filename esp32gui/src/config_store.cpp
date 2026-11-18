@@ -95,6 +95,12 @@ bool config_store_init(void) {
                 config_store_assigned_count());
         return true;
       }
+      if (pc_config_v2_migrate_legacy(s_blob, got, &s_cfg) == 0) {
+        s_dirty = true;
+        SS_LOGW("cfg", "version 2 migrated; drum calibration defaulted");
+        config_store_save();
+        return s_mounted;
+      }
       if (migrate_v1(s_blob, got, &s_cfg)) {
         s_cfg.version = SS_CONFIG_VERSION;
         s_dirty = true;
@@ -149,6 +155,28 @@ bool config_store_set_brightness(uint8_t percent) {
   s_cfg.brightness = percent;
   s_dirty = true;
   return true;
+}
+
+bool config_store_set_drum_circumference(uint16_t circumference_0p1mm) {
+  if (!pc_drum_circumference_valid(circumference_0p1mm)) return false;
+  s_cfg.drum_circumference_0p1mm = circumference_0p1mm;
+  s_dirty = true;
+  return true;
+}
+
+bool config_store_set_drum_override(uint8_t position,
+                                    uint16_t circumference_0p1mm) {
+  if (position >= SS_MAX_POSITIONS) return false;
+  if (!pc_drum_circumference_valid(circumference_0p1mm)) return false;
+  s_cfg.drum_override_0p1mm[position] = circumference_0p1mm;
+  s_dirty = true;
+  return true;
+}
+
+uint16_t config_store_drum_circumference(uint8_t position) {
+  if (position < SS_MAX_POSITIONS && s_cfg.drum_override_0p1mm[position] != 0)
+    return s_cfg.drum_override_0p1mm[position];
+  return s_cfg.drum_circumference_0p1mm;
 }
 
 bool config_store_assign_position(uint8_t position, const uint8_t uuid[6],

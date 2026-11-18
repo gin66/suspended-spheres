@@ -65,6 +65,47 @@ int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out) {
     return 0;
 }
 
+bool pc_drum_circumference_valid(uint16_t circumference_0p1mm) {
+    return circumference_0p1mm == 0 ||
+           (circumference_0p1mm >= 200 && circumference_0p1mm <= 4000);
+}
+
+int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
+                                pc_config_v2_t *out) {
+    if (blob == 0 || out == 0 || len != PC_CONFIG_V2_LEGACY_SIZE)
+        return -1;
+    uint32_t magic = 0;
+    uint16_t version = 0;
+    uint32_t crc = 0;
+    memcpy(&magic, blob, sizeof(magic));
+    memcpy(&version, blob + sizeof(magic), sizeof(version));
+    memcpy(&crc, blob + len - sizeof(crc), sizeof(crc));
+    if (magic != PC_CONFIG_MAGIC || version != 2u)
+        return -1;
+    if (pc_crc32(blob, len - sizeof(crc)) != crc)
+        return -1;
+
+    pc_config_v2_defaults(out);
+    /* Copy the common prefix (header, positions, boards); the v2 crc sat
+     * exactly where the v3 drum fields begin, so stop before it. */
+    memcpy(out, blob, len - sizeof(crc));
+    out->version = PC_CONFIG_VERSION;
+    out->drum_circumference_0p1mm = 0;
+    for (int i = 0; i < PC_MAX_POSITIONS; ++i)
+        out->drum_override_0p1mm[i] = 0;
+    if (out->grid_cols < 1 || out->grid_cols > PC_GRID_MAX_COLS)
+        return -1;
+    if (out->grid_rows < 1 || out->grid_rows > PC_GRID_MAX_ROWS)
+        return -1;
+    for (int i = 0; i < PC_MAX_BOARDS; ++i) {
+        if (out->boards[i].board_id < -1 ||
+            out->boards[i].board_id >= PC_MAX_BOARDS)
+            return -1;
+    }
+    out->crc = cfg_crc(out);
+    return 0;
+}
+
 int pc_config_v2_find_position(const pc_config_v2_t *cfg,
                                const uint8_t uuid[PC_UUID_LEN], uint8_t axis) {
     if (cfg == 0 || uuid == 0 || axis >= 4)

@@ -1,10 +1,12 @@
 /*
  * config_store — persistent commissioning configuration on SPIFFS.
  *
- * Version 2 keys the map by the 6-byte Katapult/Klipper UUID, not the 8-byte
- * QSPI flash id (firmware_release_whitepaper.md §4.3).  A version-1 file is
- * loaded as "version unknown": the grid and test parameters survive, but no
- * UUID is invented for an old row.  The operator re-assigns those positions.
+ * The map is keyed by the 6-byte Katapult/Klipper UUID, not the 8-byte QSPI
+ * flash id (firmware_release_whitepaper.md §4.3).  Version 3 adds the drum
+ * calibration (a global circumference plus a per-position override); a
+ * version-2 file is migrated with those fields defaulted.  A version-1 file
+ * is loaded as "version unknown": the grid and test parameters survive, but
+ * no UUID is invented for an old row, and the operator re-assigns positions.
  */
 
 #ifndef CONFIG_STORE_H
@@ -44,6 +46,13 @@ bool config_store_set_grid(uint8_t cols, uint8_t rows);
 bool config_store_set_test_params(uint16_t drop_mm, uint16_t speed_mm_s,
                                   uint16_t step_delay_ms, bool serpentine);
 bool config_store_set_brightness(uint8_t percent);
+
+/* Drum calibration: circumference in 0.1 mm (0 = firmware default).  The
+ * per-position override falls back to the global value. */
+bool config_store_set_drum_circumference(uint16_t circumference_0p1mm);
+bool config_store_set_drum_override(uint8_t position,
+                                    uint16_t circumference_0p1mm);
+uint16_t config_store_drum_circumference(uint8_t position);
 
 /* Assign one position, removing the same (uuid, axis) and the position's
  * previous owner so the map stays one-to-one. */

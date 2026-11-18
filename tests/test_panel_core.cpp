@@ -18,6 +18,8 @@ static int test_g1_config_v2(void) {
     cfg.positions[3].assigned = true;
     memcpy(cfg.positions[3].uuid, u0, PC_UUID_LEN);
     cfg.positions[3].axis = 2;
+    cfg.drum_circumference_0p1mm = 1257;
+    cfg.drum_override_0p1mm[3] = 628;
     ASSERT(pc_config_v2_set_board(&cfg, u0, 4, 1794839525u, 0, "build 1794839525"));
     ASSERT(pc_config_v2_set_board(&cfg, u1, 5, 100u, 1, "dirty"));
 
@@ -26,6 +28,8 @@ static int test_g1_config_v2(void) {
     ASSERT(pc_config_v2_pack(&cfg, blob, sizeof(blob)) == 0);
     ASSERT(pc_config_v2_unpack(blob, sizeof(pc_config_v2_t), &out) == 0);
     ASSERT(out.grid_cols == 10 && out.grid_rows == 12);
+    ASSERT(out.drum_circumference_0p1mm == 1257);
+    ASSERT(out.drum_override_0p1mm[3] == 628);
     ASSERT(pc_config_v2_find_position(&out, u0, 2) == 3);
     ASSERT(pc_config_v2_get_board_id(&out, u0) == 4);
     ASSERT(pc_config_v2_get_board_id(&out, u1) == 5);
@@ -78,5 +82,41 @@ static int test_g2_version_query(void) {
     return 0;
 }
 
+/* G3 — a version-2 record migrates to the current version with drum
+ * calibration defaulted, and a corrupted legacy crc is rejected. */
+static int test_g3_config_migrate(void) {
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    cfg.grid_cols = 10;
+    cfg.grid_rows = 12;
+    const uint8_t u0[PC_UUID_LEN] = {1, 2, 3, 4, 5, 6};
+    cfg.positions[3].assigned = true;
+    memcpy(cfg.positions[3].uuid, u0, PC_UUID_LEN);
+    cfg.positions[3].axis = 2;
+    ASSERT(pc_config_v2_set_board(&cfg, u0, 4, 123u, 0, "ok"));
+
+    uint8_t legacy[PC_CONFIG_V2_LEGACY_SIZE];
+    const size_t data_len = sizeof(legacy) - 4;
+    memcpy(legacy, &cfg, data_len);
+    const uint16_t v2 = 2;
+    memcpy(legacy + 4, &v2, sizeof(v2));
+    const uint32_t crc = pc_crc32(legacy, data_len);
+    memcpy(legacy + data_len, &crc, sizeof(crc));
+
+    pc_config_v2_t out;
+    ASSERT(pc_config_v2_migrate_legacy(legacy, sizeof(legacy), &out) == 0);
+    ASSERT(out.version == PC_CONFIG_VERSION);
+    ASSERT(out.grid_cols == 10 && out.grid_rows == 12);
+    ASSERT(pc_config_v2_find_position(&out, u0, 2) == 3);
+    ASSERT(pc_config_v2_get_board_id(&out, u0) == 4);
+    ASSERT(out.drum_circumference_0p1mm == 0);
+    ASSERT(out.drum_override_0p1mm[3] == 0);
+
+    legacy[data_len - 1] ^= 0x01;
+    ASSERT(pc_config_v2_migrate_legacy(legacy, sizeof(legacy), &out) < 0);
+    return 0;
+}
+
 static int reg_g1 = add_test("R6-G1", test_g1_config_v2);
 static int reg_g2 = add_test("R6-G2", test_g2_version_query);
+static int reg_g3 = add_test("R6-G3", test_g3_config_migrate);
