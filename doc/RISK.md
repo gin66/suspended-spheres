@@ -122,6 +122,7 @@ At the optional 1.2 m/s tier, 21 ms of drift gives ≈ 25 mm after 5 minutes and
 | 17 | **StallGuard false DIAG / not a motion sensor** | High | Medium | `SGTHRS = 0` does not silence DIAG; `TCOOLTHRS = 0xFFFFF` gates nothing; `SG_RESULT` stays high on a high-speed stall. Gate with `TCOOLTHRS`, classify with `DRV_STATUS` and an independent reference, ignore DIAG below ~750 step/s and at spin-up. |
 | 18 | **High-speed mechanical resonance/noise** | Medium | Medium | Operator heard mechanical distress at 94 kstep/s (1763 RPM) on M2; M0 loses sync at 76k. Cap the envelope, design the mechanical path, and take a proper noise survey; limits are per motor. |
 | 19 | **Bench IFCNT mismatch is a retry artefact** | Low | Certain | `writes_since_check` counts attempts, so a recovered retry shows as `mism` with `wr_fail = 0`. Compare the IFCNT delta with verified writes before discarding a point; fix the counter. |
+| 20 | **Thread failure at the top stop / sphere drops** | Critical | Medium | Rate the thread for `10 × F_home = 10 × T_stall(ma)/r` per spool, not the load; a small spool multiplies the stop tension. The endstop must stop the moving part, not the thread; smooth/compliant stop, fairlead, no pinch/abraison; inspect; containment (`NFR-SAFE-001`). Bench: an under-rated thread parted at the c30 stop. |
 
 
 ---

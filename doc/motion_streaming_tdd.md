@@ -601,7 +601,7 @@ tests are `tests/test_show.cpp`.
   end point within one step.
 
 **Status (2026-11-18).** S1–S17 and SYS1 pass as part of
-`./build/motion_core_tests` (206 tests). The v3 config migration is R6-G3 in
+`./build/motion_core_tests` (209 tests). The v3 config migration is R6-G3 in
 `test_panel_core.cpp`.
 
 ---

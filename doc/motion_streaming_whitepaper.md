@@ -1257,22 +1257,29 @@ StealthChop at **2000 µstep/s** (78 mm/s at the 40 mm spool, 1/16) with
 deceleration are not armed). 300 mA rather than the absolute minimum is used
 because at 100 mA the top signal is too weak: on this rig the lift SG is
 50–116 and the top slip 2–24. The stop is accepted from **DIAG or the software
-SG comparison**, sampled every 20 ms (one `SG_RESULT` read), after 16,000
-steps (5 turns) of commanded travel and at least 1 s of stall-free running;
-`stall_hold_ms = 0`, so the first accepted assert stops the search. The
-5-turn minimum rejects lift SG glitches that a 20 ms sampler otherwise
-accepts. The
-hardware DIAG alone did not assert reliably at the slipping top; the software
-SG comparison did. A sustained assert before both conditions raises the
-current by 25 mA up to the run current and restarts; at the run current it is
-a fault. The finite move is capped at 70,400 steps (22 turns) and 90 s; it is
+SG comparison**, sampled every 20 ms (one `SG_RESULT` read), after at least
+1 s of stall-free running. There is **no minimum travel**: the old
+16,000-step (5-turn) minimum pushed into a stop met sooner than five turns,
+which is the normal case for a doubled drive homed from close to the top. A
+stall present from the start (already on the stop) is accepted after a
+sustained share of `immediate_hold_ms` (500 ms); a late stall accepts on the
+first confirm after the free run. The hardware DIAG alone did not assert
+reliably at the slipping top; the software SG comparison did. A sustained
+assert before the free-running condition raises the current by 25 mA up to
+the run current and restarts; at the run current a sustained start stall is
+accepted, while the driver fault bits are still checked. The finite move is
+capped at 128,000 steps (40 turns) and 90 s by default; the per-axis span
+`N` (endstop-to-endstop rotations, set by the panel or `span <axis> <turns>`)
+overrides the cap to `(N + 1) × 3200` steps and the timeout to the search
+time plus 10 s. It is
 a `FastAccelStepper::move()`, not a continuous run, so the PIO stops at the
 cap even if the CPU wedges. Commanded travel comes from the trapezoid
 (`homing_core::travelAt`); `getCurrentPosition()` is not called in the search
 loop because it drains the Pico PIO RX FIFO and stalls the loop. On a valid
 stop `forceStopAndNewPosition(0)` stops the pulse generator immediately and
 sets the top position; the normal current and SpreadCycle are restored, and
-the axis backs off 3,200 steps (one turn, 126 mm). A CAN HOME mask
+the axis backs off 3,200 steps (one turn; that is `C` mm, so the backoff
+distance depends on the spool). A CAN HOME mask
 is homed sequentially. The measured bench direction is `kHomeUpSign = -1`
 (negative steps raise). Four bench cycles accepted at 45,920 / 46,110 / 46,098 / 46,182 steps
 (14.35–14.43 turns), a 262-step (0.08 turn) spread. The accepted diag to the

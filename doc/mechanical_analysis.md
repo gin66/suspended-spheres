@@ -154,6 +154,30 @@ speed and one motor revolution pays out one turn of thread.
 RPM = v × 60 / (π × drum_Ø)
 ```
 
+**Doubled drive.** The load runs on a doubled thread path, and the spool has
+one physical endstop at the top only. Running the spool in one direction takes
+the load from the top stop down to the bottom and, without reversing the
+motor, back up to the top; the bottom is a soft turnaround, not a reference.
+Let `N` be the spool rotations in that endstop-to-endstop run and `C` the spool
+circumference:
+
+```
+usable thread length (one-way stroke) L = N × C / 2
+load travel per turn                     = C
+```
+
+`L` is the traversed thread length; the physical thread adds the winding
+margin on top of it.
+
+The endstop-to-endstop run therefore measures twice the thread length in
+revolutions. Homing cannot know which side of the turnaround it starts on, so
+it must allow up to `N` revolutions in one direction before the top stop can
+appear; the search cap and timeout must cover `N` and `N/f`, not the
+single-strand 22-turn value. At the 40 mm Ø baseline (`C` = 125.7 mm) a 2 m
+stroke gives `N` ≈ 32 revolutions, ≈ 51 s at 2000 Hz, close to the 60 s
+homing budget in `FR-MOT-010`. A 50 mm circumference gives `N` = 80 and
+≈ 128 s, so it cannot meet that budget.
+
 | Drum Ø | RPM @ 0.6 m/s | @ 0.8 m/s (3 s) | @ 1.2 m/s (2 s) |
 |--------|---------------|-----------------|-----------------|
 | 20 mm | 573 | 764 | 1,146 |
@@ -246,8 +270,20 @@ offset common to all balls (and partly taken up at homing), not a position
 quantization term; the 50 µm `ASM-014` budget is shared by step quantization
 and winding scale. In the 40 mm / 1/16 worked case the step is 39.3 µm.
 
-**Strength.** `IR-MECH-002` requires ≥ 10× the maximum operating force
-(≥ 5 N). A 0.5 mm Dyneema thread breaks around 100 N, giving a large margin.
+**Strength.** `IR-MECH-002` requires ≥ 10× the maximum operating force. The
+maximum is not the 0.5 N load: at the homing stop the thread carries the
+motor stall force
+
+```
+F_home = T_stall(ma) / r
+```
+
+so the same current gives `C_other / C` times the tension on a smaller spool.
+A 30 mm circumference (`r` ≈ 4.8 mm) sees ≈ 3.3× the tension of a 100 mm
+one (`r` ≈ 15.9 mm). Rate each axis for `10 × F_home` (and at least 5 N); a
+0.5 mm Dyneema thread (~100 N) is the baseline. The endstop must stop the
+moving part, not the thread; a fairlead keeps the thread off the stop edge.
+Bench evidence: an under-rated thread parted at the c30 stop.
 
 ---
 
@@ -284,6 +320,13 @@ Two-and-a-half metres of 0.5 mm thread (2 m travel plus margin):
 
 A single layer fits on a practical drum width, preferably with a level-wind
 (traverse) so the thread packs uniformly.
+
+The table is the physical thread length, including winding margin. The
+traversed length is the one-way stroke `L`; the endstop-to-endstop run covers
+`2L` of load travel and therefore `N = 2L/C` spool turns. The bottom of that
+run is a soft turnaround, not a stop. For the 2 m stroke at 40 mm Ø, `N` ≈
+32 turns, so the homing search cap and timeout must be set from the drum, not
+from the single-strand 2.76 m figure.
 
 **Thread guidance (lesson learned).** The thread must be constrained, not
 merely wound. On an open drum it can ride up the winding and jump off the

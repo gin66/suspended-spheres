@@ -50,7 +50,7 @@ cmake --build esp32gui/host/build
 ./esp32gui/host/build/esp32gui_host esp32gui/host/png
 ```
 
-- [x] `motion_core_tests` reports **206 tests pass** (includes S1–S17, SYS1,
+- [x] `motion_core_tests` reports **209 tests pass** (includes S1–S17, SYS1,
       R6-G3, I/P/B groups).
 - [x] `pattern_check` exits 0 and the report has `violations: []`.
 - [x] the UI host run prints `layout audit: clean`; review
@@ -74,14 +74,21 @@ Goal: the motor side works in isolation. One axis at a time.
 3. For axis 0: `enable 0 1`; `move 0 3200 2000`; `enable 0 0`.
 4. Repeat the move on axes 1, 2, 3. Then `run 0 2000 1` for 2 s; `stop 0`.
 5. `diag`; `monitor 0 1 2000` (SG_RESULT/PWM/current).
-6. `home 0`; watch the upper stop, the one-turn backoff and the stop.
+6. `home 0`; watch the upper stop, the one-turn backoff and the stop. The
+   search runs in one direction, so on the doubled drive it may first pass
+   the bottom turnaround; the 70400-step cap (22 turns) only covers a drum
+   whose `N = 2L/C` is ≤ 22.
 
-- [ ] `scan` sees all four drivers; `stats` shows no IFCNT mismatch growth.
+- [x] `scan` sees all four drivers; `stats` shows no IFCNT mismatch growth.
 - [ ] each axis moves the expected direction; 3200 microsteps is one drum turn
       at 1/16 (40 mm drum).
-- [ ] `run`/`stop` behaves; no unexpected DIAG.
-- [ ] `home 0` completes (search, backoff, settle) without a false stall and
+- [x] `run`/`stop` behaves; no unexpected DIAG.
+- [x] `home 0` completes (search, backoff, settle) without a false stall and
       leaves the axis usable.
+
+AX0 (c50) required a coil-pair swap and then homed correctly. AX1 (c30) and
+AX2 (c100) still move down on negative steps; reverse them the same way (or
+add a per-axis sign) before ticking the direction box.
 
 Stop if any axis is silent, runs backwards, or loses the UART. Fix wiring or
 `micro`/`mode` before gate 2.
@@ -225,8 +232,10 @@ until then; 5R becomes the pre-acceptance run, not a development gate.
 
 Goal: the mechanical reference and the update path.
 
-1. Span reference: home to the upper stop, run down/up endstop-to-endstop
-   twice, record the spans. Compare them; display the rotations once the
+1. Span reference: home to the upper stop, then run the spool in **one
+   direction** through the bottom turnaround and back to the top; record the
+   rotations `N` for two runs. The thread length is `L = N·C/2` and the
+   one-way stroke is `L`. Compare the runs; display the rotations once the
    panel report exists.
 2. Drum: set the global circumference; confirm a commanded 1 mm move is
    ≈1 mm (step count times the calibrated step size).
@@ -285,12 +294,20 @@ Goal: the mechanical reference and the update path.
 - **"3200 steps = one turn"** at 1/16 for every drum here; the travel is the
   drum circumference (30/50/100 mm), and the homing backoff is one turn, not
   a fixed distance.
+- **The bottom is a turnaround, not a stop.** The load runs on a doubled
+  path; one spool direction goes top stop → bottom → top. The
+  endstop-to-endstop rotations `N` give the thread length `L = N·C/2`, and
+  homing must allow up to `N` turns, not one strand.
+- **The homing stop is the thread's peak load.** At the stop the tension is
+  `T_stall/r`, not the ball weight; a small spool multiplies it. Rate the
+  thread per axis, keep it off the stop edge, and never run high-acceleration
+  or load-direction tests on an under-rated thread.
 
 ## Sign-off table
 
 | Gate | Date | Commit | Firmware | Result | Notes / logs |
 |------|------|--------|----------|--------|--------------|
-| 0 | 2026-11-18 | cb04db5 | host only | pass | 206 tests; golden_sine clean; layout audit clean; WASM parity OK |
+| 0 | 2026-11-18 | cb04db5 | host only | pass | 206 tests at that commit (suite now 209); golden_sine clean; layout audit clean; WASM parity OK |
 | 1 | | | | | |
 | 2 | | | | | |
 | 3 | | | | | |

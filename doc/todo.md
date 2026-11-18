@@ -73,9 +73,12 @@ tests pass.
       per-axis calibration. `mc_trajectory_push`/`mc_step_chunk` use the
       axis conversion and the node applies the PARAM/DRUM value (0 or
       out-of-range falls back to the default).
-- [ ] Top→bottom→top run against the StallGuard stops to measure max
-      rotations/stroke per motor; store as the internal reference and report
-      it to the panel over CAN (new CAL field/frame or extend HEALTH).
+- [~] Top→bottom→top run in one spool direction (top stop → bottom
+      turnaround → top stop) to measure `N` rotations; thread length
+      `L = N·C/2` and one-way stroke = `L`. DONE: node span field and
+      `span <axis> <turns>` console command; the homing cap is
+      `(N + 1) × 3200` steps and the timeout the search time + 10 s.
+      Remaining: the measurement run, the panel PARAM/CAL frame and the UI.
 - [ ] Panel UI shows each motor's endstop-to-endstop rotations/stroke;
       regenerate the host PNGs and keep `layout audit: clean`.
 
@@ -84,15 +87,24 @@ tests pass.
 - [x] Gated bring-up spec: `doc/bring_up_test_spec.md` (gates 0–7, one new
       variable per gate, pass before proceeding). Gate 5 is a five-node
       zero-failure run; boards 6–30 stay host-covered.
-- [x] Gate 0 host gate passed 2026-11-18 at `cb04db5`: 206 tests, golden
-      sine clean, `layout audit: clean`, WASM parity OK. Gates 1–7 wait for
-      hardware.
+- [x] Gate 0 host gate passed 2026-11-18 at `cb04db5`: 206 tests then
+      (suite now 209), golden sine clean, `layout audit: clean`, WASM parity
+      OK. Gates 1–7 wait for hardware.
+- [~] Gate 1 in progress 2026-11-18: scan/stats/moves/run-stop/monitor pass;
+      AX0 (c50) homes after a coil-pair swap; AX2 (c100) homes. AX1 (c30)
+      needs a stronger thread and a stop that does not touch the thread: the
+      thread parted at the stop, where `T_stall/r` is ~3.3× the c100 tension.
+      Gate 2 is blocked on a second Fly.
 - [x] Tabled: CAN-sender / 30-board gate 5R (no PC CAN interface; run it
       only if the hardware or tooling appears).
 - [~] Stress test plan written (`tmc2209_characterization.md` §15): two
       endstop→endstop runs for the span reference, 1 h at max speed, then the
       stop delta; acceptance set from the data. Execution needs hardware and
       a `doc/bench/tmc2209/<date>-<motor>-stress-01/` record.
+- [x] Cancelled the load-direction/high-acceleration experiments: the thread
+      is the peak load at the homing stop (`T_stall/r`), and an under-rated
+      bench thread parted at the stop. No dynamic tests on an under-rated
+      thread; the thread rating and the stop design are per axis.
 
 ## Bus budget / tests / docs
 
@@ -106,13 +118,15 @@ tests pass.
       harness found two real bugs, both fixed: motion frames were dropped
       before the first sync (send-ahead), and `mc_trajectory_push` re-rounded
       `step_pos` per window instead of carrying the sub-step remainder. The
-      drift step response is now proportional with a deadband. 206 tests.
+      drift step response is now proportional with a deadband. 209 tests.
       Remaining: CAL decode test.
 - [~] Docs. DONE: `Fly_Micro4_addressing` (type 9 `MISS`, `DRUM`),
       `motion_streaming_whitepaper` §4.5/§4.6/§4.9, `motion_streaming_tdd`
       §12.1 (S10–S17, SYS1), `memory_map` §6, `esp32gui_ui_design` (drum
-      control), `tmc2209_characterization` §15 (stress plan). Remaining:
-      `mechanical_analysis` and `doc/bench` execution records.
+      control), `tmc2209_characterization` §15 (stress plan),
+      `mechanical_analysis` §4/§5/§8 (doubled drive and thread stall force),
+      `RISK.md` #20 (thread at the stop). Remaining: `doc/bench` execution
+      records.
 
 ## Parked
 
