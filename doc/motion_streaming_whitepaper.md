@@ -609,6 +609,13 @@ the next multiply, in the order above.
   each chunk independently.
 - **Chunking.** Evaluate at 2 ms boundaries and feed the per-axis step delta
   to `FasTimed`. `|steps| ≤ 128` and `ticks ∈ [MIN_CMD_TICKS, 65535]`.
+- **Send-ahead and the rolling tag.** The master may send a window's frames
+  before its sync. Each type-0 id carries a 3-bit window tag (`seq & 7`).
+  The node stores frames in an ordered 256-deep queue and, when the on-time
+  sync for window *W* arrives, starts the frame carrying tag `W & 7` from the
+  front eight entries. A resend is matched by tag, not arrival order; a
+  missing tag at *T* is an underrun. Look-ahead is bounded by the queue
+  (256 windows), not by the tag.
 
 **Why this is not FastAccelStepper `log2`.** `src/log2/Log2Representation.cpp`
 stores a positive magnitude as `x = 2^(xi/512)`. Multiply is an add, and a
