@@ -797,3 +797,51 @@ static int test_s16_drift_bound(void) {
 }
 
 static int reg_s16 = add_test("S16", test_s16_drift_bound);
+
+/* ------------------------------------------------------------------ */
+/*  S17 — the 8-byte miss report carries 4 × 10-bit masks             */
+/* ------------------------------------------------------------------ */
+
+static int test_s17_miss_report(void) {
+    show_miss_t m;
+    show_miss_init(&m, 0);
+    uint8_t out[8];
+    ASSERT(show_miss_pack(&m, out) == -1);   /* nothing to report yet */
+
+    uint8_t rec[MC_AXES_PER_NODE];
+    for (int w = 0; w < SHOW_MISS_WINDOWS; ++w) {
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i) rec[i] = 1;
+        if (w == 3) rec[2] = 0;
+        if (w == 7) rec[0] = 0;
+        show_miss_add(&m, rec, (uint8_t)w);
+    }
+    ASSERT(show_miss_due(&m) == 1);
+    ASSERT(show_miss_pack(&m, out) == 0);
+    ASSERT(show_miss_due(&m) == 0);
+    ASSERT(out[0] == 0 && out[1] == 0);
+    ASSERT((out[7] & 0x01u) != 0);
+
+    uint16_t mask[MC_AXES_PER_NODE];
+    uint8_t base = 0xFF, counter = 0xFF, flags = 0xFF;
+    ASSERT(show_miss_unpack(out, mask, &base, &counter, &flags) == 0);
+    const uint16_t full = (uint16_t)((1u << SHOW_MISS_WINDOWS) - 1u);
+    ASSERT(mask[0] == (uint16_t)(full & ~(1u << 7)));
+    ASSERT(mask[1] == full);
+    ASSERT(mask[2] == (uint16_t)(full & ~(1u << 3)));
+    ASSERT(mask[3] == full);
+    ASSERT(base == 0 && counter == 0 && flags == 1);
+
+    /* The next group advances base by 10 and increments the counter. */
+    for (int w = SHOW_MISS_WINDOWS; w < 2 * SHOW_MISS_WINDOWS; ++w) {
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i) rec[i] = 1;
+        show_miss_add(&m, rec, (uint8_t)w);
+    }
+    ASSERT(show_miss_due(&m) == 1);
+    ASSERT(show_miss_pack(&m, out) == 0);
+    ASSERT(out[0] == (SHOW_MISS_WINDOWS & 0x0F));
+    ASSERT(out[1] == 1);
+    ASSERT(out[7] == 0);
+    return 0;
+}
+
+static int reg_s17 = add_test("S17", test_s17_miss_report);

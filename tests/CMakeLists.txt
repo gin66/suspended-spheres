@@ -31,6 +31,7 @@ target_include_directories(motion_core PUBLIC
 add_library(show_core STATIC
     "${SHOW_CORE_DIR}/src/show_hbp.cpp"
     "${SHOW_CORE_DIR}/src/show_node.cpp"
+    "${SHOW_CORE_DIR}/src/show_miss.cpp"
 )
 target_include_directories(show_core PUBLIC
     "${SHOW_CORE_DIR}/include"

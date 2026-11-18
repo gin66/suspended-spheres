@@ -175,6 +175,41 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out);
 int64_t show_node_master_us(const show_node_t *node, int64_t local_us);
 
 /* ---------------------------------------------------------------- */
+/*  Missing-frame report                                             */
+/* ---------------------------------------------------------------- */
+
+/* A node reports the last SHOW_MISS_WINDOWS windows: 4 motors × 10 received
+ * bits = 40 bits, plus base window, report counter and flags in one 8-byte
+ * CAN frame.  The panel resends a position whose bit is clear. */
+#define SHOW_MISS_WINDOWS 10
+
+typedef struct {
+    uint16_t mask[MC_AXES_PER_NODE];  /* bit i = frame received in slot i */
+    uint16_t seen;                    /* slot i already reported on */
+    uint8_t base;                     /* window seq (low nibble) of slot 0 */
+    uint8_t counter;                  /* report sequence */
+} show_miss_t;
+
+void show_miss_init(show_miss_t *m, uint8_t base_seq);
+
+/* Call once per window with the four motors' received flags and the sync seq.
+ * Slots outside 0…9 of the current window are ignored. */
+void show_miss_add(show_miss_t *m, const uint8_t received[MC_AXES_PER_NODE],
+                   uint8_t window_seq);
+
+/* True when all SHOW_MISS_WINDOWS slots have a result. */
+int show_miss_due(const show_miss_t *m);
+
+/* Pack the report into 8 bytes and advance base by SHOW_MISS_WINDOWS:
+ *   [0] base  [1] counter  [2..6] 4×10-bit masks (LE)  [7] flags
+ * flag bit 0 = at least one motor missed a frame. */
+int show_miss_pack(show_miss_t *m, uint8_t out[8]);
+
+/* Panel-side decode. */
+int show_miss_unpack(const uint8_t in[8], uint16_t mask[MC_AXES_PER_NODE],
+                     uint8_t *base, uint8_t *counter, uint8_t *flags);
+
+/* ---------------------------------------------------------------- */
 /*  CRC32 (the HBP2 block checksum)                                  */
 /* ---------------------------------------------------------------- */
 
