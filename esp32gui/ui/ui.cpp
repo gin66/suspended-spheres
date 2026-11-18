@@ -129,6 +129,7 @@ lv_obj_t *s_cfg_rows;
 lv_obj_t *s_cfg_drop;
 lv_obj_t *s_cfg_speed;
 lv_obj_t *s_cfg_delay;
+lv_obj_t *s_cfg_drum;
 lv_obj_t *s_cfg_serp;
 lv_obj_t *s_cfg_status;
 
@@ -411,6 +412,22 @@ void on_preset_10x10(lv_event_t *e) {
 void on_preset_10x12(lv_event_t *e) {
   (void)e;
   if (s_actions.config_grid != nullptr) s_actions.config_grid(10, 12);
+}
+
+void on_drum_minus(lv_event_t *e) {
+  (void)e;
+  if (s_actions.config_drum == nullptr) return;
+  uint16_t v = s_snap->drum_circumference_0p1mm;
+  if (v == 0) v = 1260;   /* start from the 40 mm drum default */
+  if (v > 210) s_actions.config_drum((uint16_t)(v - 10));
+}
+
+void on_drum_plus(lv_event_t *e) {
+  (void)e;
+  if (s_actions.config_drum == nullptr) return;
+  uint16_t v = s_snap->drum_circumference_0p1mm;
+  if (v == 0) v = 1240;
+  if (v < 3990) s_actions.config_drum((uint16_t)(v + 10));
 }
 
 void on_drop_minus(lv_event_t *e) {
@@ -1694,6 +1711,18 @@ void build_config(void) {
   lv_obj_t *stop = make_button(actions, "STOP TEST", 120, 40, on_test_stop,
                                nullptr);
   lv_obj_set_pos(stop, 156, 84);
+
+  lv_obj_t *drum_lbl = make_label(actions, "drum circ. mm",
+                                  &lv_font_montserrat_12, C_MUTED);
+  lv_obj_set_pos(drum_lbl, 8, 140);
+  lv_obj_t *drm = make_button(actions, "-", 40, 30, on_drum_minus, nullptr);
+  lv_obj_set_pos(drm, 150, 132);
+  s_cfg_drum = make_label(actions, "default", &lv_font_montserrat_16, C_TEXT);
+  lv_obj_set_width(s_cfg_drum, 96);
+  lv_obj_set_style_text_align(s_cfg_drum, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_cfg_drum, 196, 134);
+  lv_obj_t *drp = make_button(actions, "+", 40, 30, on_drum_plus, nullptr);
+  lv_obj_set_pos(drp, 300, 132);
 }
 
 void build_log(void) {
@@ -3042,6 +3071,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
   lv_label_set_text_fmt(s_cfg_drop, "%u", (unsigned)s_snap->test_drop_mm);
   lv_label_set_text_fmt(s_cfg_speed, "%u", (unsigned)s_snap->test_speed_mm_s);
   lv_label_set_text_fmt(s_cfg_delay, "%u", (unsigned)s_snap->test_step_delay_ms);
+  if (s_snap->drum_circumference_0p1mm == 0) {
+    lv_label_set_text(s_cfg_drum, "default");
+  } else {
+    lv_label_set_text_fmt(s_cfg_drum, "%u.%u",
+                          (unsigned)(s_snap->drum_circumference_0p1mm / 10u),
+                          (unsigned)(s_snap->drum_circumference_0p1mm % 10u));
+  }
   lv_obj_t *serp_lbl = lv_obj_get_child(s_cfg_serp, 0);
   lv_label_set_text(serp_lbl, s_snap->test_serpentine ? "SERPENTINE ON"
                                                       : "SERPENTINE OFF");

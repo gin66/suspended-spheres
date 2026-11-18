@@ -60,8 +60,11 @@ tests pass.
       (S14); config v3 fields `drum_circumference_0p1mm` +
       `drum_override_0p1mm[]`, `config_store_set_*` / `config_store_drum_*`,
       v2→v3 migration (G3); PARAM/DRUM transport (`mc_pack_param_drum`,
-      S15), panel send after ASSIGN/POSMAP, node apply in `can_node::tick`.
-      Remaining: a Settings control to enter the circumference.
+      S15), panel send after ASSIGN/POSMAP, node apply in `can_node::tick`;
+      CONFIG screen "drum circ. mm" control (global) wired to
+      `config_store_set_drum_circumference` + resend, host PNG reviewed.
+      Remaining: a per-motor override control (API/config exists; UI only
+      edits the global value).
 - [x] Replace the fixed `MC_STEPS_PER_MM_Q16` in the node path with the
       per-axis calibration. `mc_trajectory_push`/`mc_step_chunk` use the
       axis conversion and the node applies the PARAM/DRUM value (0 or

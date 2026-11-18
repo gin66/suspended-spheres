@@ -163,6 +163,16 @@ void action_config_test(int drop_mm, int speed_mm_s, int delay_ms, int serp) {
   }
 }
 
+void action_config_drum(uint16_t circumference_0p1mm) {
+  if (!config_store_set_drum_circumference(circumference_0p1mm)) {
+    SS_LOGW("config", "drum circumference %u rejected",
+            (unsigned)circumference_0p1mm);
+    return;
+  }
+  /* Re-send POSMAP + DRUM so the nodes pick up the new calibration. */
+  commission_sync_posmaps();
+}
+
 void action_config_save(void) {
   commission_poll(); /* flush newly assigned board IDs into the config */
   if (config_store_save()) {
@@ -633,6 +643,7 @@ void build_snapshot(ui_snapshot_t *snap) {
   snap->test_speed_mm_s = cfg->test_speed_mm_s;
   snap->test_step_delay_ms = cfg->test_step_delay_ms;
   snap->test_serpentine = cfg->test_serpentine != 0;
+  snap->drum_circumference_0p1mm = cfg->drum_circumference_0p1mm;
   snap->test_run_active = commission_test_run_active();
   snap->test_run_remaining = commission_test_run_remaining();
   snap->config_dirty = config_store_dirty();
@@ -768,6 +779,7 @@ void setup() {
   actions.grid_select = action_grid_select;
   actions.config_grid = action_config_grid;
   actions.config_test = action_config_test;
+  actions.config_drum = action_config_drum;
   actions.config_save = action_config_save;
   actions.config_reset = action_config_reset;
   actions.config_clear_map = action_config_clear_map;

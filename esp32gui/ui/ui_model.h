@@ -162,6 +162,7 @@ typedef struct {
   uint16_t test_speed_mm_s;
   uint16_t test_step_delay_ms;
   bool test_serpentine;
+  uint16_t drum_circumference_0p1mm;   /* 0 = firmware default */
   bool test_run_active;
   int test_run_remaining;
   bool config_dirty;
@@ -236,6 +237,7 @@ typedef struct {
   void (*grid_select)(int position);
   void (*config_grid)(int cols, int rows);
   void (*config_test)(int drop_mm, int speed_mm_s, int delay_ms, int serpentine);
+  void (*config_drum)(uint16_t circumference_0p1mm);
   void (*config_save)(void);
   void (*config_reset)(void);
   void (*config_clear_map)(void);

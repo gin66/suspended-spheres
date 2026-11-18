@@ -211,6 +211,7 @@ ui_snapshot_t make_snapshot() {
   s.test_speed_mm_s = 20;
   s.test_step_delay_ms = 300;
   s.test_serpentine = true;
+  s.drum_circumference_0p1mm = 1257;
   s.test_run_active = false;
   s.test_run_remaining = 0;
   s.config_dirty = true;
