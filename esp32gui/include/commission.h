@@ -67,6 +67,11 @@ typedef struct {
   uint32_t current_build;  /* 0 = unknown */
   uint32_t last_version_ms;
   int assigned_positions;  /* count of grid positions for this board */
+  /* Last missing-frame report (4 × 10 windows). */
+  uint16_t miss_mask[4];
+  uint8_t miss_base;
+  uint8_t miss_counter;
+  uint32_t miss_reports;
 } ss_node_t;
 
 typedef struct {
@@ -82,6 +87,7 @@ typedef struct {
   uint32_t disc_count;
   uint32_t assign_count;
   uint32_t tx_errors;
+  uint32_t miss_reports;
 } ss_commission_stats_t;
 
 /* Reset the registry and arm the first ASK. Does not start the transport. */

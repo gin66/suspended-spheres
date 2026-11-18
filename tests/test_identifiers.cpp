@@ -15,10 +15,10 @@
 /* I1 — id construction and the 0…0x7FF domain. */
 static int test_i1_make_and_range(void) {
     /* Field 0 is legal for motor 0 and for the system/broadcast types. */
-    for (int type : {0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14})
+    for (int type : {0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14})
         ASSERT(mc_id_make(0, type) == type);
     /* reserved types and motion fields outside the motor map are rejected */
-    for (int type : {1, 9, 15})
+    for (int type : {1, 15})
         ASSERT(mc_id_make(0, type) == -1);
 
     ASSERT(mc_id_make(5, 0) == 80);          /* (5<<4)|0 */
@@ -78,8 +78,7 @@ static int test_i4_board_types(void) {
     return 0;
 }
 
-/* I5 — DISC/ASK require field 0; ASSIGN carries board 0…29; type 9 is
- * reserved. */
+/* I5 — DISC/ASK require field 0; ASSIGN and MISS carry board 0…29. */
 static int test_i5_commissioning_types(void) {
     ASSERT(mc_id_make(0, 8) == 8);
     ASSERT(mc_id_make(0, 11) == 11);
@@ -91,8 +90,11 @@ static int test_i5_commissioning_types(void) {
     ASSERT(mc_id_make(30, 10) == -1);
     ASSERT(mc_id_make(127, 10) == -1);
 
-    ASSERT(mc_id_make(0, 9) == -1);
-    ASSERT(mc_id_make(5, 9) == -1);
+    ASSERT(mc_id_make(0, 9) == 9);
+    ASSERT(mc_id_make(5, 9) == ((5 << 4) | 9));
+    ASSERT(mc_id_make(29, 9) == ((29 << 4) | 9));
+    ASSERT(mc_id_make(30, 9) == -1);
+    ASSERT(mc_id_make(127, 9) == -1);
     return 0;
 }
 
@@ -138,7 +140,7 @@ static int test_i7_decoder_entities(void) {
     ASSERT(mc_id_board(mc_id_make(5, MC_TYPE_VERSION_RSP)) == 5);
     ASSERT(mc_id_board(mc_id_make(5, MC_TYPE_HEALTH)) == 5);
     ASSERT(mc_id_board(motor_id) == -1);
-    ASSERT(mc_id_board(mc_id_make(5, 9)) == -1);
+    ASSERT(mc_id_board(mc_id_make(5, MC_TYPE_MISS)) == 5);
     ASSERT(mc_id_node(board_id) == 5);
     return 0;
 }

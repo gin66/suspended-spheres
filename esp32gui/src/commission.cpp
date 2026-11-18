@@ -8,6 +8,7 @@
 
 #include "app_log.h"
 #include "motion_core.h"
+#include "show_core/show_core.h"
 
 namespace {
 
@@ -20,6 +21,7 @@ enum : int {
   kTypeParam = 6,
   kTypeFault = 7,
   kTypeDisc = 8,
+  kTypeMiss = MC_TYPE_MISS,
   kTypeAssign = 10,
   kTypeAsk = 11,
   kTypeVersionReq = MC_TYPE_VERSION_REQ,
@@ -342,6 +344,36 @@ void handle_status(const ss_can_frame_t *frame) {
   }
 }
 
+void handle_miss(const ss_can_frame_t *frame) {
+  const int board_id = mc_id_field((int)frame->id);
+  if (board_id < 0 || board_id >= SS_MAX_BOARDS || frame->len != 8) return;
+
+  uint16_t mask[MC_AXES_PER_NODE];
+  uint8_t base = 0, counter = 0, flags = 0;
+  if (show_miss_unpack(frame->data, mask, &base, &counter, &flags) != 0)
+    return;
+
+  portENTER_CRITICAL(&s_lock);
+  s_stats.miss_reports++;
+  const int idx = find_board_locked(board_id);
+  if (idx >= 0) {
+    ss_node_t *node = &s_nodes[idx];
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) node->miss_mask[i] = mask[i];
+    node->miss_base = base;
+    node->miss_counter = counter;
+    node->miss_reports++;
+  }
+  portEXIT_CRITICAL(&s_lock);
+
+  /* Resend is wired once the send-ahead window exists; log misses now. */
+  if (flags & 0x01u) {
+    SS_LOGW("commission",
+            "MISS board %d base=%u ctr=%u %03x %03x %03x %03x", board_id,
+            (unsigned)base, (unsigned)counter, (unsigned)mask[0],
+            (unsigned)mask[1], (unsigned)mask[2], (unsigned)mask[3]);
+  }
+}
+
 void handle_health(const ss_can_frame_t *frame) {
   const int board_id = mc_id_field((int)frame->id);
   if (board_id < 0 || board_id >= SS_MAX_BOARDS || frame->len != 8) return;
@@ -543,6 +575,9 @@ void commission_on_frame(const ss_can_frame_t *frame, void *ctx) {
       break;
     case kTypeHealth:
       handle_health(frame);
+      break;
+    case kTypeMiss:
+      handle_miss(frame);
       break;
     case kTypeFault:
       SS_LOGW("commission", "fault frame id=0x%03lx board=%d",

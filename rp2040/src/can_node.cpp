@@ -140,7 +140,7 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
 
         /* Drop the type-0 traffic of the other 119 positions here, before the
          * queue: the node hears every motion frame on the bus. */
-        if (frame_type == kParameter) return;
+        if (frame_type == kParameter || frame_type == kMiss) return;
         if (frame_type == kMotion) {
             const int f = (int)field(id);
             bool owned = false;

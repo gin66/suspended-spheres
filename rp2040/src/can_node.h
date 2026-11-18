@@ -18,6 +18,7 @@ enum Type : uint8_t {
     kParameter = 6,
     kFault = 7,
     kDisc = 8,
+    kMiss = 9,
     kAssign = 10,
     kAsk = 11,
     kVersionReq = 12,

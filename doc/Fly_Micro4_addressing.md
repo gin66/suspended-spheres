@@ -157,7 +157,7 @@ Four identifiers are reserved for Katapult and are never a legal show frame.
 | 6 | parameter; sub-command 1 is `POSMAP` (motor 0–3 → grid position) |
 | 7 | fault / E-stop |
 | 8 | `DISC` — unidentified board, payload is the 6-byte UUID plus two zero bytes |
-| 9 | reserved (was `HELLO`) |
+| 9 | `MISS` — node → master missing-frame report; 8-byte `show_miss` record, field is the answering board ID |
 | 10 | `ASSIGN` — payload is the UUID plus two zero bytes, field is the board ID |
 | 11 | `ASK` — master asks unidentified boards to advertise |
 | 12 | `VERSION_REQ` — field is a board ID or 127 for every board |
@@ -169,7 +169,8 @@ The 7-bit field is a motor field, a board ID, 127, or zero. The type says which:
 | Types | Field |
 |-------|--------|
 | 0 (motion) | position field from §2: `0–62` and `64–120`, i.e. grid position 0–119 with 63 skipped. Field 63 and fields `121–127` are rejected |
-| 1, 9 | reserved; reject |
+| 1 | reserved; reject |
+| 9 (`MISS`) | the answering board ID, 0–29 |
 | 2 (sync), 8 (`DISC`), 11 (`ASK`) | 0 |
 | 3–7 (status, command, home, parameter, fault) | board ID 0–29, or 127 for every board |
 | 10 (`ASSIGN`) | the board ID being given, 0–29 |
@@ -196,7 +197,11 @@ The 7-bit field is a motor field, a board ID, 127, or zero. The type says which:
 - Identifiers `0x1E8`, `0x1E9`, `0x3F0`, and `0x3F1` are dropped even if a
   later type code would have produced them.
 - Types 12 and 13 are the version query and response; type 14 is the periodic
-  health record. Type 15 remains reserved.
+  health record; type 9 is the node → master missing-frame report. Type 15
+  remains reserved.
+- Type 9 (`MISS`) is node → master only. The board sends one 8-byte record
+  after every 10 windows (4 motors × 10 received bits, plus base, counter and
+  flags); nodes ignore received type-9 frames.
 - Type 14 (`HEALTH`) is node → master only. The board sends it at 1 Hz with a
   `33 ms × board_id` phase offset after it has a board ID; it ignores received
   type-14 frames. The payload is in `motion_streaming_whitepaper.md` §4.5.

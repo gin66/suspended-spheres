@@ -34,10 +34,11 @@ tests pass.
 
 ## Protocol
 
-- [~] Miss report: `show_miss_t` with 4 × 10-bit masks plus base, counter
-      and flags in one 8-byte frame (`show_miss_add/due/pack/unpack`), test
-      S17. Remaining: node records per-window receipt and sends every 10
-      windows; panel decodes and resends clear bits. Cost ≈ 1.3 %.
+- [~] Miss report: 8-byte pack/unpack (S17); type 9 `MISS` allocated
+      (`Fly_Micro4_addressing.md`); the Fly records per-window receipt and
+      sends every 10 windows; the panel decodes it into `ss_node_t.miss_*`
+      and logs misses. Remaining: panel resend (needs the send-ahead window).
+      Cost ≈ 1.3 %.
 - [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
 - [ ] Configurable master→node lookahead: 1 s start, 5 s cap. Motion frames
       and their window timing are buffered seconds ahead; a dedicated

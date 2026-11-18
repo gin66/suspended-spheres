@@ -291,6 +291,10 @@ int mc_unpack_param_drum(const uint8_t buf[8], int len,
  * little-endian:
  *   [0] major  [1] minor  [2] patch  [3] flags  [4..7] build (u32)
  * flags bit 0 means a dirty working tree. */
+/* Missing-frame report, node → master.  Field is the answering board 0…29;
+ * payload is the 8-byte show_miss report. */
+#define MC_TYPE_MISS         9
+
 #define MC_TYPE_VERSION_REQ  12
 #define MC_TYPE_VERSION_RSP  13
 #define MC_VERSION_FLAG_DIRTY (1u << 0)

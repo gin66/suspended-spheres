@@ -84,8 +84,8 @@ int mc_id_make(int field, int type) {
                    ? ((field << 4) | type) : -1;
     case 8:   /* DISC: field 0 only (I5) */
         return (field == 0) ? 8 : -1;
-    case 9:   /* reserved (I5) */
-        return -1;
+    case 9:   /* MISS report: board 0…29 (node → master) */
+        return (field <= 29) ? ((field << 4) | type) : -1;
     case 10:  /* ASSIGN: board 0…29 (I5) */
         return (field <= 29) ? ((field << 4) | 10) : -1;
     case 11:  /* ASK: field 0 only (I5) */
@@ -132,7 +132,7 @@ int mc_id_board(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return -1;
     int type = mc_id_type(id);
-    if ((type >= 3 && type <= 7) || type == 10 ||
+    if ((type >= 3 && type <= 7) || type == 9 || type == 10 ||
         (type >= 12 && type <= 14))
         return mc_id_field(id);
     return -1;
