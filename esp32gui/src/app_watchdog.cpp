@@ -26,6 +26,10 @@ uint32_t s_started_ms;
 bool s_can_expected;
 
 void raise_hold(const char *reason) {
+  /* The poll runs every few ms while a condition stays true. Fire the log and
+   * the hold callback once per episode; the callback stops the fleet, and
+   * repeating it would broadcast a STOP frame on every loop. */
+  if (s_status.safe_hold) return;
   s_status.safe_hold = true;
   s_status.safe_hold_count++;
   std::snprintf(s_status.hold_reason, sizeof(s_status.hold_reason), "%s",
