@@ -103,6 +103,17 @@ void send_stop(void) {
   if (can_transport_running()) commission_stop_all();
 }
 
+/* Operational stop: broadcast STOP, then wait briefly for the nodes' status
+ * frames to report idle.  The hardwired E-stop remains the safety function. */
+void stop_and_confirm(void) {
+  send_stop();
+  for (int i = 0; i < 100; ++i) {
+    if (commission_all_stopped()) return;
+    vTaskDelay(pdMS_TO_TICKS(1));
+  }
+  SS_LOGW("show", "STOP not confirmed by every node");
+}
+
 bool load_file(const char *path, const char *name, char *error,
                size_t error_cap) {
   FILE *f = std::fopen(path, "rb");
@@ -234,7 +245,7 @@ void play_step(void) {
      * already sent ahead are discarded by this STOP and re-sent on resume. */
     if (now < s_pause_at_us) return;
     s_pause_pending = false;
-    send_stop();
+    stop_and_confirm();
     portENTER_CRITICAL(&s_lock);
     s_status.state = SS_SHOW_PAUSED;
     s_status.elapsed_ms = (uint32_t)((int64_t)s_next_window * s_window_us / 1000);
@@ -387,7 +398,7 @@ void handle_command(const ShowCommand &cmd) {
       }
       break;
     case kCmdStop:
-      send_stop();
+      stop_and_confirm();
       release_buffer();
       s_finish_at_us = 0;
       s_pause_pending = false;

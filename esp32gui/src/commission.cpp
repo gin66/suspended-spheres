@@ -531,6 +531,20 @@ bool commission_any_fault(void) {
   return fault;
 }
 
+bool commission_all_stopped(void) {
+  bool stopped = true;
+  portENTER_CRITICAL(&s_lock);
+  for (int i = 0; i < s_count; ++i) {
+    if (!s_nodes[i].used || !s_nodes[i].status_seen) continue;
+    if (s_nodes[i].state != MC_STATUS_IDLE) {
+      stopped = false;
+      break;
+    }
+  }
+  portEXIT_CRITICAL(&s_lock);
+  return stopped;
+}
+
 void commission_sync_posmaps(void) {
   int ids[SS_MAX_BOARDS];
   uint8_t uuids[SS_MAX_BOARDS][SS_UUID_LEN];

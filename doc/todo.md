@@ -46,7 +46,9 @@ tests pass.
       (window, position) frames whose sync has not gone out. On resume the
       first partial group is dropped by both sides; full groups align.
       Docs: §4.5. Node send and panel resend compile in rp2040/esp32usb.
-- [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
+- [x] Pause/stop acknowledgement: after the STOP broadcast the panel waits up
+      to 100 ms for every reported node to be idle (`commission_all_stopped`);
+      offline nodes are ignored. The hardwired E-stop remains the safety path.
 - [~] Send-ahead: both sides DONE. Node: 256-deep ordered queue, tag match
       at the on-time sync (look-ahead ≈ 7.7 s at 30 ms). Panel: window W
       frames at T_W − 1 s, sync at T_W − 20 ms; resume re-sends the buffer.

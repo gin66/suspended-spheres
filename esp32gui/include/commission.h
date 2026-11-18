@@ -143,6 +143,10 @@ void commission_sync_posmaps(void);
  * ball. */
 bool commission_any_fault(void);
 
+/* True when every node that has reported a status is idle (no show motion).
+ * Used to confirm an operational STOP; offline nodes are ignored. */
+bool commission_all_stopped(void);
+
 bool commission_stop_all(void);
 
 /* Commissioning cascade: requires every grid position to be assigned. Rows
