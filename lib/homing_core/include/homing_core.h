@@ -25,7 +25,7 @@ enum class Action : uint8_t {
 };
 
 struct Params {
-    int32_t min_travel_steps;
+    int32_t min_travel_steps;  // legacy; the accept no longer uses it
     int32_t max_travel_steps;
     uint32_t timeout_ms;
     uint32_t stall_hold_ms;
@@ -38,6 +38,7 @@ struct Params {
 struct State {
     uint32_t last_ms;
     uint32_t diag_since_ms;
+    uint32_t stall_ms;   // accumulated usable DIAG time since reset
     uint32_t free_ms;
     uint32_t last_progress_ms;
     int32_t last_traveled;

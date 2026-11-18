@@ -118,14 +118,57 @@ static int test_hc8_early_diag_raises_current(void) {
     return 0;
 }
 
-static int test_hc9_early_diag_at_run_current_faults(void) {
+static int test_hc9_early_diag_at_run_current_accepts(void) {
+    /* Starting on the top stop is a valid reference for the doubled drive:
+       a sustained stall present from the start is the stop, not a fault. */
     homing_core::State s;
     homing_core::reset(&s, 0);
     Action a = Action::Continue;
     for (uint32_t t = 1; t <= 600; ++t) {
         a = step(&s, t, 0, true, 300, 300);
     }
-    ASSERT(a == Action::FaultEarly);
+    ASSERT(a == Action::Accept);
+    return 0;
+}
+
+static int test_hc15_intermittent_start_stall_accepts(void) {
+    /* The stop SG is not bit-perfect; a sustained majority is enough. */
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    Action a = Action::Continue;
+    for (uint32_t t = 1; t <= 640; ++t) {
+        const bool diag = ((t / 20u) % 5u) < 3u; /* 60 % duty */
+        a = step(&s, t, 0, diag, 300, 300);
+    }
+    ASSERT(a == Action::Accept);
+    return 0;
+}
+
+static int test_hc17_stall_below_min_travel_after_free_accepts(void) {
+    /* Close to the top: the axis runs free for >1 s, then meets the stop
+       before the old five-turn minimum. It must accept, not grind. */
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    for (uint32_t t = 1; t <= 1200; ++t) {
+        ASSERT(step(&s, t, 100, false) == Action::Continue);
+    }
+    Action a = Action::Continue;
+    for (uint32_t t = 1201; t <= 1250; ++t) {
+        a = step(&s, t, 100, true, 300, 300);
+    }
+    ASSERT(a == Action::Accept);
+    return 0;
+}
+
+static int test_hc16_brief_start_stall_is_not_a_stop(void) {
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    Action a = Action::Continue;
+    for (uint32_t t = 1; t <= 600; ++t) {
+        const bool diag = ((t / 20u) % 10u) < 3u; /* 30 % duty */
+        a = step(&s, t, 0, diag, 300, 300);
+    }
+    ASSERT(a != Action::Accept);
     return 0;
 }
 
@@ -176,8 +219,11 @@ static int reg_hc5 = add_test("HC5", test_hc5_timeout);
 static int reg_hc6 = add_test("HC6", test_hc6_accept_after_free_and_travel);
 static int reg_hc7 = add_test("HC7", test_hc7_short_diag_ignored);
 static int reg_hc8 = add_test("HC8", test_hc8_early_diag_raises_current);
-static int reg_hc9 = add_test("HC9", test_hc9_early_diag_at_run_current_faults);
+static int reg_hc9 = add_test("HC9", test_hc9_early_diag_at_run_current_accepts);
 static int reg_hc10 = add_test("HC10", test_hc10_free_time_only_while_diag_low);
+static int reg_hc15 = add_test("HC15", test_hc15_intermittent_start_stall_accepts);
+static int reg_hc16 = add_test("HC16", test_hc16_brief_start_stall_is_not_a_stop);
+static int reg_hc17 = add_test("HC17", test_hc17_stall_below_min_travel_after_free_accepts);
 static int reg_hc11 = add_test("HC11", test_hc11_brief_stop_is_not_a_fault);
 static int reg_hc12 = add_test("HC12", test_hc12_decel_zone_ignores_diag);
 

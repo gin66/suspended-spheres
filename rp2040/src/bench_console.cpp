@@ -105,6 +105,7 @@ void print_help() {
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
     Serial.println("  home <axis> [ma] [hz] [sg] StallGuard homing to the upper stop");
     Serial.println("  home stop                  cancel homing");
+    Serial.println("  span <axis> <turns>        homing span, endstop to endstop; 0 = default");
     Serial.println("  move <axis> <steps> <hz>   finite move (requires enable)");
     Serial.println("  run <axis> <hz> [0|1]      continuous, 1 = forward (requires enable)");
     Serial.println("  stop [axis]");
@@ -449,6 +450,40 @@ bool homing_locked_command(const char* command) {
            strcmp(command, "reinit") == 0;
 }
 
+void command_span(int argc, char** argv) {
+    if (argc < 2) {
+        for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+            Serial.print("span tmc");
+            Serial.print(i);
+            Serial.print("@");
+            Serial.print(i);
+            Serial.print(" turns=");
+            Serial.println(homing::spanTurns(i));
+        }
+        return;
+    }
+    uint8_t axis = 0;
+    uint32_t turns = 0;
+    if (!parse_axis(argv[1], &axis)) {
+        Serial.println("bad axis");
+        return;
+    }
+    if (argc < 3 || !parse_u32(argv[2], &turns) || turns > 4095u) {
+        Serial.println("usage: span <axis> <turns 0..4095>");
+        return;
+    }
+    if (!homing::setSpanTurns(axis, (uint16_t)turns)) {
+        Serial.println("bad axis");
+        return;
+    }
+    Serial.print("span tmc");
+    Serial.print(axis);
+    Serial.print("@");
+    Serial.print(axis);
+    Serial.print(" turns=");
+    Serial.println(homing::spanTurns(axis));
+}
+
 void command_home(int argc, char** argv) {
     if (argc < 2) {
         homing::printState();
@@ -728,6 +763,8 @@ void execute(char* line) {
         command_idle(argc, argv);
     } else if (strcmp(command, "raw") == 0) {
         command_raw(argc, argv);
+    } else if (strcmp(command, "span") == 0) {
+        command_span(argc, argv);
     } else if (strcmp(command, "home") == 0) {
         command_home(argc, argv);
     } else if (strcmp(command, "accel") == 0) {

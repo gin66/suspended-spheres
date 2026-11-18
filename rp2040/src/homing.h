@@ -32,8 +32,8 @@ struct Config {
     uint8_t  sgthrs = 15;         // threshold 30; lift SG >50, top press 2-24
     uint32_t speed_hz = 2000;     // 78 mm/s: SG amplitude and spot the top
     uint32_t accel_hz2 = 2000;    // reach 2000 step/s in 1 s
-    int32_t  min_travel_steps = 16000;  // 5 turns; reject lift SG glitches
-    int32_t  max_travel_steps = 70400;  // 22 turns / 2.76 m finite search cap
+    int32_t  min_travel_steps = 16000;  // retired; accept is gated by min_free_ms
+    int32_t  max_travel_steps = 128000; // 40 turns; N = 2L/C on the doubled drive
     int32_t  backoff_steps = 3200;      // one turn / 126 mm below the stop
     uint32_t settle_ms = 2500;          // ignore SG during the spin-up ramp
     uint32_t stall_hold_ms = 0;         // stop on the first accepted assert
@@ -44,6 +44,11 @@ struct Config {
 
 const Config& defaults();
 void setDefaults(const Config& config);
+
+/* Per-axis measured endstop-to-endstop span in spool rotations. 0 uses the
+ * default cap. The homing cap and timeout are derived from it. */
+bool setSpanTurns(uint8_t axis, uint16_t turns);
+uint16_t spanTurns(uint8_t axis);
 
 // Queue mask (bit 0 = axis 0). Returns false if busy, the mask is empty, or an
 // axis is not ready/running. `override` may be null.

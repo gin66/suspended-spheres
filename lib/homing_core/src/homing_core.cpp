@@ -5,6 +5,7 @@ namespace homing_core {
 void reset(State* state, uint32_t now_ms) {
     state->last_ms = now_ms;
     state->diag_since_ms = 0;
+    state->stall_ms = 0;
     state->free_ms = 0;
     state->last_progress_ms = now_ms;
     state->last_traveled = 0;
@@ -42,6 +43,8 @@ Action step(const Params& p, State* s, uint32_t now_ms, uint32_t elapsed_ms,
         s->diag_seen = false;
         return Action::Continue;
     }
+    s->stall_ms += dt_ms;
+
     if (!s->diag_seen) {
         s->diag_seen = true;
         s->diag_since_ms = now_ms;
@@ -50,7 +53,23 @@ Action step(const Params& p, State* s, uint32_t now_ms, uint32_t elapsed_ms,
     if ((uint32_t)(now_ms - s->diag_since_ms) < p.stall_hold_ms) {
         return Action::Continue;
     }
-    if (traveled >= p.min_travel_steps && s->free_ms >= p.min_free_ms) {
+    /* A doubled drive can start already on the top stop. In that case the
+     * first stall is the reference, not a lift glitch: accept it once it has
+     * been present for a sustained share of the search. Raise the current
+     * first when the search started below the run current. The caller keeps
+     * checking DRV_STATUS, so a real driver fault still faults the search. */
+    if (elapsed_ms >= p.immediate_hold_ms &&
+        s->stall_ms * 2u >= elapsed_ms) {
+        if (current_ma < run_ma) {
+            return Action::RaiseCurrent;
+        }
+        return Action::Accept;
+    }
+    /* A stall after at least min_free_ms of stall-free running is the stop,
+     * wherever it occurs. The old min_travel_steps gate pushed into a stop
+     * that was reached before five turns, which is exactly the normal case
+     * for a doubled drive homed from close to the top. */
+    if (s->free_ms >= p.min_free_ms) {
         return Action::Accept;
     }
     if ((uint32_t)(now_ms - s->diag_since_ms) < p.immediate_hold_ms) {

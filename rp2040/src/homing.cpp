@@ -45,6 +45,11 @@ uint32_t s_normal_tcoolthrs = 0;
 
 uint16_t s_current_ma = 0;
 int32_t s_search_cap = 0;
+uint32_t s_search_timeout_ms = 0;
+/* Measured endstop-to-endstop span per axis, in spool rotations. 0 = use the
+ * default cap. The panel sends it after the span test; the bench console can
+ * set it directly. */
+uint16_t s_span_turns[tmc2209::kDriverCount] = {0};
 int32_t s_home_steps = 0;
 uint32_t s_start_ms = 0;
 uint32_t s_next_log_ms = 0;
@@ -202,6 +207,18 @@ void beginAxis(uint8_t axis) {
     tmc2209::clearDiagEvents();
 
     s_search_cap = s_config.max_travel_steps;
+    s_search_timeout_ms = s_config.timeout_ms;
+    if (axis < tmc2209::kDriverCount && s_span_turns[axis] > 0) {
+        /* The doubled drive needs up to N rotations from any start; one turn
+         * of margin, then derive the timeout from the search speed. */
+        const int64_t steps =
+            (int64_t)(s_span_turns[axis] + 1u) * 3200;
+        if (steps > 0 && steps <= INT32_MAX) {
+            s_search_cap = (int32_t)steps;
+            s_search_timeout_ms =
+                (uint32_t)((steps * 1000) / s_config.speed_hz) + 10000u;
+        }
+    }
     s_start_ms = millis();
     s_next_log_ms = s_start_ms + 500;
     s_last_sg_ms = s_start_ms;
@@ -220,7 +237,9 @@ void beginAxis(uint8_t axis) {
     Serial.print(" sgthrs=");
     Serial.print(s_config.sgthrs);
     Serial.print(" cap=");
-    Serial.println(s_config.max_travel_steps);
+    Serial.print(s_search_cap);
+    Serial.print(" timeout=");
+    Serial.println(s_search_timeout_ms);
 
     // A finite move, not a continuous run: the PIO stops at the travel cap
     // even if the CPU wedges. Detection normally stops it much earlier.
@@ -249,7 +268,7 @@ homing_core::Params params() {
     homing_core::Params p;
     p.min_travel_steps = s_config.min_travel_steps;
     p.max_travel_steps = s_search_cap;
-    p.timeout_ms = s_config.timeout_ms;
+    p.timeout_ms = s_search_timeout_ms;
     p.stall_hold_ms = s_config.stall_hold_ms;
     p.immediate_hold_ms = s_config.immediate_hold_ms;
     p.min_free_ms = s_config.min_free_ms;
@@ -341,6 +360,18 @@ const Config& defaults() {
 
 void setDefaults(const Config& config) {
     s_defaults = config;
+}
+
+bool setSpanTurns(uint8_t axis, uint16_t turns) {
+    if (axis >= tmc2209::kDriverCount) {
+        return false;
+    }
+    s_span_turns[axis] = turns;
+    return true;
+}
+
+uint16_t spanTurns(uint8_t axis) {
+    return axis < tmc2209::kDriverCount ? s_span_turns[axis] : 0;
 }
 
 bool start(uint8_t axis_mask, const Config* override_config) {
