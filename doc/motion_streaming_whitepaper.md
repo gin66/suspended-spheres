@@ -432,19 +432,18 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   four position fields. The master re-sends it after `ASSIGN`, after a
   mapping change and before a show; a node that lost power gets it again
   through the ASK/DISC/ASSIGN cycle.
-- **Parameter / DRUM** (master → node, type 6, field = board 0–29 or 127).
+- **Parameter / DRUM** (master → node, type 6, board 0–29 or 31).
   Payload byte 0 is the sub-command; 2 is `DRUM`, the per-axis drum
-  circumference in 0.1 mm (0 = firmware default). Two frames carry the four
-  axes; byte 1 is the base axis:
+  circumference in 0.1 mm (0 = firmware default) in one frame. Bytes 1–6
+  are four 12-bit values, axis 0–3, LSB-first (max 409.5 mm); byte 7 is 0:
 
   | Offset | Type | Field |
   |--------|------|--------|
   | 0 | `uint8` | `2` = `DRUM` |
-  | 1 | `uint8` | base axis, `0` or `3` |
-  | 2–7 (frame 0) | `uint16` × 3 | circumference for axes 0, 1, 2 |
-  | 2–3 (frame 1) | `uint16` | circumference for axis 3 |
+  | 1–6 | 48 bits | circumference axes 0, 1, 2, 3 at 12 bits each, LSB-first |
+  | 7 | `uint8` | reserved, 0 |
 
-  The node converts the circumference to steps/mm and applies it to that
+  The node converts each circumference to steps/mm and applies it to that
   axis. The value is RAM-only; the master re-sends it after a reboot.
 - **Status** (node → master, 1 Hz, plus immediately on a state or fault
   change). One 8-byte frame, type 3, little-endian:
@@ -460,7 +459,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   On request or on failure, a separate command response carries per-ball
   position and velocity (`FR-MON-001`). The status frame never does.
 - **Health / temperature** (node → master, 1 Hz). One 8-byte frame, type 14,
-  field = the answering board ID (0–29; field 127 is invalid). Little-endian:
+  board = the answering board ID (0–29; board 31 is invalid). Little-endian:
 
   | Offset | Type | Field |
   |--------|------|--------|
@@ -499,7 +498,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   bit 3 from the TMC2209 UART driver (§5.6.1). `DRV_STATUS` is read at boot
   and on a DIAG change, not periodically during motion.
 - **Version query / response** (types 12/13). The master sends an 8-byte
-  `VERSION_REQ` of zeros to field 127 (every board) or to one board. Each
+  `VERSION_REQ` of zeros to board 31 (every board) or to one board. Each
   board answers `VERSION_RSP` in the same 8-byte layout, little-endian:
 
   | Offset | Type | Field |
@@ -525,9 +524,9 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   | 6 | `uint8` | `seq` |
   | 7 | `uint8` | reserved, 0 |
 
-  Field 127 addresses every board; a single board ID addresses one. `0x7F`
+  Board 31 addresses every board; a single board ID addresses one. `0x7F`
   is re-identify: the board stops its axes, drops its RAM board ID and
-  answers the next `ASK`. A stop on field 127 with mask `0x0F` is the
+  answers the next `ASK`. A stop on board 31 with mask `0x0F` is the
   operational stop. Action 4 (`ENTER_BOOTLOADER`) is sent to one board ID
   only and is never broadcast (`katapult_whitepaper.md` §6.2).
 - **Home** (master → node, type 5, field = board ID). One 8-byte frame:

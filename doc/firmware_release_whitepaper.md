@@ -757,7 +757,7 @@ The rest is RAM.
 
 ### 4.4 Acquiring versions
 
-`QUERY ALL` sends `VERSION_REQ` (type 12) to field 127. Each board answers
+`QUERY ALL` sends `VERSION_REQ` (type 12) to board 31. Each board answers
 `VERSION_RSP` (type 13) after `1 ms × (board_id mod 10)`, as in
 `motion_streaming_whitepaper.md` §4.5. The panel:
 
@@ -925,7 +925,7 @@ page.
 - One board at a time. One yellow tile. No second data pair and no
   interleaved blocks.
 - `QUERY_UNASSIGNED` stays the single-board bench query from §2.2.
-- `ENTER_BOOTLOADER` goes to one board ID. It is never sent to field 127.
+- `ENTER_BOOTLOADER` goes to one board ID. It is never sent to board 31.
 - After `COMPLETE` the board boots with no board ID. The panel `ASSIGN`s
   the UUID from that tile so the motor fields stay put.
 - A failed board is reported on its tile and the queue stops. Later tiles
@@ -966,7 +966,7 @@ verification and rollback; this procedure does that without removing a board.
 | Area | Work |
 |------|------|
 | `lib/motion_core` | Skip motor field 63 and carry the 6-byte UUID, as `Fly_Micro4_addressing.md` §1 and `katapult_whitepaper.md` §9 already require. The code and `ss_config_t` version 1 still store the 8-byte flash id. |
-| `lib/motion_core` | Accept `COMMAND` action 4 and reject it on field 127. Add that row to `motion_streaming_whitepaper.md` §4.5 in the same change. `motion_core` currently accepts only up, down, stop and re-identify. The reset sequence stays `katapult_whitepaper.md` §6.2. |
+| `lib/motion_core` | Accept `COMMAND` action 4 and reject it on board 31. Add that row to `motion_streaming_whitepaper.md` §4.5 in the same change. `motion_core` currently accepts only up, down, stop and re-identify. The reset sequence stays `katapult_whitepaper.md` §6.2. |
 | `lib/release_core` | Tag parse, filename, canonical manifest, SHA-256, monotonic build id. Linked by the packer and by the panel. |
 | `lib/fleet_core` | Outdated set, one-board Katapult queue, and the tile colour for each board. No sockets and no wall clock. |
 | `rp2040/` | Answer `VERSION_REQ`. Enter Katapult on action 4. The image it boots is the Katapult payload at `0x10004000`. |

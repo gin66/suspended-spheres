@@ -65,38 +65,43 @@ int mc_motor_field_valid(int field) {
             field != MC_MOTOR_FIELD_SKIP) ? 1 : 0;
 }
 
+/* Identifier map (Fly_Micro4_addressing.md §4):
+ *   bit 10 = 1  motion:  [9:3] motor field  [2:0] window  (1024 ids)
+ *   bit 10 = 0  control: [9:6] type  [5:1] board  [0]=0   (1024 ids)
+ * Katapult's 0x1E8/0x1E9 decode to the reserved type 7 and 0x3F0/0x3F1 to
+ * type 15, so they stay illegal. */
+int mc_id_motion(int field, int window) {
+    if (!mc_motor_field_valid(field))
+        return -1;
+    if (window < 0 || window > MC_WINDOW_MAX)
+        return -1;
+    return MC_MOTION_BIT | (field << 3) | window;
+}
+
 int mc_id_make(int field, int type) {
-    if (field < 0 || field > 127)
+    if (type == 0) {                     /* motion, window 0 */
+        return mc_id_motion(field, 0);
+    }
+    if (field < 0 || field > MC_BOARD_ALL)
         return -1;
     switch (type) {
-    case 0:   /* motion: motor fields 0…62 and 64…120 (I2) */
-        return mc_motor_field_valid(field) ? ((field << 4) | type) : -1;
-    case 1:   /* reserved; reject (I2) */
-        return -1;
-    case 2:   /* sync: field 0 only (I3) */
-        return (field == 0) ? 2 : -1;
+    case 2:   /* sync: broadcast, canonical board 0 */
+    case 8:   /* DISC: broadcast */
+    case 11:  /* ASK: broadcast */
+        return (field == 0) ? (type << 6) : -1;
     case 3:
     case 4:
     case 5:
-    case 6:
-    case 7:   /* board frames: board 0…29, or 127 for all (I4) */
+    case 6:   /* board frames, or 31 for all */
+    case 12:  /* VERSION_REQ: board 0…29, or 31 for all */
         return (field <= 29 || field == MC_BOARD_ALL)
-                   ? ((field << 4) | type) : -1;
-    case 8:   /* DISC: field 0 only (I5) */
-        return (field == 0) ? 8 : -1;
-    case 9:   /* MISS report: board 0…29 (node → master) */
-        return (field <= 29) ? ((field << 4) | type) : -1;
-    case 10:  /* ASSIGN: board 0…29 (I5) */
-        return (field <= 29) ? ((field << 4) | 10) : -1;
-    case 11:  /* ASK: field 0 only (I5) */
-        return (field == 0) ? 11 : -1;
-    case 12:  /* VERSION_REQ: board 0…29, or 127 for all */
-    case 13:  /* VERSION_RSP: board 0…29 */
-        return (field <= 29 || field == MC_BOARD_ALL)
-                   ? ((field << 4) | type) : -1;
-    case 14:  /* HEALTH: board 0…29; 127 is not valid */
-        return (field <= 29) ? ((field << 4) | type) : -1;
-    default:  /* type 15 reserved */
+                   ? ((type << 6) | (field << 1)) : -1;
+    case 9:   /* MISS: node → master, board only */
+    case 10:  /* ASSIGN: board only */
+    case 13:  /* VERSION_RSP: board only */
+    case 14:  /* HEALTH: board only */
+        return (field <= 29) ? ((type << 6) | (field << 1)) : -1;
+    default:  /* 0, 1, 7 and 15 reserved */
         return -1;
     }
 }
@@ -104,19 +109,54 @@ int mc_id_make(int field, int type) {
 int mc_id_valid(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return 0;
-    return mc_id_make(mc_id_field(id), mc_id_type(id)) == id ? 1 : 0;
+    if (id & MC_MOTION_BIT) {
+        const int field = (id >> 3) & 0x7F;
+        return mc_motor_field_valid(field) ? 1 : 0;
+    }
+    if (id & 1) return 0;                /* control bit 0 must be 0 */
+    const int type = (id >> 6) & 0x0F;
+    const int board = (id >> 1) & 0x1F;
+    switch (type) {
+    case 2:
+    case 8:
+    case 11:
+        return (board == 0) ? 1 : 0;
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 12:
+        return (board <= 29 || board == MC_BOARD_ALL) ? 1 : 0;
+    case 9:
+    case 10:
+    case 13:
+    case 14:
+        return (board <= 29) ? 1 : 0;
+    default:
+        return 0;
+    }
 }
 
 int mc_id_field(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return -1;
-    return (id >> 4) & 0x7F;
+    if (id & MC_MOTION_BIT)
+        return (id >> 3) & 0x7F;
+    return (id >> 1) & 0x1F;
 }
 
 int mc_id_type(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return -1;
-    return id & 0x0F;
+    if (id & MC_MOTION_BIT)
+        return 0;
+    return (id >> 6) & 0x0F;
+}
+
+int mc_id_window(int id) {
+    if (id < 0 || id > MC_ID_MAX || (id & MC_MOTION_BIT) == 0)
+        return -1;
+    return id & MC_WINDOW_MAX;
 }
 
 int mc_id_motor(int id) {
@@ -132,7 +172,7 @@ int mc_id_board(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return -1;
     int type = mc_id_type(id);
-    if ((type >= 3 && type <= 7) || type == 9 || type == 10 ||
+    if ((type >= 3 && type <= 6) || type == 9 || type == 10 ||
         (type >= 12 && type <= 14))
         return mc_id_field(id);
     return -1;
@@ -172,14 +212,12 @@ int mc_board_accepts_id(int board, int id) {
     if (type == 0)                           /* motion for own motors */
         return mc_board_owns_motor(board, field);
     if (type == 2 || type == 8 || type == 11)
-        return field == 0 ? 1 : 0;           /* system broadcasts */
-    if (type >= 3 && type <= 7)
-        return (field == board || field == MC_BOARD_ALL) ? 1 : 0;
+        return 1;                            /* system broadcasts */
     if (type == 10)                          /* ASSIGN to this board */
         return field == board ? 1 : 0;
-    if (type == MC_TYPE_VERSION_REQ)
-        return (field == board || field == MC_BOARD_ALL) ? 1 : 0;
-    return 0;
+    if (type == 9 || type == 13 || type == 14)
+        return 0;                            /* node → master only */
+    return (field == board || field == MC_BOARD_ALL) ? 1 : 0;
 }
 
 int mc_node_first_motor(int node) {
@@ -471,21 +509,20 @@ int mc_unpack_param_posmap(const uint8_t buf[8], int len, mc_posmap_t *m) {
     return 0;
 }
 
-int mc_pack_param_drum(int frame,
-                       const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
+int mc_pack_param_drum(const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
                        uint8_t buf[8]) {
-    if (circumference_0p1mm == 0 || buf == 0 || frame < 0 || frame > 1)
+    if (circumference_0p1mm == 0 || buf == 0)
         return -1;
+    uint64_t v = 0;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+        if (circumference_0p1mm[i] > 0x0FFFu)
+            return -1;
+        v |= (uint64_t)(circumference_0p1mm[i] & 0x0FFFu) << (12 * i);
+    }
     for (int i = 0; i < 8; ++i) buf[i] = 0;
     buf[0] = MC_PARAM_DRUM;
-    if (frame == 0) {
-        buf[1] = 0;
-        for (int i = 0; i < MC_DRUM_FRAME_AXES; ++i)
-            put_u16le(buf + 2 + 2 * i, circumference_0p1mm[i]);
-    } else {
-        buf[1] = MC_DRUM_FRAME_AXES;
-        put_u16le(buf + 2, circumference_0p1mm[MC_DRUM_FRAME_AXES]);
-    }
+    for (int i = 0; i < 6; ++i)
+        buf[1 + i] = (uint8_t)((v >> (8 * i)) & 0xFFu);
     return 0;
 }
 
@@ -495,17 +532,12 @@ int mc_unpack_param_drum(const uint8_t buf[8], int len,
         return -1;
     if (buf[0] != MC_PARAM_DRUM)
         return -1;
-    const int base = buf[1];
-    if (base == 0) {
-        for (int i = 0; i < MC_DRUM_FRAME_AXES; ++i)
-            circumference_0p1mm[i] = get_u16le(buf + 2 + 2 * i);
-        return 0;
-    }
-    if (base == MC_DRUM_FRAME_AXES) {
-        circumference_0p1mm[MC_DRUM_FRAME_AXES] = get_u16le(buf + 2);
-        return 0;
-    }
-    return -1;
+    uint64_t v = 0;
+    for (int i = 0; i < 6; ++i)
+        v |= (uint64_t)buf[1 + i] << (8 * i);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i)
+        circumference_0p1mm[i] = (uint16_t)((v >> (12 * i)) & 0x0FFFu);
+    return 0;
 }
 
 int mc_pack_version_req(uint8_t buf[8]) {

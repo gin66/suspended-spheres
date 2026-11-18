@@ -92,7 +92,7 @@ file, the Python fixture, or the WASM build.
 
 **Progress note (2026-11-03, sixth slice).** §1–§12 are implemented and
 passing. The identifier rules match the volatile board-ID model:
-motor fields 0–119, board IDs 0–29, field 127 for all boards, and `ASK` /
+motor fields 0–119, board IDs 0–29, board 31 for all boards, and `ASK` /
 `DISC` / `ASSIGN`. P4–P8 lock the sync, status and discovery payloads.
 The host node double in `tests/node_sim.h` covers N1–N14 with
 `PlaybackClock`, and `tests/commission_sim.h` covers M1–M7. Pattern parse,
@@ -187,14 +187,15 @@ Whitepaper §3.2, §4.2, Appendix A.
 
 `Fly_Micro4_addressing.md` §2 and §4.
 
-- [x] **I1** `id = (field << 4) | type`, and `id` is in `0 … 0x7FF`. A
-  value above 0x7FF is rejected. There is no 29-bit encoder.
+- [x] **I1** Bit 10 splits the 11-bit space: `1` = motion (`field << 3 |
+  window`), `0` = control (`type << 6 | board << 1`). `id` is in
+  `0 … 0x7FF`; a value above 0x7FF is rejected. There is no 29-bit encoder.
 - [x] **I2** Type 0 carries a motor field in `0 … 62` and `64 … 120`.
   Motor 0 is legal. Type 1 is reserved and rejected. Field 63 (Katapult
   `0x3F0`) and fields `121 … 127` are rejected.
 - [x] **I3** Type 2 (sync) requires field 0.
-- [x] **I4** Types 3–7 carry a board ID in `0 … 29`, or 127 for every board.
-  Fields `30 … 126` are rejected. Field 0 is board 0.
+- [x] **I4** Types 3–6 carry a board ID in `0 … 29`, or 31 for every board.
+  Board 30 is rejected and board 0 is board 0. Type 7 is reserved.
 - [x] **I5** Types 8 (`DISC`) and 11 (`ASK`) require field 0. Type 10
   (`ASSIGN`) carries the new board ID in the field. Type 9 is rejected.
 - [x] **I6** Types 12 (`VERSION_REQ`) and 13 (`VERSION_RSP`) carry a board
@@ -257,10 +258,10 @@ Whitepaper §4.2, §4.3, §4.5. Addressing §3.
 - [x] **P12** The type-14 `HEALTH` payload is exactly 8 bytes: signed MCU
   temperature, `OTPW`/`OT` driver masks, DIAG mask, optional NTC
   temperatures, validity mask and sequence counter. Pack and unpack are
-  inverses; field 127 is not a valid health identifier.
+  inverses; board 31 is not a valid health identifier.
 - [x] **P13** The type-4 `COMMAND` payload is exactly 8 bytes:
   action, axis mask, `distance_mm`, `speed_mm_s`, sequence. Action `0x7F`
-  is the re-identify broadcast (field 127); pack and unpack accept it.
+  is the re-identify broadcast (board 31); pack and unpack accept it.
   Unknown actions and mask bits above 3 are rejected.
 - [x] **P14** The type-5 `HOME` payload is exactly 8 bytes and carries only
   the axis mask; bits above 3 are rejected.
@@ -585,8 +586,8 @@ tests are `tests/test_show.cpp`.
   exactly twice the default and calibration survives `mc_core_reset`.
 - [x] **S14** Drum circumference (0.1 mm) maps to Q16.16 steps/mm; 0 returns
   the default and out-of-range values return 0.
-- [x] **S15** Two `PARAM`/`DRUM` frames carry four circumferences and round
-  trip; a bad base axis or length is rejected.
+- [x] **S15** One `PARAM`/`DRUM` frame carries four 12-bit circumferences and
+  round trips; a value above 4095 and a short frame are rejected.
 - [x] **S16** One outlier sync moves the offset by at most 2 ms.
 - [x] **S17** The 8-byte miss report packs four 10-bit masks plus base,
   counter and flags and round trips.

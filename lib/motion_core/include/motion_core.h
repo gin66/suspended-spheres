@@ -49,8 +49,10 @@ int mc_um_in_range(int32_t um);
 /* ------------------------------------------------------------------ */
 
 #define MC_ID_MAX       0x7FF  /* 11-bit standard identifier only */
+#define MC_MOTION_BIT   0x400  /* bit 10: 1 = motion, 0 = control */
+#define MC_WINDOW_MAX   7      /* 3-bit send-ahead window tag     */
 #define MC_BOARD_COUNT  30     /* board IDs 0…29                 */
-#define MC_BOARD_ALL    127    /* broadcast on status/command    */
+#define MC_BOARD_ALL    31     /* broadcast on status/command    */
 #define MC_NODE_COUNT   30     /* legacy alias for MC_BOARD_COUNT */
 #define MC_AXES_PER_NODE 4
 
@@ -81,26 +83,35 @@ int mc_posmap_motor(const uint8_t position[MC_AXES_PER_NODE], int field);
  * must be unique. */
 int mc_posmap_valid(const uint8_t position[MC_AXES_PER_NODE]);
 
-/* id = (field << 4) | type; -1 on any invalid combination:
- *   type 0     motion        field = a motor field (0…62, 64…120) (I2)
- *   type 1     reserved      rejected                (I2)
- *   type 2     sync          field = 0               (I3)
- *   type 3–7   board frames  field = board 0…29 or 127 (I4)
- *   type 8     DISC          field = 0               (I5)
- *   type 9     reserved      rejected                (I5)
- *   type 10    ASSIGN        field = board 0…29      (I5)
- *   type 11    ASK           field = 0               (I5)
- *   type 12    VERSION_REQ   field = board 0…29 or 127
- *   type 13    VERSION_RSP   field = board 0…29
- *   type 14    HEALTH        field = board 0…29
- *   type 15    reserved       rejected
- */
+/* Identifier map.  Bit 10 splits the 11-bit space in half:
+ *
+ *   bit 10 = 1  motion   [9:3] motor field  [2:0] window (0…7)
+ *   bit 10 = 0  control  [9:6] type  [5:1] board (0…29, 31 = all)  [0]=0
+ *
+ *     type 2   sync         broadcast
+ *     type 3–6 board/param  board 0…29 or 31
+ *     type 7   reserved (keeps Katapult 0x1E8/0x1E9 invalid)
+ *     type 8   DISC         broadcast
+ *     type 9   MISS         board 0…29
+ *     type 10  ASSIGN       board 0…29
+ *     type 11  ASK          broadcast
+ *     type 12  VERSION_REQ  board 0…29 or 31
+ *     type 13  VERSION_RSP  board 0…29
+ *     type 14  HEALTH       board 0…29
+ *     type 15  reserved (keeps Katapult 0x3F0/0x3F1 invalid)
+ *
+ * mc_id_make(field, 0) builds a window-0 motion id; use mc_id_motion() to
+ * set the 3-bit window. mc_id_make(board, type) builds a control id. */
+int mc_id_motion(int field, int window);
 int mc_id_make(int field, int type);
 
-/* Validity and decode. An id above 0x7FF is invalid (I1). */
+/* Validity and decode. An id above 0x7FF is invalid (I1).
+ * mc_id_field() returns the motor field for motion and the board for
+ * control. */
 int mc_id_valid(int id);
-int mc_id_field(int id);   /* 0…127 for any id ≤ 0x7FF */
-int mc_id_type(int id);    /* 0…15 for any id ≤ 0x7FF */
+int mc_id_field(int id);
+int mc_id_type(int id);    /* 0 for motion, 2…14 for control */
+int mc_id_window(int id);  /* 0…7 for motion, -1 for control */
 
 /* Entity decode (I7): the field is a motor for type 0, a board for
  * types 3–7, 10 and 12–14. The other kinds return -1. */
@@ -275,13 +286,10 @@ int mc_pack_param_posmap(const mc_posmap_t *m, uint8_t buf[8]);
 int mc_unpack_param_posmap(const uint8_t buf[8], int len, mc_posmap_t *m);
 
 /* Byte 0 = 2 is DRUM: per-axis drum circumference in 0.1 mm (0 = firmware
- * default).  Two frames carry the four axes; byte 1 is the base axis.
- *   frame 0: [0] 2 [1] 0 [2..7] circ axis 0,1,2 (u16 LE)
- *   frame 1: [0] 2 [1] 3 [2..3] circ axis 3 (u16 LE)  [4..7] 0 */
+ * default) in one frame.  Bytes 1..6 are four 12-bit values, axis 0..3,
+ * LSB-first (max 409.5 mm); byte 7 is reserved 0. */
 #define MC_PARAM_DRUM          2
-#define MC_DRUM_FRAME_AXES     3
-int mc_pack_param_drum(int frame,
-                       const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
+int mc_pack_param_drum(const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
                        uint8_t buf[8]);
 int mc_unpack_param_drum(const uint8_t buf[8], int len,
                          uint16_t circumference_0p1mm[MC_AXES_PER_NODE]);

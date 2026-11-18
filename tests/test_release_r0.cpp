@@ -101,14 +101,14 @@ static int test_r3_c1_enter_round_trip(void) {
 static int test_r3_c2_command_fields(void) {
     for (int field = 0; field <= 127; ++field) {
         int enter_ok = (field <= 29) ? 1 : 0;
-        int other_ok = (field <= 29 || field == 127) ? 1 : 0;
+        int other_ok = (field <= 29 || field == MC_BOARD_ALL) ? 1 : 0;
         ASSERT(mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, field) == enter_ok);
         ASSERT(mc_command_field_ok(MC_CMD_UP, field) == other_ok);
         ASSERT(mc_command_field_ok(MC_CMD_DOWN, field) == other_ok);
         ASSERT(mc_command_field_ok(MC_CMD_STOP, field) == other_ok);
         ASSERT(mc_command_field_ok(MC_CMD_REIDENTIFY, field) == other_ok);
     }
-    ASSERT(mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, 127) == 0);
+    ASSERT(mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, MC_BOARD_ALL) == 0);
     ASSERT(mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, 0) == 1);
     ASSERT(mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, 29) == 1);
     ASSERT(mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, 30) == 0);

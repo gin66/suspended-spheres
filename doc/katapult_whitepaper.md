@@ -434,8 +434,9 @@ erase that first 16 KiB.
 The contract above is the one to build. The code in the tree is still the
 previous map:
 
-- `lib/motion_core` encodes `id = (field << 4) | type` with motor fields
-  `0–119`, including motor 63, which is CAN ID `0x3F0`.
+- `lib/motion_core` uses the bit-10 split: motion `0x400 | (field << 3) |
+  window`, control `(type << 6) | (board << 1)`. Motor field 63 and the
+  Katapult admin IDs decode to reserved types and stay illegal.
 - `esp32gui` discovery stores an 8-byte flash ID and has no Katapult writer.
   `UPGRADE SELECTED` reports that the transfer is not implemented.
 - The host tests in `doc/motion_streaming_tdd.md` §3, P7, P8, and §9 lock

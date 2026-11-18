@@ -219,7 +219,8 @@ static int test_p12_health_payload(void) {
     ASSERT(mc_unpack_health(buf, 0) == -1);
 
     /* The health type uses a board field; 127 is not a health broadcast. */
-    ASSERT(mc_id_make(7, MC_TYPE_HEALTH) == ((7 << 4) | MC_TYPE_HEALTH));
+    ASSERT(mc_id_make(7, MC_TYPE_HEALTH) ==
+           ((MC_TYPE_HEALTH << 6) | (7 << 1)));
     ASSERT(mc_id_make(127, MC_TYPE_HEALTH) == -1);
     return 0;
 }

@@ -60,11 +60,10 @@ volatile bool s_posmap_pending = false;
 volatile uint8_t s_posmap_data[8];
 volatile uint32_t s_posmap_seq = 0;
 
-/* Drum calibration: two PARAM/DRUM frames.  The IRQ copies; tick() converts
+/* Drum calibration: one PARAM/DRUM frame.  The IRQ copies; tick() converts
  * and applies, so the ACK path stays short. */
-volatile uint8_t s_drum_pending = 0;        /* bit 0 / 1 */
-volatile uint8_t s_drum_data[2][8];
-volatile uint16_t s_drum_circ[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+volatile bool s_drum_pending = false;
+volatile uint8_t s_drum_data[8];
 
 void parse_version(void) {
     unsigned major = 0, minor = 0, patch = 0;
@@ -122,10 +121,9 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                    msg->data[0] == MC_PARAM_DRUM &&
                    (field(id) == MC_BOARD_ALL ||
                     (int)field(id) == board_id)) {
-            const uint8_t slot = (msg->data[1] == MC_DRUM_FRAME_AXES) ? 1 : 0;
             for (uint8_t i = 0; i < 8; i++)
-                s_drum_data[slot][i] = msg->data[i];
-            s_drum_pending |= (uint8_t)(1u << slot);
+                s_drum_data[i] = msg->data[i];
+            s_drum_pending = true;
         } else if (frame_type == kCommand && msg->dlc >= 8 &&
                    msg->data[0] == MC_CMD_REIDENTIFY &&
                    (field(id) == MC_BOARD_ALL || (int)field(id) == board_id)) {
@@ -276,24 +274,17 @@ void apply_posmap(void) {
 }
 
 void apply_drum(void) {
-    uint8_t bits = s_drum_pending;
-    if (bits == 0) return;
+    if (!s_drum_pending) return;
     __dmb();
-    s_drum_pending = 0;
+    s_drum_pending = false;
 
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; ++i) data[i] = s_drum_data[i];
     uint16_t circ[MC_AXES_PER_NODE];
-    for (int i = 0; i < MC_AXES_PER_NODE; ++i) circ[i] = s_drum_circ[i];
-    for (int slot = 0; slot < 2; ++slot) {
-        if ((bits & (uint8_t)(1u << slot)) == 0) continue;
-        uint8_t data[8];
-        for (uint8_t i = 0; i < 8; ++i) data[i] = s_drum_data[slot][i];
-        if (mc_unpack_param_drum(data, 8, circ) != 0) continue;
-    }
+    if (mc_unpack_param_drum(data, 8, circ) != 0) return;
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
-        int32_t q =
-            mc_steps_per_mm_q16_from_circumference_0p1mm(circ[i]);
+        int32_t q = mc_steps_per_mm_q16_from_circumference_0p1mm(circ[i]);
         if (q == 0) q = MC_STEPS_PER_MM_Q16;   /* 0 / out of range */
-        s_drum_circ[i] = circ[i];
         mc_set_axis_steps_per_mm_q16(i, q);
     }
 }

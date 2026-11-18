@@ -34,21 +34,20 @@ tests pass.
 
 ## Protocol
 
+- [x] Wire ID map: bit 10 = 1 motion (`field<<3 | window`), bit 10 = 0
+      control (`type<<6 | board<<1`, board 31 = all). Katapult IDs decode to
+      reserved types and stay illegal. DRUM is one frame with 4 × 12-bit
+      circumferences. Tests I1–I10, P4/P12, S4/S15 updated. 205 host tests.
 - [~] Miss report: 8-byte pack/unpack (S17); type 9 `MISS` allocated
       (`Fly_Micro4_addressing.md`); the Fly records per-window receipt and
       sends every 10 windows; the panel decodes it into `ss_node_t.miss_*`
       and logs misses. Remaining: panel resend (needs the send-ahead window).
       Cost ≈ 1.3 %.
 - [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
-- [ ] Configurable master→node lookahead: 1 s start, 5 s cap. Motion frames
-      and their window timing are buffered seconds ahead; a dedicated
-      start/go sync (~20 ms lead) anchors execution for all nodes. The fixed
-      20 ms lead is the start-message lead, not the frame send-ahead, so the
-      existing drift correction (`offset += drift/16` in `show_node_sync`)
-      stays valid. Real work: bind each buffered frame to its window start
-      instead of `node->window_start_us` at receive, and apply the drift
-      update only on the anchoring/periodic sync. Update constants, buffer,
-      pacing and `memory_map`.
+- [~] Send-ahead: the 3-bit window tag is now in every motion ID. Remaining:
+      buffer per-window frames at the node, use the tag to bind/resend, keep
+      the on-time sync as the start/anchor. 8 windows ≈ 240 ms at 30 ms; ≥1 s
+      needs longer transmission windows (~125 ms).
 
 ## Calibration / stroke
 

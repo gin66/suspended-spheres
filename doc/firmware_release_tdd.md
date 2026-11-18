@@ -183,7 +183,7 @@ commands the queue asked to send.
 - [ ] **F6** Two manifests, same build, different SHA-256: the queue refuses
   to start.
 - [ ] **F7** After confirmation the log contains one `ENTER_BOOTLOADER`, for
-  the current board id only. It contains no field 127 and no
+  the current board id only. It contains no board 31 and no
   `QUERY_UNASSIGNED`. The next board's command is absent until this board
   reaches done or failed.
 - [ ] **F8** `GET_CANBUS_ID` differing from the row UUID aborts with no
@@ -217,7 +217,7 @@ that uses them.
 - [ ] **N1** `pio run -e fly_micro4` and `pio run -e fly_micro4_katapult`
   succeed with `-DSS_FW_VERSION=\"1.4.2\" -DSS_BUILD_ID=1794839525`.
   The Katapult env stays linked at `0x10004000`.
-- [ ] **N2** A `VERSION_REQ` to the board's id and to field 127 produces one
+- [ ] **N2** A `VERSION_REQ` to the board's id and to board 31 produces one
   `VERSION_RSP` via `mc_pack_version_rsp`, delayed by
   `1 ms × (board_id mod 10)`. The bench review of that delay is a comment
   next to the existing whitepaper rule, not a new timing number.

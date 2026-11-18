@@ -90,7 +90,7 @@ sends the request every **5 s** for the life of the run, so a board that
 lost its RAM ID can rejoin. One 8-byte advertisement is negligible next to
 the motion stream.
 
-At boot the master broadcasts **re-identify** (type 4, field 127, action
+At boot the master broadcasts **re-identify** (type 4, board 31, action
 `0x7F`) before the first `ASK`. Every board drops its RAM board ID and stops
 its axes, so the `ASK` that follows re-discovers boards that were still
 powered when the master rebooted. Without it an assigned board stays silent on
@@ -105,7 +105,7 @@ re-identify when the field is its own board ID or 127.
 |------|-----|--------|---------|
 | 1. Ask | master | field 0, type `ASK` (11) | 8 × `0x00` |
 | 2. Advertise | each board with no board ID | field 0, type `DISC` (8) | 6-byte UUID, then `0x00`, `0x00` |
-| 3. Assign | master, once per UUID it received | field = board ID, type `ASSIGN` (10) | that same 8-byte payload |
+| 3. Assign | master, once per UUID it received | type `ASSIGN` (10), board = new ID | that same 8-byte payload |
 
 - Advertisements use one shared identifier. Two different payloads on that
   identifier at the same moment produce an error frame, not two deliveries.
@@ -114,8 +114,8 @@ re-identify when the field is its own board ID or 127.
   them do not overlap. The master keeps every `DISC` it receives. Boards
   that were lost in a collision answer on a later ask.
 - A board accepts `ASSIGN` only when the first 6 bytes equal its own UUID
-  and the last two bytes are zero. It then stores the 7-bit field as its
-  board ID and stops answering `ASK`.
+  and the last two bytes are zero. It then stores the 5-bit board field as
+  its board ID and stops answering `ASK`.
 - A board that already has a board ID stays silent on `ASK`. The exception
   is the re-identify broadcast: the board drops its ID, so it has none and
   answers the next `ASK`.
@@ -132,73 +132,69 @@ Time is carried by the sync frame in `motion_streaming_whitepaper.md` §4.5,
 not by the identifier.
 
 ```
-[ 10:4 ]  7-bit field: motor, board 0–29, 127 = all boards, or 0 = broadcast
-[  3:0 ]  4-bit type
+bit 10 = 1   motion:   [9:3] motor field (0–62, 64–120)   [2:0] window (0–7)
+bit 10 = 0   control:  [9:6] type                          [5:1] board (0–29, 31 = all)   [0] = 0
 ```
 
-Four identifiers are reserved for Katapult and are never a legal show frame.
-`katapult_whitepaper.md` owns how they are used:
+The split gives **1024 motion IDs** (`0x400–0x7FF`; 120 positions × 8 windows
+= 960 used) and **1024 control IDs** (`0x000–0x3FF`). The 3-bit window tags
+the send-ahead group; it is not a second motor.
 
-| Identifier | Why it is free under the rules below |
-|------------|----------------------------------------|
-| `0x1E8` | field 30, type 8. `DISC` allows field 0 only |
-| `0x1E9` | field 30, type 9. Type 9 is rejected |
-| `0x3F0` | field 63, type 0. Field 63 is not a motor |
-| `0x3F1` | field 63, type 1. Type 1 is rejected |
+Four identifiers are reserved for Katapult and decode to illegal types, so
+they are never a legal show frame. `katapult_whitepaper.md` owns their use:
+
+| Identifier | Decode under this map |
+|------------|------------------------|
+| `0x1E8` | control, type 7 (reserved), board 20, bit 0 = 0 |
+| `0x1E9` | control, type 7 (reserved), bit 0 = 1 |
+| `0x3F0` | control, type 15 (reserved) |
+| `0x3F1` | control, type 15 (reserved) |
 
 | Type | Meaning |
 |------|---------|
-| 0 | motion: cubic segment `p0, v0, a0, j` (whitepaper §4.2) |
-| 1 | reserved (was four position samples; do not send) |
+| 0 | motion: cubic segment `p0, v0, a0, j` (whitepaper §4.2); window in bits 2:0 |
+| 1 | reserved |
 | 2 | sync / window header |
 | 3 | status |
 | 4 | command |
 | 5 | home |
-| 6 | parameter; sub-command 1 is `POSMAP` (motor 0–3 → grid position), sub-command 2 is `DRUM` (per-axis circumference) |
-| 7 | fault / E-stop |
+| 6 | parameter; sub-command 1 is `POSMAP`, sub-command 2 is `DRUM` |
+| 7 | reserved (keeps `0x1E8/0x1E9` illegal) |
 | 8 | `DISC` — unidentified board, payload is the 6-byte UUID plus two zero bytes |
-| 9 | `MISS` — node → master missing-frame report; 8-byte `show_miss` record, field is the answering board ID |
-| 10 | `ASSIGN` — payload is the UUID plus two zero bytes, field is the board ID |
+| 9 | `MISS` — node → master missing-frame report; 8-byte `show_miss` record |
+| 10 | `ASSIGN` — payload is the UUID plus two zero bytes; board in the ID |
 | 11 | `ASK` — master asks unidentified boards to advertise |
-| 12 | `VERSION_REQ` — field is a board ID or 127 for every board |
-| 13 | `VERSION_RSP` — field is the answering board ID |
-| 14 | `HEALTH` — periodic temperature/health record; field is the answering board ID |
+| 12 | `VERSION_REQ` — board 0–29 or 31 |
+| 13 | `VERSION_RSP` — the answering board ID |
+| 14 | `HEALTH` — periodic temperature/health record; the answering board ID |
 
-The 7-bit field is a motor field, a board ID, 127, or zero. The type says which:
+The board bits depend on the type:
 
-| Types | Field |
+| Types | Board |
 |-------|--------|
-| 0 (motion) | position field from §2: `0–62` and `64–120`, i.e. grid position 0–119 with 63 skipped. Field 63 and fields `121–127` are rejected |
-| 1 | reserved; reject |
-| 9 (`MISS`) | the answering board ID, 0–29 |
-| 2 (sync), 8 (`DISC`), 11 (`ASK`) | 0 |
-| 3–7 (status, command, home, parameter, fault) | board ID 0–29, or 127 for every board |
-| 10 (`ASSIGN`) | the board ID being given, 0–29 |
-| 12 (`VERSION_REQ`) | board ID 0–29, or 127 for every board |
-| 13 (`VERSION_RSP`) | the answering board ID, 0–29 |
-| 14 (`HEALTH`) | the answering board ID, 0–29; field 127 is invalid |
+| 0 (motion) | motor/position field as above; window 0–7 |
+| 2 (sync), 8 (`DISC`), 11 (`ASK`) | 0 (broadcast) |
+| 3–6 (status, command, home, parameter), 12 (`VERSION_REQ`) | 0–29, or 31 for every board |
+| 9 (`MISS`), 10 (`ASSIGN`), 13 (`VERSION_RSP`), 14 (`HEALTH`) | 0–29 only |
 
 - Type 4 `COMMAND` carries `action, axis_mask, distance_mm, speed_mm_s,
-  seq` (whitepaper §4.5). Action `0x7F` is re-identify: field 127 reaches
-  every board, a single board ID reaches one. Action 3 on field 127 with
+  seq` (whitepaper §4.5). Action `0x7F` is re-identify: board 31 reaches
+  every board, a single board ID reaches one. Action 3 on board 31 with
   mask `0x0F` is the operational stop. Type 5 `HOME` carries only the axis
   mask.
-- Type 0 carries a motor field, never a board ID by itself. Motor 0 is
-  board 0 axis 0; it is a legal motion field. The same numeric value can
-  be motor 5 or board 5 because the type is different.
-- Field 127 on types 3–7 addresses every board. Field 0 on those types is
-  board 0, not a broadcast. `ASK` and `DISC` are the broadcasts, and both
-  use field 0.
-- Board *b* accepts motion for the four motor fields §2 assigns it, frames
-  addressed to board *b*, frames with field 127 on types 3–7, and field 0
-  on types 2, 8 and 11. Every other motion frame is discarded before the
-  payload is parsed. The receive-path timing is in
+- Type 0 carries a motor field, never a board ID. The same numeric value can
+  be a motor or a board because bit 10 differs.
+- Board 31 on types 3–6 and 12 addresses every board. Board 0 on those types
+  is board 0, not a broadcast. `ASK` and `DISC` are the broadcasts and use
+  board 0.
+- Board *b* accepts motion for the four motor fields §2 assigns it, control
+  frames addressed to board *b* or board 31 (types 3–6, 12), and the
+  broadcasts. Every other motion frame is discarded before the payload is
+  parsed. The receive-path timing is in
   `motion_streaming_whitepaper.md` §5.5.
-- Identifiers `0x1E8`, `0x1E9`, `0x3F0`, and `0x3F1` are dropped even if a
-  later type code would have produced them.
 - Types 12 and 13 are the version query and response; type 14 is the periodic
-  health record; type 9 is the node → master missing-frame report. Type 15
-  remains reserved.
+  health record; type 9 is the node → master missing-frame report. Types 1,
+  7 and 15 remain reserved.
 - Type 9 (`MISS`) is node → master only. The board sends one 8-byte record
   after every 10 windows (4 motors × 10 received bits, plus base, counter and
   flags); nodes ignore received type-9 frames.
@@ -206,6 +202,7 @@ The 7-bit field is a motor field, a board ID, 127, or zero. The type says which:
   `33 ms × board_id` phase offset after it has a board ID; it ignores received
   type-14 frames. The payload is in `motion_streaming_whitepaper.md` §4.5.
 - Type 6 `DRUM` carries the drum circumference (0.1 mm) for the board's four
-  axes in two frames; byte 1 is the base axis (0 or 3). 0 means the firmware
-  default. The master sends it after `POSMAP`.
+  axes in **one** frame: byte 0 = 2, bytes 1–7 = four 12-bit values
+  (48 bits, LSB-first; 0 = firmware default, max 409.5 mm). The master sends
+  it after `POSMAP`.
 - The motion payload layout is in `motion_streaming_whitepaper.md` §4.2. Sync, status, command and parameter payloads are in §4.5 of that paper.

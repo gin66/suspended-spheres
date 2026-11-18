@@ -230,8 +230,8 @@ void send_posmap(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
           (int)map.position[2], (int)map.position[3]);
 }
 
-/* Per-axis drum circumference (0.1 mm) from the position map, in two
- * PARAM/DRUM frames.  0 means the firmware default. */
+/* Per-axis drum circumference (0.1 mm) from the position map, in one
+ * PARAM/DRUM frame.  0 means the firmware default. */
 void send_drum(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
   uint8_t position[MC_AXES_PER_NODE];
   build_posmap(uuid, position);
@@ -244,18 +244,15 @@ void send_drum(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
 
   const int id = mc_id_make(board_id, kTypeParam);
   if (id < 0) return;
-  for (int frame = 0; frame < 2; ++frame) {
-    ss_can_frame_t f;
-    std::memset(&f, 0, sizeof(f));
-    f.id = (uint32_t)id;
-    f.len = 8;
-    if (mc_pack_param_drum(frame, circ, f.data) != 0) return;
-    if (!can_transport_send_timeout(&f, 5)) {
-      s_stats.tx_errors++;
-      SS_LOGW("commission", "DRUM board %d frame %d send failed", board_id,
-              frame);
-      return;
-    }
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)id;
+  f.len = 8;
+  if (mc_pack_param_drum(circ, f.data) != 0) return;
+  if (!can_transport_send_timeout(&f, 5)) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "DRUM board %d send failed", board_id);
+    return;
   }
   SS_LOGI("commission", "DRUM board %d: %u %u %u %u", board_id, circ[0],
           circ[1], circ[2], circ[3]);

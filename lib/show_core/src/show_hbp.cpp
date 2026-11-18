@@ -350,7 +350,7 @@ int show_plan_window(const show_hbp_t *hbp, int window, int64_t t_start_us,
     for (int ball = 0; ball < hbp->balls; ++ball) {
         const int field = mc_position_field(ball);
         if (field < 0) return -1;
-        const int id = mc_id_make(field, 0);
+        const int id = mc_id_motion(field, window & MC_WINDOW_MAX);
         if (id < 0) return -1;
         mc_segment_t seg;
         if (show_hbp_segment(hbp, window, ball, &seg) != 0) return -1;

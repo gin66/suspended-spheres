@@ -226,15 +226,17 @@ static int test_s4_plan(void) {
 
     for (int ball = 0; ball < 4; ++ball) {
         ASSERT(plan[1 + ball].id ==
-               (uint16_t)mc_id_make(mc_position_field(ball), 0));
+               (uint16_t)mc_id_motion(mc_position_field(ball), 1));
         mc_segment_t want, got;
         ASSERT(show_hbp_segment(&hbp, 1, ball, &want) == 0);
         ASSERT(mc_unpack_frame(plan[1 + ball].data, 8, 0, &got) == 0);
         ASSERT(got.p0 == want.p0 && got.v0 == want.v0);
     }
 
-    /* Position 63 is the first skipped field. */
-    ASSERT(mc_id_make(mc_position_field(63), 0) == 0x400);
+    /* Position 63 is the first skipped field (maps to field 64). */
+    ASSERT(mc_position_field(63) == 64);
+    ASSERT(mc_id_make(mc_position_field(63), 0) ==
+           (MC_MOTION_BIT | (64 << 3)));
     return 0;
 }
 
@@ -744,28 +746,24 @@ static int test_s14_drum_circumference(void) {
 static int reg_s14 = add_test("S14", test_s14_drum_circumference);
 
 /* ------------------------------------------------------------------ */
-/*  S15 — drum calibration travels in two PARAM/DRUM frames            */
+/*  S15 — drum calibration travels in one PARAM/DRUM frame (4 × 12 bit) */
 /* ------------------------------------------------------------------ */
 
 static int test_s15_param_drum(void) {
     const uint16_t circ[MC_AXES_PER_NODE] = {1257, 628, 0, 4000};
-    uint8_t b0[8], b1[8];
-    ASSERT(mc_pack_param_drum(0, circ, b0) == 0);
-    ASSERT(b0[0] == MC_PARAM_DRUM && b0[1] == 0);
-    ASSERT(mc_pack_param_drum(1, circ, b1) == 0);
-    ASSERT(b1[0] == MC_PARAM_DRUM && b1[1] == MC_DRUM_FRAME_AXES);
+    uint8_t b[8];
+    ASSERT(mc_pack_param_drum(circ, b) == 0);
+    ASSERT(b[0] == MC_PARAM_DRUM);
 
     uint16_t out[MC_AXES_PER_NODE];
-    ASSERT(mc_unpack_param_drum(b0, 8, out) == 0);
-    ASSERT(mc_unpack_param_drum(b1, 8, out) == 0);
+    ASSERT(mc_unpack_param_drum(b, 8, out) == 0);
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) ASSERT(out[i] == circ[i]);
 
-    ASSERT(mc_pack_param_drum(2, circ, b0) == -1);
-    uint8_t bad[8] = {0};
-    bad[0] = MC_PARAM_DRUM;
-    bad[1] = 5;
-    ASSERT(mc_unpack_param_drum(bad, 8, out) == -1);
-    ASSERT(mc_unpack_param_drum(b0, 7, out) == -1);
+    const uint16_t too_big[MC_AXES_PER_NODE] = {4096, 0, 0, 0};
+    ASSERT(mc_pack_param_drum(too_big, b) == -1);
+    ASSERT(mc_unpack_param_drum(b, 7, out) == -1);
+    b[0] = 1;
+    ASSERT(mc_unpack_param_drum(b, 8, out) == -1);
     return 0;
 }
 

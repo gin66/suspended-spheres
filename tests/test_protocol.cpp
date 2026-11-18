@@ -29,8 +29,8 @@ static int test_p4_sync_frame(void) {
     ASSERT(out.n == in.n);
     ASSERT(out.seq == in.seq);
 
-    /* A sync id is field 0, type 2. */
-    ASSERT(mc_id_make(0, 2) == 2);
+    /* A sync id is type 2, board 0. */
+    ASSERT(mc_id_make(0, 2) == (2 << 6));
     ASSERT(mc_id_make(1, 2) == -1);
 
     /* After t_us_low wraps, the int64 timeline gains 2^32 µs. */
@@ -110,8 +110,8 @@ static int test_p7_discovery_payloads(void) {
     for (int i = 0; i < 8; ++i)
         ASSERT(buf[i] == 0);
 
-    ASSERT(mc_id_make(0, 8) == 8);
-    ASSERT(mc_id_make(0, 11) == 11);
+    ASSERT(mc_id_make(0, 8) == (8 << 6));
+    ASSERT(mc_id_make(0, 11) == (11 << 6));
     return 0;
 }
 
@@ -124,7 +124,7 @@ static int test_p8_assign(void) {
     const uint8_t nonzero_tail[8] = {1, 2, 3, 4, 5, 6, 1, 0};
     int board_id = -1;
 
-    ASSERT(mc_id_make(7, 10) == ((7 << 4) | 10));
+    ASSERT(mc_id_make(7, 10) == ((10 << 6) | (7 << 1)));
     ASSERT(mc_assign_board(&board_id, 7, payload, own) == 0);
     ASSERT(board_id == 7);
 

@@ -425,11 +425,11 @@ COMMAND (type 4), field = board 0–29 or 127, exactly 8 bytes:
   [7]      zero
 ```
 
-`ENTER_BOOTLOADER` is sent to one board ID, never to field 127. The distance
+`ENTER_BOOTLOADER` is sent to one board ID, never to board 31. The distance
 and speed bytes are zero. It does not jog: the speed and distance checks
 apply to opcodes 1 and 2. The handler is `katapult_whitepaper.md` §6.2.
 
-`STOP` with field 127 and mask `0x0F` is the operational stop-all. It is not
+`STOP` with board 31 and mask `0x0F` is the operational stop-all. It is not
 the hardwired E-stop of `FR-MOT-011`. A node must reject an axis mask outside
 `0x0F`, a speed outside its safe range, or a move that leaves the 0–2000 mm
 range; it must hold and report a fault rather than clamp.

@@ -2,12 +2,26 @@
 
 #include <stdint.h>
 
+#include "motion_core.h"
+
 namespace can_node {
 
-// Standard 11-bit identifier layout from doc/Fly_Micro4_addressing.md.
-// [10:4] field, [3:0] type.
-inline constexpr uint8_t field(uint16_t id) { return (id >> 4) & 0x7F; }
-inline constexpr uint8_t type(uint16_t id) { return id & 0x0F; }
+// Standard 11-bit identifier layout from doc/Fly_Micro4_addressing.md:
+//   bit 10 = 1 motion:  [9:3] field  [2:0] window
+//   bit 10 = 0 control: [9:6] type   [5:1] board
+inline constexpr bool is_motion(uint16_t id) {
+    return (id & MC_MOTION_BIT) != 0;
+}
+inline constexpr uint8_t field(uint16_t id) {
+    return is_motion(id) ? (uint8_t)((id >> 3) & 0x7F)
+                         : (uint8_t)((id >> 1) & 0x1F);
+}
+inline constexpr uint8_t type(uint16_t id) {
+    return is_motion(id) ? 0 : (uint8_t)((id >> 6) & 0x0F);
+}
+inline constexpr uint8_t window(uint16_t id) {
+    return (uint8_t)(id & MC_WINDOW_MAX);
+}
 
 enum Type : uint8_t {
     kMotion = 0,
