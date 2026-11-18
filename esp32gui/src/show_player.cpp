@@ -62,6 +62,13 @@ void set_state(ss_show_state_t state) {
   portEXIT_CRITICAL(&s_lock);
 }
 
+ss_show_state_t get_state(void) {
+  portENTER_CRITICAL(&s_lock);
+  const ss_show_state_t state = s_status.state;
+  portEXIT_CRITICAL(&s_lock);
+  return state;
+}
+
 void set_error(const char *text) {
   portENTER_CRITICAL(&s_lock);
   s_status.state = SS_SHOW_FAULT;
@@ -386,12 +393,12 @@ void show_player_set_cycle(bool on) {
 }
 
 bool show_player_running(void) {
-  return s_status.state == SS_SHOW_LOADING ||
-         s_status.state == SS_SHOW_PLAYING ||
-         s_status.state == SS_SHOW_PAUSED;
+  const ss_show_state_t state = get_state();
+  return state == SS_SHOW_LOADING || state == SS_SHOW_PLAYING ||
+         state == SS_SHOW_PAUSED;
 }
 
-bool show_player_playing(void) { return s_status.state == SS_SHOW_PLAYING; }
+bool show_player_playing(void) { return get_state() == SS_SHOW_PLAYING; }
 
 void show_player_snapshot(ss_show_status_t *out) {
   if (out == nullptr) return;

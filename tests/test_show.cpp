@@ -770,3 +770,30 @@ static int test_s15_param_drum(void) {
 }
 
 static int reg_s15 = add_test("S15", test_s15_param_drum);
+
+/* ------------------------------------------------------------------ */
+/*  S16 — a single outlier sync cannot drag the timeline               */
+/* ------------------------------------------------------------------ */
+
+static int test_s16_drift_bound(void) {
+    show_node_t node;
+    show_node_init(&node);
+    mc_sync_t s;
+    s.dt_us = 10000;
+    s.n = 3;
+    s.t_us_low = 0;
+    s.seq = 0;
+    ASSERT(show_node_sync(&node, &s, 1000000) == 0);
+    const int64_t off0 = node.offset_us;
+
+    /* A 1000 s window jump would otherwise be a 60 ms correction. */
+    s.t_us_low = 1000000000u;
+    s.seq = 1;
+    ASSERT(show_node_sync(&node, &s, 2000000) == 0);
+    const int64_t delta = node.offset_us - off0;
+    ASSERT(delta <= 2000 && delta >= -2000);
+    ASSERT(delta != 0);
+    return 0;
+}
+
+static int reg_s16 = add_test("S16", test_s16_drift_bound);

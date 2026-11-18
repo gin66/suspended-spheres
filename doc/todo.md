@@ -22,12 +22,13 @@ tests pass.
 - [x] Replace the fixed 2-deep pending array with a ring.
       `SHOW_PENDING_RING = 256` (~24 KB); the master caps its lookahead at
       `RING × window_ms`. Test: S12.
-- [ ] Bound the first-order drift correction and keep it on the anchoring
-      sync only (not on early/buffered window markers).
+- [x] Bound the first-order drift correction (2 ms per sync). Test: S16.
+      "Anchor-only" becomes relevant once send-ahead lands.
 
 ## Show player / concurrency
 
-- [ ] Read `s_status.state` under `s_lock` everywhere.
+- [x] Read `s_status.state` under `s_lock` in the cross-task accessors
+      (`show_player_running`/`playing`).
 - [ ] Move the 121-frame CAN burst out of the show task (paced feeder or
       lower-priority worker) so WiFi/LVGL are not starved.
 

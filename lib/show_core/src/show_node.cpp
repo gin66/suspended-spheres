@@ -81,7 +81,15 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
          * measured error.  35 ppm over 60 s is ~2 ms if left free-running. */
         const int64_t observed = local_us - node->offset_us;
         const int64_t drift = observed - expected;
-        node->offset_us += drift / 16;
+        int64_t correction = drift / 16;
+        /* Bound a single step: one outlier sync (wrong frame, scheduling
+         * hole) must not drag the whole timeline.  Normal 35 ppm drift is far
+         * inside this; a real clock step goes through STOP, which resets the
+         * clock and takes the !synced path above. */
+        const int64_t kMaxCorrectionUs = 2000;
+        if (correction > kMaxCorrectionUs) correction = kMaxCorrectionUs;
+        if (correction < -kMaxCorrectionUs) correction = -kMaxCorrectionUs;
+        node->offset_us += correction;
     }
     node->synced = 1;
     node->last_sync_local_us = local_us;
