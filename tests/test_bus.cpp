@@ -41,16 +41,17 @@ static int test_b2_motion_rates(void) {
     return 0;
 }
 
-/* B3 — adding 50 Hz sync and 30 × 10 Hz status (350 frames/s). */
+/* B3 — adding 50 Hz sync, 30 × 1 Hz status and 30 × 1 Hz health
+ * (110 frames/s; whitepaper §4.6). */
 static int test_b3_with_sync_status(void) {
     struct Case { int n; int dt_ms; int load; };
     static const Case table[] = {
-        {3, 10, 57},
-        {3, 11, 52},
-        {3, 15, 39},
-        {4, 10, 44},
-        {4, 11, 40},
-        {4, 15, 31},
+        {3, 10, 53},
+        {3, 11, 49},
+        {3, 15, 36},
+        {4, 10, 40},
+        {4, 11, 37},
+        {4, 15, 27},
     };
     for (const Case &c : table) {
         ASSERT(mc_bus_load_percent_with_overhead(c.n, c.dt_ms) == c.load);

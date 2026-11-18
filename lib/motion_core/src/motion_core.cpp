@@ -725,9 +725,10 @@ int mc_bus_load_percent(int n, int dt_ms) {
 }
 
 int mc_bus_load_percent_with_overhead(int n, int dt_ms) {
-    /* 50 Hz sync + 30 × 10 Hz status = 350 frames/s */
+    /* 50 Hz sync + 30 × 1 Hz status + 30 × 1 Hz health = 110 frames/s
+     * (whitepaper §4.6). */
     return mc_bus_load_percent_frames(
-        mc_bus_motion_frames_s(n, dt_ms) + 350);
+        mc_bus_motion_frames_s(n, dt_ms) + 110);
 }
 
 int mc_bus_budget_percent(void) {

@@ -395,7 +395,8 @@ int mc_bus_load_percent_frames(int64_t frames_s);
 /* Motion-only load for the six §3.3 cases (52/47/35/39/35/26). */
 int mc_bus_load_percent(int n, int dt_ms);
 
-/* Load with 50 Hz sync + 30×10 Hz status (57/52/39/44/40/31). */
+/* Load with 50 Hz sync + 30×1 Hz status + 30×1 Hz health (whitepaper §4.6:
+ * 53/49/36/40/37/27).  The show miss report adds ~1.3 % once implemented. */
 int mc_bus_load_percent_with_overhead(int n, int dt_ms);
 
 /* The pattern checker budget (B4). */

@@ -82,10 +82,11 @@ tests pass.
 
 ## Bus budget / tests / docs
 
-- [ ] Recompute whitepaper §3.3/§4.6 for the configured lookahead, real
-      1 Hz status+health (60 frames/s), the ~100 frames/s miss report and the
-      calibration-report cadence; reconcile
-      `mc_bus_load_percent_with_overhead` (350 vs 80 vs 60 frames/s).
+- [~] Recompute whitepaper §3.3/§4.6. DONE: `mc_bus_load_percent_with_overhead`
+      now adds the §4.6 overhead (50 Hz sync + 30×1 Hz status + 30×1 Hz
+      health = 110 frames/s → 53/49/36/40/37/27) instead of 350; test B3
+      updated. Remaining: fold in the miss report (~1.3 %) and CAL cadence
+      once they exist.
 - [~] Host tests: S10–S14 (parser limits, sync seq, ring, axis calibration,
       circumference→steps/mm) and R6-G3 (v2→v3 config migration) are in.
       Remaining: miss-report masks + resend, CAL decode, send-ahead pacing,
