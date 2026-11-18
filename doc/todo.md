@@ -49,10 +49,10 @@ tests pass.
 - [x] Pause/stop acknowledgement: after the STOP broadcast the panel waits up
       to 100 ms for every reported node to be idle (`commission_all_stopped`);
       offline nodes are ignored. The hardwired E-stop remains the safety path.
-- [~] Send-ahead: both sides DONE. Node: 256-deep ordered queue, tag match
+- [x] Send-ahead: both sides DONE. Node: 256-deep ordered queue, tag match
       at the on-time sync (look-ahead ≈ 7.7 s at 30 ms). Panel: window W
       frames at T_W − 1 s, sync at T_W − 20 ms; resume re-sends the buffer.
-      Remaining: node group miss send and panel resend (next).
+      Node group miss send and the panel resend (`resend_miss`) are in.
 
 ## Calibration / stroke
 
@@ -84,6 +84,9 @@ tests pass.
 - [x] Gated bring-up spec: `doc/bring_up_test_spec.md` (gates 0–7, one new
       variable per gate, pass before proceeding). Gate 5 is a five-node
       zero-failure run; boards 6–30 stay host-covered.
+- [x] Gate 0 host gate passed 2026-11-18 at `cb04db5`: 206 tests, golden
+      sine clean, `layout audit: clean`, WASM parity OK. Gates 1–7 wait for
+      hardware.
 - [x] Tabled: CAN-sender / 30-board gate 5R (no PC CAN interface; run it
       only if the hardware or tooling appears).
 - [~] Stress test plan written (`tmc2209_characterization.md` §15): two
@@ -96,8 +99,8 @@ tests pass.
 - [~] Recompute whitepaper §3.3/§4.6. DONE: `mc_bus_load_percent_with_overhead`
       now adds the §4.6 overhead (50 Hz sync + 30×1 Hz status + 30×1 Hz
       health = 110 frames/s → 53/49/36/40/37/27) instead of 350; test B3
-      updated. Remaining: fold in the miss report (~1.3 %) and CAL cadence
-      once they exist.
+      updated. Remaining: fold in the miss report (~1.3 %, send/resend is
+      implemented) and the CAL cadence once CAL exists.
 - [x] Host tests: S10–S17, R6-G3 and **SYS1** (virtual CAN, 30 boards in
       turn, ppm drift + a clock step, send-ahead + sync timing) are in. The
       harness found two real bugs, both fixed: motion frames were dropped

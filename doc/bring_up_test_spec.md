@@ -50,12 +50,12 @@ cmake --build esp32gui/host/build
 ./esp32gui/host/build/esp32gui_host esp32gui/host/png
 ```
 
-- [ ] `motion_core_tests` reports **206 tests pass** (includes S1–S17, SYS1,
+- [x] `motion_core_tests` reports **206 tests pass** (includes S1–S17, SYS1,
       R6-G3, I/P/B groups).
-- [ ] `pattern_check` exits 0 and the report has `violations: []`.
-- [ ] the UI host run prints `layout audit: clean`; review
+- [x] `pattern_check` exits 0 and the report has `violations: []`.
+- [x] the UI host run prints `layout audit: clean`; review
       `output_config.png` for the `drum circ. mm` row.
-- [ ] optional: `./wasm/build.sh && ./tests/wasm_parity.sh`.
+- [x] optional: `./wasm/build.sh && ./tests/wasm_parity.sh`.
 
 Pass proves the pure cores: ID map, HBP2 parse, send-ahead tag binding,
 miss report, drift correction, config migration. It does not prove a driver,
@@ -256,11 +256,41 @@ Goal: the mechanical reference and the update path.
 
 ---
 
+## Bench lessons
+
+- **Confirm the running build first.** Read the panel `SERVICE → SYSTEM`
+  version/build and the node `query`. A stale OTA image on one side looks
+  exactly like a protocol or wiring fault.
+- **A local panel upload does not switch OTA slots.** `pio run -t upload`
+  writes `ota_0`; if the panel last booted an OTA image from `ota_1`, the
+  local image is ignored. Erase `otadata`
+  (`esptool erase_region 0xd000 0x2000`) or set the boot partition, then
+  verify the version again.
+- **`CAN link silent` is an application timeout, not a bus state.** TWAI can
+  report `st=1`, `tec=rec=0` while no RX frame has arrived for 150 ms. Judge
+  the link by the panel `rx` count and the node `tx` count.
+- **Decode a few IDs before changing code.** Compare them with
+  `Fly_Micro4_addressing.md` §4 (ASK `0x2C0`, sync `0xBE`, motion bit 10).
+  One mismatched ID map explains a bus that looks busy but never commissions.
+- **Holds must be edge-triggered.** A hold callback that runs every watchdog
+  poll sends a STOP frame every loop; log and act once per episode.
+- **Probe the transceiver RXD to localise a one-sided link.** RXD must show
+  every bus frame, including the panel's own. Frames at RXD but none in the
+  app point at the GPIO/mux; no frames at RXD point at the transceiver or its
+  CANH/CANL wiring.
+- **TMC `ola`/`olb` are unreliable at standstill and low current.** A motor
+  that holds and turns has connected coils even if both flags are set.
+- **Power-cycle the motor supply, not only USB, when the TMC UART is
+  marginal.** The drivers keep their UART state while VM stays up.
+- **"3200 steps = one turn"** at 1/16 for every drum here; the travel is the
+  drum circumference (30/50/100 mm), and the homing backoff is one turn, not
+  a fixed distance.
+
 ## Sign-off table
 
 | Gate | Date | Commit | Firmware | Result | Notes / logs |
 |------|------|--------|----------|--------|--------------|
-| 0 | | | | | |
+| 0 | 2026-11-18 | cb04db5 | host only | pass | 206 tests; golden_sine clean; layout audit clean; WASM parity OK |
 | 1 | | | | | |
 | 2 | | | | | |
 | 3 | | | | | |

@@ -111,7 +111,12 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   no serial loader and no embedded Fly image. The bench console's
   `panelota` command and the Settings **PANEL UPDATE** button write the SD
   panel image to the inactive OTA slot and reboot; the boot self-test marks
-  it valid or rolls it back. Settings **SETUP** starts the per-device setup AP
+  it valid or rolls it back. A local `-t upload` writes `ota_0` but does not
+  change the boot selector: if the panel last booted an OTA image from
+  `ota_1` (GitHub install or `panelota`), the local image is ignored. Verify
+  the running build in `SERVICE → SYSTEM`; otherwise erase `otadata`
+  (`esptool erase_region 0xd000 0x2000`) or set the boot partition to
+  `ota_0`. Settings **SETUP** starts the per-device setup AP
   (`SuspendedSpheres-XXXX`, key shown on the panel) and the HTTP service;
   **SCAN**, **FORGET** and **SRV** control the same state. Credentials and
   the admin hash live in NVS. The setup page is `http://192.168.4.1` while the
