@@ -29,8 +29,10 @@ tests pass.
 
 - [x] Read `s_status.state` under `s_lock` in the cross-task accessors
       (`show_player_running`/`playing`).
-- [ ] Move the 121-frame CAN burst out of the show task (paced feeder or
-      lower-priority worker) so WiFi/LVGL are not starved.
+- [x] Move the 121-frame CAN burst out of the show task. A static 256-frame
+      TX queue and a `can_tx` worker (core 0, priority 4) drain at bus speed;
+      `can_transport_send_timeout` now means "queued". A STOP fits behind at
+      most one window (~16 ms). esp32usb builds.
 
 ## Protocol
 

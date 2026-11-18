@@ -27,19 +27,27 @@ ss_can_rx_fn s_cb = nullptr;
 void *s_ctx = nullptr;
 TaskHandle_t s_rx_task = nullptr;
 TaskHandle_t s_worker_task = nullptr;
+TaskHandle_t s_tx_task = nullptr;
 QueueHandle_t s_rx_queue = nullptr;
+QueueHandle_t s_tx_queue = nullptr;
 volatile bool s_running = false;
 uint32_t s_last_recovery_ms = 0;
 
 /* Static storage: repeated Start/Stop must not allocate from the already small,
  * fragmented internal heap. Everything lives in .bss. */
 constexpr UBaseType_t kRxQueueLen = 64;
+/* A show window is one sync plus 120 frames; two windows plus margin. */
+constexpr UBaseType_t kTxQueueLen = 256;
 StaticTask_t s_rx_tcb;
 StackType_t s_rx_stack[4096] __attribute__((aligned(16)));
 StaticTask_t s_worker_tcb;
 StackType_t s_worker_stack[4096] __attribute__((aligned(16)));
+StaticTask_t s_tx_tcb;
+StackType_t s_tx_stack[3072] __attribute__((aligned(16)));
 StaticQueue_t s_rx_queue_struct;
 alignas(8) uint8_t s_rx_queue_buf[kRxQueueLen * sizeof(ss_can_frame_t)];
+StaticQueue_t s_tx_queue_struct;
+alignas(8) uint8_t s_tx_queue_buf[kTxQueueLen * sizeof(ss_can_frame_t)];
 
 void refresh_status() {
   twai_status_info_t info;
@@ -104,6 +112,26 @@ static void can_rx_task(void *) {
         }
       }
     }
+  }
+}
+
+/* TX worker: blocks on the bus so the show task does not.  A window burst is
+ * queued and drained here at bus speed. */
+static void can_tx_task(void *) {
+  while (true) {
+    ss_can_frame_t f;
+    if (xQueueReceive(s_tx_queue, &f, pdMS_TO_TICKS(50)) != pdTRUE) continue;
+    if (!s_running) continue;
+    twai_message_t msg;
+    std::memset(&msg, 0, sizeof(msg));
+    msg.identifier = f.id;
+    msg.extd = 0;
+    msg.rtr = 0;
+    msg.data_length_code = f.len;
+    std::memcpy(msg.data, f.data, f.len);
+    /* Drop on timeout/error; the driver's own counters report it.  Dropping
+     * keeps the queue moving so a later STOP always fits. */
+    if (twai_transmit(&msg, pdMS_TO_TICKS(100)) == ESP_OK) s_stats.tx_frames++;
   }
 }
 
@@ -235,6 +263,53 @@ bool can_transport_start(uint32_t bitrate, ss_can_rx_fn cb, void *ctx) {
     }
   }
 
+  if (s_tx_queue == nullptr) {
+    s_tx_queue = xQueueCreateStatic(kTxQueueLen, sizeof(ss_can_frame_t),
+                                    s_tx_queue_buf, &s_tx_queue_struct);
+  } else {
+    xQueueReset(s_tx_queue);
+  }
+  if (s_tx_queue == nullptr) {
+    SS_LOGE("can", "CAN TX queue creation failed");
+    s_running = false;
+    s_stats.running = false;
+    if (s_rx_task != nullptr) {
+      vTaskDelete(s_rx_task);
+      s_rx_task = nullptr;
+    }
+    if (s_worker_task != nullptr) {
+      vTaskDelete(s_worker_task);
+      s_worker_task = nullptr;
+    }
+    if (s_rx_queue != nullptr) xQueueReset(s_rx_queue);
+    twai_stop();
+    twai_driver_uninstall();
+    return false;
+  }
+  if (s_tx_task == nullptr) {
+    s_tx_task = xTaskCreateStaticPinnedToCore(
+        can_tx_task, "can_tx", sizeof(s_tx_stack), nullptr, 4, s_tx_stack,
+        &s_tx_tcb, 0);
+    if (s_tx_task == nullptr) {
+      SS_LOGE("can", "CAN TX task creation failed");
+      s_running = false;
+      s_stats.running = false;
+      if (s_rx_task != nullptr) {
+        vTaskDelete(s_rx_task);
+        s_rx_task = nullptr;
+      }
+      if (s_worker_task != nullptr) {
+        vTaskDelete(s_worker_task);
+        s_worker_task = nullptr;
+      }
+      if (s_rx_queue != nullptr) xQueueReset(s_rx_queue);
+      xQueueReset(s_tx_queue);
+      twai_stop();
+      twai_driver_uninstall();
+      return false;
+    }
+  }
+
   SS_LOGI("can", "TWAI started at 1 Mbit/s (TX=%d RX=%d)",
           SS_CAN_TX_GPIO, SS_CAN_RX_GPIO);
   return true;
@@ -258,6 +333,10 @@ void can_transport_stop(void) {
     vTaskDelete(s_worker_task);
     s_worker_task = nullptr;
   }
+  if (s_tx_task != nullptr) {
+    vTaskDelete(s_tx_task);
+    s_tx_task = nullptr;
+  }
   twai_stop();
   twai_driver_uninstall();
   board_ws7_set_usb_mode(true);
@@ -265,46 +344,28 @@ void can_transport_stop(void) {
     /* Static queue: keep the storage, just drop stale frames. */
     xQueueReset(s_rx_queue);
   }
+  if (s_tx_queue != nullptr) xQueueReset(s_tx_queue);
   SS_LOGI("can", "TWAI stopped; GPIO 19/20 returned to USB");
 }
 
 bool can_transport_running(void) { return s_running; }
 
 namespace {
-bool send_impl(const ss_can_frame_t *frame, TickType_t wait) {
-  if (!s_running || frame == nullptr) {
-    s_stats.tx_failed++;
-    return false;
-  }
-  if (frame->extended || frame->id > 0x7FFu || frame->len > 8) {
-    s_stats.tx_failed++;
-    return false;
-  }
-  twai_message_t msg;
-  std::memset(&msg, 0, sizeof(msg));
-  msg.identifier = frame->id;
-  msg.extd = 0;
-  msg.rtr = 0;
-  msg.data_length_code = frame->len;
-  std::memcpy(msg.data, frame->data, frame->len);
-
-  const esp_err_t tx_err = twai_transmit(&msg, wait);
-  if (tx_err != ESP_OK) {
-    s_stats.tx_failed++;
-    return false;
-  }
-  s_stats.tx_frames++;
-  return true;
+bool enqueue(const ss_can_frame_t *frame, TickType_t wait) {
+  if (!s_running || frame == nullptr || s_tx_queue == nullptr) return false;
+  if (frame->extended || frame->id > 0x7FFu || frame->len > 8) return false;
+  return xQueueSend(s_tx_queue, frame, wait) == pdTRUE;
 }
 }  // namespace
 
+/* Returns true when the frame was queued, not when it reached the bus. */
 bool can_transport_send(const ss_can_frame_t *frame) {
-  return send_impl(frame, 0);
+  return enqueue(frame, 0);
 }
 
 bool can_transport_send_timeout(const ss_can_frame_t *frame,
                                 uint32_t timeout_ms) {
-  return send_impl(frame, pdMS_TO_TICKS(timeout_ms));
+  return enqueue(frame, pdMS_TO_TICKS(timeout_ms));
 }
 
 void can_transport_get_stats(ss_can_stats_t *out) {
