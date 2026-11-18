@@ -154,7 +154,7 @@ Four identifiers are reserved for Katapult and are never a legal show frame.
 | 3 | status |
 | 4 | command |
 | 5 | home |
-| 6 | parameter; sub-command 1 is `POSMAP` (motor 0–3 → grid position) |
+| 6 | parameter; sub-command 1 is `POSMAP` (motor 0–3 → grid position), sub-command 2 is `DRUM` (per-axis circumference) |
 | 7 | fault / E-stop |
 | 8 | `DISC` — unidentified board, payload is the 6-byte UUID plus two zero bytes |
 | 9 | `MISS` — node → master missing-frame report; 8-byte `show_miss` record, field is the answering board ID |
@@ -205,4 +205,7 @@ The 7-bit field is a motor field, a board ID, 127, or zero. The type says which:
 - Type 14 (`HEALTH`) is node → master only. The board sends it at 1 Hz with a
   `33 ms × board_id` phase offset after it has a board ID; it ignores received
   type-14 frames. The payload is in `motion_streaming_whitepaper.md` §4.5.
-- The motion payload layout is in `motion_streaming_whitepaper.md` §4.2. Sync, status and command payloads are in §4.5 of that paper.
+- Type 6 `DRUM` carries the drum circumference (0.1 mm) for the board's four
+  axes in two frames; byte 1 is the base axis (0 or 3). 0 means the firmware
+  default. The master sends it after `POSMAP`.
+- The motion payload layout is in `motion_streaming_whitepaper.md` §4.2. Sync, status, command and parameter payloads are in §4.5 of that paper.

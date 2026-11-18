@@ -92,9 +92,10 @@ tests pass.
       circumference→steps/mm) and R6-G3 (v2→v3 config migration) are in.
       Remaining: miss-report masks + resend, CAL decode, send-ahead pacing,
       short-window node behaviour.
-- [ ] Update `Fly_Micro4_addressing`, `motion_streaming_whitepaper`,
-      `motion_streaming_tdd`, `mechanical_analysis`, `memory_map`,
-      `esp32gui_whitepaper`/UI design, the config schema and `doc/bench`.
+- [~] Docs. DONE: `Fly_Micro4_addressing` (type 9 `MISS`, `DRUM`),
+      `motion_streaming_whitepaper` §4.5/§4.6, `motion_streaming_tdd` §12.1
+      (S10–S17), `memory_map` §6 (ring + new sizes). Remaining:
+      `mechanical_analysis`, `esp32gui_whitepaper`/UI design, `doc/bench`.
 
 ## Parked
 

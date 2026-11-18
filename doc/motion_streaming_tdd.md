@@ -575,9 +575,24 @@ tests are `tests/test_show.cpp`.
   before `T`.
 - [x] **S9** A node whose clock runs 35 ppm fast keeps the master-time error
   below 200 µs over 2000 windows (60 s); free-running would be ~2 ms.
+- [x] **S10** The HBP2 parser rejects `n > 255`, `dt_ms > 65` and a window
+  too short for the 60 % bus budget, and accepts the 30 ms golden geometry.
+- [x] **S11** A duplicate or older sync `seq` is dropped; the next one is
+  accepted, so `window_start` cannot rewind.
+- [x] **S12** The 256-entry pending ring buffers a whole lookahead and a
+  further frame reports an underrun.
+- [x] **S13** Per-axis steps/mm drives the chunk conversion; a 20 mm drum is
+  exactly twice the default and calibration survives `mc_core_reset`.
+- [x] **S14** Drum circumference (0.1 mm) maps to Q16.16 steps/mm; 0 returns
+  the default and out-of-range values return 0.
+- [x] **S15** Two `PARAM`/`DRUM` frames carry four circumferences and round
+  trip; a bad base axis or length is rejected.
+- [x] **S16** One outlier sync moves the offset by at most 2 ms.
+- [x] **S17** The 8-byte miss report packs four 10-bit masks plus base,
+  counter and flags and round trips.
 
-**Status (2026-11-17).** S1–S9 pass as part of `./build/motion_core_tests`
-(196 tests).
+**Status (2026-11-18).** S1–S17 pass as part of `./build/motion_core_tests`
+(205 tests). The v3 config migration is R6-G3 in `test_panel_core.cpp`.
 
 ---
 

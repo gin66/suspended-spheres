@@ -432,6 +432,20 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   four position fields. The master re-sends it after `ASSIGN`, after a
   mapping change and before a show; a node that lost power gets it again
   through the ASK/DISC/ASSIGN cycle.
+- **Parameter / DRUM** (master → node, type 6, field = board 0–29 or 127).
+  Payload byte 0 is the sub-command; 2 is `DRUM`, the per-axis drum
+  circumference in 0.1 mm (0 = firmware default). Two frames carry the four
+  axes; byte 1 is the base axis:
+
+  | Offset | Type | Field |
+  |--------|------|--------|
+  | 0 | `uint8` | `2` = `DRUM` |
+  | 1 | `uint8` | base axis, `0` or `3` |
+  | 2–7 (frame 0) | `uint16` × 3 | circumference for axes 0, 1, 2 |
+  | 2–3 (frame 1) | `uint16` | circumference for axis 3 |
+
+  The node converts the circumference to steps/mm and applies it to that
+  axis. The value is RAM-only; the master re-sends it after a reboot.
 - **Status** (node → master, 1 Hz, plus immediately on a state or fault
   change). One 8-byte frame, type 3, little-endian:
 
@@ -463,6 +477,20 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   pre-warning asserts DIAG immediately; the DIAG handler and an immediate
   status update carry the fault. The health frame is for logging, trend and the
   panel’s thermal display. It is sent only after the board has a board ID.
+- **Missing-frame report** (node → master, type 9, field = board ID 0–29).
+  One 8-byte frame after every 10 windows, little-endian:
+
+  | Offset | Type | Field |
+  |--------|------|--------|
+  | 0 | `uint8` | base window `seq` (low nibble) |
+  | 1 | `uint8` | report counter, wraps at 256 |
+  | 2–6 | `uint8` × 5 | four 10-bit received masks, packed little-endian |
+  | 7 | `uint8` | bit 0 = at least one missed frame |
+
+  Bit *i* of motor *m*'s mask is 1 when that motor's frame for window
+  `base + i` arrived. The master resends a position whose bit is clear. At
+  30 ms windows this is ~100 frames/s over 30 boards (~1.3 %), and it is
+  only useful once the send-ahead window leaves time to resend.
   Nodes phase-offset the 1 Hz period by `33 ms × board_id` so 30 health frames
   do not arrive as a burst. The detailed `DRV_STATUS` is read on demand or
   logged when an `otpw`/`ot` bit changes; this frame carries the
@@ -514,7 +542,9 @@ carry it, and per-motor or per-node frames already give natural grouping.
 ### 4.6 Bus budget
 
 Total bus budget for 120 motors. Motion frames are `120/(N·Δt)`; add the 50 Hz
-sync, 30 × 1 Hz status and 30 × 1 Hz health (110 frames/s).
+sync, 30 × 1 Hz status and 30 × 1 Hz health (110 frames/s). The show miss
+report adds 30 boards / 10 windows ≈ 100 frames/s (≈ 1.3 %) at 30 ms windows;
+fold it in once the send-ahead window enables resends.
 
 | Mode | `Δt` (ms) | Motion frames/s | Total frames/s | Bus load @ 1 Mbit/s |
 |------|-----------|-----------------|----------------|---------------------|
