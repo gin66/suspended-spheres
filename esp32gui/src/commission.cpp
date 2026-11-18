@@ -9,6 +9,7 @@
 #include "app_log.h"
 #include "motion_core.h"
 #include "show_core/show_core.h"
+#include "show_player.h"
 
 namespace {
 
@@ -362,13 +363,15 @@ void handle_miss(const ss_can_frame_t *frame) {
   }
   portEXIT_CRITICAL(&s_lock);
 
-  /* Resend is wired once the panel sends a window ahead; log misses now. */
+  /* Queue a resend; the show task ignores it unless a show is playing and
+   * the window's sync has not gone out yet. */
   if (flags & 0x01u) {
     SS_LOGW("commission",
             "MISS board %d group=%u ctr=%u %02x %02x %02x %02x", board_id,
             (unsigned)group, (unsigned)counter, (unsigned)(mask[0] & 0xFF),
             (unsigned)(mask[1] & 0xFF), (unsigned)(mask[2] & 0xFF),
             (unsigned)(mask[3] & 0xFF));
+    show_player_miss_report(board_id, group, mask);
   }
 }
 
@@ -496,6 +499,21 @@ bool commission_send_posmap(int board_id) {
   if (!found) return false;
   send_posmap(board_id, uuid);
   send_drum(board_id, uuid);
+  return true;
+}
+
+bool commission_positions_for_board(int board_id, uint8_t position[4]) {
+  uint8_t uuid[SS_UUID_LEN];
+  bool found = false;
+  portENTER_CRITICAL(&s_lock);
+  const int idx = find_board_locked(board_id);
+  if (idx >= 0) {
+    std::memcpy(uuid, s_nodes[idx].uuid, SS_UUID_LEN);
+    found = true;
+  }
+  portEXIT_CRITICAL(&s_lock);
+  if (!found) return false;
+  build_posmap(uuid, position);
   return true;
 }
 

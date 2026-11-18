@@ -24,6 +24,7 @@ enum : uint8_t {
   kCmdResume,
   kCmdStop,
   kCmdCycle,
+  kCmdMiss,
 };
 
 struct ShowCommand {
@@ -31,9 +32,12 @@ struct ShowCommand {
   bool cycle;
   char path[160];
   char name[40];
+  uint16_t miss_mask[MC_AXES_PER_NODE];
+  uint8_t miss_group;
+  int8_t miss_board;
 };
 
-constexpr int kQueueDepth = 4;
+constexpr int kQueueDepth = 32;
 constexpr size_t kMaxFileBytes = 4u * 1024u * 1024u;
 
 QueueHandle_t s_queue = nullptr;
@@ -56,6 +60,7 @@ constexpr int kMaxAheadWindows = 64;
 
 int s_next_window = 0;     /* next window whose sync to send (on time) */
 int s_next_frames = 0;     /* next window whose frames to send (ahead) */
+int s_group_origin = -1;   /* first window of the node's rolling group 0 */
 int64_t s_finish_at_us = 0;    /* after the last window has played */
 int64_t s_pause_at_us = 0;     /* end of the last sent window */
 bool s_pause_pending = false;
@@ -185,6 +190,7 @@ void start_show(const ShowCommand &cmd) {
     SS_LOGW("show", "%s does not end where it starts; CYCLE ignored", cmd.name);
   s_next_window = 0;
   s_next_frames = 0;
+  s_group_origin = -1;
   s_finish_at_us = 0;
   s_pause_pending = false;
   s_epoch_us = esp_timer_get_time() + kLookaheadUs;
@@ -254,6 +260,8 @@ void play_step(void) {
     const int64_t due_frames =
         s_epoch_us + (int64_t)s_next_frames * s_window_us - kLookaheadUs;
     if (now < due_frames) break;
+    if ((s_next_frames & (SHOW_MISS_TAGS - 1)) == 0 && s_group_origin < 0)
+      s_group_origin = s_next_frames;
     show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
     const int count = show_plan_window(&s_hbp, s_next_frames,
                                        (int64_t)s_next_frames * s_window_us,
@@ -318,6 +326,37 @@ void play_step(void) {
     finish_show(now);
 }
 
+/* Re-send the frames a node reported missing, but only for windows whose
+ * frames already went out and whose sync has not. */
+void resend_miss(uint8_t group, const uint16_t mask[MC_AXES_PER_NODE],
+                 int board) {
+  if (!s_hbp_valid || s_group_origin < 0) return;
+  uint8_t position[MC_AXES_PER_NODE];
+  if (!commission_positions_for_board(board, position)) return;
+  const int first = s_group_origin + (int)group * SHOW_MISS_TAGS;
+  for (int tag = 0; tag < SHOW_MISS_TAGS; ++tag) {
+    const int window = first + tag;
+    if (window < s_next_window || window >= s_next_frames) continue;
+    if (window >= s_hbp.window_count) continue;
+    for (int axis = 0; axis < MC_AXES_PER_NODE; ++axis) {
+      if (position[axis] == MC_POS_UNASSIGNED) continue;
+      if (mask[axis] & (uint16_t)(1u << tag)) continue;   /* received */
+      mc_segment_t seg;
+      if (show_hbp_segment(&s_hbp, window, position[axis], &seg) != 0) continue;
+      uint8_t data[8];
+      if (mc_pack_frame(0, &seg, data) != 0) continue;
+      ss_can_frame_t f;
+      std::memset(&f, 0, sizeof(f));
+      f.id = (uint32_t)mc_id_motion(mc_position_field(position[axis]),
+                                    (uint8_t)tag);
+      f.len = 8;
+      std::memcpy(f.data, data, 8);
+      if (!can_transport_send_timeout(&f, 5)) return;
+    }
+  }
+  SS_LOGW("show", "resend group %u board %d", (unsigned)group, board);
+}
+
 void handle_command(const ShowCommand &cmd) {
   switch (cmd.cmd) {
     case kCmdStart:
@@ -340,6 +379,7 @@ void handle_command(const ShowCommand &cmd) {
         s_epoch_us = esp_timer_get_time() + kLookaheadUs -
                      (int64_t)s_next_window * s_window_us;
         s_next_frames = s_next_window;
+        s_group_origin = -1;
         s_finish_at_us = 0;
         s_pause_pending = false;
         set_state(SS_SHOW_PLAYING);
@@ -363,6 +403,10 @@ void handle_command(const ShowCommand &cmd) {
       portENTER_CRITICAL(&s_lock);
       s_status.cycle = cmd.cycle;
       portEXIT_CRITICAL(&s_lock);
+      break;
+    case kCmdMiss:
+      if (s_status.state == SS_SHOW_PLAYING && s_hbp_valid)
+        resend_miss(cmd.miss_group, cmd.miss_mask, cmd.miss_board);
       break;
     default:
       break;
@@ -437,6 +481,18 @@ bool show_player_running(void) {
 }
 
 bool show_player_playing(void) { return get_state() == SS_SHOW_PLAYING; }
+
+void show_player_miss_report(int board_id, uint8_t group,
+                             const uint16_t mask[4]) {
+  if (s_queue == nullptr) return;
+  ShowCommand c;
+  std::memset(&c, 0, sizeof(c));
+  c.cmd = kCmdMiss;
+  c.miss_group = group;
+  c.miss_board = (int8_t)board_id;
+  for (int i = 0; i < MC_AXES_PER_NODE; ++i) c.miss_mask[i] = mask[i];
+  xQueueSend(s_queue, &c, 0);
+}
 
 void show_player_snapshot(ss_show_status_t *out) {
   if (out == nullptr) return;

@@ -17,8 +17,40 @@ uint8_t s_fault = 0;
 uint8_t s_depth = 0;
 uint8_t s_seq = 0;
 
-/* The per-group miss report is built once the rolling-tag buffer is in place
- * (show_miss exists and is host-tested, but the node does not send yet). */
+/* Rolling-tag group report.  A new tag 0 starts a group; the next tag 0
+ * finalizes it.  The group counter resets on STOP so it aligns with the
+ * panel, which restarts its own count on start/resume. */
+show_miss_t s_miss;
+uint8_t s_rx[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+bool s_group_started = false;
+
+void send_miss(void) {
+    if (!show_miss_due(&s_miss)) return;
+    const int bid = can_node::assigned_board_id();
+    if (bid < 0) return;
+    show_miss_t tmp = s_miss;
+    uint8_t out[8];
+    if (show_miss_pack(&tmp, out) != 0) return;
+    if (can_node::send((uint16_t)mc_id_make(bid, MC_TYPE_MISS), out, 8))
+        s_miss = tmp;   /* commit only when the frame left the node */
+}
+
+void finalize_group(void) {
+    uint8_t received[MC_AXES_PER_NODE];
+    for (uint8_t tag = 0; tag < SHOW_MISS_TAGS; ++tag) {
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i)
+            received[i] = (uint8_t)((s_rx[i] >> tag) & 1u);
+        show_miss_add(&s_miss, received, tag);
+    }
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+    send_miss();
+}
+
+void reset_miss(void) {
+    show_miss_init(&s_miss, 0);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+    s_group_started = false;
+}
 
 void fail(void) {
     stepper_axes::abortAll();
@@ -43,6 +75,7 @@ void begin() {
     s_fault = 0;
     s_depth = 0;
     s_seq = 0;
+    reset_miss();
 }
 
 void stop() {
@@ -52,6 +85,7 @@ void stop() {
     s_faulted = false;
     s_fault = 0;
     s_depth = 0;
+    reset_miss();
 }
 
 void on_sync(const mc_sync_t& sync) {
@@ -68,6 +102,15 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
     if (!stepper_axes::isAxisEnabled((uint8_t)motor)) {
         stepper_axes::setAxisEnabled((uint8_t)motor, true);
     }
+    if (tag == 0) {
+        if (s_group_started) {
+            finalize_group();
+        } else {
+            s_group_started = true;   /* mid-take join: drop the partial group */
+            for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+        }
+    }
+    s_rx[motor] |= (uint8_t)(1u << (tag & 7));
     if (show_node_motion_motor(&s_node, motor, tag, &seg, time_us_64()) != 0) {
         fail();
         return;

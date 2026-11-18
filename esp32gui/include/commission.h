@@ -133,6 +133,9 @@ bool commission_query_version(int board_id);
  * every assigned board.  The node stores it in RAM; the panel re-sends it
  * after ASSIGN, after a position change and before a show. */
 bool commission_send_posmap(int board_id);
+
+/* Grid positions for a board's local motors 0–3 (0xFF = unassigned). */
+bool commission_positions_for_board(int board_id, uint8_t position[4]);
 void commission_sync_posmaps(void);
 
 /* True when an online board reports a fault state or fault bits.  The show
