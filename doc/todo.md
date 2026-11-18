@@ -81,12 +81,10 @@ tests pass.
 
 ## Bench
 
-- [ ] Stress test: (a) two endstop→endstop runs to set/verify the reference
-      span; (b) 1 h of high-speed motion inside the range; (c) drive to the
-      endstop and measure the delta vs the reference (lost steps show as the
-      stop being reached N steps early/late). Log drift, driver temperature
-      and faults; define the acceptance limit in `doc/bench/tmc2209/`.
-      Needs hardware.
+- [~] Stress test plan written (`tmc2209_characterization.md` §15): two
+      endstop→endstop runs for the span reference, 1 h at max speed, then the
+      stop delta; acceptance set from the data. Execution needs hardware and
+      a `doc/bench/tmc2209/<date>-<motor>-stress-01/` record.
 
 ## Bus budget / tests / docs
 
@@ -103,9 +101,10 @@ tests pass.
       drift step response is now proportional with a deadband. 206 tests.
       Remaining: CAL decode test.
 - [~] Docs. DONE: `Fly_Micro4_addressing` (type 9 `MISS`, `DRUM`),
-      `motion_streaming_whitepaper` §4.5/§4.6, `motion_streaming_tdd` §12.1
-      (S10–S17), `memory_map` §6 (ring + new sizes). Remaining:
-      `mechanical_analysis`, `esp32gui_whitepaper`/UI design, `doc/bench`.
+      `motion_streaming_whitepaper` §4.5/§4.6/§4.9, `motion_streaming_tdd`
+      §12.1 (S10–S17, SYS1), `memory_map` §6, `esp32gui_ui_design` (drum
+      control), `tmc2209_characterization` §15 (stress plan). Remaining:
+      `mechanical_analysis` and `doc/bench` execution records.
 
 ## Parked
 

@@ -61,7 +61,10 @@ dead end.
 1. **GRID & LAYOUT** — dimensions and position map.
 2. **BOARDS** — discovery, board IDs and health.
 3. **ALIGN MOTORS** — jog, select axis, assign/unassign positions.
-4. **TEST & CONFIG** — drop, speed, gap, save/reset/clear map.
+4. **TEST & CONFIG** — drop, speed, gap, global drum circumference
+   (`drum circ. mm`, 0.1 mm steps, shown as `default` at 0), save/reset/clear
+   map.  A per-position override exists in the config/API but has no panel
+   control yet.
 
 **SERVICE**
 

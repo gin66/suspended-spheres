@@ -1602,7 +1602,36 @@ that is a new project decision, not an outcome of this bench.
 
 ---
 
-## 15. References
+## 15. Long-run step-loss and span reference
+
+This is the bench procedure behind the drum-span reference and the 1 h
+step-loss check. It needs hardware; the protocol/timing side is covered on
+the host by `motion_streaming_tdd.md` SYS1.
+
+1. **Reference span.** Home to the upper stop with the existing StallGuard
+   search. Run down to the lower stop (sensorless search) and back up; repeat
+   once. Record the two endstop-to-endstop spans in microsteps and
+   revolutions (`span / steps_per_rev`). They must agree within a small
+   tolerance; use the mean as the per-motor reference and keep the pair in
+   the record. This is the value the panel displays.
+2. **Stress run.** With the machine clear, run symmetric round trips at the
+   maximum production speed for 60 min inside the reference span. Log the
+   commanded step count, CAN underruns, TMC `DRV_STATUS` (OTPW/OT),
+   temperature and supply current.
+3. **Delta.** Return to the upper stop and compare the reached step count
+   with the reference. A stop reached *N* steps early or late is the
+   cumulative lost/additional step count. Repeat the stop twice to separate
+   homing repeatability from real loss.
+
+Acceptance is set from the data, not guessed: zero firmware underruns; the
+stop delta no larger than the repeatability of step 1; and a documented
+limit for lost steps per hour at maximum speed. Write the run as
+`doc/bench/tmc2209/<date>-<motor>-stress-01/note.md` with `samples.csv`;
+raw serial logs stay on the bench host (`doc/bench/tmc2209/README.md`).
+
+---
+
+## 16. References
 
 - TMC2209 datasheet, Rev. 1.09, 2023-02-16 (Analog Devices/Trinamic):
   §5.2–5.3 (TSTEP, TPWMTHRS, TCOOLTHRS, SGTHRS, SG_RESULT), §6.5
