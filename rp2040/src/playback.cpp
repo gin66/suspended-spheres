@@ -17,35 +17,8 @@ uint8_t s_fault = 0;
 uint8_t s_depth = 0;
 uint8_t s_seq = 0;
 
-/* Missing-frame report: one window is finalized when the next sync arrives. */
-show_miss_t s_miss;
-uint8_t s_window_received[MC_AXES_PER_NODE];
-uint8_t s_prev_seq = 0;
-bool s_have_prev = false;
-
-void reset_miss(void) {
-    show_miss_init(&s_miss, 0);
-    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_window_received[i] = 0;
-    s_prev_seq = 0;
-    s_have_prev = false;
-}
-
-void finalize_window(void) {
-    if (!s_have_prev) return;
-    show_miss_add(&s_miss, s_window_received, s_prev_seq);
-    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_window_received[i] = 0;
-}
-
-void maybe_send_miss(void) {
-    if (!show_miss_due(&s_miss)) return;
-    const int bid = can_node::assigned_board_id();
-    if (bid < 0) return;
-    show_miss_t tmp = s_miss;
-    uint8_t out[8];
-    if (show_miss_pack(&tmp, out) != 0) return;
-    if (can_node::send((uint16_t)mc_id_make(bid, MC_TYPE_MISS), out, 8))
-        s_miss = tmp;   /* commit only when the frame left the node */
-}
+/* The per-group miss report is built once the rolling-tag buffer is in place
+ * (show_miss exists and is host-tested, but the node does not send yet). */
 
 void fail(void) {
     stepper_axes::abortAll();
@@ -70,7 +43,6 @@ void begin() {
     s_fault = 0;
     s_depth = 0;
     s_seq = 0;
-    reset_miss();
 }
 
 void stop() {
@@ -80,33 +52,14 @@ void stop() {
     s_faulted = false;
     s_fault = 0;
     s_depth = 0;
-    reset_miss();
 }
 
 void on_sync(const mc_sync_t& sync) {
     if (s_faulted) return;
-    const bool first = !s_have_prev;
-    const bool newer =
-        !first && (int8_t)(uint8_t)(sync.seq - s_prev_seq) > 0;
-    if (first) {
-        /* Mid-take join: the first window we see sets the report base. */
-        show_miss_init(&s_miss, sync.seq);
-        for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_window_received[i] = 0;
-    } else if (newer) {
-        finalize_window();
-        maybe_send_miss();
-    }
-    if (show_node_sync(&s_node, &sync, time_us_64()) != 0) {
-        fail();
-        return;
-    }
-    if (first || newer) {
-        s_prev_seq = sync.seq;
-        s_have_prev = true;
-    }
+    if (show_node_sync(&s_node, &sync, time_us_64()) != 0) fail();
 }
 
-void on_motion(int field, const mc_segment_t& seg) {
+void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
     if (s_faulted) return;
     /* The IRQ filter already resolved the position field to a local motor
      * with its POSMAP copy; use that resolution here too. */
@@ -115,11 +68,10 @@ void on_motion(int field, const mc_segment_t& seg) {
     if (!stepper_axes::isAxisEnabled((uint8_t)motor)) {
         stepper_axes::setAxisEnabled((uint8_t)motor, true);
     }
-    if (show_node_motion_motor(&s_node, motor, &seg, time_us_64()) != 0) {
+    if (show_node_motion_motor(&s_node, motor, tag, &seg, time_us_64()) != 0) {
         fail();
         return;
     }
-    s_window_received[motor] = 1;
 }
 
 void poll() {

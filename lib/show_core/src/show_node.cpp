@@ -95,11 +95,13 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
     node->last_sync_local_us = local_us;
     node->window_start_us = window_start;
     node->tseg_us = (int64_t)sync->n * (int64_t)sync->dt_us;
+    node->window_tag = (uint8_t)(sync->seq & (SHOW_WINDOW_TAGS - 1));
+    node->activate_pending = 1;
     node->sync_seq = sync->seq;
     return 0;
 }
 
-int show_node_motion_motor(show_node_t *node, int motor,
+int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
                            const mc_segment_t *seg, int64_t local_us) {
     (void)local_us;
     if (node == NULL || seg == NULL) return -1;
@@ -113,20 +115,18 @@ int show_node_motion_motor(show_node_t *node, int motor,
     }
     const uint16_t idx =
         (uint16_t)((node->pending_head[motor] + *count) % SHOW_PENDING_RING);
-    show_pending_t *p = &node->pending[motor][idx];
-    p->seg = *seg;
-    p->start_us = node->window_start_us;
-    p->tseg_us = node->tseg_us;
+    node->pending[motor][idx].seg = *seg;
+    node->pending[motor][idx].tag = tag;
     ++*count;
     return 0;
 }
 
-int show_node_motion(show_node_t *node, int field, const mc_segment_t *seg,
-                     int64_t local_us) {
+int show_node_motion(show_node_t *node, int field, uint8_t tag,
+                     const mc_segment_t *seg, int64_t local_us) {
     if (node == NULL) return -1;
     const int motor = mc_posmap_motor(node->position, field);
     if (motor < 0) return 0;              /* another board owns this position */
-    return show_node_motion_motor(node, motor, seg, local_us);
+    return show_node_motion_motor(node, motor, tag, seg, local_us);
 }
 
 int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
@@ -156,28 +156,50 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
      * always here before lookahead reaches its start. */
     if (node->last_tick_us >= now + SHOW_LOOKAHEAD_US) return 0;
 
-    /* Activate the pending frame when its window starts and the previous
-     * segment's chunks have all been emitted. */
-    for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
-        while (node->pending_count[i] > 0) {
-            show_pending_t *p = &node->pending[i][node->pending_head[i]];
-            if (p->start_us > node->last_tick_us) break;
-            if (node->active[i] && node->last_tick_us < node->active_end_us[i])
-                break;
-            if (node->active[i] && p->start_us != node->active_end_us[i]) {
+    /* Start the announced window once its T arrives.  The frame for each axis
+     * is the one carrying window_tag in the rolling front group; a resend is
+     * matched by tag, not by arrival order. */
+    if (node->activate_pending && node->last_tick_us >= node->window_start_us) {
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+            if (node->position[i] == MC_POS_UNASSIGNED)
+                continue;   /* board has fewer than four motors */
+            int found = -1;
+            for (uint16_t k = 0;
+                 k < node->pending_count[i] && k < SHOW_WINDOW_TAGS; ++k) {
+                const uint16_t idx = (uint16_t)((node->pending_head[i] + k) %
+                                                SHOW_PENDING_RING);
+                if (node->pending[i][idx].tag == node->window_tag) {
+                    found = (int)k;
+                    break;
+                }
+            }
+            if (found < 0) {
+                /* The frame never arrived, or its resend missed T. */
                 fault(node, MC_STATUS_FAULT_UNDERRUN);
                 return -1;
             }
-            if (mc_trajectory_push(i, 0, p->start_us, p->tseg_us, &p->seg) != 0) {
+            const uint16_t idx = (uint16_t)((node->pending_head[i] + found) %
+                                            SHOW_PENDING_RING);
+            mc_segment_t seg = node->pending[i][idx].seg;
+            for (uint16_t k = (uint16_t)found; k + 1 < node->pending_count[i];
+                 ++k) {
+                const uint16_t a = (uint16_t)((node->pending_head[i] + k) %
+                                              SHOW_PENDING_RING);
+                const uint16_t b =
+                    (uint16_t)((node->pending_head[i] + k + 1) %
+                               SHOW_PENDING_RING);
+                node->pending[i][a] = node->pending[i][b];
+            }
+            node->pending_count[i]--;
+            if (mc_trajectory_push(i, 0, node->window_start_us, node->tseg_us,
+                                   &seg) != 0) {
                 fault(node, MC_STATUS_FAULT_FOLLOWING);
                 return -1;
             }
             node->active[i] = 1;
-            node->active_end_us[i] = p->start_us + p->tseg_us;
-            node->pending_head[i] =
-                (uint16_t)((node->pending_head[i] + 1) % SHOW_PENDING_RING);
-            node->pending_count[i]--;
+            node->active_end_us[i] = node->window_start_us + node->tseg_us;
         }
+        node->activate_pending = 0;
     }
 
     int64_t end = node->last_tick_us + SHOW_CHUNK_US;

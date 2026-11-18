@@ -291,8 +291,8 @@ static int test_s5_node_chunks(void) {
             for (int ball = 0; ball < 4; ++ball) {
                 mc_segment_t s;
                 ASSERT(mc_unpack_frame(plan[1 + ball].data, 8, 0, &s) == 0);
-                ASSERT(show_node_motion(&node, mc_position_field(ball), &s,
-                                        t) == 0);
+                ASSERT(show_node_motion(&node, mc_position_field(ball),
+                                        (uint8_t)(w & 7), &s, t) == 0);
             }
             fed[w] = true;
         }
@@ -351,16 +351,17 @@ static int test_s6_posmap_filter(void) {
     sync.seq = 1;
     ASSERT(show_node_sync(&node, &sync, 80000) == 0);
 
+    const uint8_t tag = (uint8_t)(sync.seq & 7);
     mc_segment_t s = seg_um(1000000, 1000);
-    ASSERT(show_node_motion(&node, mc_position_field(0), &s, 80000) == 0);
+    ASSERT(show_node_motion(&node, mc_position_field(0), tag, &s, 80000) == 0);
     ASSERT(node.pending_count[0] == 1);
-    ASSERT(show_node_motion(&node, mc_position_field(1), &s, 80000) == 0);
+    ASSERT(show_node_motion(&node, mc_position_field(1), tag, &s, 80000) == 0);
     ASSERT(node.pending_count[1] == 0);   /* position 1 is another board's */
-    ASSERT(show_node_motion(&node, mc_position_field(2), &s, 80000) == 0);
+    ASSERT(show_node_motion(&node, mc_position_field(2), tag, &s, 80000) == 0);
     ASSERT(node.pending_count[1] == 1);
     /* The firmware path resolves the field in the CAN filter and passes the
      * motor index directly. */
-    ASSERT(show_node_motion_motor(&node, 3, &s, 80000) == 0);
+    ASSERT(show_node_motion_motor(&node, 3, tag, &s, 80000) == 0);
     ASSERT(node.pending_count[3] == 1);
     return 0;
 }
@@ -467,8 +468,8 @@ static int test_s8_golden_playback(void) {
         for (int ball = 0; ball < 4; ++ball) {
             mc_segment_t seg;
             ASSERT(mc_unpack_frame(plan[1 + ball].data, 8, 0, &seg) == 0);
-            ASSERT(show_node_motion(&node, mc_position_field(ball), &seg,
-                                    local) == 0);
+            ASSERT(show_node_motion(&node, mc_position_field(ball),
+                                    (uint8_t)(w & 7), &seg, local) == 0);
         }
         if (w == 0) {
             /* The first chunk must not start before T. */
@@ -650,7 +651,8 @@ static int test_s12_pending_ring(void) {
         s.t_us_low = (uint32_t)((int64_t)w * window_us);
         s.seq = (uint8_t)w;
         ASSERT(show_node_sync(&node, &s, (int64_t)w * window_us) == 0);
-        ASSERT(show_node_motion(&node, mc_position_field(0), &seg, 0) == 0);
+        ASSERT(show_node_motion(&node, mc_position_field(0),
+                                (uint8_t)(w & 7), &seg, 0) == 0);
     }
     ASSERT(node.pending_count[0] == SHOW_PENDING_RING);
 
@@ -659,7 +661,8 @@ static int test_s12_pending_ring(void) {
     s.seq = (uint8_t)SHOW_PENDING_RING;
     ASSERT(show_node_sync(&node, &s,
                           (int64_t)SHOW_PENDING_RING * window_us) == 0);
-    ASSERT(show_node_motion(&node, mc_position_field(0), &seg, 0) == -1);
+    ASSERT(show_node_motion(&node, mc_position_field(0),
+                            (uint8_t)(SHOW_PENDING_RING & 7), &seg, 0) == -1);
     ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
     return 0;
 }

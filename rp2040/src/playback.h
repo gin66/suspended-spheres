@@ -11,7 +11,7 @@ void begin();
 // Type-2 sync and type-0 motion from the master.  on_motion ignores frames
 // for positions this board does not drive (the IRQ filter already drops them).
 void on_sync(const mc_sync_t& sync);
-void on_motion(int field, const mc_segment_t& seg);
+void on_motion(int field, uint8_t tag, const mc_segment_t& seg);
 
 // Called from the main loop: emits at most a few 2 ms chunks when due.
 void poll();

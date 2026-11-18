@@ -169,7 +169,7 @@ void handle_frame(const can_node::Frame& frame) {
         if (!can_node::owns_motion_field(field)) return;
         mc_segment_t seg;
         if (mc_unpack_frame(frame.data, frame.dlc, 0, &seg) != 0) return;
-        playback::on_motion(field, seg);
+        playback::on_motion(field, can_node::window((uint16_t)id), seg);
         return;
     }
     if (type == can_node::kSync) {

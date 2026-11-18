@@ -98,16 +98,15 @@ int show_plan_window(const show_hbp_t *hbp, int window, int64_t t_start_us,
 #define SHOW_SYNC_TIMEOUT_US 100000
 #define SHOW_LOOKAHEAD_US 10000
 
-/* Buffered future windows per axis.  A large lookahead is sent ahead so a
- * dropped frame leaves time to resend.  256 × 24 B × 4 axes ≈ 24 KB and
- * covers 5 s even at the ~27 ms minimum 120-ball window.  The master must
- * cap its lookahead at SHOW_PENDING_RING × window_ms. */
+/* Buffered future windows per axis.  256 × 16 B × 4 axes ≈ 16 KB and covers
+ * ~7.7 s at 30 ms windows.  The 3-bit window tag is the match key inside the
+ * rolling front SHOW_WINDOW_TAGS group, not a depth limit. */
 #define SHOW_PENDING_RING 256
+#define SHOW_WINDOW_TAGS 8
 
 typedef struct {
     mc_segment_t seg;
-    int64_t start_us;
-    int64_t tseg_us;
+    uint8_t tag;        /* window seq & 7, the rolling match key */
 } show_pending_t;
 
 typedef struct {
@@ -125,6 +124,7 @@ typedef struct {
     /* Current window */
     int64_t window_start_us;
     int64_t tseg_us;
+    uint8_t window_tag;     /* sync seq & 7 for the current window */
 
     /* Per-axis pending frames (ring; oldest at pending_head) */
     show_pending_t pending[MC_AXES_PER_NODE][SHOW_PENDING_RING];
@@ -138,6 +138,7 @@ typedef struct {
     int64_t last_tick_us;
     int ticking;
     int started;
+    int activate_pending;   /* a sync announced a window to start at T */
     int fault;              /* MC_STATUS_FAULT_* bits for the status frame */
 } show_node_t;
 
@@ -159,13 +160,14 @@ int show_node_set_posmap(show_node_t *node, const mc_posmap_t *map);
 int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us);
 
 /* Feed one type-0 frame.  Frames for positions this node does not drive are
- * ignored.  Returns 0 when accepted or ignored, -1 on an overflow/fault. */
-int show_node_motion(show_node_t *node, int field, const mc_segment_t *seg,
-                     int64_t local_us);
+ * ignored.  `tag` is the 3-bit window tag from the CAN id.  Returns 0 when
+ * accepted or ignored, -1 on an overflow/fault. */
+int show_node_motion(show_node_t *node, int field, uint8_t tag,
+                     const mc_segment_t *seg, int64_t local_us);
 
 /* Same, when the caller already resolved the field to a local motor with the
  * CAN filter's position map (the firmware path). */
-int show_node_motion_motor(show_node_t *node, int motor,
+int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
                            const mc_segment_t *seg, int64_t local_us);
 
 /* Produce at most one 2 ms chunk when it is due.  Returns 1 with a chunk,

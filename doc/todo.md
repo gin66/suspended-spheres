@@ -38,16 +38,17 @@ tests pass.
       control (`type<<6 | board<<1`, board 31 = all). Katapult IDs decode to
       reserved types and stay illegal. DRUM is one frame with 4 × 12-bit
       circumferences. Tests I1–I10, P4/P12, S4/S15 updated. 205 host tests.
-- [~] Miss report: 8-byte pack/unpack (S17); type 9 `MISS` allocated
-      (`Fly_Micro4_addressing.md`); the Fly records per-window receipt and
-      sends every 10 windows; the panel decodes it into `ss_node_t.miss_*`
-      and logs misses. Remaining: panel resend (needs the send-ahead window).
-      Cost ≈ 1.3 %.
+- [~] Miss report: 8-byte pack/unpack (S17), type 9 `MISS`, panel decode
+      into `ss_node_t` are in. The node's per-window send is **disabled**
+      until it is rewritten as a rolling-tag group report (send 0–7, report,
+      resend); a tag-keyed per-window counter would misreport ahead frames.
 - [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
-- [~] Send-ahead: the 3-bit window tag is now in every motion ID. Remaining:
-      buffer per-window frames at the node, use the tag to bind/resend, keep
-      the on-time sync as the start/anchor. 8 windows ≈ 240 ms at 30 ms; ≥1 s
-      needs longer transmission windows (~125 ms).
+- [~] Send-ahead: node side DONE. The 256-deep ordered pending queue stores
+      each frame with its 3-bit tag; at each on-time sync the node starts the
+      frame whose tag matches `seq & 7` in the front 8. Look-ahead is bounded
+      by the ring (256 windows ≈ 7.7 s at 30 ms), not by the tag. Remaining:
+      the panel must send windows ahead, and the node/panel need the
+      group-based miss/resend (node miss send is disabled until then).
 
 ## Calibration / stroke
 
