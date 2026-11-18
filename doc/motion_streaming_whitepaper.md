@@ -476,20 +476,21 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   pre-warning asserts DIAG immediately; the DIAG handler and an immediate
   status update carry the fault. The health frame is for logging, trend and the
   panel’s thermal display. It is sent only after the board has a board ID.
-- **Missing-frame report** (node → master, type 9, field = board ID 0–29).
-  One 8-byte frame after every 10 windows, little-endian:
+- **Missing-frame report** (node → master, type 9, board = answering ID
+  0–29). One 8-byte frame per rolling-tag group, little-endian:
 
   | Offset | Type | Field |
   |--------|------|--------|
-  | 0 | `uint8` | base window `seq` (low nibble) |
+  | 0 | `uint8` | group id (`seq >> 3`, wraps) |
   | 1 | `uint8` | report counter, wraps at 256 |
-  | 2–6 | `uint8` × 5 | four 10-bit received masks, packed little-endian |
-  | 7 | `uint8` | bit 0 = at least one missed frame |
+  | 2–5 | `uint8` × 4 | per-motor received mask, bit = tag 0–7 |
+  | 6 | `uint8` | bit 0 = at least one missed frame |
+  | 7 | `uint8` | 0 |
 
-  Bit *i* of motor *m*'s mask is 1 when that motor's frame for window
-  `base + i` arrived. The master resends a position whose bit is clear. At
-  30 ms windows this is ~100 frames/s over 30 boards (~1.3 %), and it is
-  only useful once the send-ahead window leaves time to resend.
+  Bit *t* of motor *m*'s mask is 1 when that motor's frame carrying tag *t*
+  arrived. The master maps tag *t* back to window `group·8 + t` and resends
+  the clear bits before that group plays. One report per ~8 windows is
+  ~125 frames/s over 30 boards (~1.6 %) at 30 ms windows.
   Nodes phase-offset the 1 Hz period by `33 ms × board_id` so 30 health frames
   do not arrive as a burst. The detailed `DRV_STATUS` is read on demand or
   logged when an `otpw`/`ot` bit changes; this frame carries the

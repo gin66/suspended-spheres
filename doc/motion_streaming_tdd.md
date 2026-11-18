@@ -589,7 +589,7 @@ tests are `tests/test_show.cpp`.
 - [x] **S15** One `PARAM`/`DRUM` frame carries four 12-bit circumferences and
   round trips; a value above 4095 and a short frame are rejected.
 - [x] **S16** One outlier sync moves the offset by at most 2 ms.
-- [x] **S17** The 8-byte miss report packs four 10-bit masks plus base,
+- [x] **S17** The 8-byte miss report packs four 8-bit tag masks plus group,
   counter and flags and round trips.
 
 **Status (2026-11-18).** S1–S17 pass as part of `./build/motion_core_tests`

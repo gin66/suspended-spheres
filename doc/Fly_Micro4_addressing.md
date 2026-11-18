@@ -196,8 +196,8 @@ The board bits depend on the type:
   health record; type 9 is the node → master missing-frame report. Types 1,
   7 and 15 remain reserved.
 - Type 9 (`MISS`) is node → master only. The board sends one 8-byte record
-  after every 10 windows (4 motors × 10 received bits, plus base, counter and
-  flags); nodes ignore received type-9 frames.
+  per rolling-tag group (4 motors × 8 tags, plus group, counter and flags);
+  nodes ignore received type-9 frames.
 - Type 14 (`HEALTH`) is node → master only. The board sends it at 1 Hz with a
   `33 ms × board_id` phase offset after it has a board ID; it ignores received
   type-14 frames. The payload is in `motion_streaming_whitepaper.md` §4.5.

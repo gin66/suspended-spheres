@@ -38,10 +38,10 @@ tests pass.
       control (`type<<6 | board<<1`, board 31 = all). Katapult IDs decode to
       reserved types and stay illegal. DRUM is one frame with 4 × 12-bit
       circumferences. Tests I1–I10, P4/P12, S4/S15 updated. 205 host tests.
-- [~] Miss report: 8-byte pack/unpack (S17), type 9 `MISS`, panel decode
-      into `ss_node_t` are in. The node's per-window send is **disabled**
-      until it is rewritten as a rolling-tag group report (send 0–7, report,
-      resend); a tag-keyed per-window counter would misreport ahead frames.
+- [~] Miss report: redefined to 4 motors × 8 rolling tags + group id in one
+      8-byte frame (S17); panel decodes into `ss_node_t.miss_*`. Remaining:
+      the node accumulates tag receipt and sends the group report, and the
+      panel resends clear bits — both wait on panel send-ahead.
 - [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
 - [~] Send-ahead: node side DONE. The 256-deep ordered pending queue stores
       each frame with its 3-bit tag; at each on-time sync the node starts the

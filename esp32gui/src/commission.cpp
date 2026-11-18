@@ -346,8 +346,8 @@ void handle_miss(const ss_can_frame_t *frame) {
   if (board_id < 0 || board_id >= SS_MAX_BOARDS || frame->len != 8) return;
 
   uint16_t mask[MC_AXES_PER_NODE];
-  uint8_t base = 0, counter = 0, flags = 0;
-  if (show_miss_unpack(frame->data, mask, &base, &counter, &flags) != 0)
+  uint8_t group = 0, counter = 0, flags = 0;
+  if (show_miss_unpack(frame->data, mask, &group, &counter, &flags) != 0)
     return;
 
   portENTER_CRITICAL(&s_lock);
@@ -356,18 +356,19 @@ void handle_miss(const ss_can_frame_t *frame) {
   if (idx >= 0) {
     ss_node_t *node = &s_nodes[idx];
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) node->miss_mask[i] = mask[i];
-    node->miss_base = base;
+    node->miss_group = group;
     node->miss_counter = counter;
     node->miss_reports++;
   }
   portEXIT_CRITICAL(&s_lock);
 
-  /* Resend is wired once the send-ahead window exists; log misses now. */
+  /* Resend is wired once the panel sends a window ahead; log misses now. */
   if (flags & 0x01u) {
     SS_LOGW("commission",
-            "MISS board %d base=%u ctr=%u %03x %03x %03x %03x", board_id,
-            (unsigned)base, (unsigned)counter, (unsigned)mask[0],
-            (unsigned)mask[1], (unsigned)mask[2], (unsigned)mask[3]);
+            "MISS board %d group=%u ctr=%u %02x %02x %02x %02x", board_id,
+            (unsigned)group, (unsigned)counter, (unsigned)(mask[0] & 0xFF),
+            (unsigned)(mask[1] & 0xFF), (unsigned)(mask[2] & 0xFF),
+            (unsigned)(mask[3] & 0xFF));
   }
 }
 

@@ -69,7 +69,7 @@ typedef struct {
   int assigned_positions;  /* count of grid positions for this board */
   /* Last missing-frame report (4 × 10 windows). */
   uint16_t miss_mask[4];
-  uint8_t miss_base;
+  uint8_t miss_group;
   uint8_t miss_counter;
   uint32_t miss_reports;
 } ss_node_t;
