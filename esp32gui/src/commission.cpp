@@ -228,6 +228,37 @@ void send_posmap(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
           (int)map.position[2], (int)map.position[3]);
 }
 
+/* Per-axis drum circumference (0.1 mm) from the position map, in two
+ * PARAM/DRUM frames.  0 means the firmware default. */
+void send_drum(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
+  uint8_t position[MC_AXES_PER_NODE];
+  build_posmap(uuid, position);
+  uint16_t circ[MC_AXES_PER_NODE];
+  for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+    circ[i] = position[i] == MC_POS_UNASSIGNED
+                  ? 0
+                  : config_store_drum_circumference(position[i]);
+  }
+
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return;
+  for (int frame = 0; frame < 2; ++frame) {
+    ss_can_frame_t f;
+    std::memset(&f, 0, sizeof(f));
+    f.id = (uint32_t)id;
+    f.len = 8;
+    if (mc_pack_param_drum(frame, circ, f.data) != 0) return;
+    if (!can_transport_send_timeout(&f, 5)) {
+      s_stats.tx_errors++;
+      SS_LOGW("commission", "DRUM board %d frame %d send failed", board_id,
+              frame);
+      return;
+    }
+  }
+  SS_LOGI("commission", "DRUM board %d: %u %u %u %u", board_id, circ[0],
+          circ[1], circ[2], circ[3]);
+}
+
 void handle_disc(const ss_can_frame_t *frame) {
   uint8_t uuid[SS_UUID_LEN];
   if (mc_unpack_uuid(frame->data, uuid) != 0) return;
@@ -268,6 +299,7 @@ void handle_disc(const ss_can_frame_t *frame) {
   if (assign_board >= 0) {
     send_assign(assign_board, uuid);
     send_posmap(assign_board, uuid);
+    send_drum(assign_board, uuid);
   } else {
     SS_LOGE("commission", "no free board ID for a discovered node");
   }
@@ -433,6 +465,7 @@ bool commission_send_posmap(int board_id) {
   portEXIT_CRITICAL(&s_lock);
   if (!found) return false;
   send_posmap(board_id, uuid);
+  send_drum(board_id, uuid);
   return true;
 }
 
@@ -462,7 +495,10 @@ void commission_sync_posmaps(void) {
     ++count;
   }
   portEXIT_CRITICAL(&s_lock);
-  for (int i = 0; i < count; ++i) send_posmap(ids[i], uuids[i]);
+  for (int i = 0; i < count; ++i) {
+    send_posmap(ids[i], uuids[i]);
+    send_drum(ids[i], uuids[i]);
+  }
 }
 
 void commission_init(void) {

@@ -274,6 +274,18 @@ typedef struct {
 int mc_pack_param_posmap(const mc_posmap_t *m, uint8_t buf[8]);
 int mc_unpack_param_posmap(const uint8_t buf[8], int len, mc_posmap_t *m);
 
+/* Byte 0 = 2 is DRUM: per-axis drum circumference in 0.1 mm (0 = firmware
+ * default).  Two frames carry the four axes; byte 1 is the base axis.
+ *   frame 0: [0] 2 [1] 0 [2..7] circ axis 0,1,2 (u16 LE)
+ *   frame 1: [0] 2 [1] 3 [2..3] circ axis 3 (u16 LE)  [4..7] 0 */
+#define MC_PARAM_DRUM          2
+#define MC_DRUM_FRAME_AXES     3
+int mc_pack_param_drum(int frame,
+                       const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
+                       uint8_t buf[8]);
+int mc_unpack_param_drum(const uint8_t buf[8], int len,
+                         uint16_t circumference_0p1mm[MC_AXES_PER_NODE]);
+
 /* Version query and response, types 12 and 13. The request is eight zeros;
  * the response carries a semantic version and a 32-bit build id,
  * little-endian:

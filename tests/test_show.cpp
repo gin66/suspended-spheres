@@ -742,3 +742,31 @@ static int test_s14_drum_circumference(void) {
 }
 
 static int reg_s14 = add_test("S14", test_s14_drum_circumference);
+
+/* ------------------------------------------------------------------ */
+/*  S15 — drum calibration travels in two PARAM/DRUM frames            */
+/* ------------------------------------------------------------------ */
+
+static int test_s15_param_drum(void) {
+    const uint16_t circ[MC_AXES_PER_NODE] = {1257, 628, 0, 4000};
+    uint8_t b0[8], b1[8];
+    ASSERT(mc_pack_param_drum(0, circ, b0) == 0);
+    ASSERT(b0[0] == MC_PARAM_DRUM && b0[1] == 0);
+    ASSERT(mc_pack_param_drum(1, circ, b1) == 0);
+    ASSERT(b1[0] == MC_PARAM_DRUM && b1[1] == MC_DRUM_FRAME_AXES);
+
+    uint16_t out[MC_AXES_PER_NODE];
+    ASSERT(mc_unpack_param_drum(b0, 8, out) == 0);
+    ASSERT(mc_unpack_param_drum(b1, 8, out) == 0);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) ASSERT(out[i] == circ[i]);
+
+    ASSERT(mc_pack_param_drum(2, circ, b0) == -1);
+    uint8_t bad[8] = {0};
+    bad[0] = MC_PARAM_DRUM;
+    bad[1] = 5;
+    ASSERT(mc_unpack_param_drum(bad, 8, out) == -1);
+    ASSERT(mc_unpack_param_drum(b0, 7, out) == -1);
+    return 0;
+}
+
+static int reg_s15 = add_test("S15", test_s15_param_drum);

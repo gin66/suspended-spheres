@@ -471,6 +471,43 @@ int mc_unpack_param_posmap(const uint8_t buf[8], int len, mc_posmap_t *m) {
     return 0;
 }
 
+int mc_pack_param_drum(int frame,
+                       const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
+                       uint8_t buf[8]) {
+    if (circumference_0p1mm == 0 || buf == 0 || frame < 0 || frame > 1)
+        return -1;
+    for (int i = 0; i < 8; ++i) buf[i] = 0;
+    buf[0] = MC_PARAM_DRUM;
+    if (frame == 0) {
+        buf[1] = 0;
+        for (int i = 0; i < MC_DRUM_FRAME_AXES; ++i)
+            put_u16le(buf + 2 + 2 * i, circumference_0p1mm[i]);
+    } else {
+        buf[1] = MC_DRUM_FRAME_AXES;
+        put_u16le(buf + 2, circumference_0p1mm[MC_DRUM_FRAME_AXES]);
+    }
+    return 0;
+}
+
+int mc_unpack_param_drum(const uint8_t buf[8], int len,
+                         uint16_t circumference_0p1mm[MC_AXES_PER_NODE]) {
+    if (buf == 0 || circumference_0p1mm == 0 || len != 8)
+        return -1;
+    if (buf[0] != MC_PARAM_DRUM)
+        return -1;
+    const int base = buf[1];
+    if (base == 0) {
+        for (int i = 0; i < MC_DRUM_FRAME_AXES; ++i)
+            circumference_0p1mm[i] = get_u16le(buf + 2 + 2 * i);
+        return 0;
+    }
+    if (base == MC_DRUM_FRAME_AXES) {
+        circumference_0p1mm[MC_DRUM_FRAME_AXES] = get_u16le(buf + 2);
+        return 0;
+    }
+    return -1;
+}
+
 int mc_pack_version_req(uint8_t buf[8]) {
     if (buf == 0)
         return -1;

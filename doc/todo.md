@@ -57,11 +57,13 @@ tests pass.
       `mc_steps_to_um_axis` (S13); `mc_steps_per_mm_q16_from_circumference_0p1mm`
       (S14); config v3 fields `drum_circumference_0p1mm` +
       `drum_override_0p1mm[]`, `config_store_set_*` / `config_store_drum_*`,
-      v2→v3 migration (G3). Remaining: send to the node over CAN and apply.
-- [~] Replace the fixed `MC_STEPS_PER_MM_Q16` in the node path with the
-      per-axis calibration.
-      DONE: `mc_trajectory_push` and `mc_step_chunk` use the axis conversion.
-      Remaining: the node must call the setter from a config/CAN value.
+      v2→v3 migration (G3); PARAM/DRUM transport (`mc_pack_param_drum`,
+      S15), panel send after ASSIGN/POSMAP, node apply in `can_node::tick`.
+      Remaining: a Settings control to enter the circumference.
+- [x] Replace the fixed `MC_STEPS_PER_MM_Q16` in the node path with the
+      per-axis calibration. `mc_trajectory_push`/`mc_step_chunk` use the
+      axis conversion and the node applies the PARAM/DRUM value (0 or
+      out-of-range falls back to the default).
 - [ ] Top→bottom→top run against the StallGuard stops to measure max
       rotations/stroke per motor; store as the internal reference and report
       it to the panel over CAN (new CAL field/frame or extend HEALTH).
