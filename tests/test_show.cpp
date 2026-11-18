@@ -311,19 +311,13 @@ static int test_s5_node_chunks(void) {
     }
     ASSERT(chunks == 2 * (wms / 2));       /* 2 windows x 15 chunks */
     for (int b = 0; b < 4; ++b) {
-        /* Each window resets the accumulator to its own quantized p0, so the
-         * commanded total is the sum of the per-window deltas. */
-        int64_t want = 0;
-        for (int w = 0; w < windows; ++w) {
-            const mc_segment_t &seg = frames[(size_t)(w * 4 + b)];
-            const int32_t start_um = mc_code_to_um(seg.p0);
-            const int32_t end_um = mc_segment_eval_um(&seg, wms * 1000);
-            want += (int64_t)mc_um_to_steps(end_um) -
-                    (int64_t)mc_um_to_steps(start_um);
-        }
-        if (total[b] != want)
-            std::printf("S5 axis %d total=%lld want=%lld\n", b,
-                        (long long)total[b], (long long)want);
+        /* The sub-step remainder carries across windows, so the total is the
+         * last window's end minus the first window's start. */
+        const mc_segment_t &first = frames[(size_t)b];
+        const mc_segment_t &last = frames[(size_t)((windows - 1) * 4 + b)];
+        const int64_t want =
+            (int64_t)mc_um_to_steps(mc_segment_eval_um(&last, wms * 1000)) -
+            (int64_t)mc_um_to_steps(mc_code_to_um(first.p0));
         ASSERT(total[b] == want);
     }
     return 0;
@@ -485,15 +479,12 @@ static int test_s8_golden_playback(void) {
     ASSERT(node.fault == 0);
     ASSERT(chunks == hbp.window_count * (hbp.window_ms / 2));
     for (int b = 0; b < 4; ++b) {
-        int64_t want = 0;
-        for (int w = 0; w < hbp.window_count; ++w) {
-            mc_segment_t seg;
-            ASSERT(show_hbp_segment(&hbp, w, b, &seg) == 0);
-            const int32_t start_um = mc_code_to_um(seg.p0);
-            const int32_t end_um = mc_segment_eval_um(&seg, wms_us);
-            want += (int64_t)mc_um_to_steps(end_um) -
-                    (int64_t)mc_um_to_steps(start_um);
-        }
+        mc_segment_t first, last;
+        ASSERT(show_hbp_segment(&hbp, 0, b, &first) == 0);
+        ASSERT(show_hbp_segment(&hbp, hbp.window_count - 1, b, &last) == 0);
+        const int64_t want =
+            (int64_t)mc_um_to_steps(mc_segment_eval_um(&last, wms_us)) -
+            (int64_t)mc_um_to_steps(mc_code_to_um(first.p0));
         ASSERT(total[b] == want);
     }
 #endif

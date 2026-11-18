@@ -936,13 +936,18 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
         }
     }
 
+    /* Keep the sub-step remainder across windows (whitepaper §4.7): only a
+     * fresh axis is seeded from p0.  A running or held axis keeps its step
+     * position, so the first chunk of the new segment absorbs the small
+     * code-quantization gap instead of dropping it. */
+    if (ax->state != MC_AXIS_PLAYING && ax->state != MC_AXIS_HOLD)
+        ax->step_pos = mc_um_to_steps_axis(axis_id, p0_um);
     ax->seg = *seg;
     ax->start_us = t_start_us;
     ax->tseg_us = tseg_us;
     ax->state = MC_AXIS_PLAYING;
     ax->fault = 0;
     ax->held_um = (int32_t)p_end;
-    ax->step_pos = mc_um_to_steps_axis(axis_id, p0_um);
     return 0;
 }
 

@@ -592,8 +592,17 @@ tests are `tests/test_show.cpp`.
 - [x] **S17** The 8-byte miss report packs four 8-bit tag masks plus group,
   counter and flags and round trips.
 
-**Status (2026-11-18).** S1–S17 pass as part of `./build/motion_core_tests`
-(205 tests). The v3 config migration is R6-G3 in `test_panel_core.cpp`.
+- [x] **SYS1** A virtual-CAN harness (`tests/test_system.cpp`) runs a panel
+  driver and a simulated Fly: window W's frames go at `T_W − 1 s`, its sync
+  at `T_W − 20 ms`. Each of 30 boards runs the golden take in turn (motion_core
+  playback state is a singleton) at −1000…+1000 ppm; board 7 takes a +5 ms
+  clock step. No faults, steady-state master-time error < 1.5 ms (the step's
+  ~3 ms transient recovers), and the step totals match the carried-remainder
+  end point within one step.
+
+**Status (2026-11-18).** S1–S17 and SYS1 pass as part of
+`./build/motion_core_tests` (206 tests). The v3 config migration is R6-G3 in
+`test_panel_core.cpp`.
 
 ---
 

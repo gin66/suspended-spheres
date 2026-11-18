@@ -81,14 +81,20 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
          * measured error.  35 ppm over 60 s is ~2 ms if left free-running. */
         const int64_t observed = local_us - node->offset_us;
         const int64_t drift = observed - expected;
-        int64_t correction = drift / 16;
-        /* Bound a single step: one outlier sync (wrong frame, scheduling
-         * hole) must not drag the whole timeline.  Normal 35 ppm drift is far
-         * inside this; a real clock step goes through STOP, which resets the
-         * clock and takes the !synced path above. */
+        /* Proportional with a deadband: a real clock step is corrected
+         * quickly (capped at 2 ms per sync), while normal 35 ppm drift is
+         * smoothed at 1/16 so sync scheduling jitter does not move the
+         * timeline.  One outlier sync still cannot move it by more than
+         * 2 ms. */
         const int64_t kMaxCorrectionUs = 2000;
-        if (correction > kMaxCorrectionUs) correction = kMaxCorrectionUs;
-        if (correction < -kMaxCorrectionUs) correction = -kMaxCorrectionUs;
+        const int64_t kStepUs = 500;
+        int64_t correction;
+        if (drift > kStepUs)
+            correction = drift > kMaxCorrectionUs ? kMaxCorrectionUs : drift;
+        else if (drift < -kStepUs)
+            correction = drift < -kMaxCorrectionUs ? -kMaxCorrectionUs : drift;
+        else
+            correction = drift / 16;
         node->offset_us += correction;
     }
     node->synced = 1;
@@ -105,7 +111,8 @@ int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
                            const mc_segment_t *seg, int64_t local_us) {
     (void)local_us;
     if (node == NULL || seg == NULL) return -1;
-    if (!node->synced) return 0;          /* frames before sync are dropped */
+    /* Buffer even before the first sync: with send-ahead, a window's frames
+     * arrive before its on-time sync. */
     if (motor < 0 || motor >= MC_AXES_PER_NODE) return 0;
 
     uint16_t *count = &node->pending_count[motor];

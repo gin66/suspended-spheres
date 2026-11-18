@@ -667,6 +667,10 @@ This is much easier than the WiFi case in `controller_analysis.md` §10:
   even 100 µs is 10 % of the budget.
 - Use a first-order phase-locked correction on the local sample clock. Do not
   step the position to correct time; adjust the rate.
+- The current node keeps a phase offset: `offset += drift/16` when the drift
+  is ≤ 500 µs, and a full, 2 ms-capped correction for a larger step. A +5 ms
+  clock step therefore recovers in a few syncs while normal ppm drift and
+  jitter stay smooth. `SYS1` in `motion_streaming_tdd.md` exercises this.
 - Three integer times, all in microseconds. Division truncates toward zero.
   A residual accumulator keeps the fractional microsecond, so five advances
   of 20 ms match one advance of 100 ms.
