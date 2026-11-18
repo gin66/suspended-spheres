@@ -43,12 +43,10 @@ tests pass.
       the node accumulates tag receipt and sends the group report, and the
       panel resends clear bits — both wait on panel send-ahead.
 - [ ] Make pause/stop acknowledged (or confirmed via the miss/heartbeat path).
-- [~] Send-ahead: node side DONE. The 256-deep ordered pending queue stores
-      each frame with its 3-bit tag; at each on-time sync the node starts the
-      frame whose tag matches `seq & 7` in the front 8. Look-ahead is bounded
-      by the ring (256 windows ≈ 7.7 s at 30 ms), not by the tag. Remaining:
-      the panel must send windows ahead, and the node/panel need the
-      group-based miss/resend (node miss send is disabled until then).
+- [~] Send-ahead: both sides DONE. Node: 256-deep ordered queue, tag match
+      at the on-time sync (look-ahead ≈ 7.7 s at 30 ms). Panel: window W
+      frames at T_W − 1 s, sync at T_W − 20 ms; resume re-sends the buffer.
+      Remaining: node group miss send and panel resend (next).
 
 ## Calibration / stroke
 

@@ -49,7 +49,13 @@ show_hbp_t s_hbp;
 bool s_hbp_valid = false;
 bool s_loopable = false;
 
-int s_next_window = 0;
+/* Motion frames for window W are sent at T_W - kLookaheadUs; its sync at
+ * T_W - SHOW_SYNC_LEAD_US.  The node buffers by the rolling tag. */
+constexpr int64_t kLookaheadUs = 1000000;
+constexpr int kMaxAheadWindows = 64;
+
+int s_next_window = 0;     /* next window whose sync to send (on time) */
+int s_next_frames = 0;     /* next window whose frames to send (ahead) */
 int64_t s_finish_at_us = 0;    /* after the last window has played */
 int64_t s_pause_at_us = 0;     /* end of the last sent window */
 bool s_pause_pending = false;
@@ -178,9 +184,10 @@ void start_show(const ShowCommand &cmd) {
   if (cmd.cycle && !s_loopable)
     SS_LOGW("show", "%s does not end where it starts; CYCLE ignored", cmd.name);
   s_next_window = 0;
+  s_next_frames = 0;
   s_finish_at_us = 0;
   s_pause_pending = false;
-  s_epoch_us = esp_timer_get_time() + SHOW_SYNC_LEAD_US;
+  s_epoch_us = esp_timer_get_time() + kLookaheadUs;
   portENTER_CRITICAL(&s_lock);
   s_status.cycle = s_cycle;
   portEXIT_CRITICAL(&s_lock);
@@ -194,7 +201,8 @@ void finish_show(int64_t now_us) {
   if (s_cycle && s_loopable && s_hbp_valid) {
     send_stop();
     s_next_window = 0;
-    s_epoch_us = now_us + 500000 + SHOW_SYNC_LEAD_US;
+    s_next_frames = 0;
+    s_epoch_us = now_us + 500000 + kLookaheadUs;
     portENTER_CRITICAL(&s_lock);
     s_status.window = 0;
     s_status.elapsed_ms = 0;
@@ -216,8 +224,8 @@ void play_step(void) {
   if (!s_hbp_valid) return;
   const int64_t now = esp_timer_get_time();
   if (s_pause_pending) {
-    /* Let the window that was already sent finish, then stop at its exact
-     * end.  Resuming at the next window then has no position offset. */
+    /* Stop at the boundary of the last window whose sync was sent.  Frames
+     * already sent ahead are discarded by this STOP and re-sent on resume. */
     if (now < s_pause_at_us) return;
     s_pause_pending = false;
     send_stop();
@@ -226,12 +234,6 @@ void play_step(void) {
     s_status.elapsed_ms = (uint32_t)((int64_t)s_next_window * s_window_us / 1000);
     portEXIT_CRITICAL(&s_lock);
     SS_LOGI("show", "paused at window %d", s_next_window);
-    return;
-  }
-  if (s_next_window >= s_hbp.window_count) {
-    /* The last window was sent 20 ms before it starts and then plays for a
-     * whole window.  Do not send STOP into the middle of it. */
-    if (s_finish_at_us != 0 && now >= s_finish_at_us) finish_show(now);
     return;
   }
   ss_can_stats_t can;
@@ -246,39 +248,74 @@ void play_step(void) {
     return;
   }
 
-  const int64_t t_start = (int64_t)s_next_window * s_window_us;
-  const int64_t due = s_epoch_us + t_start - SHOW_SYNC_LEAD_US;
-  if (now < due) return;
-
-  show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
-  const int count = show_plan_window(&s_hbp, s_next_window,
-                                     (int64_t)s_next_window * s_window_us,
-                                     (uint8_t)(s_next_window & 0xFF), plan,
-                                     SHOW_MAX_WINDOW_FRAMES);
-  if (count <= 0) {
-    set_error("window plan failed");
-    return;
-  }
-  for (int i = 0; i < count; ++i) {
-    ss_can_frame_t f;
-    std::memset(&f, 0, sizeof(f));
-    f.id = plan[i].id;
-    f.len = 8;
-    std::memcpy(f.data, plan[i].data, 8);
-    if (!can_transport_send_timeout(&f, 5)) {
-      send_stop();
-      set_error("CAN TX queue stalled");
+  /* 1. Send motion frames ahead of their sync (tag = window & 7). */
+  while (s_next_frames < s_hbp.window_count &&
+         s_next_frames - s_next_window < kMaxAheadWindows) {
+    const int64_t due_frames =
+        s_epoch_us + (int64_t)s_next_frames * s_window_us - kLookaheadUs;
+    if (now < due_frames) break;
+    show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
+    const int count = show_plan_window(&s_hbp, s_next_frames,
+                                       (int64_t)s_next_frames * s_window_us,
+                                       (uint8_t)(s_next_frames & 0xFF), plan,
+                                       SHOW_MAX_WINDOW_FRAMES);
+    if (count <= 0) {
+      set_error("window plan failed");
       return;
+    }
+    for (int i = 1; i < count; ++i) {   /* frames, not the sync */
+      ss_can_frame_t f;
+      std::memset(&f, 0, sizeof(f));
+      f.id = plan[i].id;
+      f.len = 8;
+      std::memcpy(f.data, plan[i].data, 8);
+      if (!can_transport_send_timeout(&f, 5)) {
+        send_stop();
+        set_error("CAN TX queue stalled");
+        return;
+      }
+    }
+    ++s_next_frames;
+  }
+
+  /* 2. Send the sync on time (20 ms before T), after this window's frames. */
+  if (s_next_window < s_hbp.window_count) {
+    const int64_t t_start = (int64_t)s_next_window * s_window_us;
+    const int64_t due = s_epoch_us + t_start - SHOW_SYNC_LEAD_US;
+    if (now >= due && s_next_frames > s_next_window) {
+      show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
+      const int count = show_plan_window(&s_hbp, s_next_window, t_start,
+                                         (uint8_t)(s_next_window & 0xFF),
+                                         plan, SHOW_MAX_WINDOW_FRAMES);
+      if (count <= 0) {
+        set_error("window plan failed");
+        return;
+      }
+      ss_can_frame_t f;
+      std::memset(&f, 0, sizeof(f));
+      f.id = plan[0].id;
+      f.len = 8;
+      std::memcpy(f.data, plan[0].data, 8);
+      if (!can_transport_send_timeout(&f, 5)) {
+        send_stop();
+        set_error("CAN TX queue stalled");
+        return;
+      }
+      portENTER_CRITICAL(&s_lock);
+      s_status.window = s_next_window;
+      s_status.elapsed_ms = (uint32_t)(t_start / 1000);
+      portEXIT_CRITICAL(&s_lock);
+      ++s_next_window;
+      if (s_next_window >= s_hbp.window_count)
+        s_finish_at_us =
+            s_epoch_us + (int64_t)s_hbp.window_count * s_window_us + 50000;
     }
   }
 
-  portENTER_CRITICAL(&s_lock);
-  s_status.window = s_next_window;
-  s_status.elapsed_ms = (uint32_t)(t_start / 1000);
-  portEXIT_CRITICAL(&s_lock);
-  ++s_next_window;
-  if (s_next_window >= s_hbp.window_count)
-    s_finish_at_us = now + s_window_us + 50000;
+  if (s_next_window >= s_hbp.window_count &&
+      s_next_frames >= s_hbp.window_count && s_finish_at_us != 0 &&
+      now >= s_finish_at_us)
+    finish_show(now);
 }
 
 void handle_command(const ShowCommand &cmd) {
@@ -300,8 +337,9 @@ void handle_command(const ShowCommand &cmd) {
           finish_show(esp_timer_get_time());
           break;
         }
-        s_epoch_us = esp_timer_get_time() + SHOW_SYNC_LEAD_US -
+        s_epoch_us = esp_timer_get_time() + kLookaheadUs -
                      (int64_t)s_next_window * s_window_us;
+        s_next_frames = s_next_window;
         s_finish_at_us = 0;
         s_pause_pending = false;
         set_state(SS_SHOW_PLAYING);
