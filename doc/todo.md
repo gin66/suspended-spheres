@@ -82,7 +82,10 @@ tests pass.
 ## Bench
 
 - [x] Gated bring-up spec: `doc/bring_up_test_spec.md` (gates 0–7, one new
-      variable per gate, pass before proceeding).
+      variable per gate, pass before proceeding). Gate 5 uses 5 real boards
+      plus a CAN-sender emulating 6–30; 30 real boards are pre-acceptance 5R.
+- [ ] CAN-sender tool for gate 5: emit STATUS/HEALTH/VERSION_RSP for boards
+      5–29 and inject a fault/offline (python-can or vendor tool).
 - [~] Stress test plan written (`tmc2209_characterization.md` §15): two
       endstop→endstop runs for the span reference, 1 h at max speed, then the
       stop delta; acceptance set from the data. Execution needs hardware and

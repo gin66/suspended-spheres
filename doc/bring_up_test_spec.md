@@ -20,13 +20,13 @@ note and CSV (see `doc/bench/tmc2209/README.md`).
 
 | Item | Requirement |
 |------|-------------|
-| Nodes | 1 for gates 1–3, 4–8 for gate 4, 30 for gate 5 |
+| Nodes | 1 for gates 1–3, 4–8 for gate 4, **5 real + a CAN emulator** for gate 5; 30 real only for the pre-acceptance gate 5R |
 | Panel | Waveshare 7", `esp32can` release build or `esp32can_bench` |
 | CAN | classic 2.0B, 1 Mbit/s, 11-bit IDs only |
 | Termination | 120 Ω at the panel end (CAN jumper) and at the last Fly (J3 inserted); **all other Fly J3 open** |
 | Supply | current-limited bench supply, E-stop or main switch within reach |
 | Logic | every motion starts with the travel clear and the E-stop ready |
-| Tools | bench USB serial for Fly and panel, a PC USB-CAN analyzer in listen-only mode, a stopwatch |
+| Tools | bench USB serial for Fly and panel, a PC USB-CAN analyzer/sender (listen-only for gates 2–4, sender for gate 5), a stopwatch |
 
 **Wiring rule:** panel and Fly CANH/CANL are a single bus, not a star. The two
 120 Ω ends are the panel and the last node; a bus with only one termination
@@ -168,22 +168,54 @@ Goal: multi-node filtering, bus load, the miss/resend path and a long take.
 
 ---
 
-## Gate 5 — full grid (30 nodes, 120 positions)
+## Gate 5 — scaled status and fault path (5 real + CAN emulator)
 
-Goal: the production topology and the safety paths.
+30 physical boards are not a development gate. Broadcast movement only needs
+a handful of real nodes; the remaining boards only contribute status/faults,
+which a CAN-sender can emulate. Real topology and safety paths are covered
+here; the real 30-board run is the pre-acceptance gate 5R.
 
-1. Commission all 30 boards; capacity reads 120 positions.
-2. Play the golden take. No node fault; `buffer_depth` sane;
-   `can` counters flat; the bus load inside §4.6.
-3. Safety:
-   - disconnect CAN (bus-off): nodes stop, the panel reports it and holds;
-   - remove power with the E-stop: all motion stops;
-   - force a driver over-temperature/DIAG event: the node faults and the
-     show stops;
-   - attempt a panel OTA while a show runs: it is refused.
+Rig: 5 real Fly boards (board IDs 0–4) with mapped positions, plus a PC
+USB-CAN sender emulating boards 5–29 at 1 Mbit/s.
 
-- [ ] 30 nodes play in sync; no faults.
-- [ ] bus-off, E-stop, node fault and OTA-while-playing behave as specified.
+The emulator must:
+
+- answer `VERSION_REQ` (type 12, board 31) with `VERSION_RSP` (type 13) for
+  each emulated board;
+- send `STATUS` (type 3) and `HEALTH` (type 14) at 1 Hz with a
+  `33 ms × board` phase offset, using the bit-10 control IDs — this is the
+  same cadence as a real node;
+- optionally answer `DISC`/`ASK` and accept `ASSIGN` with synthetic UUIDs
+  (or the panel config pre-loads the emulated rows);
+- **never send motion** — movement is broadcast, and only the real nodes
+  act on it;
+- inject on demand: one board `FAULT` / `fault_flags != 0`, one board's
+  heartbeats stopped (offline), then restore.
+
+1. Commission the 5 real boards and start the emulator. The panel shows 30
+   boards and capacity 120.
+2. Play a take mapped to the 5 real boards. Only their balls move; emulated
+   positions are unmapped and ignored; no node fault.
+3. Check the bus: 30 status+health at 1 Hz plus the motion stream, inside
+   §4.6; the 5 real nodes report **zero** CAN errors (`can`, node `stats`).
+4. Inject an emulated-board fault: the panel reports it and stops the show
+   (any known board fault is a show fault). Stop one emulated board's
+   heartbeats: the panel reports it offline; restart it.
+5. Inject a fault on a real node: the show stops; clear and recover.
+6. Safety: disconnect CAN (bus-off) → nodes stop and the panel holds;
+   remove power with the E-stop → all motion stops; attempt a panel OTA
+   while a show runs → refused.
+
+- [ ] panel sees 30 boards / 120 positions; only real mapped balls move.
+- [ ] bus load and the real nodes' error counters are clean.
+- [ ] emulated fault/offline are reported; a real-node fault stops the show.
+- [ ] bus-off, E-stop and OTA-while-playing behave as specified.
+
+### Pre-acceptance gate 5R — real 30 nodes
+
+Repeat gate 5 with 30 real boards and no emulator. This proves the physical
+topology and the wiring/termination at scale; it is the acceptance run, not a
+development gate.
 
 ---
 
@@ -232,6 +264,7 @@ Goal: the mechanical reference and the update path.
 | 3 | | | | | |
 | 4 | | | | | |
 | 5 | | | | | |
+| 5R (pre-acceptance, 30 real) | | | | | |
 | 6 | | | | | |
 | 7 | | | | | |
 
