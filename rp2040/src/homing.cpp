@@ -14,7 +14,12 @@ namespace {
 // Measured 2026-11-15 (M0, NEMA-17 pancake, 40 mm spool): negative steps raise
 // and positive steps drive into the bottom stop. Flip this for an axis wound
 // the other way.
-constexpr int8_t kHomeUpSign = -1;
+
+// One SG_RESULT read takes ~1.5-1.9 ms with interrupts masked. At 20 ms the
+// search spends under 10 % in the read and has a fine enough grid for the
+// sustained-stall filter. DIAG is latched in the GPIO ISR, so a pulse shorter
+// than this interval is still seen.
+constexpr uint32_t kSgSampleMs = 20;
 
 // Search phases. FaultWait / CancelWait only wait for the axis to stop before
 // restoring the normal current and chopper mode; the mode write is only legal
@@ -55,6 +60,15 @@ uint32_t s_start_ms = 0;
 uint32_t s_next_log_ms = 0;
 uint32_t s_last_sg_ms = 0;
 bool s_sg_stall = false;
+uint16_t s_sg_value = 0;
+uint16_t s_sg_min = 0;
+uint16_t s_sg_max = 0;
+uint32_t s_sg_reads = 0;
+uint32_t s_sg_fails = 0;
+// Low-passed SG in Q8. The slipping stop swings between 2 and 322 between
+// reads, so an instantaneous compare chatters; the EMA's ~80 ms lag is inside
+// the 150 ms hold. -1 = no sample yet.
+int32_t s_sg_ema_q8 = -1;
 uint32_t s_detect_ms = 0;
 int32_t s_detect_travel = 0;
 bool s_detect_pin = false;
@@ -76,6 +90,39 @@ void printPrefix(uint8_t axis) {
     Serial.print("@");
     Serial.print(axis);
     Serial.print(" ");
+}
+
+void resetSgStats() {
+    s_sg_value = 0;
+    s_sg_min = 0;
+    s_sg_max = 0;
+    s_sg_reads = 0;
+    s_sg_fails = 0;
+    s_sg_stall = false;
+    s_sg_ema_q8 = -1;
+}
+
+void printSgStats(const char* tag) {
+    printPrefix(s_axis);
+    Serial.print(tag);
+    Serial.print(" sg_read=");
+    Serial.print(s_sg_reads);
+    Serial.print(" sg_fail=");
+    Serial.print(s_sg_fails);
+    Serial.print(" sg_min=");
+    if (s_sg_reads == 0) {
+        Serial.print("-");
+    } else {
+        Serial.print(s_sg_min);
+    }
+    Serial.print(" sg_max=");
+    if (s_sg_reads == 0) {
+        Serial.print("-");
+    } else {
+        Serial.print(s_sg_max);
+    }
+    Serial.print(" sg_thr=");
+    Serial.println((uint16_t)(2u * s_config.sgthrs));
 }
 
 bool setCurrentsRetry(uint8_t axis, uint16_t run_ma, uint16_t hold_ma) {
@@ -123,7 +170,12 @@ bool restoreNormal() {
     ok = setTcoolthrsRetry(s_axis, s_normal_tcoolthrs) && ok;
     // Motion runs in SpreadCycle; homing is the only StealthChop user.
     ok = setSpreadCycleRetry(s_axis, true) && ok;
-    s_saved = false;
+    // Keep the saved values while a write is still failing so the caller can
+    // retry; clearing them after a failed GCONF readback left the axis in
+    // StealthChop with nobody noticing.
+    if (ok) {
+        s_saved = false;
+    }
     return ok;
 }
 
@@ -182,17 +234,13 @@ void beginAxis(uint8_t axis) {
         fault("sgthrs");
         return;
     }
-    // Arm StallGuard only at the search speed and above: TSTEP scales as
-    // 1/speed. 800000/hz is the measured 1000 step/s TSTEP (762) with margin.
-    // This keeps the low-speed ramp and the final deceleration from asserting.
-    uint32_t tcoolthrs = 800000u / s_config.speed_hz;
-    if (tcoolthrs == 0) {
-        tcoolthrs = 1;
-    }
-    if (tcoolthrs > 0xFFFFFu) {
-        tcoolthrs = 0xFFFFFu;
-    }
-    if (!setTcoolthrsRetry(axis, tcoolthrs)) {
+    // Open the StallGuard velocity window for the whole search. The earlier
+    // gate of 800000/hz (400 at 2000 step/s) closed DIAG completely on this
+    // rig even though TSTEP read 381: measured 2026-11-20, TCOOLTHRS=400 gave
+    // zero DIAG edges, 0xFFFFF gave 69 in 3 s. The 150 ms sustained hold keeps
+    // the short low-speed ramp from accepting, and homing_core ignores DIAG in
+    // the finite move's deceleration tail.
+    if (!setTcoolthrsRetry(axis, 0xFFFFFu)) {
         fault("tcoolthrs");
         return;
     }
@@ -222,7 +270,7 @@ void beginAxis(uint8_t axis) {
     s_start_ms = millis();
     s_next_log_ms = s_start_ms + 500;
     s_last_sg_ms = s_start_ms;
-    s_sg_stall = false;
+    resetSgStats();
     s_detected = false;
     s_detect_ms = 0;
     s_detect_travel = 0;
@@ -236,6 +284,8 @@ void beginAxis(uint8_t axis) {
     Serial.print(s_config.speed_hz);
     Serial.print(" sgthrs=");
     Serial.print(s_config.sgthrs);
+    Serial.print(" thr=");
+    Serial.print((uint16_t)(2u * s_config.sgthrs));
     Serial.print(" cap=");
     Serial.print(s_search_cap);
     Serial.print(" timeout=");
@@ -243,7 +293,7 @@ void beginAxis(uint8_t axis) {
 
     // A finite move, not a continuous run: the PIO stops at the travel cap
     // even if the CPU wedges. Detection normally stops it much earlier.
-    if (!stepper_axes::move(axis, kHomeUpSign * s_search_cap)) {
+    if (!stepper_axes::move(axis, s_config.up_sign * s_search_cap)) {
         fault("search start");
     }
 }
@@ -288,15 +338,40 @@ void pollSearch(uint32_t now_ms) {
         homing_core::travelAt(elapsed_ms, s_config.speed_hz,
                               s_config.accel_hz2, s_search_cap);
     const bool diag_pin = digitalRead(board::kDrives[s_axis].diag) != 0;
-    if ((uint32_t)(now_ms - s_last_sg_ms) >= 20) {
+    // A StallGuard pulse is gone before this loop samples the pin. Take the
+    // GPIO-ISR latch, which turns each pulse into a visible event.
+    const uint8_t diag_events = tmc2209::takeDiagEvents();
+    const bool diag_latched =
+        (diag_events & (uint8_t)(1u << s_axis)) != 0;
+    if ((uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
         s_last_sg_ms = now_ms;
         uint32_t sg = 0;
         if (tmc2209::readRegister(s_axis, 0x41, &sg)) {  // SG_RESULT
-            s_sg_stall = (uint16_t)(sg & 0x3FFu) <=
-                         (uint16_t)(2u * s_config.sgthrs);
+            const uint16_t value = (uint16_t)(sg & 0x3FFu);
+            s_sg_value = value;
+            ++s_sg_reads;
+            if (s_sg_reads == 1 || value < s_sg_min) {
+                s_sg_min = value;
+            }
+            if (s_sg_reads == 1 || value > s_sg_max) {
+                s_sg_max = value;
+            }
+            if (s_sg_ema_q8 < 0) {
+                s_sg_ema_q8 = (int32_t)value << 8;
+            } else {
+                s_sg_ema_q8 +=
+                    (((int32_t)value << 8) - s_sg_ema_q8) / 4;
+            }
+            s_sg_stall = (s_sg_ema_q8 >> 8) <
+                         (int32_t)(2u * s_config.sgthrs);
+        } else {
+            // ~44 % of reads fail while stepping on this rig. Hold the last
+            // smoothed state: resetting it broke the sustained-stall
+            // continuity and delayed accept by several seconds at the stop.
+            ++s_sg_fails;
         }
     }
-    const bool diag = diag_pin || s_sg_stall;
+    const bool diag = diag_pin || diag_latched || s_sg_stall;
 
     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
         printPrefix(s_axis);
@@ -306,6 +381,38 @@ void pollSearch(uint32_t now_ms) {
         Serial.print(traveled);
         Serial.print(" ma=");
         Serial.print(s_current_ma);
+        Serial.print(" sg=");
+        if (s_sg_reads == 0) {
+            Serial.print("-");
+        } else {
+            Serial.print(s_sg_value);
+        }
+        Serial.print(" sg_ema=");
+        if (s_sg_ema_q8 < 0) {
+            Serial.print("-");
+        } else {
+            Serial.print((int32_t)(s_sg_ema_q8 >> 8));
+        }
+        Serial.print(" thr=");
+        Serial.print((uint16_t)(2u * s_config.sgthrs));
+        Serial.print(" sg_min=");
+        if (s_sg_reads == 0) {
+            Serial.print("-");
+        } else {
+            Serial.print(s_sg_min);
+        }
+        Serial.print(" sg_max=");
+        if (s_sg_reads == 0) {
+            Serial.print("-");
+        } else {
+            Serial.print(s_sg_max);
+        }
+        Serial.print(" sg_fail=");
+        Serial.print(s_sg_fails);
+        Serial.print(" pin=");
+        Serial.print(diag_pin ? 1 : 0);
+        Serial.print(" ev=");
+        Serial.print(diag_latched ? 1 : 0);
         Serial.print(" diag=");
         Serial.println(diag ? 1 : 0);
         s_next_log_ms += 500;
@@ -329,6 +436,7 @@ void pollSearch(uint32_t now_ms) {
             Serial.print(traveled);
             Serial.print(" pin=");
             Serial.println(diag_pin ? 1 : 0);
+            printSgStats("accept-sg");
             // Immediate stop; the caller owns the position from here.
             stepper_axes::forceStopAndSetPosition(s_axis, 0);
             s_phase = Phase::StopWait;
@@ -457,13 +565,13 @@ void poll(uint32_t now_ms) {
                 s_start_ms = now_ms;
                 s_next_log_ms = now_ms + 500;
                 s_last_sg_ms = now_ms;
-                s_sg_stall = false;
+                resetSgStats();
                 s_detected = false;
                 s_detect_ms = 0;
                 s_detect_travel = 0;
                 homing_core::reset(&s_core, now_ms);
                 s_phase = Phase::Search;
-                if (!stepper_axes::move(s_axis, kHomeUpSign * s_search_cap)) {
+                if (!stepper_axes::move(s_axis, s_config.up_sign * s_search_cap)) {
                     fault("search restart");
                     return;
                 }
@@ -507,7 +615,7 @@ void poll(uint32_t now_ms) {
                 stepper_axes::setSpeed(s_axis, s_config.speed_hz);
                 stepper_axes::setAcceleration(s_axis, s_config.accel_hz2);
                 if (!stepper_axes::move(s_axis,
-                                        -kHomeUpSign * s_config.backoff_steps)) {
+                                        -s_config.up_sign * s_config.backoff_steps)) {
                     fault("backoff");
                     return;
                 }
@@ -517,7 +625,7 @@ void poll(uint32_t now_ms) {
 
         case Phase::Backoff:
             if (stopped(s_axis)) {
-                s_home_steps = -kHomeUpSign * s_config.backoff_steps;
+                s_home_steps = -s_config.up_sign * s_config.backoff_steps;
                 finishOk();
                 startNext();
             }
@@ -525,7 +633,15 @@ void poll(uint32_t now_ms) {
 
         case Phase::FaultWait:
             if (stopped(s_axis)) {
-                restoreNormal();
+                if (!restoreNormal()) {
+                    if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
+                        printPrefix(s_axis);
+                        Serial.println("restore failed; retrying");
+                        s_next_log_ms = now_ms + 1000;
+                    }
+                    return;
+                }
+                printSgStats("fault-sg");
                 printPrefix(s_axis);
                 Serial.print("FAULT: ");
                 Serial.println(s_reason);
@@ -536,7 +652,14 @@ void poll(uint32_t now_ms) {
 
         case Phase::CancelWait:
             if (stopped(s_axis)) {
-                restoreNormal();
+                if (!restoreNormal()) {
+                    if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
+                        printPrefix(s_axis);
+                        Serial.println("restore failed; retrying");
+                        s_next_log_ms = now_ms + 1000;
+                    }
+                    return;
+                }
                 printPrefix(s_axis);
                 Serial.println("cancelled");
                 s_axis = 0xFF;
@@ -633,6 +756,32 @@ void printState() {
     Serial.print(s_config.max_travel_steps);
     Serial.print(" home_steps=");
     Serial.print(s_home_steps);
+    Serial.print(" sg=");
+    if (s_sg_reads == 0) {
+        Serial.print("-");
+    } else {
+        Serial.print(s_sg_value);
+    }
+    Serial.print(" sg_ema=");
+    if (s_sg_ema_q8 < 0) {
+        Serial.print("-");
+    } else {
+        Serial.print((int32_t)(s_sg_ema_q8 >> 8));
+    }
+    Serial.print(" sg_min=");
+    if (s_sg_reads == 0) {
+        Serial.print("-");
+    } else {
+        Serial.print(s_sg_min);
+    }
+    Serial.print(" sg_max=");
+    if (s_sg_reads == 0) {
+        Serial.print("-");
+    } else {
+        Serial.print(s_sg_max);
+    }
+    Serial.print(" sg_fail=");
+    Serial.print(s_sg_fails);
     if (s_reason[0] != '\0') {
         Serial.print(" reason=");
         Serial.print(s_reason);

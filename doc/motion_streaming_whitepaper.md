@@ -1060,6 +1060,18 @@ the GPIO ISR and the main loop then reads `DRV_STATUS` and `SG_RESULT` and
 prints a stall line. That catches a StallGuard pulse that has already ended by
 the time the loop polls, which the level-only `diag` snapshot cannot.
 
+**The bit-bang must execute from RAM.** Both cores share the XIP flash and its
+cache. Core1 runs can2040; while the UART bit-bang was in flash, CAN activity
+moved the 1 µs sample grid: measured 2026-11-20, ~50 % of `SG_RESULT` reads
+failed with the bus quiet and ~59 % while the panel flooded `query` frames.
+The whole timing path (`bb_tx_read`, `bb_tx_only`, `bb_decode`, `readTransact`,
+the address helpers and the DIAG ISR) is now `__not_in_flash_func` in the
+`.time_critical` section: **0 failures in 1393 full-stroke reads**, and **0
+failures in 517 reads** during the CAN flood. `CHOPCONF` (0x6C) is a separate,
+chip-side case: it fails ~7 of 8 reads even at standstill with CAN idle and
+independent of the inter-frame gap, so `CHOPCONF` is kept in a firmware shadow
+(§5.7).
+
 `reinit` is the bring-up path after the motor supply is applied: the Fly-Micro4
 has no reset button, and unplugging USB loses the serial log. The node also
 retries `begin()` up to three times at boot when a driver is not fully ready;
@@ -1252,19 +1264,44 @@ unmeasured (the rig is not built); do not hard-code the homing threshold yet.
 **Implemented 2026-11-15** in `rp2040/src/homing.cpp`; the decision logic
 is the pure, host-tested `lib/homing_core`. The search runs at **300 mA** in
 StealthChop at **2000 µstep/s** (78 mm/s at the 40 mm spool, 1/16) with
-`SGTHRS = 15` (threshold 30) and `TCOOLTHRS = 800000 / speed_hz` (400 at
-2000; the measured 2000 step/s TSTEP is 380, so the ramp and the final
-deceleration are not armed). 300 mA rather than the absolute minimum is used
-because at 100 mA the top signal is too weak: on this rig the lift SG is
-50–116 and the top slip 2–24. The stop is accepted from **DIAG or the software
-SG comparison**, sampled every 20 ms (one `SG_RESULT` read), after at least
-1 s of stall-free running. There is **no minimum travel**: the old
+`SGTHRS = 90` (threshold 180) and `TCOOLTHRS = 0xFFFFF`. The earlier
+`800000 / speed_hz` gate (400 at 2000 step/s) closed StallGuard completely on
+this rig: **measured 2026-11-20**, `TCOOLTHRS = 400` produced **zero** DIAG
+edges at the slipping top while `0xFFFFF` produced 69 in 3 s (TSTEP read 381).
+The window is now open for the whole search; the 150 ms hold filters the 31 ms
+spin-up and `homing_core` ignores DIAG in the finite move's deceleration tail.
+300 mA rather than the absolute minimum is used
+because at 100 mA the top signal is too weak. **Measured 2026-11-20 on AX0
+(c50, 300 mA, 2000 step/s):** free lift SG is 212–256, while the top stop
+oscillates 48–166 with dips to 0. The old `SGTHRS = 15` (threshold 30) only
+caught the deep dips and never produced a sustained stall; the home ran to
+the 128,000-step cap. Threshold 180 is 32 counts below the free floor and 14
+above the top peak. The earlier 100 mA/40 mm rig values (lift 50–116, top
+2–24) do not transfer, so re-measure per axis before changing it. The stop is
+accepted from **latched DIAG or the
+software SG comparison**, sampled every 20 ms (one `SG_RESULT` read), after at
+least 1 s of stall-free running. The DIAG edge is latched in the GPIO ISR,
+because StallGuard only pulses it and a main-loop level sample misses it. On
+this rig a `SG_RESULT` read fails ~44 % of the time while stepping, so the
+smoothed value is **held through a failed read** and the decision uses an
+**~80 ms EMA**, not a single sample. A late stall must be **sustained for
+`stall_hold_ms` (150 ms, seven reads)**: accepting the first low sample let
+one stray SG reading latch a false reference (the 2026-11-20 AX0 run accepted
+at 63,518 steps on a 500 mm stroke). The home log prints `sg`, `sg_ema`,
+`thr = 2·SGTHRS`, `sg_min`, `sg_max`, `sg_fail`, the pin/event state and the
+resulting `diag` every 500 ms, and a summary at accept/fault, so the fixed
+`SGTHRS` is tuned from data, not a guess. With the EMA and the hold, the
+accepted stop is **2–31 ms** after the SG drop instead of the 7 s the
+unsmoothed, read-failure-reset path took. `CHOPCONF` is also kept in a
+firmware shadow: its read fails ~7 of 8 times here and `setCurrents` used to
+depend on it. There is **no minimum travel**: the old
 16,000-step (5-turn) minimum pushed into a stop met sooner than five turns,
 which is the normal case for a doubled drive homed from close to the top. A
 stall present from the start (already on the stop) is accepted after a
-sustained share of `immediate_hold_ms` (500 ms); a late stall accepts on the
-first confirm after the free run. The hardware DIAG alone did not assert
-reliably at the slipping top; the software SG comparison did. A sustained
+sustained share of `immediate_hold_ms` (500 ms). With the window open, DIAG
+asserts reliably at the slipping top (`pin = 1`, dozens of edges per second);
+it is the primary stop signal and the software SG comparison is the fallback
+and the per-axis calibration log. A sustained
 assert before the free-running condition raises the current by 25 mA up to
 the run current and restarts; at the run current a sustained start stall is
 accepted, while the driver fault bits are still checked. The finite move is

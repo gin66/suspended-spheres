@@ -93,6 +93,11 @@ void printStats();
 // is not changed; a new rising edge latches again.
 void clearDiagEvents();
 
+// Return and clear the pending ISR-latched DIAG rising edges (bit per driver).
+// StallGuard pulses DIAG, so a level sample in the main loop misses it; the
+// homing search uses this instead of relying on the pin level alone.
+uint8_t takeDiagEvents();
+
 bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma);
 bool setStallGuard(uint8_t index, uint8_t sgthrs);
 bool setTcoolthrs(uint8_t index, uint32_t value);

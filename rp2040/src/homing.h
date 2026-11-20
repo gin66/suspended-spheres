@@ -6,9 +6,12 @@
 // (doc/motion_streaming_whitepaper.md §5.7).
 //
 // The search uses the lowest current that reliably lifts the ball, StealthChop
-// and a slow constant speed, and detects the stop from a sustained StallGuard
-// assert after a minimum travel. On an immediate assert the current is raised
-// in small steps up to the normal run current. The bench parameters come from
+// and a slow constant speed, and detects the stop from a StallGuard assert
+// sustained over `stall_hold_ms` after a free-running interval (a single SG
+// sample is noise). The latched DIAG edge and one SG_RESULT read per 20 ms
+// feed the decision; the progress line logs the SG values for calibration. On
+// an immediate assert the current is raised in small steps up to the normal
+// run current. The bench parameters come from
 // doc/bench/tmc2209/2026-11-15-M0-SC-300-16-01: 100 mA lifts, 30 mA slips,
 // and on that rig negative steps raise while positive steps drive into the
 // bottom stop.
@@ -29,16 +32,25 @@ enum class State : uint8_t {
 struct Config {
     uint16_t start_ma = 300;      // lowest current with a usable top SG signal
     uint16_t step_ma = 25;        // escalation step on an immediate assert
-    uint8_t  sgthrs = 15;         // threshold 30; lift SG >50, top press 2-24
+    /* Fixed homing stall level, SGTHRS = 90 so DIAG and the software compare
+     * both trip at 180. Measured 2026-11-20 on AX0 (c50, 300 mA, 2000
+     * step/s): free lift SG 212-256, top stop oscillates 48-166 with dips to
+     * 0. Threshold 30 never saw a sustained stall; 180 sits 32 counts below
+     * the free floor and 14 above the top peak. Tune only from a logged
+     * `home` SG min/max. */
+    uint8_t  sgthrs = 90;
     uint32_t speed_hz = 2000;     // 78 mm/s: SG amplitude and spot the top
     uint32_t accel_hz2 = 2000;    // reach 2000 step/s in 1 s
     int32_t  min_travel_steps = 16000;  // retired; accept is gated by min_free_ms
     int32_t  max_travel_steps = 128000; // 40 turns; N = 2L/C on the doubled drive
     int32_t  backoff_steps = 3200;      // one turn / 126 mm below the stop
     uint32_t settle_ms = 2500;          // ignore SG during the spin-up ramp
-    uint32_t stall_hold_ms = 0;         // stop on the first accepted assert
+    /* A single SG sample is noise: require a sustained stall. Seven 20 ms
+     * reads are below the sampling ripple and well above one stray sample. */
+    uint32_t stall_hold_ms = 150;
     uint32_t min_free_ms = 1000;        // ignore a stall present from the start
     uint32_t immediate_hold_ms = 500;   // sustained early assert -> raise current
+    int8_t   up_sign = -1;              // step sign toward the top stop
     uint32_t timeout_ms = 90000;        // search timeout
 };
 

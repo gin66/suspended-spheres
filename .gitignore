@@ -1,5 +1,6 @@
 .easyeda
 easyEDA_backup
+__pycache__
 .pio/
 build/
 rp2040/build/

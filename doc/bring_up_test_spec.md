@@ -93,6 +93,138 @@ add a per-axis sign) before ticking the direction box.
 Stop if any axis is silent, runs backwards, or loses the UART. Fix wiring or
 `micro`/`mode` before gate 2.
 
+### Axis ramp + sine test (one axis at a time)
+
+The axis test is a mixture: the harsher **ramp** screen followed by the
+**sine** that is the actual requirement. The ramp applies the full `a` while
+accelerating to `v` and steps the acceleration; the sine reaches `v_peak`
+with `a = 0` at mid-stroke and `a_peak` with `v = 0` at the crest. A ramp
+failure therefore does not reject the sine; a ramp pass covers it.
+
+Ramp:
+
+0. pre-down: drive the full stroke down (500/300/2000 mm) first, slowly
+   (`--pre-down-v` 50 mm/s, `--pre-down-a` 0.5 m/s²). With slack at the bottom
+   StallGuard sees no clear travel and accepts a false stop (the 2026-11-20
+   AX0 run accepted at 63,518 steps ≈ 1 m on a 500 mm stroke); record the
+   loaded `sg_result`/`sgthrs` for the learn/store path. Do not use the fast
+   sweep speed here: a high-speed loss of synchronism leaves the position
+   unknown and the thread slack, and the next home then grinds;
+1. initial home, 10 mm below the stop;
+2. **reference:** 300 mm down at `v_ref` = 10 mm/s, `a_ref` = 0.1 m/s²;
+3. **sweep down:** 500 mm down at `v_test`, `a_test`;
+4. **sweep up:** 500 mm up at `v_test`, `a_test`;
+5. ramp home. The carriage is then 310 mm below the stop (10 mm backoff +
+   300 mm net down). Record `delta_ramp = accept_travel - 310 mm`.
+
+Sine, starting from the upper crest left by the ramp home:
+
+6. Move to the sine's upper crest at `mid + amp` and
+   `sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]`, one
+   cycle per period. The sine sweeps `[mid − amp, mid + amp]` around
+   mid-stroke, not from the home return position. Use the largest
+   amplitude each stroke allows: c50 `amp = 240 mm` (500 mm stroke),
+   c30 `amp = 140 mm` (300 mm), c100 `amp = 995 mm` (2000 mm; the required
+   2 m p-p). Sweep `T` = 4.0, 3.5, 3.0, 2.5, 2.0 s; the derived values are
+   `v_peak = 2π·amp/T`, `a_peak = v_peak²/amp`.
+7. sine home. The sine ends at `mid + amp`, so the expected travel is
+   `mid + amp`. Record `delta_sine = accept_travel - (mid + amp)`.
+
+**Stop if either `|delta| > 1 m`**, on an open-load/fault, or when the sine
+command rejects the travel or the step rate. The sine's limits: the Pico
+ceiling 200 k step/s (c100 2 m p-p is 100.5 k at `T = 4 s`; c50 24 k and c30
+23 k at their max amplitude), and the crest tension `m(g − a_peak)` for the
+c100 (zero at `T = 2 s`, the requirement's edge; `a_peak ≤ 0.8g`,
+`T ≥ 2.24 s`, only for margin).
+
+Ramp fields: `a_test` 0.1 m/s² to g/3 (flag above g/4), `v_test` 10 mm/s to
+0.5 m/s. The doubled drive advances the load one circumference `C` per motor
+turn, so `steps/mm = 3200/C`; `hz = v·3200/C`, `accel = a·3200/C`. The
+console's `home` backoff argument still uses `6400/C` (twice the load travel);
+pass half the intended millimetres until that is corrected.
+
+```sh
+python3 tools/bench_axis_test.py --axis 0 --v 0.5 --a 1.0 \
+  --sine-amp 240 --sine-periods 4000,3500,3000,2500,2000
+```
+
+The script runs the ramps, the ramp home and delta, the sine periods from the
+crest, the sine home and delta, aborts on either delta limit, and appends each
+event to `doc/bench/axis_test/<date>_ax<axis>_<spool>_v<mm/s>_a<mm/s²>.jsonl`.
+Set `--sine-amp` 240 (AX0), 140 (AX1) or 995 (AX2). `--v`/`--a` set the ramp sweep;
+`--ref-v`/`--ref-a` set the ramp reference. Once the span test has a measured
+`N`, pass `--span-turns N` so the home cap is `(N + 1) × 3200` steps instead of
+the 40-turn default; a missed stop then faults at the cap instead of grinding
+for a minute.
+The serial port must be free (an open terminal steals the replies).
+
+Every `home` progress line now carries `sg`, `thr`, `sg_min`, `sg_max`,
+`sg_fail`, `pin`, `ev` and `diag`; `home status` repeats the SG values. Use
+these to set the fixed `SGTHRS`: the
+stop must sit clearly below `thr` and the free lift clearly above it (AX0:
+stop ≤166, free ≥212, `thr` 180). A home that reaches the cap with `sg`
+still high is a missed stop, not a threshold that needs raising.
+
+#### Ramp result — 2026-11-19, `v_test` = 0.5 m/s, `a_test` = 1.0 m/s²
+
+Times are wall time including the 0.5 s completion wait; the planned times
+are 30.1 s (300 mm) and 1.5 s (500 mm). All axes SpreadCycle, no open load,
+no abort.
+
+| axis | `C` | 300 mm down @ 10 mm/s, 0.1 m/s² | 500 mm down @ 0.5 m/s, 1.0 m/s² | 500 mm up @ 0.5 m/s, 1.0 m/s² | final home | `delta_ramp` |
+|---|---:|---:|---:|---:|---:|---:|
+| AX0 | 50 mm | 31.2 s | 2.6 s | 2.6 s | 297.2 mm | −12.8 mm |
+| AX1 | 30 mm | 31.2 s | 2.6 s | 2.6 s | 319.6 mm | +9.6 mm |
+| AX2 | 100 mm | 31.2 s | 2.7 s | 2.6 s | 311.2 mm | +1.2 mm |
+
+The c50/c30 deltas are ≈0.26/0.32 spool turns (winding/direction asymmetry);
+the c100 is clean. Raw events:
+`doc/bench/axis_test/20261119T235327_ax0_c50_v500_a1000.jsonl`,
+`20261119T235433_ax1_c30_v500_a1000.jsonl`,
+`20261119T235551_ax2_c100_v500_a1000.jsonl`.
+
+#### Sine result — AX0 passed 2026-11-20
+
+| item | result |
+|---|---|
+| initial home | accept 56,030 steps, **31 ms** after the SG drop |
+| ramp `delta` (310 mm expected) | **−1.22 mm** |
+| sine periods completed | 4.0, 3.5, 3.0, 2.5, 2.0 s |
+| sine `delta` (490 mm expected) | **+1.41 mm** |
+| open load / fault | none |
+| raw log | `doc/bench/axis_test/20261120T004114_ax0_c50_v500_a1000.jsonl` |
+
+The c100 still needs `amp = 995 mm` at its 2 m stroke, and AX1/AX2 need
+their own `SGTHRS` from a logged home.
+
+**UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
+core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of
+`SG_RESULT` reads failed with the bus quiet and ~59 % under a panel `query`
+flood. Moving the timing path to `.time_critical` RAM gave **0 failures in
+1393** full-stroke reads and **0 in 517** under the same flood. `CHOPCONF`
+(0x6C) still fails ~7 of 8 reads even at standstill with CAN idle, independent
+of the gap; that is chip-side and is covered by the firmware shadow.
+
+**DIAG validation 2026-11-20.** With the search's StallGuard window opened
+(`TCOOLTHRS = 0xFFFFF`), a direct run into the held stop produced 69 DIAG
+edges in 3 s; the same run with the old `TCOOLTHRS = 400` produced none, even
+though `TSTEP` read 381. A full-stroke home then accepted at 56,950 steps with
+`pin = 1` and `diag->stop ms = 2`. DIAG is now the primary stop signal; the
+SG comparison remains the fallback and the calibration log.
+
+**Why the earlier AX0 homes failed.** The first home accepted at 63,518
+steps on the 500 mm stroke — one low `SG_RESULT` sample latched a false
+reference — and the rerun after `pre_down` reached 84,000 steps without a
+stop. The SG trace showed free lift **212–256** and the top stop oscillating
+**48–166 with dips to 0**: the motor slips at the stop, so SG is a band, not
+a level, and the old threshold 30 only caught the deep dips. The fixed value
+is now **`SGTHRS = 90` (threshold 180)**. Two more bugs surfaced and are
+fixed: the **CHOPCONF read fails ~7 of 8 times** on this driver (that made
+`home` fault with `current`; the firmware now keeps a verified shadow), and
+the **SG read fails ~44 % of the time while stepping**, so the smoothed SG
+is held through a failed read. The 150 ms sustained stall plus the ~80 ms
+EMA is what turns the slipping band into a 2–31 ms stop decision.
+
 ---
 
 ## Gate 2 — two nodes on CAN, discovery only

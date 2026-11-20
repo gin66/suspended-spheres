@@ -143,25 +143,25 @@ uint8_t s_ifcnt_check_index = 0;
 // target only one bit (or one sample) away — far inside the ±32,768-cycle
 // decode window of half the wrap period. Telemetry µs still come from the
 // 1 MHz timer in a separate 16-bit field (us_raw16).
-inline uint16_t cycles_now16() {
+inline uint16_t __not_in_flash_func(cycles_now16)() {
     return (uint16_t)(systick_hw->cvr ^ 0xFFFFu);
 }
 
 // Sleep until the up-count passes `target`. `target` must be less than
 // 32,768 cycles ahead of the current count, which every caller maintains by
 // advancing its deadline incrementally.
-inline void wait_until_cycles16(uint16_t target) {
+inline void __not_in_flash_func(wait_until_cycles16)(uint16_t target) {
     while ((int16_t)(cycles_now16() - target) < 0) {
         tight_loop_contents();
     }
 }
 
 // Telemetry only: the low half of the 1 MHz timer, in 16-bit µs.
-inline uint16_t us_raw16() {
+inline uint16_t __not_in_flash_func(us_raw16)() {
     return (uint16_t)time_us_32();
 }
 
-void bb_release_irq() {
+void __not_in_flash_func(bb_release_irq)() {
     if (s_irq_held) {
         restore_interrupts(s_irq);
         s_irq_held = false;
@@ -171,7 +171,7 @@ void bb_release_irq() {
 // The pin is an SIO output driving 1 at all times, except while the reply is
 // sampled. That keeps the line idle-high without injecting any extra bit and
 // removes the break-recovery wait between datagrams.
-void uart_line_high() {
+void __not_in_flash_func(uart_line_high)() {
     gpio_put(board::kTmcUartPin, 1);
     gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
 }
@@ -203,7 +203,7 @@ size_t build_bits(const uint8_t* data, size_t len, uint8_t bits[8 * 10]) {
 // system-timer tick. Interrupts stay masked through the hold and the capture;
 // the line is driven high again as soon as the read is done. The pin is
 // already an SIO output driving 1, so the first bit is the start bit.
-void bb_tx_read(const uint8_t* data, size_t len) {
+void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
     uint8_t bits[8 * 10];
     const size_t nbits = build_bits(data, len, bits);
 
@@ -287,7 +287,7 @@ void bb_tx_read(const uint8_t* data, size_t len) {
 // Transmit a datagram write-only. Enable interrupts before the s_idle_bits high
 // hold (the stop bit already drives the line high), do not append those idle
 // bits to the buffer, and keep the output driving high afterwards.
-void bb_tx_only(const uint8_t* data, size_t len) {
+void __not_in_flash_func(bb_tx_only)(const uint8_t* data, size_t len) {
     uint8_t bits[8 * 10];
     const size_t nbits = build_bits(data, len, bits);
 
@@ -317,7 +317,7 @@ uint32_t samplePeriodUsX100(uint32_t period_q8) {
                       (256ull * clock_get_hz(clk_sys)));
 }
 
-bool bb_decode(uint8_t reply[tmc_uart_bits::kReplyBytes],
+bool __not_in_flash_func(bb_decode)(uint8_t reply[tmc_uart_bits::kReplyBytes],
                tmc_uart_bits::Frame* out = nullptr) {
     tmc_uart_bits::Frame frame;
     if (!tmc_uart_bits::decode_reply(s_samples, kCaptureSamplesMax,
@@ -363,7 +363,7 @@ uint8_t driverAddress(uint8_t index) {
 // Send a read request and decode the 8-byte reply. A decode miss is a lost
 // frame (framing/CRC/echo), not a bad value, so retry the read a few times
 // before reporting failure. Every attempt is counted per address.
-bool readTransact(uint8_t address, uint8_t reg,
+bool __not_in_flash_func(readTransact)(uint8_t address, uint8_t reg,
                   uint8_t reply[tmc_uart_bits::kReplyBytes]) {
     UartStats& stats = statsFor(address);
     uint8_t request[tmc_uart_bits::kReplyBytes];
@@ -380,7 +380,7 @@ bool readTransact(uint8_t address, uint8_t reg,
     return false;
 }
 
-bool readAddressReg(uint8_t address, uint8_t reg, uint32_t* value) {
+bool __not_in_flash_func(readAddressReg)(uint8_t address, uint8_t reg, uint32_t* value) {
     uint8_t reply[tmc_uart_bits::kReplyBytes];
     if (!readTransact(address, reg, reply)) {
         return false;
@@ -391,7 +391,7 @@ bool readAddressReg(uint8_t address, uint8_t reg, uint32_t* value) {
     return true;
 }
 
-bool writeAddressReg(uint8_t address, uint8_t reg, uint32_t value) {
+bool __not_in_flash_func(writeAddressReg)(uint8_t address, uint8_t reg, uint32_t value) {
     UartStats& stats = statsFor(address);
     stats.writes++;
     uint8_t request[tmc_uart_bits::kReplyBytes];
@@ -405,7 +405,7 @@ bool writeAddressReg(uint8_t address, uint8_t reg, uint32_t value) {
 // count of accepted writes: read it before and after, and repeat the write
 // when the count did not advance by one. The surrounding reads also give the
 // driver a clean gap between datagrams.
-bool writeAddressRegVerified(uint8_t address, uint8_t reg, uint32_t value) {
+bool __not_in_flash_func(writeAddressRegVerified)(uint8_t address, uint8_t reg, uint32_t value) {
     UartStats& stats = statsFor(address);
     constexpr uint8_t kAttempts = 3;
     for (uint8_t attempt = 0; attempt < kAttempts; ++attempt) {
@@ -424,19 +424,19 @@ bool writeAddressRegVerified(uint8_t address, uint8_t reg, uint32_t value) {
     return false;
 }
 
-bool readDriverReg(uint8_t index, uint8_t reg, uint32_t* value) {
+bool __not_in_flash_func(readDriverReg)(uint8_t index, uint8_t reg, uint32_t* value) {
     return index < kDriverCount &&
            readAddressReg(driverAddress(index), reg, value);
 }
 
-bool writeDriverReg(uint8_t index, uint8_t reg, uint32_t value) {
+bool __not_in_flash_func(writeDriverReg)(uint8_t index, uint8_t reg, uint32_t value) {
     return index < kDriverCount &&
            writeAddressRegVerified(driverAddress(index), reg, value);
 }
 
 // SLAVECONF sets the reply delay, so the first write cannot be verified with
 // a read yet.
-bool writeDriverRegRaw(uint8_t index, uint8_t reg, uint32_t value) {
+bool __not_in_flash_func(writeDriverRegRaw)(uint8_t index, uint8_t reg, uint32_t value) {
     return index < kDriverCount &&
            writeAddressReg(driverAddress(index), reg, value);
 }
@@ -499,6 +499,11 @@ uint8_t mresFor(uint16_t microsteps) {
 
 Config s_config[kDriverCount];
 DriverStatus s_status[kDriverCount];
+// CHOPCONF shadow. On this board CHOPCONF reads fail ~7 of 8 times while the
+// other registers read cleanly, and setCurrents used to require that read as
+// its first step. The shadow is what the firmware has written (IFCNT-verified),
+// so current changes no longer depend on a flaky read.
+uint32_t s_chopconf[kDriverCount];
 uint8_t s_ready_mask = 0;
 uint8_t s_seen_mask = 0;
 uint8_t s_last_diag = 0;
@@ -536,7 +541,13 @@ bool configureDriver(uint8_t index) {
     const uint32_t gconf = initGconfValue();
     bool ok = true;
     ok = writeDriverReg(index, kGconf, gconf) && ok;
-    s_status[index].gconf = gconf;
+    uint32_t gconf_read = 0;
+    if (readDriverReg(index, kGconf, &gconf_read) &&
+        (gconf_read & 0x1C7u) == (gconf & 0x1C7u)) {
+        s_status[index].gconf = gconf_read;
+    } else {
+        ok = false;
+    }
     initPrefix(index);
     Serial.print("GCONF=0x");
     Serial.print(gconf, HEX);
@@ -553,6 +564,9 @@ bool configureDriver(uint8_t index) {
     const uint32_t chopconf = chopconfValue(vsense);
 
     ok = writeDriverReg(index, kChopconf, chopconf) && ok;
+    if (ok) {
+        s_chopconf[index] = chopconf;
+    }
     ok = writeDriverReg(index, kIholdIrun, ihold_irun) && ok;
     ok = writeDriverReg(index, kPwmconf, kDefaultPwmconf) && ok;
     ok = writeDriverReg(index, kTpowerdown, kDefaultTpowerdown) && ok;
@@ -681,7 +695,7 @@ bool tx_pad_test(uint8_t value) {
 volatile uint8_t s_diag_events = 0;
 bool s_diag_irq_ready = false;
 
-void diagIrq(uint gpio, uint32_t) {
+void __not_in_flash_func(diagIrq)(uint gpio, uint32_t) {
     for (uint8_t i = 0; i < kDriverCount; ++i) {
         if (board::kDrives[i].diag == gpio) {
             s_diag_events |= (uint8_t)(1u << i);
@@ -771,6 +785,7 @@ uint8_t begin() {
         s_config[i] = Config{kDefaultRunMa, kDefaultHoldMa, kDefaultSgthrs,
                              kDefaultTcoolthrs};
         s_status[i] = DriverStatus{};
+        s_chopconf[i] = 0;
 
         if (configureDriver(i)) {
             s_ready_mask |= (uint8_t)(1u << i);
@@ -896,6 +911,14 @@ void clearDiagEvents() {
     }
 }
 
+uint8_t takeDiagEvents() {
+    const uint32_t save = save_and_disable_interrupts();
+    const uint8_t events = s_diag_events;
+    s_diag_events = 0;
+    restore_interrupts(save);
+    return events;
+}
+
 bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma) {
     if (!ready(index) || run_ma == 0) {
         return false;
@@ -914,13 +937,21 @@ bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma) {
     const uint32_t ihold_irun =
         (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
 
-    uint32_t chopconf = 0;
-    if (!readDriverReg(index, kChopconf, &chopconf)) {
+    uint32_t chopconf = s_chopconf[index];
+    if (chopconf == 0 && !readDriverReg(index, kChopconf, &chopconf)) {
         return false;
     }
     chopconf = (chopconf & ~(1u << 17)) | (vsense ? (1u << 17) : 0);
     if (!writeDriverReg(index, kChopconf, chopconf) ||
         !writeDriverReg(index, kIholdIrun, ihold_irun)) {
+        return false;
+    }
+    s_chopconf[index] = chopconf;
+    // Best effort: the write is IFCNT-verified, and a CHOPCONF read is too
+    // unreliable here to make it a hard failure.
+    uint32_t chopconf_read = 0;
+    if (readDriverReg(index, kChopconf, &chopconf_read) &&
+        ((chopconf_read >> 17) & 1u) != (vsense ? 1u : 0u)) {
         return false;
     }
 
@@ -965,14 +996,18 @@ bool setMicrosteps(uint8_t index, uint16_t microsteps, bool interpolate) {
     if (mres == 0xFF) {
         return false;
     }
-    uint32_t chopconf = 0;
-    if (!readDriverReg(index, kChopconf, &chopconf)) {
+    uint32_t chopconf = s_chopconf[index];
+    if (chopconf == 0 && !readDriverReg(index, kChopconf, &chopconf)) {
         return false;
     }
     chopconf = (chopconf & ~(0xFu << 24)) | ((uint32_t)mres << 24);
     chopconf = (chopconf & ~(1u << 28)) |
                ((interpolate ? 1u : 0u) << 28);
-    return writeDriverReg(index, kChopconf, chopconf);
+    if (!writeDriverReg(index, kChopconf, chopconf)) {
+        return false;
+    }
+    s_chopconf[index] = chopconf;
+    return true;
 }
 
 bool setChopper(uint8_t index, uint32_t chopconf) {
@@ -983,7 +1018,11 @@ bool setChopper(uint8_t index, uint32_t chopconf) {
     // changing the current scale behind setCurrents().
     chopconf = (chopconf & ~(1u << 17)) |
                (s_status[index].vsense ? (1u << 17) : 0);
-    return writeDriverReg(index, kChopconf, chopconf);
+    if (!writeDriverReg(index, kChopconf, chopconf)) {
+        return false;
+    }
+    s_chopconf[index] = chopconf;
+    return true;
 }
 
 bool setPwmConf(uint8_t index, uint32_t pwmconf) {
@@ -1001,7 +1040,15 @@ bool setSpreadCycle(uint8_t index, bool enable) {
     if (!writeDriverReg(index, kGconf, gconf)) {
         return false;
     }
-    s_status[index].gconf = gconf;
+    // GCONF is readable. IFCNT only proves that a frame landed; confirm the
+    // chopper mode and the safety bits actually took, because a homing fault
+    // that leaves the axis in StealthChop is not visible from IFCNT.
+    uint32_t readback = 0;
+    if (!readDriverReg(index, kGconf, &readback) ||
+        (readback & 0x1C7u) != (gconf & 0x1C7u)) {
+        return false;
+    }
+    s_status[index].gconf = readback;
     return true;
 }
 

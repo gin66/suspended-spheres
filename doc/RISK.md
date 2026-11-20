@@ -123,6 +123,7 @@ At the optional 1.2 m/s tier, 21 ms of drift gives ≈ 25 mm after 5 minutes and
 | 18 | **High-speed mechanical resonance/noise** | Medium | Medium | Operator heard mechanical distress at 94 kstep/s (1763 RPM) on M2; M0 loses sync at 76k. Cap the envelope, design the mechanical path, and take a proper noise survey; limits are per motor. |
 | 19 | **Bench IFCNT mismatch is a retry artefact** | Low | Certain | `writes_since_check` counts attempts, so a recovered retry shows as `mism` with `wr_fail = 0`. Compare the IFCNT delta with verified writes before discarding a point; fix the counter. |
 | 20 | **Thread failure at the top stop / sphere drops** | Critical | Medium | Rate the thread for `10 × F_home = 10 × T_stall(ma)/r` per spool, not the load; a small spool multiplies the stop tension. The endstop must stop the moving part, not the thread; smooth/compliant stop, fairlead, no pinch/abraison; inspect; containment (`NFR-SAFE-001`). Bench: an under-rated thread parted at the c30 stop. |
+| 21 | **Thread wedges between layers on reversal** | Medium | Medium | The metal thread can be pulled in under high tension and cross/wedge between two layers; reversing then releases the stored load, so the weight drops a little before it lifts again (non-monotonic motion, position error, extra load at the stop). Mitigate with a level-wind/grooved drum, bounded tension/current, slow reversals, the mm homing retract, and a position check after any direction change. |
 
 
 ---

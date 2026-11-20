@@ -166,6 +166,11 @@ int timedChunk(uint8_t index, int16_t steps, uint16_t ticks) {
     return -100;
 }
 
+int32_t currentPosition(uint8_t index) {
+    FastAccelStepper* stepper = axis(index);
+    return stepper != nullptr ? stepper->getCurrentPosition() : 0;
+}
+
 bool moveTo(uint8_t index, int32_t position) {
     FastAccelStepper* stepper = axis(index);
     if (stepper == nullptr) {

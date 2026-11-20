@@ -172,6 +172,41 @@ static int test_hc16_brief_start_stall_is_not_a_stop(void) {
     return 0;
 }
 
+static int test_hc18_single_late_sample_is_not_a_stop(void) {
+    /* One stray SG sample must not latch the reference. The production hold
+       is 150 ms, i.e. seven 20 ms reads; a single sample is noise. */
+    homing_core::Params p = params();
+    p.stall_hold_ms = 150;
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    for (uint32_t t = 1; t <= 1200; ++t) {
+        ASSERT(homing_core::step(p, &s, t, t, 5000, false, 300, 300) ==
+               Action::Continue);
+    }
+    ASSERT(homing_core::step(p, &s, 1220, 1220, 5000, true, 300, 300) ==
+           Action::Continue);
+    ASSERT(homing_core::step(p, &s, 1240, 1240, 5000, false, 300, 300) ==
+           Action::Continue);
+    return 0;
+}
+
+static int test_hc19_sustained_late_stall_accepts(void) {
+    homing_core::Params p = params();
+    p.stall_hold_ms = 150;
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    for (uint32_t t = 1; t <= 1200; ++t) {
+        ASSERT(homing_core::step(p, &s, t, t, 5000, false, 300, 300) ==
+               Action::Continue);
+    }
+    Action a = Action::Continue;
+    for (uint32_t t = 1201; t <= 1400; ++t) {
+        a = homing_core::step(p, &s, t, t, 5000, true, 300, 300);
+    }
+    ASSERT(a == Action::Accept);
+    return 0;
+}
+
 static int test_hc10_free_time_only_while_diag_low(void) {
     homing_core::State s;
     homing_core::reset(&s, 0);
@@ -224,6 +259,8 @@ static int reg_hc10 = add_test("HC10", test_hc10_free_time_only_while_diag_low);
 static int reg_hc15 = add_test("HC15", test_hc15_intermittent_start_stall_accepts);
 static int reg_hc16 = add_test("HC16", test_hc16_brief_start_stall_is_not_a_stop);
 static int reg_hc17 = add_test("HC17", test_hc17_stall_below_min_travel_after_free_accepts);
+static int reg_hc18 = add_test("HC18", test_hc18_single_late_sample_is_not_a_stop);
+static int reg_hc19 = add_test("HC19", test_hc19_sustained_late_stall_accepts);
 static int reg_hc11 = add_test("HC11", test_hc11_brief_stop_is_not_a_fault);
 static int reg_hc12 = add_test("HC12", test_hc12_decel_zone_ignores_diag);
 

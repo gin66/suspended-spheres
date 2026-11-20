@@ -1,0 +1,173 @@
+{"ts": "2026-11-20T00:21:55.018", "event": "run", "axis": 0, "geometry": {"name": "c50", "circ_mm": 50.0, "up_sign": -1, "stroke_mm": 500.0}, "steps_per_mm": 64.0, "v_mm_s": 500.0, "a_mm_s2": 1.0, "ref_v_mm_s": 10.0, "ref_a_mm_s2": 0.1, "log": "/Users/jochen/src/suspended-spheres/doc/bench/axis_test/20261120T002155_ax0_c50_v500_a1000.jsonl"}
+{"ts": "2026-11-20T00:21:55.874", "event": "enable", "lines": ["ok", "can rx=105 tx=930 err=0 drop=0"]}
+{"ts": "2026-11-20T00:21:56.501", "event": "move_start", "name": "pre_down", "axis": 0, "direction": 1, "distance_mm": 500.0, "steps": 32000, "hz": 32000, "accel": 64000, "v_mm_s": 500.0, "a_mm_s2": 1.0, "expected_ms": 1500.0, "status_before": {"raw": "tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xFFFFF drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=15/0 auto=56/14 diag=0", "run_ma": "300", "hold_ma": "300", "irun": "8", "ihold": "8", "vsense": "1", "sgthrs": "40", "tcoolthrs": "0xFFFFF", "drv": "0x80080000", "otpw": "0", "ot": "0", "s2g": "0", "ola": "0", "olb": "0", "stst": "1", "stealth": "0", "cs": "8/8", "sg_result": "0/80", "tstep": "1048575", "pwm": "15/0", "auto": "56/14", "diag": "0"}}
+{"ts": "2026-11-20T00:21:57.689", "event": "move_reply", "name": "pre_down", "lines": ["queued 32000 steps at 32000 Hz"]}
+{"ts": "2026-11-20T00:22:00.281", "event": "move_done", "name": "pre_down", "axis": 0, "measured_ms": 2591.1, "expected_ms": 1500.0, "status_after": {"raw": "tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xFFFFF drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=15/0 auto=56/14 diag=0", "run_ma": "300", "hold_ma": "300", "irun": "8", "ihold": "8", "vsense": "1", "sgthrs": "40", "tcoolthrs": "0xFFFFF", "drv": "0x80080000", "otpw": "0", "ot": "0", "s2g": "0", "ola": "0", "olb": "0", "stst": "1", "stealth": "0", "cs": "8/8", "sg_result": "0/80", "tstep": "1048575", "pwm": "15/0", "auto": "56/14", "diag": "0"}}
+{"ts": "2026-11-20T00:22:00.281", "event": "home_start", "label": "initial", "axis": 0, "command": "home 0 300 2000 15 64000 500 -1 5 50", "backoff_mm": 10.0, "backoff_arg_mm": 5}
+{"ts": "2026-11-20T00:22:01.283", "event": "home_reply", "label": "initial", "lines": ["home: tmc0@0 start ma=300 hz=2000 sgthrs=15 cap=128000 timeout=90000", "home: tmc0@0 t=500 travel=968 ma=300 diag=0", "can rx=106 tx=940 err=0 drop=0"]}
+{"ts": "2026-11-20T00:22:01.735", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:01.735", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=1000 travel=1968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:02.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=1500 travel=2968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:02.733", "event": "home_line", "label": "initial", "text": "can rx=106 tx=942 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:02.733", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:02.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=2000 travel=3968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:03.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=2500 travel=4968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:03.732", "event": "home_line", "label": "initial", "text": "can rx=106 tx=944 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:03.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:03.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=3000 travel=5968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:04.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=3500 travel=6968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:04.732", "event": "home_line", "label": "initial", "text": "can rx=106 tx=946 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:04.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:04.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=4000 travel=7968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:05.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=4500 travel=8968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:05.732", "event": "home_line", "label": "initial", "text": "can rx=107 tx=948 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:05.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:05.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=5000 travel=9968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:06.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=5501 travel=10970 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:06.731", "event": "home_line", "label": "initial", "text": "can rx=107 tx=950 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:06.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:06.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=6000 travel=11968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:07.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=6500 travel=12968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:07.732", "event": "home_line", "label": "initial", "text": "can rx=107 tx=952 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:07.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:07.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=7000 travel=13968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:08.729", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=7500 travel=14968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:08.729", "event": "home_line", "label": "initial", "text": "can rx=107 tx=954 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:08.729", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:08.729", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=8000 travel=15968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:09.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=8500 travel=16968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:09.731", "event": "home_line", "label": "initial", "text": "can rx=107 tx=956 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:09.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:09.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=9000 travel=17968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:10.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=9500 travel=18968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:10.731", "event": "home_line", "label": "initial", "text": "can rx=108 tx=958 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:10.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:10.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=10001 travel=19970 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:11.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=10504 travel=20976 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:11.734", "event": "home_line", "label": "initial", "text": "can rx=108 tx=960 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:11.734", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:11.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=11002 travel=21972 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:12.735", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=11504 travel=22976 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:12.735", "event": "home_line", "label": "initial", "text": "can rx=108 tx=962 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:12.735", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:12.735", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=12000 travel=23968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:13.724", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=12500 travel=24968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:13.724", "event": "home_line", "label": "initial", "text": "can rx=108 tx=964 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:13.724", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:13.724", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=13000 travel=25968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:14.728", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=13500 travel=26968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:14.728", "event": "home_line", "label": "initial", "text": "can rx=108 tx=966 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:14.728", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:14.728", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=14000 travel=27968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:15.730", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=14500 travel=28968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:15.730", "event": "home_line", "label": "initial", "text": "can rx=109 tx=968 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:15.730", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:15.730", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=15000 travel=29968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:16.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=15500 travel=30968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:16.732", "event": "home_line", "label": "initial", "text": "can rx=109 tx=970 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:16.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:16.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=16000 travel=31968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:17.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=16500 travel=32968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:17.732", "event": "home_line", "label": "initial", "text": "can rx=109 tx=972 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:17.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:17.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=17000 travel=33968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:18.729", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=17500 travel=34968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:18.729", "event": "home_line", "label": "initial", "text": "can rx=109 tx=974 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:18.729", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:18.729", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=18000 travel=35968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:19.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=18501 travel=36970 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:19.731", "event": "home_line", "label": "initial", "text": "can rx=109 tx=976 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:19.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:19.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=19000 travel=37968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:20.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=19500 travel=38968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:20.733", "event": "home_line", "label": "initial", "text": "can rx=109 tx=978 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:20.733", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:20.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=20002 travel=39972 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:21.736", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=20504 travel=40976 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:21.736", "event": "home_line", "label": "initial", "text": "can rx=110 tx=980 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:21.736", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:21.736", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=21004 travel=41976 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:22.736", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=21504 travel=42976 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:22.736", "event": "home_line", "label": "initial", "text": "can rx=110 tx=982 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:22.736", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:22.736", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=22004 travel=43976 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:23.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=22500 travel=44968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:23.732", "event": "home_line", "label": "initial", "text": "can rx=110 tx=984 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:23.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:23.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=23000 travel=45968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:24.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=23500 travel=46968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:24.732", "event": "home_line", "label": "initial", "text": "can rx=110 tx=986 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:24.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:24.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=24000 travel=47968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:25.727", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=24500 travel=48968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:25.727", "event": "home_line", "label": "initial", "text": "can rx=110 tx=988 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:25.727", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:25.727", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=25000 travel=49968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:26.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=25500 travel=50968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:26.733", "event": "home_line", "label": "initial", "text": "can rx=111 tx=990 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:26.733", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:26.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=26000 travel=51968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:27.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=26500 travel=52968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:27.732", "event": "home_line", "label": "initial", "text": "can rx=111 tx=992 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:27.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:27.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=27000 travel=53968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:28.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=27501 travel=54970 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:28.734", "event": "home_line", "label": "initial", "text": "can rx=111 tx=994 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:28.734", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:28.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=28002 travel=55972 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:29.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=28502 travel=56972 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:29.734", "event": "home_line", "label": "initial", "text": "can rx=111 tx=996 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:29.734", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:29.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=29005 travel=57978 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:30.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=29500 travel=58968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:30.732", "event": "home_line", "label": "initial", "text": "can rx=111 tx=998 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:30.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:30.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=30000 travel=59968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:31.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=30500 travel=60968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:31.732", "event": "home_line", "label": "initial", "text": "can rx=112 tx=1000 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:31.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:31.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=31000 travel=61968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:32.728", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=31500 travel=62968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:32.728", "event": "home_line", "label": "initial", "text": "can rx=112 tx=1002 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:32.728", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:32.728", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=32000 travel=63968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:33.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=32500 travel=64968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:33.731", "event": "home_line", "label": "initial", "text": "can rx=112 tx=1004 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:33.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:33.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=33000 travel=65968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:34.730", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=33500 travel=66968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:34.730", "event": "home_line", "label": "initial", "text": "can rx=112 tx=1006 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:34.730", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:34.730", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=34000 travel=67968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:35.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=34500 travel=68968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:35.732", "event": "home_line", "label": "initial", "text": "can rx=112 tx=1008 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:35.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:35.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=35000 travel=69968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:36.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=35500 travel=70968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:36.731", "event": "home_line", "label": "initial", "text": "can rx=113 tx=1010 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:36.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:36.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=36000 travel=71968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:37.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=36500 travel=72968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:37.733", "event": "home_line", "label": "initial", "text": "can rx=113 tx=1012 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:37.733", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:37.733", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=37000 travel=73968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:38.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=37500 travel=74968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:38.732", "event": "home_line", "label": "initial", "text": "can rx=113 tx=1014 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:38.732", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:38.732", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=38000 travel=75968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:39.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=38500 travel=76968 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:39.731", "event": "home_line", "label": "initial", "text": "can rx=113 tx=1016 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:39.731", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:39.731", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=39001 travel=77970 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:40.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=39502 travel=78972 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:40.734", "event": "home_line", "label": "initial", "text": "can rx=113 tx=1018 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:40.734", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:40.734", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=40002 travel=79972 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:41.541", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=40503 travel=80974 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:41.541", "event": "home_line", "label": "initial", "text": "can rx=114 tx=1020 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:41.541", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:41.541", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=41014 travel=81996 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:42.525", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=41503 travel=82974 ma=300 diag=0"}
+{"ts": "2026-11-20T00:22:42.525", "event": "home_line", "label": "initial", "text": "can rx=114 tx=1022 err=0 drop=0"}
+{"ts": "2026-11-20T00:22:42.525", "event": "home_line", "label": "initial", "text": "home: state=search axis=0 ma=300 speed_hz=2000 sgthrs=15 min_steps=16000 max_steps=128000 home_steps=640"}
+{"ts": "2026-11-20T00:22:42.525", "event": "home_line", "label": "initial", "text": "home: tmc0@0 t=42000 travel=83968 ma=300 diag=0"}

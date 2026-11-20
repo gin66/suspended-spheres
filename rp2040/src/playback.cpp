@@ -5,6 +5,7 @@
 
 #include "can_node.h"
 #include "show_core/show_core.h"
+#include "sine.h"
 #include "stepper_axes.h"
 
 namespace playback {
@@ -95,6 +96,7 @@ void on_sync(const mc_sync_t& sync) {
 
 void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
     if (s_faulted) return;
+    sine::stop();   /* the show owns the axes; drop a bench sine */
     /* The IRQ filter already resolved the position field to a local motor
      * with its POSMAP copy; use that resolution here too. */
     const int motor = can_node::motor_for_field(field);

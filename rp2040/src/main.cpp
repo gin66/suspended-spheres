@@ -25,6 +25,7 @@
 #include "katapult_enter.h"
 #include "motion_core.h"
 #include "playback.h"
+#include "sine.h"
 #include "status_led.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
@@ -192,6 +193,7 @@ void handle_frame(const can_node::Frame& frame) {
         if (cmd.action == MC_CMD_STOP) {
             homing::cancel();
             playback::stop();
+            sine::stop();
             stop_axes(cmd.axis_mask);
             s_node_state = MC_STATUS_IDLE;
             if (bench_console::logs_enabled()) {
@@ -210,6 +212,7 @@ void handle_frame(const can_node::Frame& frame) {
             }
             homing::cancel();
             playback::stop();
+            sine::stop();
             stepper_axes::stopAll();
             stepper_axes::setEnabled(false);
             if (katapult_enter::request()) {
@@ -228,6 +231,7 @@ void handle_frame(const can_node::Frame& frame) {
             return;
         }
         playback::stop();
+        sine::stop();
         if (!homing::start(mask)) {
             if (bench_console::logs_enabled()) {
                 Serial.print("home: rejected (mask=0x");
@@ -311,6 +315,7 @@ void loop() {
          * outputs enabled so a partly wound ball is held, not dropped. */
         homing::cancel();
         playback::stop();
+        sine::stop();
         stepper_axes::stopAll();
         s_node_state = MC_STATUS_IDLE;
         if (bench_console::logs_enabled()) {
@@ -319,11 +324,13 @@ void loop() {
     }
 
     playback::poll();
+    sine::poll();
 
     uint32_t now = millis();
-    // No UART work during the homing search: tmc2209::poll() reads on a DIAG
-    // edge and that read can stall the loop while FastAccelStepper is moving.
-    // homing reads the DIAG pin directly and refreshes once, stopped.
+    // Keep tmc2209::poll() out of the homing search: its DRV_STATUS refresh is
+    // a multi-register burst that stalls the loop while the stepper is moving.
+    // homing uses the ISR-latched DIAG edges plus one SG_RESULT read per
+    // sample, and refreshes once the axis has stopped.
     if (!homing::busy()) {
         tmc2209::poll(now);
     }
@@ -421,7 +428,7 @@ void loop() {
         Serial.println(s.dropped);
     }
 
-    if (playback::active()) {
+    if (playback::active() || sine::active()) {
         delayMicroseconds(250);
     } else {
         delay(1);

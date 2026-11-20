@@ -22,6 +22,7 @@ void stopAll();
 // the admission latch is rearmed so the next show can queue again.
 void abortAll();
 bool moveTo(uint8_t index, int32_t position);
+int32_t currentPosition(uint8_t index);
 
 // One fixed-duration chunk for the HBP2 playback path.  steps is signed and
 // ticks is the chunk length in 16 MHz units.  Returns 0 when queued, a

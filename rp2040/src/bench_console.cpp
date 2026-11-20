@@ -7,13 +7,14 @@
 
 #include "board_pins.h"
 #include "homing.h"
+#include "sine.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
 
 namespace bench_console {
 namespace {
 
-constexpr uint8_t kMaxArgs = 8;
+constexpr uint8_t kMaxArgs = 12;
 constexpr size_t kLineLength = 96;
 constexpr int32_t kBenchAccel = 2000;
 int32_t s_move_accel[tmc2209::kDriverCount] = {kBenchAccel, kBenchAccel,
@@ -103,9 +104,11 @@ void print_help() {
     Serial.println("  chop <axis> <hex>          raw CHOPCONF, e.g. 0x14020054");
     Serial.println("  pwm <axis> <hex>           raw PWMCONF, e.g. 0xC10D0024");
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
-    Serial.println("  home <axis> [ma] [hz] [sg] StallGuard homing to the upper stop");
+    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [hold_ms] [dir] [backoff_mm] [circ_mm]  homing; mm backoff");
     Serial.println("  home stop                  cancel homing");
     Serial.println("  span <axis> <turns>        homing span, endstop to endstop; 0 = default");
+    Serial.println("  sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest");
+    Serial.println("  sine stop|status           stop or report local sine playback");
     Serial.println("  move <axis> <steps> <hz>   finite move (requires enable)");
     Serial.println("  run <axis> <hz> [0|1]      continuous, 1 = forward (requires enable)");
     Serial.println("  stop [axis]");
@@ -526,6 +529,38 @@ void command_home(int argc, char** argv) {
         }
         config.sgthrs = (uint8_t)value;
     }
+    if (argc >= 6) {
+        if (!parse_u32(argv[5], &value) || value < 32 || value > 1000000u) {
+            Serial.println("bad accel");
+            return;
+        }
+        config.accel_hz2 = value;
+    }
+    if (argc >= 7) {
+        if (!parse_u32(argv[6], &value) || value > 60000u) {
+            Serial.println("bad hold_ms");
+            return;
+        }
+        config.immediate_hold_ms = value;
+    }
+    if (argc >= 8) {
+        int32_t dir = 0;
+        if (!parse_i32(argv[7], &dir) || (dir != 1 && dir != -1)) {
+            Serial.println("bad dir (1 or -1)");
+            return;
+        }
+        config.up_sign = (int8_t)dir;
+    }
+    if (argc >= 10) {
+        uint32_t backoff_mm = 0, circ_mm = 0;
+        if (!parse_u32(argv[8], &backoff_mm) || !parse_u32(argv[9], &circ_mm) ||
+            circ_mm == 0 || backoff_mm > 1000) {
+            Serial.println("bad backoff_mm/circ_mm");
+            return;
+        }
+        config.backoff_steps = (int32_t)((uint64_t)backoff_mm * 6400u / circ_mm);
+        if (config.backoff_steps < 1) config.backoff_steps = 1;
+    }
     if (!homing::start((uint8_t)(1u << axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");
     }
@@ -641,6 +676,44 @@ void command_stop(int argc, char** argv) {
     Serial.println("stopped");
 }
 
+void command_sine(int argc, char** argv) {
+    if (argc < 2) {
+        sine::printState();
+        return;
+    }
+    if (strcmp(argv[1], "stop") == 0) {
+        sine::stop();
+        Serial.println("sine: stopped");
+        return;
+    }
+    if (strcmp(argv[1], "status") == 0) {
+        sine::printState();
+        return;
+    }
+    uint8_t axis = 0;
+    uint32_t amp_mm = 0, period_ms = 0, circ_mm = 0;
+    if (argc < 5 || !parse_axis(argv[1], &axis) ||
+        !parse_u32(argv[2], &amp_mm) || !parse_u32(argv[3], &period_ms) ||
+        !parse_u32(argv[4], &circ_mm)) {
+        Serial.println("usage: sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]");
+        return;
+    }
+    int32_t up_sign = -1;
+    uint32_t cycles = 1;
+    if (argc >= 6 && !parse_i32(argv[5], &up_sign)) {
+        Serial.println("bad up_sign");
+        return;
+    }
+    if (argc >= 7 && !parse_u32(argv[6], &cycles)) {
+        Serial.println("bad cycles");
+        return;
+    }
+    if (!sine::start(axis, amp_mm, period_ms, circ_mm, (int8_t)up_sign,
+                     cycles)) {
+        Serial.println("sine: rejected");
+    }
+}
+
 void command_enable(int argc, char** argv) {
     if (argc < 3) {
         Serial.println("usage: enable <axis> <0|1>");
@@ -727,6 +800,21 @@ void execute(char* line) {
         Serial.println("home in progress; use stop");
         return;
     }
+    if (sine::active()) {
+        const bool allowed =
+            strcmp(command, "sine") == 0 || strcmp(command, "status") == 0 ||
+            strcmp(command, "read") == 0 || strcmp(command, "stats") == 0 ||
+            strcmp(command, "diag") == 0 || strcmp(command, "quiet") == 0 ||
+            strcmp(command, "stop") == 0 || strcmp(command, "help") == 0 ||
+            strcmp(command, "?") == 0;
+        if (!allowed) {
+            Serial.println("sine active; use sine stop");
+            return;
+        }
+        if (strcmp(command, "stop") == 0) {
+            sine::stop();
+        }
+    }
     if (strcmp(command, "help") == 0 || strcmp(command, "?") == 0) {
         print_help();
     } else if (strcmp(command, "status") == 0) {
@@ -769,6 +857,8 @@ void execute(char* line) {
         command_home(argc, argv);
     } else if (strcmp(command, "accel") == 0) {
         command_accel(argc, argv);
+    } else if (strcmp(command, "sine") == 0) {
+        command_sine(argc, argv);
     } else if (strcmp(command, "move") == 0) {
         command_move(argc, argv);
     } else if (strcmp(command, "run") == 0) {
