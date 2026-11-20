@@ -378,22 +378,23 @@ the stroke is **2,592 mm** after the 30 mm pre-down. The span is
 why the 60,800-step cap homes faulted.
 
 AX1/AX2 are not yet measured; a one-way home from a park is only a lower
-bound. The 1.4 m p-p fits all three strokes, but the peak step rate limits
-the period: `peak step/s = 2π·700·spm/T`, against the measured ~76k step/s
-sync loss (RISK 18), not the 200k Pico ceiling.
+bound. The 1.4 m p-p fits all three strokes, but the period is limited by
+the **loaded** step rate. The 74/76 k figure is M0 **unloaded** (300 mA,
+1/16, interpolation on) and was already `CURRENT_LIMITED` (`PWM_SCALE` 255)
+at 74 k; the loaded c50/c30 ceiling is lower. Both c50 and c30 are on the
+full NEMA-17 (M0/M1); the c100 is the pancake (M2, >=94 k unloaded).
 
-| spool | spm | `T` at 76k | at 70k | 10 % margin (68k) |
-|---|---:|---:|---:|---:|
-| c50 | 64 | 3.70 s | 4.02 s | 4.14 s |
-| c30 | 106.7 | 6.17 s | 6.70 s | 6.86 s |
+| axis | motor | proven loaded peak | 1.4 m p-p min period |
+|---|---|---:|---:|
+| c50 | full NEMA-17 | 48 k (480 mm p-p at 2 s) | 6.0 s |
+| c30 | full NEMA-17 | 47 k (280 mm p-p at 2 s) | 10 s |
+| c100 | pancake | 70 k (1.4 m p-p at 2 s, `cs=8/8`, `pwm=33`) | 2.0 s |
 
-So the 4.0–2.0 s sweep is feasible at 1.4 m p-p only for the c50 at 4.0 s
-(70.4k); all c30 entries exceed the limit. Suggested 1.4 m p-p sweeps:
-c50 **6.0 / 5.0 / 4.5 / 4.0 s** (47/56/63/70k) and c30
-**10 / 9 / 8 / 7 s** (47/52/59/67k). Peak acceleration there is
-0.3–1.7 m/s², far below the 6.9 m/s² the c100 survived at 2 s, so the step
-rate is the binding limit. The current 480/280 mm p-p tests at 2 s are
-48/47k and safe.
+At 1.4 m p-p (`A` = 700 mm, `peak = 2*pi*700*spm/T`): c50 6.0 s = 47 k,
+c30 10 s = 47 k, c100 2.0 s = 70 k. The unloaded 76 k would give 3.70 s
+(c50) and 6.17 s (c30), but that is not the loaded limit; 4.0 s / 7.0 s
+are unverified. For a faster c50/c30 sine, measure the loaded `f_stall`
+per axis (tach or per-cycle endpoint) first.
 
 Transcripts: `doc/bench/axis_test/2026-11-20-stroke/`.
 
