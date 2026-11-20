@@ -379,8 +379,21 @@ why the 60,800-step cap homes faulted.
 
 AX1/AX2 are not yet measured; a one-way home from a park is only a lower
 bound. The 1.4 m p-p fits all three strokes, but the peak step rate limits
-the period: at 2 s AX0/AX1 need 140k/234k step/s (above the ~76k sync loss),
-while AX2 needs ~70k and is safe. Use longer periods on the c50/c30.
+the period: `peak step/s = 2π·700·spm/T`, against the measured ~76k step/s
+sync loss (RISK 18), not the 200k Pico ceiling.
+
+| spool | spm | `T` at 76k | at 70k | 10 % margin (68k) |
+|---|---:|---:|---:|---:|
+| c50 | 64 | 3.70 s | 4.02 s | 4.14 s |
+| c30 | 106.7 | 6.17 s | 6.70 s | 6.86 s |
+
+So the 4.0–2.0 s sweep is feasible at 1.4 m p-p only for the c50 at 4.0 s
+(70.4k); all c30 entries exceed the limit. Suggested 1.4 m p-p sweeps:
+c50 **6.0 / 5.0 / 4.5 / 4.0 s** (47/56/63/70k) and c30
+**10 / 9 / 8 / 7 s** (47/52/59/67k). Peak acceleration there is
+0.3–1.7 m/s², far below the 6.9 m/s² the c100 survived at 2 s, so the step
+rate is the binding limit. The current 480/280 mm p-p tests at 2 s are
+48/47k and safe.
 
 Transcripts: `doc/bench/axis_test/2026-11-20-stroke/`.
 
