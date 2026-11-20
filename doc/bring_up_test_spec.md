@@ -398,6 +398,26 @@ per axis (tach or per-cycle endpoint) first.
 
 Transcripts: `doc/bench/axis_test/2026-11-20-stroke/`.
 
+#### c50 1.4 m p-p, 500/800 mA — 2026-11-20
+
+The centred start (crest 596 mm, lower 1,996 mm) crossed the bottom, so the
+2,592 mm home accept is not the load stroke: the real stroke is between
+1,430 and 1,996 mm. The 1.4 m p-p must start at the 30 mm reference
+(crest 30 mm, lower 1,430 mm). One cycle per period, each isolated by a home:
+
+| current | 7 s (40k) | 6 s (47k) | 5 s (56k) | 4 s (70k) |
+|---|---:|---:|---:|---:|
+| 500 mA | +7.0 mm | −3.0 mm | −2.0 mm | **+1.9 mm** |
+| 800 mA | −2.2 mm | −4.0 mm | +2.0 mm | **+792 mm** |
+
+The 4 s / 70k cycle passes at 500 mA; at 800 mA it completes but loses
+~0.8 m, so the current is too high for the motor/chopper at 70k. 500 mA is
+the high-speed choice; 800 mA is only useful at <=5 s and is no better
+there. The adaptive free SG falls with current (214–250 at 300 mA,
+182–206 at 500, 152–170 at 800); the threshold follows it.
+
+Transcript: `doc/bench/axis_test/2026-11-20-c50-current/`.
+
 **UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
 core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of
 `SG_RESULT` reads failed with the bus quiet and ~59 % under a panel `query`

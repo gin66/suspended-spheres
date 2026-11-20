@@ -1,0 +1,14 @@
+cur: tmc0@0 ready online run_ma=500 hold_ma=500 irun=15 ihold=15 vsense=1 sgthrs=10 t
+
+=== 500 mA, start at the 30 mm reference ===
+T=7000 cal=(182, 204, 89) sine=ok accept=4288 delta=+7.00 mm
+T=6000 cal=(182, 206, 89) sine=ok accept=3648 delta=-3.00 mm
+T=5000 cal=(184, 206, 90) sine=ok accept=3712 delta=-2.00 mm
+T=4000 cal=(184, 206, 90) sine=ok accept=3960 delta=+1.88 mm
+cur: tmc0@0 ready online run_ma=800 hold_ma=800 irun=25 ihold=25 vsense=1 sgthrs=10 t
+
+=== 800 mA, start at the 30 mm reference ===
+T=7000 cal=(152, 170, 75) sine=ok accept=3702 delta=-2.16 mm
+T=6000 cal=(152, 170, 75) sine=ok accept=3582 delta=-4.03 mm
+T=5000 cal=(152, 168, 75) sine=ok accept=3966 delta=+1.97 mm
+T=4000 cal=(152, 168, 75) sine=ok accept=54528 delta=+792.00 mm
