@@ -1,0 +1,7 @@
+home: tmc0@0 pre_down steps=1920 settle=2600 cal=1920..2560
+home: tmc0@0 start ma=300 hz=2000 sgthrs=90 thr=180 settle=2600 cal=1920..2560 cap=195200 timeout=107600
+home: tmc0@0 cal sg=218..248 n=16 thr=212 sgthrs=106
+home: tmc0@0 accept t=83916 travel=167800 pin=1 src=pin
+home: tmc0@0 ok home_steps=1920
+elapsed 86.2 s
+['can rx=1343 tx=13614 err=0 drop=0']

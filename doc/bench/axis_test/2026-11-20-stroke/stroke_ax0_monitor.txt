@@ -1,0 +1,8 @@
+home: tmc0@0 cal sg=214..250 n=16 thr=208 sgthrs=104
+home: tmc0@0 accept t=47350 travel=94668 pin=1 src=pin
+home: tmc0@0 ok home_steps=1920
+home 49.4 s
+cal sgthrs=104; run down 62 s
+monitor lines: 703  low-sg lines: 1
+mon tmc0@0 t=6441099 sg=40/208 cs=8/8 pwm=19/3 auto=53/16 tstep=1673 STALL
+['can rx=1284 tx=13014 err=0 drop=0']

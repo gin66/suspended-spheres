@@ -191,8 +191,8 @@ the c100 is clean. Raw events:
 **Centring correction, 2026-11-20.** Until now the tool placed the upper
 crest at `mid + amp`, not `mid - amp`, so the sweep was
 `[mid + amp, mid + 3*amp]`. On AX0 the 240 mm amp sweep reached 970 mm
-below the top; the actual stroke is not 875 mm (that was a raw home accept),
-so this may have run past the lower end. The old
+below the top; the measured stroke is 2,592 mm (below), so the old sweep was
+inside the stroke but not centred. The old
 sine endpoint numbers (004114 and the 20:47/20:58–21:02 reruns) are therefore
 not a centred-sine result. The tool now uses `mid - amp - backoff` and the
 30 mm pre-down is removed from the delta; the 1.4 m p-p run supersedes them.
@@ -355,15 +355,34 @@ The initial home is the 30 mm reference plus the 30 mm pre-down; the values
 are within 2 mm of that. The adaptive `thr` is stable to ±4 counts across
 homes. The AX0/AX1 sine final home starts at the upper crest only 10 mm below
 the stop, so those sine deltas are mostly the stop offset, not a centred-sine
-endpoint; AX2's 300 mm crest gives the meaningful 1.4 m p-p result. The
-AX0/AX1 strokes are also unmeasured; the earlier 875 mm was a raw home
-accept, not a stroke. Determine each stroke by homing and running down at
-the endstop speed until the second endstop, then take half the round trip.
+endpoint; AX2's 300 mm crest gives the meaningful 1.4 m p-p result. The AX0
+stroke is 2,592 mm (measured); AX1/AX2 are not yet measured. The earlier
+875 mm was a partial park, not a stroke.
 
 Logs:
 `20261120T221454_ax0_c50_v500_a1000.jsonl`,
 `20261120T221624_ax1_c30_v500_a1000.jsonl`,
 `20261120T221808_ax2_c100_v500_a1000.jsonl`.
+
+#### Stroke measurement — AX0, 2026-11-20
+
+The 875 mm figure was a partial park, not a stroke. Method: home, then run
+down at the homing speed with a low `SGTHRS` (the down-direction SG is much
+lower than the up calibration; a low threshold avoids false stops), and take
+the lower end from the thread-end stall.
+
+AX0: the 80 s down run covered ~2.48 m and the stop reported `DIAG STALL
+sg=0`; the home from there then accepted at **167,800 steps = 2,622 mm**, so
+the stroke is **2,592 mm** after the 30 mm pre-down. The span is
+`N = 2L/C ≈ 104` turns for the c50 spool, not the 18 used earlier; that is
+why the 60,800-step cap homes faulted.
+
+AX1/AX2 are not yet measured; a one-way home from a park is only a lower
+bound. The 1.4 m p-p fits all three strokes, but the peak step rate limits
+the period: at 2 s AX0/AX1 need 140k/234k step/s (above the ~76k sync loss),
+while AX2 needs ~70k and is safe. Use longer periods on the c50/c30.
+
+Transcripts: `doc/bench/axis_test/2026-11-20-stroke/`.
 
 **UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
 core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of
