@@ -312,11 +312,12 @@ The three axes calibrate differently and none uses a fixed 180 any more:
 
 The AX2 free SG at 300 mA is 48..138 — inside the old fixed threshold, which
 is why AX2 accepted at 1,308 steps. Free dips during long searches (AX1
-82, AX2 44) are shorter than the 10 ms hold and did not false-trigger.
-Open: a 3 cm pre-down from the lower extreme creates slack, and the
-calibration needs 40 mm of free path; a home started less than ~43 mm below
-the top has no measurement window (the AX1 retry moved down 10,000 steps
-before homing).
+82, AX2 44) are shorter than the 10 ms hold and did not false-trigger. The
+lower endpoint is free: at the bottom the 3 cm pre-down unwinds more thread
+and the up search pulls the weight back up; the slack is removed inside the
+pre-down plus the ignored window. The calibration does need 40 mm of free
+path, so a home started less than ~43 mm below the top has no measurement
+window (the AX1 retry moved down 10,000 steps before homing).
 
 #### Sine result — AX2, 1.4 m peak-to-peak, 2026-11-20
 

@@ -1285,9 +1285,12 @@ window are the free-path guarantee.
 62..124 → 50/25, accept 57,606. All accepted on `pin` (the DIAG level), not
 the SG fallback. The old fixed 180 was wrong for AX2, whose free SG is
 48..138: it accepted at 1,308 steps. Free dips during long searches (AX1 82,
-AX2 44) are shorter than the 10 ms hold. A 3 cm pre-down from the lower
-extreme creates slack, and a home started less than ~43 mm below the top has
-no calibration window; the AX1 retry moved down 10,000 steps first.
+AX2 44) are shorter than the 10 ms hold. The lower endpoint is free: at the
+bottom the 3 cm pre-down unwinds more thread and the up search pulls the
+weight back up, so the slack is taken up inside the pre-down plus the ignored
+window. The calibration still needs 40 mm of free path; a home started less
+than ~43 mm below the top has no window, and the AX1 retry moved down 10,000
+steps first.
 
 The TMC2209 `SG_RESULT` read still fails a few percent of the time while
 stepping (58 of 1,440 reads on the c100 home, 0 in 1,393 at AX0 after the
