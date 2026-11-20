@@ -1236,21 +1236,17 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
 
 **Procedure**
 
-1. Set the bench-calibrated homing current and the matching `SGTHRS`; use
-   StealthChop and a slow but nonzero homing speed (StallGuard4 needs motion to
-   produce a load estimate).
-2. Optional: if the lower stop has margin, command a small downward slack move
-   (e.g. 10–20 mm) so a ball already at the top can travel before the stop;
-   ignore StallGuard on this move and stop on the travel limit.
-3. Move upward at a slow, constant speed.
-4. On a valid StallGuard assert (after the minimum travel/time), stop and
-   record home. On an immediate assert, step the current up and retry; cap at
-   the run current. Re-arm the matching `SGTHRS` for the new current.
-5. Restore the normal run/hold current, back off to the safe offset, and mark
-   the axis ready.
-6. Store the calibrated `SGTHRS` and homing current per axis; read `SG_RESULT`
-   over UART during commissioning to set the threshold and the minimum
-   travel/time.
+1. Pre-down 30 mm at the homing speed. The weight keeps the thread in tension
+   and the lower endpoint is free; this lowers the weight, it is not a slack
+   take-up.
+2. Search up at the normal run current and 2000 step/s.
+3. Ignore DIAG for 40 mm (20 mm speed settle, 10 mm gap); measure `SG_RESULT`
+   over 30..40 mm and write `SGTHRS = (free_min − 20 % of the span)/2`.
+4. Enable DIAG; a held edge (10 ms) stops the move. The driver fault bits are
+   still checked throughout.
+5. Restore SpreadCycle, back off 30 mm, and mark the axis ready.
+
+The threshold is measured on every home; no per-axis `SGTHRS` is stored.
 
 **Measured 2026-11-10 (M0, 300 mA, free run):** the usable window starts at
 ~750 step/s. `SG_RESULT` is stable and monotonic above it (1k: 139; 2k: 229;
@@ -1285,10 +1281,10 @@ window are the free-path guarantee.
 62..124 → 50/25, accept 57,606. All accepted on `pin` (the DIAG level), not
 the SG fallback. The old fixed 180 was wrong for AX2, whose free SG is
 48..138: it accepted at 1,308 steps. Free dips during long searches (AX1 82,
-AX2 44) are shorter than the 10 ms hold. The lower endpoint is free: at the
-bottom the 3 cm pre-down unwinds more thread and the up search pulls the
-weight back up, so the slack is taken up inside the pre-down plus the ignored
-window. The calibration still needs 40 mm of free path; a home started less
+AX2 44) are shorter than the 10 ms hold. The lower endpoint is free: the 3 cm
+pre-down lowers the weight and the up search raises it, so the thread stays
+in tension under the weight throughout. The calibration still needs 40 mm of
+free path; a home started less
 than ~43 mm below the top has no window, and the AX1 retry moved down 10,000
 steps first.
 
@@ -1905,7 +1901,7 @@ shared core, the host tests and this table together.
 | 30.5 µm quantization at very slow speed | Audible/visible ripple | Speed field + limited cubic; measure at the slowest intended speed |
 | PIO block conflict | CAN or steppers fail to initialize | Init can2040 first; hard 4-axis limit; assert at boot |
 | `FasTimed` experimental | API/behavior change | Pin/vendor; wrap behind a small interface; fallback custom chunker |
-| Direction reversals | DIR pause, thread slack, noise | Monotone cubic, deadband/hysteresis, rare reversals, account for pause |
+| Direction reversals | DIR pause, lost steps, noise | Monotone cubic, deadband/hysteresis, rare reversals, account for pause |
 | CAN termination | Over-termination, reflections, errors | Two 120 Ω ends only (baseline table): Waveshare jumper and last Fly-Micro4 with J3; all other boards open (no 120 Ω). Scope test |
 | 2-pin CAN without GND | Common-mode shift | Common 24 V/ground star; keep motor return separate; measure |
 | Node reset | Four balls drop/descend | Accept per FR-MOT-011; watchdog cause log; re-home |

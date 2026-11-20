@@ -294,12 +294,11 @@ def main():
             rec.event("span", turns=args.span_turns,
                       lines=con.command(
                           "span %d %d" % (axis, args.span_turns), 0.5))
-        # Load the thread over the full stroke before the first home; with
-        # slack at the bottom StallGuard does not see a clear travel and
-        # accepts a false stop (63.5k steps on the c50 run). Keep this slow:
-        # the fast sweep speed can lose synchronism, which leaves the position
-        # unknown and the thread slack exactly when the home needs tension.
-        # Pass 0 when the axis is already parked at the bottom.
+        # Lower the weight over the full stroke before the first home so the
+        # first search starts from a repeatable bottom position. Keep this
+        # slow: the fast sweep speed can lose synchronism and leave the
+        # position unknown. The weight keeps the thread in tension; the lower
+        # endpoint is free, not a stop. Pass 0 when already at the bottom.
         pre_down_mm = (geom["stroke_mm"] if args.pre_down_mm is None
                        else args.pre_down_mm)
         if pre_down_mm > 0:

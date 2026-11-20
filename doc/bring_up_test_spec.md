@@ -104,12 +104,12 @@ failure therefore does not reject the sine; a ramp pass covers it.
 Ramp:
 
 0. pre-down: drive the full stroke down (500/300/2000 mm) first, slowly
-   (`--pre-down-v` 50 mm/s, `--pre-down-a` 0.5 m/s²). With slack at the bottom
-   StallGuard sees no clear travel and accepts a false stop (the 2026-11-20
-   AX0 run accepted at 63,518 steps ≈ 1 m on a 500 mm stroke); record the
-   loaded `sg_result`/`sgthrs` for the learn/store path. Do not use the fast
-   sweep speed here: a high-speed loss of synchronism leaves the position
-   unknown and the thread slack, and the next home then grinds;
+   (`--pre-down-v` 50 mm/s, `--pre-down-a` 0.5 m/s²), so the first home starts
+   from a repeatable lower position. The weight keeps the thread in tension;
+   the lower endpoint is free, not a stop. Record the loaded
+   `sg_result`/`sgthrs` for the learn/store path. Do not use the fast sweep
+   speed here: a high-speed loss of synchronism leaves the position unknown
+   and the next home then grinds;
 1. initial home, 10 mm below the stop;
 2. **reference:** 300 mm down at `v_ref` = 10 mm/s, `a_ref` = 0.1 m/s²;
 3. **sweep down:** 500 mm down at `v_test`, `a_test`;
@@ -313,10 +313,9 @@ The three axes calibrate differently and none uses a fixed 180 any more:
 The AX2 free SG at 300 mA is 48..138 — inside the old fixed threshold, which
 is why AX2 accepted at 1,308 steps. Free dips during long searches (AX1
 82, AX2 44) are shorter than the 10 ms hold and did not false-trigger. The
-lower endpoint is free: at the bottom the 3 cm pre-down unwinds more thread
-and the up search pulls the weight back up; the slack is removed inside the
-pre-down plus the ignored window. The calibration does need 40 mm of free
-path, so a home started less than ~43 mm below the top has no measurement
+lower endpoint is free: the 3 cm pre-down lowers the weight and the up search
+raises it, so the thread stays in tension under the weight throughout. The
+calibration does need 40 mm of free path, so a home started less than ~43 mm below the top has no measurement
 window (the AX1 retry moved down 10,000 steps before homing).
 
 #### Sine result — AX2, 1.4 m peak-to-peak, 2026-11-20
