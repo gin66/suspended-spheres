@@ -335,7 +335,7 @@ def main():
                 run_sine(con, rec, axis, args, args.sine_amp, period_ms,
                          geom["circ_mm"], geom["up_sign"])
             accept, home_steps = home_axis(con, rec, axis, args, "sine_final")
-            expected = int(round(top_mm * spm))
+            expected = int(round((args.backoff_mm + top_mm) * spm))
             delta_mm = (accept - expected) / spm
             rec.event("delta", label="sine", axis=axis,
                       accept_travel_steps=accept,

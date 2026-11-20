@@ -190,12 +190,41 @@ the c100 is clean. Raw events:
 | initial home | accept 56,030 steps, **31 ms** after the SG drop |
 | ramp `delta` (310 mm expected) | **−1.22 mm** |
 | sine periods completed | 4.0, 3.5, 3.0, 2.5, 2.0 s |
-| sine `delta` (490 mm expected) | **+1.41 mm** |
+| sine `delta` (490 mm expected, logged) | +1.41 mm |
+| sine endpoint error (backoff corrected) | **−8.59 mm** |
 | open load / fault | none |
 | raw log | `doc/bench/axis_test/20261120T004114_ax0_c50_v500_a1000.jsonl` |
 
-The c100 still needs `amp = 995 mm` at its 2 m stroke, and AX1/AX2 need
-their own `SGTHRS` from a logged home.
+Until 2026-11-20 the tool's sine `expected` omitted the 10 mm home backoff
+that the ramp already includes, so the logged sine delta is 10 mm high.
+`tools/bench_axis_test.py` now uses `backoff_mm + top_mm`; subtract 10 mm
+from older logs. The sine endpoint error is the axis's height at the upper
+crest relative to the same top that the ramp home sees; it is set by the
+thread layering and the stop compliance, not by the playback clock.
+
+#### Rerun — 2026-11-20 20:47, both axes
+
+Same envelope (`v` 0.5 m/s, `a` 1.0 m/s², periods 4.0–2.0 s), with the
+150 ms DIAG hold and the RAM bit-bang. Both axes passed with no fault and no
+open load; `sg_fail` was 0 on AX0 and 1 on AX1.
+
+| axis | `amp` | initial home | ramp `delta` | sine `delta` logged / corrected | free-lift SG | stop accept |
+|---|---:|---:|---:|---:|---:|---|
+| AX0 | 240 mm | 32,642 | +4.84 mm | +14.94 / **+4.94 mm** | 214–252 | `pin=1`, SG 204, EMA 221 |
+| AX1 | 140 mm | 33,368 | −2.47 mm | +13.51 / **+3.51 mm** | 200–240 | `pin=1`, SG 194, EMA 211 |
+
+Both stops were accepted by DIAG while the polled `SG_RESULT` was **above**
+the 180 threshold (the DIAG pulse and the read-back use different
+aggregation), so the SG comparison alone would have missed them; DIAG must
+stay primary. AX1's free floor of 200 is only 20 counts above `thr = 180`:
+keep the 150 ms hold and measure the stop band before lowering `SGTHRS`.
+
+Raw logs:
+`doc/bench/axis_test/20261120T204731_ax0_c50_v500_a1000.jsonl`,
+`20261120T204950_ax1_c30_v500_a1000.jsonl`.
+
+The c100 still needs `amp = 995 mm` at its 2 m stroke, and AX2 needs its
+own `SGTHRS` from a logged home.
 
 **UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
 core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of
