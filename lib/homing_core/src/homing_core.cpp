@@ -82,6 +82,16 @@ Action step(const Params& p, State* s, uint32_t now_ms, uint32_t elapsed_ms,
     return Action::FaultEarly;
 }
 
+uint8_t adaptive_sgthrs(uint16_t free_min, uint16_t free_max) {
+    if (free_max <= free_min) return 0;
+    const uint32_t span = (uint32_t)free_max - free_min;
+    int32_t thr = (int32_t)free_min - (int32_t)(span / 5u);
+    if (thr < 2) thr = 2;
+    uint32_t sgthrs = ((uint32_t)thr + 1u) / 2u;
+    if (sgthrs > 255u) sgthrs = 255u;
+    return (uint8_t)sgthrs;
+}
+
 int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
                  int32_t cap) {
     if (cap <= 0 || speed_hz == 0 || accel_hz2 == 0) {

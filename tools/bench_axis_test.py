@@ -251,7 +251,7 @@ def main():
     parser.add_argument("--sine-periods", default="4000,3500,3000,2500,2000",
                         help="comma-separated sine periods, ms")
     parser.add_argument("--sine-cycles", type=int, default=1)
-    parser.add_argument("--backoff-mm", type=float, default=10.0,
+    parser.add_argument("--backoff-mm", type=float, default=30.0,
                         help="physical mm below the stop after home")
     parser.add_argument("--span-turns", type=int, default=0,
                         help="measured endstop-to-endstop rotations; 0 leaves the console value")

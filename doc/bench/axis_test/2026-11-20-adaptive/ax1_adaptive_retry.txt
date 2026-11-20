@@ -1,0 +1,104 @@
+['queued -10000 steps at 2000 Hz']
+['can rx=57 tx=538 err=0 drop=0', 'can rx=57 tx=540 err=0 drop=0', 'can rx=58 tx=542 err=0 drop=0', 'can rx=58 tx=544 err=0 drop=0', 'can rx=58 tx=546 err=0 drop=0', 'can rx=58 tx=548 err=0 drop=0', 'can rx=58 tx=550 err=0 drop=0']
+['span tmc1@1 turns=29', 'can rx=59 tx=552 err=0 drop=0']
+home: tmc1@1 pre_down steps=3200 settle=4307 cal=3200..4267
+home: tmc1@1 start ma=300 hz=2000 sgthrs=90 thr=180 settle=4307 cal=3200..4267 cap=96000 timeout=58000
+home: tmc1@1 t=500 travel=968 ma=300 sg=236 sg_ema=230 thr=180 sg_min=82 sg_max=236 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=1000 travel=1968 ma=300 sg=218 sg_ema=227 thr=180 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=1500 travel=2968 ma=300 sg=228 sg_ema=228 thr=180 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=2000 travel=3968 ma=300 sg=230 sg_ema=227 thr=180 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 cal sg=216..238 n=27 thr=212 sgthrs=106
+home: tmc1@1 t=2500 travel=4968 ma=300 sg=226 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=3000 travel=5968 ma=300 sg=218 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=3500 travel=6968 ma=300 sg=228 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=4000 travel=7968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=4500 travel=8968 ma=300 sg=218 sg_ema=224 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=5000 travel=9968 ma=300 sg=236 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=5500 travel=10968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=6000 travel=11968 ma=300 sg=228 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=6500 travel=12968 ma=300 sg=236 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=7000 travel=13968 ma=300 sg=224 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=7500 travel=14968 ma=300 sg=228 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=8000 travel=15968 ma=300 sg=234 sg_ema=229 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=8500 travel=16968 ma=300 sg=220 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=9000 travel=17968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=9500 travel=18968 ma=300 sg=228 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=10000 travel=19968 ma=300 sg=216 sg_ema=224 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=10500 travel=20968 ma=300 sg=238 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=11000 travel=21968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=11500 travel=22968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=12000 travel=23968 ma=300 sg=236 sg_ema=230 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=12500 travel=24968 ma=300 sg=218 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=13000 travel=25968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=13500 travel=26968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=14001 travel=27970 ma=300 sg=218 sg_ema=225 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=14500 travel=28968 ma=300 sg=236 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=15000 travel=29968 ma=300 sg=224 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=15500 travel=30968 ma=300 sg=228 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=16001 travel=31970 ma=300 sg=234 sg_ema=229 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=16500 travel=32968 ma=300 sg=216 sg_ema=226 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=17000 travel=33968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=17500 travel=34968 ma=300 sg=236 sg_ema=230 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=18000 travel=35968 ma=300 sg=218 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=18500 travel=36968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=19000 travel=37968 ma=300 sg=224 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=19500 travel=38968 ma=300 sg=216 sg_ema=225 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=20000 travel=39968 ma=300 sg=234 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=20500 travel=40968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=21000 travel=41968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=21500 travel=42968 ma=300 sg=238 sg_ema=230 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=22000 travel=43968 ma=300 sg=218 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=22500 travel=44968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=23000 travel=45968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=23500 travel=46968 ma=300 sg=218 sg_ema=225 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=24000 travel=47968 ma=300 sg=234 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=24500 travel=48968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=25000 travel=49968 ma=300 sg=218 sg_ema=225 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=25500 travel=50968 ma=300 sg=236 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=26000 travel=51968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=26500 travel=52968 ma=300 sg=228 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=27000 travel=53968 ma=300 sg=238 sg_ema=230 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=27500 travel=54968 ma=300 sg=216 sg_ema=226 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=28000 travel=55968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=28500 travel=56968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=29000 travel=57968 ma=300 sg=218 sg_ema=224 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=29500 travel=58968 ma=300 sg=236 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=30000 travel=59968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=30500 travel=60968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=31000 travel=61968 ma=300 sg=238 sg_ema=230 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=31500 travel=62968 ma=300 sg=218 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=32000 travel=63968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=32500 travel=64968 ma=300 sg=224 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=33000 travel=65968 ma=300 sg=220 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=33500 travel=66968 ma=300 sg=230 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=34000 travel=67968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=34500 travel=68968 ma=300 sg=218 sg_ema=224 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=35000 travel=69968 ma=300 sg=234 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=35500 travel=70968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=36000 travel=71968 ma=300 sg=230 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=36500 travel=72968 ma=300 sg=230 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=37000 travel=73968 ma=300 sg=236 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=37500 travel=74968 ma=300 sg=226 sg_ema=226 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=38000 travel=75968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=38500 travel=76968 ma=300 sg=236 sg_ema=230 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=39000 travel=77968 ma=300 sg=218 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=39500 travel=78968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=40000 travel=79968 ma=300 sg=226 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=40501 travel=80970 ma=300 sg=218 sg_ema=224 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=41000 travel=81968 ma=300 sg=236 sg_ema=227 thr=212 sg_min=82 sg_max=238 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=41500 travel=82968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=42000 travel=83968 ma=300 sg=230 sg_ema=227 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=42500 travel=84968 ma=300 sg=236 sg_ema=229 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=43000 travel=85968 ma=300 sg=218 sg_ema=226 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=43500 travel=86968 ma=300 sg=228 sg_ema=227 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=44000 travel=87968 ma=300 sg=226 sg_ema=228 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=44500 travel=88968 ma=300 sg=218 sg_ema=224 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=45000 travel=89968 ma=300 sg=236 sg_ema=227 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=45500 travel=90968 ma=300 sg=226 sg_ema=226 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=46000 travel=91968 ma=300 sg=230 sg_ema=228 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=46500 travel=92968 ma=300 sg=236 sg_ema=229 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=47000 travel=93968 ma=300 sg=206 sg_ema=223 thr=212 sg_min=82 sg_max=240 sg_fail=0 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 accept t=47021 travel=94010 pin=1 src=pin
+home: tmc1@1 ok home_steps=-3200
+elapsed 50.5
+['can rx=69 tx=654 err=0 drop=0']

@@ -1,0 +1,19 @@
+
+=== AX0 ===
+['span tmc0@0 turns=18', 'can rx=37 tx=330 err=0 drop=0']
+home: tmc0@0 pre_down steps=1920 settle=2600 cal=1920..2560
+home: tmc0@0 start ma=300 hz=2000 sgthrs=90 thr=180 settle=2600 cal=1920..2560 cap=60800 timeout=40400
+home: tmc0@0 cal sg=214..248 n=16 thr=208 sgthrs=104
+home: tmc0@0 accept t=29294 travel=58556 pin=1 src=pin
+home: tmc0@0 ok home_steps=1920
+ elapsed 31.5
+['can rx=43 tx=394 err=0 drop=0']
+
+=== AX1 ===
+['span tmc1@1 turns=28']
+home: tmc1@1 pre_down steps=3200 settle=4307 cal=3200..4267
+home: tmc1@1 start ma=300 hz=2000 sgthrs=90 thr=180 settle=4307 cal=3200..4267 cap=92800 timeout=56400
+home: tmc1@1 cal sg=216..244 n=27 thr=212 sgthrs=106
+home: tmc1@1 FAULT: travel limit before stop
+ elapsed 48.4
+[]

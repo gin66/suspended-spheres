@@ -248,6 +248,17 @@ static int test_hc12_decel_zone_ignores_diag(void) {
 }
 
 
+static int test_hc22_adaptive_sgthrs(void) {
+    /* 20 % of the measured span below the free minimum; the threshold is
+       2*SGTHRS. AX0 214..252 -> 208; AX2 58..92 -> 52. */
+    ASSERT(homing_core::adaptive_sgthrs(214, 252) == 104);
+    ASSERT(homing_core::adaptive_sgthrs(58, 92) == 26);
+    ASSERT(homing_core::adaptive_sgthrs(2, 10) == 1);
+    ASSERT(homing_core::adaptive_sgthrs(100, 100) == 0);
+    ASSERT(homing_core::adaptive_sgthrs(0, 0) == 0);
+    return 0;
+}
+
 static int test_hc20_settle_ignores_diag(void) {
     /* DIAG is not usable until the search has covered settle_steps: the
        acceleration ramp can look like a stall. */
@@ -313,6 +324,7 @@ static int reg_hc19 = add_test("HC19", test_hc19_sustained_late_stall_accepts);
 static int reg_hc11 = add_test("HC11", test_hc11_brief_stop_is_not_a_fault);
 static int reg_hc12 = add_test("HC12", test_hc12_decel_zone_ignores_diag);
 static int reg_hc20 = add_test("HC20", test_hc20_settle_ignores_diag);
+static int reg_hc22 = add_test("HC22", test_hc22_adaptive_sgthrs);
 static int reg_hc21 = add_test("HC21", test_hc21_ten_ms_hold);
 
 static int test_hc13_travel_at(void) {

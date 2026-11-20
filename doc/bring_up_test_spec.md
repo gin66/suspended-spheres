@@ -293,15 +293,48 @@ repeatability, and 2 mm is well below the 60–80 mm sphere scale.
 The c100 still needs `amp = 995 mm` at its 2 m stroke, and AX2 needs its
 own `SGTHRS` from a logged home.
 
-**Homing strategy, 2026-11-20.** Every search now moves 30 mm down first
-(free path), then up; DIAG is ignored for the first 20 mm of the up search
-(speed settle), and `stall_hold_ms` is 10 ms. DIAG is an ISR-latched edge
-polled every ~1 ms; 10 ms is ~20 steps (0.31 mm at 64 steps/mm), so the
-accept no longer spends 150 ms slipping into the stop. The distances come
-from the per-axis steps/mm when the console passes a circumference. The
-accept line prints `src=pin|ev|sg`; the older logs' `pin=1` already showed
-the hardware DIAG level. Open: a 3 cm pre-down from the lower extreme
-creates slack, and the 2 cm settle can expire before the thread is taut.
+**Homing strategy, 2026-11-20.** Every search moves 30 mm down first
+(free path), then up at 2000 step/s. DIAG is ignored for the first 40 mm:
+20 mm to reach speed, 10 mm gap, then `SG_RESULT` is measured over
+30..40 mm (20 ms reads). The threshold is `thr = free_min - 20 % of
+(free_max - free_min)`, `SGTHRS = thr/2`, written while the axis moves; a
+2 mm blanking follows. After that the DIAG edge is immediate with a 10 ms
+hold (~20 steps at 64 steps/mm). The search runs at the normal run current
+(no escalation) and backs off 30 mm.
+
+The three axes calibrate differently and none uses a fixed 180 any more:
+
+| axis | free SG window | thr | SGTHRS | accept | source |
+|---|---:|---:|---:|---:|---|
+| AX0 c50 | 214..248 | 208 | 104 | 58,556 | `pin` |
+| AX1 c30 | 216..238 | 212 | 106 | 94,010 | `pin` |
+| AX2 c100 | 62..124 | 50 | 25 | 57,606 | `pin` |
+
+The AX2 free SG at 300 mA is 48..138 — inside the old fixed threshold, which
+is why AX2 accepted at 1,308 steps. Free dips during long searches (AX1
+82, AX2 44) are shorter than the 10 ms hold and did not false-trigger.
+Open: a 3 cm pre-down from the lower extreme creates slack, and the
+calibration needs 40 mm of free path; a home started less than ~43 mm below
+the top has no measurement window (the AX1 retry moved down 10,000 steps
+before homing).
+
+#### Sine result — AX2, 1.4 m peak-to-peak, 2026-11-20
+
+The test envelope is 1.4 m p-p: `amp 700`, upper crest 300 mm below the top
+in the c100's ~1.77 m actual stroke. Run with `--span-turns 20` and
+`--pre-down-mm 0` (already at the top reference).
+
+| item | result |
+|---|---|
+| adaptive threshold | initial `thr=50`, ramp `54`, sine `48` |
+| ramp `delta` (330 mm expected after the 30 mm pre-down) | +4.06 mm |
+| sine endpoint (`up_travel - 9600`) | **+6.06 mm** |
+| periods completed | 4.0, 3.5, 3.0, 2.5, 2.0 s; 2 s peak 2199 mm/s |
+| fault / open load | none |
+| raw log | `doc/bench/axis_test/20261120T220358_ax2_c100_v500_a1000.jsonl` |
+
+The endpoint error is 1.2 mm per un-referenced cycle, the same scale as the
+per-cycle noise; the 1.4 m sweep stayed inside the actual stroke.
 
 **UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
 core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of

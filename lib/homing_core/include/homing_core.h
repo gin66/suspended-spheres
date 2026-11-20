@@ -56,6 +56,11 @@ Action step(const Params& params, State* state, uint32_t now_ms,
             uint32_t elapsed_ms, int32_t traveled, bool diag,
             uint16_t current_ma, uint16_t run_ma);
 
+// Pick SGTHRS from the free-running SG_RESULT range measured over the
+// calibration window. The DIAG/software threshold is 2*SGTHRS; place it 20 %
+// of the measured span below the minimum. 0 means the range is unusable.
+uint8_t adaptive_sgthrs(uint16_t free_min, uint16_t free_max);
+
 // Commanded travel of a trapezoidal FastAccelStepper move at `elapsed_ms`.
 // Used instead of getCurrentPosition() in the search loop: that read drains the
 // Pico PIO RX FIFO and can stall against the stepper task. The result is

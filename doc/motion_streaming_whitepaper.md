@@ -1261,73 +1261,55 @@ and below it. Free run only: a high-speed stall leaves `SG_RESULT` high, so SG
 is not a motion sensor. The hard-stop/repeatability half of G4 is still
 unmeasured (the rig is not built); do not hard-code the homing threshold yet.
 
-**Implemented 2026-11-15** in `rp2040/src/homing.cpp`; the decision logic
-is the pure, host-tested `lib/homing_core`. The search runs at **300 mA** in
-StealthChop at **2000 µstep/s** (78 mm/s at the 40 mm spool, 1/16) with
-`SGTHRS = 90` (threshold 180) and `TCOOLTHRS = 0xFFFFF`. The earlier
-`800000 / speed_hz` gate (400 at 2000 step/s) closed StallGuard completely on
-this rig: **measured 2026-11-20**, `TCOOLTHRS = 400` produced **zero** DIAG
-edges at the slipping top while `0xFFFFF` produced 69 in 3 s (TSTEP read 381).
-The window is now open for the whole search; the 150 ms hold filters the 31 ms
-spin-up and `homing_core` ignores DIAG in the finite move's deceleration tail.
-300 mA rather than the absolute minimum is used
-because at 100 mA the top signal is too weak. **Measured 2026-11-20 on AX0
-(c50, 300 mA, 2000 step/s):** free lift SG is 212–256, while the top stop
-oscillates 48–166 with dips to 0. The old `SGTHRS = 15` (threshold 30) only
-caught the deep dips and never produced a sustained stall; the home ran to
-the 128,000-step cap. Threshold 180 is 32 counts below the free floor and 14
-above the top peak. The earlier 100 mA/40 mm rig values (lift 50–116, top
-2–24) do not transfer, so re-measure per axis before changing it. The stop is
-accepted from **latched DIAG or the
-software SG comparison**, sampled every 20 ms (one `SG_RESULT` read), after at
-least 1 s of stall-free running. The DIAG edge is latched in the GPIO ISR,
-because StallGuard only pulses it and a main-loop level sample misses it. On
-this rig a `SG_RESULT` read fails ~44 % of the time while stepping, so the
-smoothed value is **held through a failed read** and the decision uses an
-**~80 ms EMA**, not a single sample. A late stall must be **sustained for
-`stall_hold_ms` (150 ms, seven reads)**: accepting the first low sample let
-one stray SG reading latch a false reference (the 2026-11-20 AX0 run accepted
-at 63,518 steps on a 500 mm stroke). The home log prints `sg`, `sg_ema`,
-`thr = 2·SGTHRS`, `sg_min`, `sg_max`, `sg_fail`, the pin/event state and the
-resulting `diag` every 500 ms, and a summary at accept/fault, so the fixed
-`SGTHRS` is tuned from data, not a guess. With the EMA and the hold, the
-accepted stop is **2–31 ms** after the SG drop instead of the 7 s the
-unsmoothed, read-failure-reset path took. `CHOPCONF` is also kept in a
-firmware shadow: its read fails ~7 of 8 times here and `setCurrents` used to
-depend on it. There is **no minimum travel**: the old
-16,000-step (5-turn) minimum pushed into a stop met sooner than five turns,
-which is the normal case for a doubled drive homed from close to the top. A
-stall present from the start (already on the stop) is accepted after a
-sustained share of `immediate_hold_ms` (500 ms). With the window open, DIAG
-asserts reliably at the slipping top (`pin = 1`, dozens of edges per second);
-it is the primary stop signal and the software SG comparison is the fallback
-and the per-axis calibration log. A sustained
-assert before the free-running condition raises the current by 25 mA up to
-the run current and restarts; at the run current a sustained start stall is
-accepted, while the driver fault bits are still checked. The finite move is
-capped at 128,000 steps (40 turns) and 90 s by default; the per-axis span
-`N` (endstop-to-endstop rotations, set by the panel or `span <axis> <turns>`)
-overrides the cap to `(N + 1) × 3200` steps and the timeout to the search
-time plus 10 s. It is
-a `FastAccelStepper::move()`, not a continuous run, so the PIO stops at the
-cap even if the CPU wedges. Commanded travel comes from the trapezoid
-(`homing_core::travelAt`); `getCurrentPosition()` is not called in the search
-loop because it drains the Pico PIO RX FIFO and stalls the loop. On a valid
-stop `forceStopAndNewPosition(0)` stops the pulse generator immediately and
-sets the top position; the normal current and SpreadCycle are restored, and
-the axis backs off 3,200 steps (one turn; that is `C` mm, so the backoff
-distance depends on the spool). A CAN HOME mask
-is homed sequentially. The measured bench direction is `kHomeUpSign = -1`
-(negative steps raise). Four bench cycles accepted at 45,920 / 46,110 / 46,098 / 46,182 steps
-(14.35–14.43 turns), a 262-step (0.08 turn) spread. The accepted diag to the
-pulse generator stopping was 3–4 ms / 6–8 steps. Repeatability over 20 cycles
-is still not measured, and the residual spread is the 20 ms detection sample
-and the top contact, so the home remains a reference to verify, not a
-calibrated coordinate. The bench procedure parks at the bottom: drive down to
-the bottom and only then disable the driver, rather than dropping the ball.
-The park distance is the accepted top travel minus the one-turn backoff
-(e.g. 46,182 − 3,200 = 42,982 steps), so it inherits the top detection
-offset rather than the 6–8-step stop latency. The optional slack move in step 2 is not implemented.
+**Implemented 2026-11-15; adaptive threshold 2026-11-20** in
+`rp2040/src/homing.cpp`; the decision logic is the pure, host-tested
+`lib/homing_core`. The search runs at the normal run current (300 mA on the
+bench) in StealthChop at 2000 µstep/s with `TCOOLTHRS = 0xFFFFF`. The old
+`800000/speed_hz` gate (400 at 2000 step/s) closed StallGuard completely on
+this rig: **measured 2026-11-20**, 400 produced zero DIAG edges at the stop
+while `0xFFFFF` produced 69 in 3 s.
+
+The search self-calibrates. It moves 30 mm down (free path), then up; DIAG is
+ignored for 40 mm — 20 mm to reach speed, 10 mm gap, then a 10 mm
+measurement. `SG_RESULT` is read every 20 ms over 30..40 mm; the threshold is
+`2·SGTHRS = free_min − 20 % of (free_max − free_min)`, written while moving,
+with a ~20 ms blanking. After that a DIAG edge is the stop: the edge is
+ISR-latched and polled every ~1 ms, and the hold is 10 ms (~20 steps at
+64 steps/mm). The search runs at the run current with no escalation, stops
+immediately, restores SpreadCycle and backs off 30 mm. There is no
+free-running/early-stall gate: the 30 mm pre-down and the 40 mm ignored
+window are the free-path guarantee.
+
+**Measured 2026-11-20** (300 mA, 2000 step/s): AX0 cal 214..248 → thr 208,
+`SGTHRS` 104, accept 58,556; AX1 216..238 → 212/106, accept 94,010; AX2
+62..124 → 50/25, accept 57,606. All accepted on `pin` (the DIAG level), not
+the SG fallback. The old fixed 180 was wrong for AX2, whose free SG is
+48..138: it accepted at 1,308 steps. Free dips during long searches (AX1 82,
+AX2 44) are shorter than the 10 ms hold. A 3 cm pre-down from the lower
+extreme creates slack, and a home started less than ~43 mm below the top has
+no calibration window; the AX1 retry moved down 10,000 steps first.
+
+The TMC2209 `SG_RESULT` read still fails a few percent of the time while
+stepping (58 of 1,440 reads on the c100 home, 0 in 1,393 at AX0 after the
+bit-bang moved to RAM); the EMA is held through a failed read. `CHOPCONF` is
+kept in a firmware shadow because its read fails ~7 of 8 times. The log
+prints `sg`, `sg_ema`, `thr = 2·SGTHRS`, `sg_min`, `sg_max`, `sg_fail`,
+`pin`, `ev`, `sgs`, `diag` and the `cal` line; the accept prints
+`src=pin|ev|sg`.
+
+The finite move is capped at 128,000 steps (40 turns) and 90 s by default;
+the per-axis span `N` (endstop-to-endstop rotations, set by the panel or
+`span <axis> <turns>`) overrides the cap to `(N + 1) × 3200` steps and the
+timeout to the search time plus 10 s. It is a `FastAccelStepper::move()`, not
+a continuous run, so the PIO stops at the cap even if the CPU wedges.
+Commanded travel comes from the trapezoid (`homing_core::travelAt`);
+`getCurrentPosition()` is not called in the search loop because it drains the
+Pico PIO RX FIFO and stalls the loop. On a valid stop
+`forceStopAndNewPosition(0)` stops the pulse generator immediately and sets
+the top; the normal current and SpreadCycle are restored and the axis backs
+off 30 mm. A CAN HOME mask is homed sequentially. The bench direction is
+`up_sign = -1` for AX0/AX2 and +1 for AX1. The bench procedure parks at the
+bottom before a flash: drive down, then disable.
 
 **Timing:** home one axis at a time or four in parallel per board; run boards
 in parallel over CAN. The official sensorless-homing reference uses
@@ -1337,9 +1319,9 @@ budget (`FR-MOT-010`) but with limited retry margin. A 2.5 m search would take
 repeatability; the earlier 0.1 m/s figure is faster but may be too fast for
 reliable StallGuard.
 
-The official config also drops the current to 0.7× run current during homing
-and restores it afterwards. That supports the low-current idea; our procedure
-starts lower and escalates only on an immediate trigger.
+The official config drops the current to 0.7× run current during homing. This
+firmware instead stays at the run current and adapts the SG threshold, so a
+per-axis low current and a raised-current retry are not needed.
 
 `FR-MOT-009` requires exactly one position-reference endstop per axis; a hard
 stop plus StallGuard is the detection method. If a physical sensor is ever

@@ -104,7 +104,7 @@ void print_help() {
     Serial.println("  chop <axis> <hex>          raw CHOPCONF, e.g. 0x14020054");
     Serial.println("  pwm <axis> <hex>           raw PWMCONF, e.g. 0xC10D0024");
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
-    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [hold_ms] [dir] [backoff_mm] [circ_mm]  homing; 30 mm pre-down, 20 mm settle");
+    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [hold_ms] [dir] [backoff_mm] [circ_mm]  homing; 30 mm pre-down, 40 mm SG calibrate");
     Serial.println("  home stop                  cancel homing");
     Serial.println("  span <axis> <turns>        homing span, endstop to endstop; 0 = default");
     Serial.println("  sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest");
@@ -564,8 +564,13 @@ void command_home(int argc, char** argv) {
          * both in load steps (3200/C), not the doubled backoff count. */
         config.pre_down_steps =
             (int32_t)((30u * 3200u + circ_mm / 2) / circ_mm);
+        /* Ignore DIAG to 40 mm and measure SG_RESULT over 30..40 mm. */
         config.settle_steps =
-            (int32_t)((20u * 3200u + circ_mm / 2) / circ_mm);
+            (int32_t)((40u * 3200u + circ_mm / 2) / circ_mm);
+        config.cal_start_steps =
+            (int32_t)((30u * 3200u + circ_mm / 2) / circ_mm);
+        config.cal_end_steps =
+            (int32_t)((40u * 3200u + circ_mm / 2) / circ_mm);
     }
     if (!homing::start((uint8_t)(1u << axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");

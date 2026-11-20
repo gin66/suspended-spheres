@@ -49,15 +49,23 @@ struct Config {
      * ~1 ms; the 20 ms SG_RESULT read is only the fallback. At 2000 step/s
      * 10 ms is ~20 steps (0.31 mm at 64 steps/mm). */
     uint32_t stall_hold_ms = 10;
-    uint32_t min_free_ms = 1000;        // ignore a stall present from the start
-    uint32_t immediate_hold_ms = 500;   // sustained early assert -> raise current
+    /* The 30 mm pre-down plus the 40 mm DIAG-free window replace the old
+     * free-running/early-stall gates: after the calibration a held DIAG is
+     * the stop. */
+    uint32_t min_free_ms = 0;
+    uint32_t immediate_hold_ms = 0;
     int8_t   up_sign = -1;              // step sign toward the top stop
     /* Free path before the search: move this far down first. -1 derives
      * 30 mm from the per-axis calibration; 0 disables. */
     int32_t  pre_down_steps = -1;
     /* Ignore DIAG until the up search has covered this distance, so the
-     * acceleration ramp cannot look like a stall. -1 derives 20 mm; 0 off. */
+     * acceleration ramp and the calibration window cannot look like a stall.
+     * -1 derives 40 mm; 0 off. The firmware adds a 2 mm blanking. */
     int32_t  settle_steps = -1;
+    /* SG_RESULT measurement window inside the ignored distance. -1 derives
+     * 30..40 mm; 0 disables the adaptive threshold. */
+    int32_t  cal_start_steps = -1;
+    int32_t  cal_end_steps = -1;
     uint32_t timeout_ms = 90000;        // search timeout
 };
 

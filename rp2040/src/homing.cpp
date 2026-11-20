@@ -55,6 +55,12 @@ int32_t s_search_cap = 0;
 uint32_t s_search_timeout_ms = 0;
 int32_t s_pre_down_steps = 0;
 int32_t s_settle_steps = 0;
+int32_t s_cal_start_steps = 0;
+int32_t s_cal_end_steps = 0;
+uint16_t s_cal_min = 0;
+uint16_t s_cal_max = 0;
+uint32_t s_cal_reads = 0;
+bool s_cal_done = false;
 /* Measured endstop-to-endstop span per axis, in spool rotations. 0 = use the
  * default cap. The panel sends it after the span test; the bench console can
  * set it directly. */
@@ -237,6 +243,10 @@ void startSearch() {
     Serial.print((uint16_t)(2u * s_config.sgthrs));
     Serial.print(" settle=");
     Serial.print(s_settle_steps);
+    Serial.print(" cal=");
+    Serial.print(s_cal_start_steps);
+    Serial.print("..");
+    Serial.print(s_cal_end_steps);
     Serial.print(" cap=");
     Serial.print(s_search_cap);
     Serial.print(" timeout=");
@@ -275,10 +285,9 @@ void beginAxis(uint8_t axis) {
     s_normal_tcoolthrs = cfg.tcoolthrs;
     s_saved = true;
 
-    s_current_ma = s_config.start_ma;
-    if (s_current_ma > s_normal_run_ma) {
-        s_current_ma = s_normal_run_ma;
-    }
+    /* The adaptive threshold measures the free SG at the run current; no
+     * current escalation is needed. */
+    s_current_ma = s_normal_run_ma;
 
     // StealthChop is required for StallGuard. Stop before changing the mode.
     if (!setSpreadCycleRetry(axis, false)) {
@@ -318,13 +327,29 @@ void beginAxis(uint8_t axis) {
                            : stepsForMm(axis, 30);
     s_settle_steps = s_config.settle_steps >= 0
                          ? s_config.settle_steps
-                         : stepsForMm(axis, 20);
+                         : stepsForMm(axis, 40);
+    // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
+    s_settle_steps += (int32_t)((uint64_t)s_config.speed_hz * 20u / 1000u);
+    s_cal_start_steps = s_config.cal_start_steps >= 0
+                            ? s_config.cal_start_steps
+                            : stepsForMm(axis, 30);
+    s_cal_end_steps = s_config.cal_end_steps >= 0
+                          ? s_config.cal_end_steps
+                          : stepsForMm(axis, 40);
+    s_cal_min = 0;
+    s_cal_max = 0;
+    s_cal_reads = 0;
+    s_cal_done = s_cal_end_steps <= s_cal_start_steps;
     if (s_pre_down_steps > 0) {
         printPrefix(axis);
         Serial.print("pre_down steps=");
         Serial.print(s_pre_down_steps);
         Serial.print(" settle=");
-        Serial.println(s_settle_steps);
+        Serial.print(s_settle_steps);
+        Serial.print(" cal=");
+        Serial.print(s_cal_start_steps);
+        Serial.print("..");
+        Serial.println(s_cal_end_steps);
         if (!stepper_axes::move(axis,
                                 -s_config.up_sign * s_pre_down_steps)) {
             fault("pre-down start");
@@ -403,11 +428,43 @@ void pollSearch(uint32_t now_ms) {
             }
             s_sg_stall = (s_sg_ema_q8 >> 8) <
                          (int32_t)(2u * s_config.sgthrs);
+            if (!s_cal_done && traveled >= s_cal_start_steps &&
+                traveled <= s_cal_end_steps) {
+                if (s_cal_reads == 0 || value < s_cal_min) s_cal_min = value;
+                if (s_cal_reads == 0 || value > s_cal_max) s_cal_max = value;
+                ++s_cal_reads;
+            }
         } else {
             // ~44 % of reads fail while stepping on this rig. Hold the last
             // smoothed state: resetting it broke the sustained-stall
             // continuity and delayed accept by several seconds at the stop.
             ++s_sg_fails;
+        }
+    }
+    if (!s_cal_done && traveled > s_cal_end_steps) {
+        s_cal_done = true;
+        const uint8_t sgthrs = homing_core::adaptive_sgthrs(s_cal_min,
+                                                            s_cal_max);
+        printPrefix(s_axis);
+        Serial.print("cal sg=");
+        Serial.print(s_cal_min);
+        Serial.print("..");
+        Serial.print(s_cal_max);
+        Serial.print(" n=");
+        Serial.print(s_cal_reads);
+        if (sgthrs != 0 && setStallGuardRetry(s_axis, sgthrs)) {
+            s_config.sgthrs = sgthrs;
+            // The free SG is above the new threshold; drop edges latched
+            // while the old threshold was active and give the driver a
+            // blanking interval (the extra 2 mm in settle_steps).
+            tmc2209::clearDiagEvents();
+            Serial.print(" thr=");
+            Serial.print((uint16_t)(2u * sgthrs));
+            Serial.print(" sgthrs=");
+            Serial.println(sgthrs);
+        } else {
+            Serial.print(" invalid; keep thr=");
+            Serial.println((uint16_t)(2u * s_config.sgthrs));
         }
     }
     const bool diag = diag_pin || diag_latched || s_sg_stall;
