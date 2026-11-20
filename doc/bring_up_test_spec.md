@@ -386,7 +386,7 @@ full NEMA-17 (M0/M1); the c100 is the pancake (M2, >=94 k unloaded).
 
 | axis | motor | proven loaded peak | 1.4 m p-p min period |
 |---|---|---:|---:|
-| c50 | full NEMA-17 | 48 k (480 mm p-p at 2 s) | 6.0 s |
+| c50 | full NEMA-17 | 48 k (480 mm p-p at 2 s); 70k unsafe | 6.0 s |
 | c30 | full NEMA-17 | 47 k (280 mm p-p at 2 s) | 10 s |
 | c100 | pancake | 70 k (1.4 m p-p at 2 s, `cs=8/8`, `pwm=33`) | 2.0 s |
 
@@ -407,14 +407,27 @@ The centred start (crest 596 mm, lower 1,996 mm) crossed the bottom, so the
 
 | current | 7 s (40k) | 6 s (47k) | 5 s (56k) | 4 s (70k) |
 |---|---:|---:|---:|---:|
-| 500 mA | +7.0 mm | −3.0 mm | −2.0 mm | **+1.9 mm** |
+| 500 mA | +7.0 mm | −3.0 mm | −2.0 mm | +1.9 mm; **a repeat dropped the weight** |
 | 800 mA | −2.2 mm | −4.0 mm | +2.0 mm | **+792 mm** |
 
-The 4 s / 70k cycle passes at 500 mA; at 800 mA it completes but loses
-~0.8 m, so the current is too high for the motor/chopper at 70k. 500 mA is
-the high-speed choice; 800 mA is only useful at <=5 s and is no better
-there. The adaptive free SG falls with current (214–250 at 300 mA,
-182–206 at 500, 152–170 at 800); the threshold follows it.
+The 4 s / 70k cycle is **not safe**: one 500 mA pass gave +1.9 mm, but a
+repeat lost sync and the weight fell; at 800 mA the cycle completed with
+~0.8 m of lost motion. The current is not the lever: at 70k the phase
+current is limited by supply voltage, winding inductance and back-EMF, so
+neither setpoint is delivered, and the 800 mA setting only saturates and
+worsens the chopper. The 500 mA run had zero margin.
+
+The loaded c50 envelope is therefore 5 s / 56k (one pass) and 6 s / 47k
+(repeatable); 4 s is out. The firmware has no following-error or weight-fall
+detection, so the envelope and mechanical containment are the mitigation.
+The `monitor` command cannot run during a sine: it is rejected, and if
+allowed it would block the main loop and starve the timed-chunk queue, which
+can also drop the weight. The adaptive free SG falls with current
+(214–250 at 300 mA, 182–206 at 500, 152–170 at 800); the threshold follows.
+
+After the fall the driver reported `ola=1 olb=1` with the outputs disabled;
+that can be stale after `enable <axis> 0`, but verify the motor connector
+and thread/spool before re-enabling.
 
 Transcript: `doc/bench/axis_test/2026-11-20-c50-current/`.
 
