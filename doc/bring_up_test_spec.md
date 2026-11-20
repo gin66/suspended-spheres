@@ -190,8 +190,9 @@ the c100 is clean. Raw events:
 
 **Centring correction, 2026-11-20.** Until now the tool placed the upper
 crest at `mid + amp`, not `mid - amp`, so the sweep was
-`[mid + amp, mid + 3*amp]`. On AX0 the nominal 500 mm stroke is really
-875 mm, and the 240 mm amp sweep reached 970 mm — past the bottom. The old
+`[mid + amp, mid + 3*amp]`. On AX0 the 240 mm amp sweep reached 970 mm
+below the top; the actual stroke is not 875 mm (that was a raw home accept),
+so this may have run past the lower end. The old
 sine endpoint numbers (004114 and the 20:47/20:58–21:02 reruns) are therefore
 not a centred-sine result. The tool now uses `mid - amp - backoff` and the
 30 mm pre-down is removed from the delta; the 1.4 m p-p run supersedes them.
@@ -321,7 +322,8 @@ window (the AX1 retry moved down 10,000 steps before homing).
 #### Sine result — AX2, 1.4 m peak-to-peak, 2026-11-20
 
 The test envelope is 1.4 m p-p: `amp 700`, upper crest 300 mm below the top
-in the c100's ~1.77 m actual stroke. Run with `--span-turns 20` and
+on the c100 bench rig; its stroke is not yet measured (a one-way home from
+the lower end is ~1.77 m, a lower bound). Run with `--span-turns 20` and
 `--pre-down-mm 0` (already at the top reference).
 
 | item | result |
@@ -334,7 +336,7 @@ in the c100's ~1.77 m actual stroke. Run with `--span-turns 20` and
 | raw log | `doc/bench/axis_test/20261120T220358_ax2_c100_v500_a1000.jsonl` |
 
 The endpoint error is 1.2 mm per un-referenced cycle, the same scale as the
-per-cycle noise; the 1.4 m sweep stayed inside the actual stroke.
+per-cycle noise; the 1.4 m sweep completed without reaching a lower end.
 
 #### Three-axis rerun — 2026-11-20 22:14
 
@@ -353,8 +355,10 @@ The initial home is the 30 mm reference plus the 30 mm pre-down; the values
 are within 2 mm of that. The adaptive `thr` is stable to ±4 counts across
 homes. The AX0/AX1 sine final home starts at the upper crest only 10 mm below
 the stop, so those sine deltas are mostly the stop offset, not a centred-sine
-endpoint; AX2's 300 mm crest gives the meaningful 1.4 m p-p result. AX0/AX1
-cannot fit 1.4 m p-p (actual strokes ~875 mm).
+endpoint; AX2's 300 mm crest gives the meaningful 1.4 m p-p result. The
+AX0/AX1 strokes are also unmeasured; the earlier 875 mm was a raw home
+accept, not a stroke. Determine each stroke by homing and running down at
+the endstop speed until the second endstop, then take half the round trip.
 
 Logs:
 `20261120T221454_ax0_c50_v500_a1000.jsonl`,

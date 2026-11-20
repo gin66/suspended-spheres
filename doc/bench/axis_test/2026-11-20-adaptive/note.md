@@ -35,7 +35,7 @@ calibration window.
 ## 1.4 m peak-to-peak sine, AX2
 
 `--axis 2 --sine-amp 700 --span-turns 20 --pre-down-mm 0`, crest 300 mm below
-the top in the ~1.77 m actual stroke. Adaptive thresholds: initial 50, ramp
+the top; the c100 stroke is not yet measured (a one-way home from the lower end is ~1.77 m, a lower bound). Adaptive thresholds: initial 50, ramp
 54, sine 48. Ramp delta +4.06 mm; sine endpoint +6.06 mm; periods
 4.0/3.5/3.0/2.5/2.0 s; no fault or open load. Log:
 `../20261120T220358_ax2_c100_v500_a1000.jsonl`.
