@@ -35,7 +35,8 @@ Action step(const Params& p, State* s, uint32_t now_ms, uint32_t elapsed_ms,
     // In the deceleration tail of the finite move the StallGuard signal is not
     // a valid reference; the move is about to stop on its own.
     const bool usable_diag =
-        diag && traveled <= p.max_travel_steps - p.decel_zone_steps;
+        diag && traveled >= p.settle_steps &&
+        traveled <= p.max_travel_steps - p.decel_zone_steps;
     if (!usable_diag) {
         if (s->free_ms < 10000u) {
             s->free_ms += dt_ms;

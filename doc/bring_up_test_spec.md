@@ -144,14 +144,19 @@ console's `home` backoff argument still uses `6400/C` (twice the load travel);
 pass half the intended millimetres until that is corrected.
 
 ```sh
-python3 tools/bench_axis_test.py --axis 0 --v 0.5 --a 1.0 \
-  --sine-amp 240 --sine-periods 4000,3500,3000,2500,2000
+python3 tools/bench_axis_test.py --axis 2 --v 0.5 --a 1.0 --span-turns 20 \
+  --sine-amp 700 --sine-periods 4000,3500,3000,2500,2000
 ```
+
+The sine envelope is **1.4 m peak-to-peak**: `--sine-amp 700` on the 2 m c100
+(AX2). `--sine-amp` is the peak, and the tool now puts the upper crest at
+`mid - amp - backoff`, so the sweep is `[mid - amp, mid + amp]`. The c50/c30
+bench rigs cannot fit 1.4 m p-p; use at most `(actual_stroke/2 - backoff)`.
 
 The script runs the ramps, the ramp home and delta, the sine periods from the
 crest, the sine home and delta, aborts on either delta limit, and appends each
 event to `doc/bench/axis_test/<date>_ax<axis>_<spool>_v<mm/s>_a<mm/s²>.jsonl`.
-Set `--sine-amp` 240 (AX0), 140 (AX1) or 995 (AX2). `--v`/`--a` set the ramp sweep;
+`--v`/`--a` set the ramp sweep;
 `--ref-v`/`--ref-a` set the ramp reference. Once the span test has a measured
 `N`, pass `--span-turns N` so the home cap is `(N + 1) × 3200` steps instead of
 the 40-turn default; a missed stop then faults at the cap instead of grinding
@@ -182,6 +187,14 @@ the c100 is clean. Raw events:
 `doc/bench/axis_test/20261119T235327_ax0_c50_v500_a1000.jsonl`,
 `20261119T235433_ax1_c30_v500_a1000.jsonl`,
 `20261119T235551_ax2_c100_v500_a1000.jsonl`.
+
+**Centring correction, 2026-11-20.** Until now the tool placed the upper
+crest at `mid + amp`, not `mid - amp`, so the sweep was
+`[mid + amp, mid + 3*amp]`. On AX0 the nominal 500 mm stroke is really
+875 mm, and the 240 mm amp sweep reached 970 mm — past the bottom. The old
+sine endpoint numbers (004114 and the 20:47/20:58–21:02 reruns) are therefore
+not a centred-sine result. The tool now uses `mid - amp - backoff` and the
+30 mm pre-down is removed from the delta; the 1.4 m p-p run supersedes them.
 
 #### Sine result — AX0 passed 2026-11-20
 
@@ -216,8 +229,12 @@ open load; `sg_fail` was 0 on AX0 and 1 on AX1.
 Both stops were accepted by DIAG while the polled `SG_RESULT` was **above**
 the 180 threshold (the DIAG pulse and the read-back use different
 aggregation), so the SG comparison alone would have missed them; DIAG must
-stay primary. AX1's free floor of 200 is only 20 counts above `thr = 180`:
-keep the 150 ms hold and measure the stop band before lowering `SGTHRS`.
+stay primary. The accept line now prints `src=pin|ev|sg` (DIAG level, latched
+DIAG edge, or the SG_RESULT/EMA fallback), so the endstop type is explicit
+rather than inferred from the OR; every accept in these logs was `pin=1`,
+i.e. the hardware DIAG level. AX1's free floor of 200 is only 20 counts above
+`thr = 180`: keep the 150 ms hold and measure the stop band before lowering
+`SGTHRS`.
 
 Raw logs:
 `doc/bench/axis_test/20261120T204731_ax0_c50_v500_a1000.jsonl`,
@@ -243,11 +260,27 @@ and the thread/stop yield over that window varies; the mean is the
 penetration and σ ≈ 1.5 mm is the repeatability. Every other figure is at
 that scale. The ramp's four runs are −0.03, −1.09, +1.97 and +4.84 mm; the
 +4.84 mm is the high end of the spread; four runs are too few to call
-it a separate regime.
+it a separate regime. The three back-to-back full tests (script fixed, sine
+delta corrected) were:
 
-The one-cycle sine endpoint per period is −1.16, +3.19, +0.66, −0.94 and
-−0.38 mm (2000 ms, 754 mm/s peak, is the last and smallest), so there is no
-speed trend and the 2 s cycle is not losing steps at 300 mA. The five-period
+| start | ramp `delta` | sine `delta` |
+|---|---:|---:|
+| 20:58 | −0.03 mm | +0.94 mm |
+| 21:00 | −1.09 mm | +8.88 mm |
+| 21:02 | +1.97 mm | +6.88 mm |
+| 20:47 | +4.84 mm | +4.94 mm |
+
+The one-cycle sine endpoint per period, each starting from the same crest:
+
+| period | peak speed | endpoint error |
+|---:|---:|---:|
+| 4000 ms | 377 mm/s | −1.16 mm |
+| 3500 ms | 431 mm/s | +3.19 mm |
+| 3000 ms | 503 mm/s | +0.66 mm |
+| 2500 ms | 603 mm/s | −0.94 mm |
+| 2000 ms | 754 mm/s | −0.38 mm |
+
+There is no speed trend and the 2 s cycle is not losing steps at 300 mA. The five-period
 sine delta is a random walk over five un-referenced cycles (per-cycle
 σ 1.6 mm); do not read the 5-cycle sum as drift. Re-home or report per
 cycle for a trend.
@@ -259,6 +292,16 @@ repeatability, and 2 mm is well below the 60–80 mm sphere scale.
 
 The c100 still needs `amp = 995 mm` at its 2 m stroke, and AX2 needs its
 own `SGTHRS` from a logged home.
+
+**Homing strategy, 2026-11-20.** Every search now moves 30 mm down first
+(free path), then up; DIAG is ignored for the first 20 mm of the up search
+(speed settle), and `stall_hold_ms` is 10 ms. DIAG is an ISR-latched edge
+polled every ~1 ms; 10 ms is ~20 steps (0.31 mm at 64 steps/mm), so the
+accept no longer spends 150 ms slipping into the stop. The distances come
+from the per-axis steps/mm when the console passes a circumference. The
+accept line prints `src=pin|ev|sg`; the older logs' `pin=1` already showed
+the hardware DIAG level. Open: a 3 cm pre-down from the lower extreme
+creates slack, and the 2 cm settle can expire before the thread is taut.
 
 **UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
 core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of

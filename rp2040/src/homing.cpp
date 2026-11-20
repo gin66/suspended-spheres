@@ -1,4 +1,5 @@
 #include "homing.h"
+#include "motion_core.h"
 
 #include <Arduino.h>
 #include <FastAccelStepper.h>
@@ -26,6 +27,7 @@ constexpr uint32_t kSgSampleMs = 20;
 // with the axis stopped.
 enum class Phase : uint8_t {
     Idle,
+    PreDown,
     Search,
     RaiseWait,
     StopWait,
@@ -51,6 +53,8 @@ uint32_t s_normal_tcoolthrs = 0;
 uint16_t s_current_ma = 0;
 int32_t s_search_cap = 0;
 uint32_t s_search_timeout_ms = 0;
+int32_t s_pre_down_steps = 0;
+int32_t s_settle_steps = 0;
 /* Measured endstop-to-endstop span per axis, in spool rotations. 0 = use the
  * default cap. The panel sends it after the span test; the bench console can
  * set it directly. */
@@ -190,6 +194,61 @@ void fault(const char* reason) {
     }
 }
 
+
+int32_t stepsForMm(uint8_t axis, int32_t mm) {
+    int32_t q = mc_axis_steps_per_mm_q16(axis);
+    if (q <= 0) q = mc_steps_per_mm_q16();
+    return (int32_t)(((int64_t)mm * q + 32768) >> 16);
+}
+
+void startSearch() {
+    const uint8_t axis = s_axis;
+    s_search_cap = s_config.max_travel_steps;
+    s_search_timeout_ms = s_config.timeout_ms;
+    if (axis < tmc2209::kDriverCount && s_span_turns[axis] > 0) {
+        /* The doubled drive needs up to N rotations from any start; one turn
+         * of margin, then derive the timeout from the search speed. */
+        const int64_t steps =
+            (int64_t)(s_span_turns[axis] + 1u) * 3200;
+        if (steps > 0 && steps <= INT32_MAX) {
+            s_search_cap = (int32_t)steps;
+            s_search_timeout_ms =
+                (uint32_t)((steps * 1000) / s_config.speed_hz) + 10000u;
+        }
+    }
+    s_start_ms = millis();
+    s_next_log_ms = s_start_ms + 500;
+    s_last_sg_ms = s_start_ms;
+    resetSgStats();
+    s_detected = false;
+    s_detect_ms = 0;
+    s_detect_travel = 0;
+    homing_core::reset(&s_core, s_start_ms);
+    s_phase = Phase::Search;
+
+    printPrefix(axis);
+    Serial.print("start ma=");
+    Serial.print(s_current_ma);
+    Serial.print(" hz=");
+    Serial.print(s_config.speed_hz);
+    Serial.print(" sgthrs=");
+    Serial.print(s_config.sgthrs);
+    Serial.print(" thr=");
+    Serial.print((uint16_t)(2u * s_config.sgthrs));
+    Serial.print(" settle=");
+    Serial.print(s_settle_steps);
+    Serial.print(" cap=");
+    Serial.print(s_search_cap);
+    Serial.print(" timeout=");
+    Serial.println(s_search_timeout_ms);
+
+    // A finite move, not a continuous run: the PIO stops at the travel cap
+    // even if the CPU wedges. Detection normally stops it much earlier.
+    if (!stepper_axes::move(axis, s_config.up_sign * s_search_cap)) {
+        fault("search start");
+    }
+}
+
 void finishOk() {
     printPrefix(s_axis);
     Serial.print("ok home_steps=");
@@ -254,47 +313,26 @@ void beginAxis(uint8_t axis) {
     tmc2209::refresh(axis);
     tmc2209::clearDiagEvents();
 
-    s_search_cap = s_config.max_travel_steps;
-    s_search_timeout_ms = s_config.timeout_ms;
-    if (axis < tmc2209::kDriverCount && s_span_turns[axis] > 0) {
-        /* The doubled drive needs up to N rotations from any start; one turn
-         * of margin, then derive the timeout from the search speed. */
-        const int64_t steps =
-            (int64_t)(s_span_turns[axis] + 1u) * 3200;
-        if (steps > 0 && steps <= INT32_MAX) {
-            s_search_cap = (int32_t)steps;
-            s_search_timeout_ms =
-                (uint32_t)((steps * 1000) / s_config.speed_hz) + 10000u;
+    s_pre_down_steps = s_config.pre_down_steps >= 0
+                           ? s_config.pre_down_steps
+                           : stepsForMm(axis, 30);
+    s_settle_steps = s_config.settle_steps >= 0
+                         ? s_config.settle_steps
+                         : stepsForMm(axis, 20);
+    if (s_pre_down_steps > 0) {
+        printPrefix(axis);
+        Serial.print("pre_down steps=");
+        Serial.print(s_pre_down_steps);
+        Serial.print(" settle=");
+        Serial.println(s_settle_steps);
+        if (!stepper_axes::move(axis,
+                                -s_config.up_sign * s_pre_down_steps)) {
+            fault("pre-down start");
+            return;
         }
-    }
-    s_start_ms = millis();
-    s_next_log_ms = s_start_ms + 500;
-    s_last_sg_ms = s_start_ms;
-    resetSgStats();
-    s_detected = false;
-    s_detect_ms = 0;
-    s_detect_travel = 0;
-    homing_core::reset(&s_core, s_start_ms);
-    s_phase = Phase::Search;
-
-    printPrefix(axis);
-    Serial.print("start ma=");
-    Serial.print(s_current_ma);
-    Serial.print(" hz=");
-    Serial.print(s_config.speed_hz);
-    Serial.print(" sgthrs=");
-    Serial.print(s_config.sgthrs);
-    Serial.print(" thr=");
-    Serial.print((uint16_t)(2u * s_config.sgthrs));
-    Serial.print(" cap=");
-    Serial.print(s_search_cap);
-    Serial.print(" timeout=");
-    Serial.println(s_search_timeout_ms);
-
-    // A finite move, not a continuous run: the PIO stops at the travel cap
-    // even if the CPU wedges. Detection normally stops it much earlier.
-    if (!stepper_axes::move(axis, s_config.up_sign * s_search_cap)) {
-        fault("search start");
+        s_phase = Phase::PreDown;
+    } else {
+        startSearch();
     }
 }
 
@@ -319,6 +357,7 @@ homing_core::Params params() {
     p.min_travel_steps = s_config.min_travel_steps;
     p.max_travel_steps = s_search_cap;
     p.timeout_ms = s_search_timeout_ms;
+    p.settle_steps = s_settle_steps;
     p.stall_hold_ms = s_config.stall_hold_ms;
     p.immediate_hold_ms = s_config.immediate_hold_ms;
     p.min_free_ms = s_config.min_free_ms;
@@ -372,6 +411,8 @@ void pollSearch(uint32_t now_ms) {
         }
     }
     const bool diag = diag_pin || diag_latched || s_sg_stall;
+    const char* diag_source =
+        diag_pin ? "pin" : (diag_latched ? "ev" : (s_sg_stall ? "sg" : "none"));
 
     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
         printPrefix(s_axis);
@@ -413,6 +454,8 @@ void pollSearch(uint32_t now_ms) {
         Serial.print(diag_pin ? 1 : 0);
         Serial.print(" ev=");
         Serial.print(diag_latched ? 1 : 0);
+        Serial.print(" sgs=");
+        Serial.print(s_sg_stall ? 1 : 0);
         Serial.print(" diag=");
         Serial.println(diag ? 1 : 0);
         s_next_log_ms += 500;
@@ -435,7 +478,9 @@ void pollSearch(uint32_t now_ms) {
             Serial.print(" travel=");
             Serial.print(traveled);
             Serial.print(" pin=");
-            Serial.println(diag_pin ? 1 : 0);
+            Serial.print(diag_pin ? 1 : 0);
+            Serial.print(" src=");
+            Serial.println(diag_source);
             printSgStats("accept-sg");
             // Immediate stop; the caller owns the position from here.
             stepper_axes::forceStopAndSetPosition(s_axis, 0);
@@ -533,6 +578,12 @@ void poll(uint32_t now_ms) {
     }
 
     switch (s_phase) {
+        case Phase::PreDown:
+            if (stopped(s_axis)) {
+                startSearch();
+            }
+            break;
+
         case Phase::Search:
             pollSearch(now_ms);
             break;
@@ -690,7 +741,8 @@ void cancel() {
 }
 
 bool busy() {
-    return s_phase == Phase::Search || s_phase == Phase::RaiseWait ||
+    return s_phase == Phase::PreDown || s_phase == Phase::Search ||
+           s_phase == Phase::RaiseWait ||
            s_phase == Phase::StopWait || s_phase == Phase::Backoff ||
            s_phase == Phase::FaultWait || s_phase == Phase::CancelWait;
 }

@@ -44,13 +44,20 @@ struct Config {
     int32_t  min_travel_steps = 16000;  // retired; accept is gated by min_free_ms
     int32_t  max_travel_steps = 128000; // 40 turns; N = 2L/C on the doubled drive
     int32_t  backoff_steps = 3200;      // one turn / 126 mm below the stop
-    uint32_t settle_ms = 2500;          // ignore SG during the spin-up ramp
-    /* A single SG sample is noise: require a sustained stall. Seven 20 ms
-     * reads are below the sampling ripple and well above one stray sample. */
-    uint32_t stall_hold_ms = 150;
+    /* Reject a brief excursion: the stall must be present this long before
+     * the stop is accepted. DIAG is latched in the ISR and polled every
+     * ~1 ms; the 20 ms SG_RESULT read is only the fallback. At 2000 step/s
+     * 10 ms is ~20 steps (0.31 mm at 64 steps/mm). */
+    uint32_t stall_hold_ms = 10;
     uint32_t min_free_ms = 1000;        // ignore a stall present from the start
     uint32_t immediate_hold_ms = 500;   // sustained early assert -> raise current
     int8_t   up_sign = -1;              // step sign toward the top stop
+    /* Free path before the search: move this far down first. -1 derives
+     * 30 mm from the per-axis calibration; 0 disables. */
+    int32_t  pre_down_steps = -1;
+    /* Ignore DIAG until the up search has covered this distance, so the
+     * acceleration ramp cannot look like a stall. -1 derives 20 mm; 0 off. */
+    int32_t  settle_steps = -1;
     uint32_t timeout_ms = 90000;        // search timeout
 };
 

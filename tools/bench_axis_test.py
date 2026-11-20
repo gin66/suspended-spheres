@@ -40,6 +40,8 @@ HOME_SPEED_HZ = 2000
 HOME_SGTHRS = 90
 HOME_ACCEL_HZ2 = 64000
 HOME_HOLD_MS = 500
+HOME_PRE_DOWN_MM = 30.0
+HOME_SETTLE_MM = 20.0
 
 
 class Console:
@@ -245,7 +247,7 @@ def main():
     parser.add_argument("--pre-down-mm", type=float, default=None,
                         help="pre-down distance; default is the full stroke, 0 skips it")
     parser.add_argument("--sine-amp", type=float, default=1000.0,
-                        help="mm below the upper crest; 0 skips the sine")
+                        help="peak mm below the upper crest (p-p is 2x); 0 skips")
     parser.add_argument("--sine-periods", default="4000,3500,3000,2500,2000",
                         help="comma-separated sine periods, ms")
     parser.add_argument("--sine-cycles", type=int, default=1)
@@ -316,18 +318,23 @@ def main():
 
         accept, home_steps = home_axis(con, rec, axis, args, "ramp_final")
         expected = int(round((args.backoff_mm + REFERENCE_MM) * spm))
-        delta_mm = (accept - expected) / spm
+        # The firmware pre-downs 30 mm before every search; remove that known
+        # excursion so the delta still means "where the motion left the axis".
+        pre_steps = int(round(HOME_PRE_DOWN_MM * spm))
+        up_travel = accept - pre_steps
+        delta_mm = (up_travel - expected) / spm
         rec.event("delta", label="ramp", axis=axis,
-                  accept_travel_steps=accept,
+                  accept_travel_steps=accept, pre_down_steps=pre_steps,
+                  up_travel_steps=up_travel,
                   expected_travel_steps=expected, delta_mm=round(delta_mm, 2),
                   home_steps=home_steps, abort=abs(delta_mm) > 1000.0)
         if abs(delta_mm) > 1000.0:
             raise RuntimeError("ramp home delta %.1f mm exceeds 1 m" % delta_mm)
 
         if args.sine_amp > 0:
-            # Centre the sine at mid-stroke: its upper crest is mid + amp,
+            # Centre the sine at mid-stroke: the upper crest is mid - amp,
             # so the swept range is [mid - amp, mid + amp], not the home.
-            top_mm = geom["stroke_mm"] / 2.0 + args.sine_amp
+            top_mm = geom["stroke_mm"] / 2.0 - args.sine_amp - args.backoff_mm
             move(con, rec, axis, "to_sine_crest", down, top_mm,
                  args.v * 1000.0, args.a, spm)
             periods = [int(p) for p in args.sine_periods.split(",") if p]
@@ -336,9 +343,11 @@ def main():
                          geom["circ_mm"], geom["up_sign"])
             accept, home_steps = home_axis(con, rec, axis, args, "sine_final")
             expected = int(round((args.backoff_mm + top_mm) * spm))
-            delta_mm = (accept - expected) / spm
+            up_travel = accept - pre_steps
+            delta_mm = (up_travel - expected) / spm
             rec.event("delta", label="sine", axis=axis,
-                      accept_travel_steps=accept,
+                      accept_travel_steps=accept, pre_down_steps=pre_steps,
+                      up_travel_steps=up_travel,
                       expected_travel_steps=expected,
                       delta_mm=round(delta_mm, 2), home_steps=home_steps,
                       abort=abs(delta_mm) > 1000.0)

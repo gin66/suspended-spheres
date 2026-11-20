@@ -32,6 +32,7 @@ struct Params {
     uint32_t immediate_hold_ms;
     uint32_t min_free_ms;
     uint32_t progress_timeout_ms;
+    int32_t settle_steps;      // ignore DIAG until the speed is steady
     int32_t decel_zone_steps;  // ignore DIAG here; the finite move is ending
 };
 

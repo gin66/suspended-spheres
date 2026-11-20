@@ -20,6 +20,7 @@ static homing_core::Params params() {
     p.immediate_hold_ms = 500;
     p.min_free_ms = 1000;
     p.progress_timeout_ms = 2000;
+    p.settle_steps = 0;
     p.decel_zone_steps = 1200;
     return p;
 }
@@ -246,6 +247,54 @@ static int test_hc12_decel_zone_ignores_diag(void) {
     return 0;
 }
 
+
+static int test_hc20_settle_ignores_diag(void) {
+    /* DIAG is not usable until the search has covered settle_steps: the
+       acceleration ramp can look like a stall. */
+    homing_core::Params p = params();
+    p.settle_steps = 2000;
+    p.stall_hold_ms = 10;
+    p.min_free_ms = 0;
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    for (uint32_t t = 1; t <= 1900; ++t) {
+        ASSERT(homing_core::step(p, &s, t, t, (int32_t)t, true, 300, 300) ==
+               Action::Continue);
+    }
+    Action a = Action::Continue;
+    for (uint32_t t = 2001; t <= 2050; ++t) {
+        a = homing_core::step(p, &s, t, t, 2500, true, 300, 300);
+    }
+    ASSERT(a == Action::Accept);
+    return 0;
+}
+
+static int test_hc21_ten_ms_hold(void) {
+    /* A 1 ms DIAG spike is rejected; a 20 ms stall is accepted after 10 ms. */
+    homing_core::Params p = params();
+    p.stall_hold_ms = 10;
+    p.settle_steps = 0;
+    homing_core::State s;
+    homing_core::reset(&s, 0);
+    for (uint32_t t = 1; t <= 1200; ++t) {
+        ASSERT(homing_core::step(p, &s, t, t, 5000, false, 300, 300) ==
+               Action::Continue);
+    }
+    ASSERT(homing_core::step(p, &s, 1220, 1220, 5000, true, 300, 300) ==
+           Action::Continue);
+    ASSERT(homing_core::step(p, &s, 1221, 1221, 5000, false, 300, 300) ==
+           Action::Continue);
+    Action a = Action::Continue;
+    for (uint32_t t = 1300; t <= 1330; ++t) {
+        a = homing_core::step(p, &s, t, t, 5000, true, 300, 300);
+        if (t < 1310) {
+            ASSERT(a == Action::Continue);
+        }
+    }
+    ASSERT(a == Action::Accept);
+    return 0;
+}
+
 static int reg_hc1 = add_test("HC1", test_hc1_free_run_continues);
 static int reg_hc2 = add_test("HC2", test_hc2_no_progress_faults_late_not_early);
 static int reg_hc3 = add_test("HC3", test_hc3_progress_then_stop);
@@ -263,6 +312,8 @@ static int reg_hc18 = add_test("HC18", test_hc18_single_late_sample_is_not_a_sto
 static int reg_hc19 = add_test("HC19", test_hc19_sustained_late_stall_accepts);
 static int reg_hc11 = add_test("HC11", test_hc11_brief_stop_is_not_a_fault);
 static int reg_hc12 = add_test("HC12", test_hc12_decel_zone_ignores_diag);
+static int reg_hc20 = add_test("HC20", test_hc20_settle_ignores_diag);
+static int reg_hc21 = add_test("HC21", test_hc21_ten_ms_hold);
 
 static int test_hc13_travel_at(void) {
     /* 1000 step/s, 500 step/s^2: 2 s to speed, 1000 steps during the ramp. */
