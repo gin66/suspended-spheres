@@ -1,0 +1,5 @@
+T=4000 ms  peak 377 mm/s  accept 31926  delta -74 steps (-1.16 mm)  sg_fail=1
+T=3500 ms  peak 431 mm/s  accept 32204  delta +204 steps (+3.19 mm)  sg_fail=0
+T=3000 ms  peak 503 mm/s  accept 32042  delta +42 steps (+0.66 mm)  sg_fail=1
+T=2500 ms  peak 603 mm/s  accept 31940  delta -60 steps (-0.94 mm)  sg_fail=0
+T=2000 ms  peak 754 mm/s  accept 31976  delta -24 steps (-0.38 mm)  sg_fail=0

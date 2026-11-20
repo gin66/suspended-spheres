@@ -221,7 +221,41 @@ keep the 150 ms hold and measure the stop band before lowering `SGTHRS`.
 
 Raw logs:
 `doc/bench/axis_test/20261120T204731_ax0_c50_v500_a1000.jsonl`,
-`20261120T204950_ax1_c30_v500_a1000.jsonl`.
+`20261120T204950_ax1_c30_v500_a1000.jsonl`. These are one run per axis,
+not a repeatability sample; the repeats follow.
+
+#### Repeatability — 2026-11-20
+
+Same axis, same session, always starting from the post-home reference.
+Home: 50 mm down, then home, ten times; deviation from
+`down_steps + backoff_steps`, positive means extra travel into the stop.
+
+| test | runs | mean | σ | range |
+|---|---:|---:|---:|---:|
+| home, 50 mm (AX0) | 10 | +2.08 mm | 1.46 mm | 4.34 mm (−0.12…+4.22) |
+| home, 50 mm (AX1) | 10 | +1.88 mm | 0.56 mm | 1.84 mm (+0.57…+2.41) |
+| full ramp (AX0) | 4 | +1.42 mm | 2.26 mm | 5.93 mm |
+| one sine cycle, per period (AX0) | 5 | +0.27 mm | 1.59 mm | 4.35 mm |
+
+The home acceptance is the measurement floor. The 150 ms hold lets the
+axis travel up to 300 steps (4.7 mm at 64 steps/mm) further into the stop,
+and the thread/stop yield over that window varies; the mean is the
+penetration and σ ≈ 1.5 mm is the repeatability. Every other figure is at
+that scale. The ramp's four runs are −0.03, −1.09, +1.97 and +4.84 mm; the
++4.84 mm is the high end of the spread; four runs are too few to call
+it a separate regime.
+
+The one-cycle sine endpoint per period is −1.16, +3.19, +0.66, −0.94 and
+−0.38 mm (2000 ms, 754 mm/s peak, is the last and smallest), so there is no
+speed trend and the 2 s cycle is not losing steps at 300 mA. The five-period
+sine delta is a random walk over five un-referenced cycles (per-cycle
+σ 1.6 mm); do not read the 5-cycle sum as drift. Re-home or report per
+cycle for a trend.
+
+If a tighter reference is needed, shorten `stall_hold_ms` (150 → 50 ms is
+safe here: `ev = 0` throughout free travel at `thr = 180`) and/or use a
+more repeatable compliant stop. `FR-MOT-009`/`FR-MOT-010` set no absolute
+repeatability, and 2 mm is well below the 60–80 mm sphere scale.
 
 The c100 still needs `amp = 995 mm` at its 2 m stroke, and AX2 needs its
 own `SGTHRS` from a logged home.
