@@ -41,3 +41,18 @@ the top in the ~1.77 m actual stroke. Adaptive thresholds: initial 50, ramp
 `../20261120T220358_ax2_c100_v500_a1000.jsonl`.
 
 Raw console transcripts: `ax0_ax1_adaptive.txt`, `ax1_adaptive_retry.txt`.
+
+## Three-axis ramp+sine rerun, 22:14
+
+Adaptive homing, centred sine, 30 mm backoff, `--pre-down-mm 0`.
+
+| axis | amp | initial home | ramp delta | sine delta | cal thr |
+|---|---:|---:|---:|---:|---|
+| AX0 | 240 | 3,846 | -2.97 mm | +4.00 mm | 208/206/210 |
+| AX1 | 140 | 6,460 | -1.24 mm | +1.79 mm | 212/210/206 |
+| AX2 | 700 | 1,980 | +6.31 mm | -0.56 mm | 48/50/50 |
+
+All passed. AX0/AX1 sine final home starts 10 mm below the stop, so its sine
+delta is dominated by the stop offset; AX2's crest is 300 mm and the -0.56 mm
+is the 1.4 m p-p endpoint. Logs: `../20261120T221454_ax0...`,
+`../20261120T221624_ax1...`, `../20261120T221808_ax2...`.

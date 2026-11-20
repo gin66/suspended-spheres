@@ -336,6 +336,31 @@ in the c100's ~1.77 m actual stroke. Run with `--span-turns 20` and
 The endpoint error is 1.2 mm per un-referenced cycle, the same scale as the
 per-cycle noise; the 1.4 m sweep stayed inside the actual stroke.
 
+#### Three-axis rerun — 2026-11-20 22:14
+
+Adaptive homing, centred sine, 30 mm backoff, `--pre-down-mm 0` (all axes at
+the 30 mm reference). Amplitudes fit each nominal stroke: AX0 240 (480 mm
+p-p), AX1 140 (280 mm p-p), AX2 700 (1.4 m p-p). All three passed, no fault
+or open load.
+
+| axis | initial home | ramp `delta` | sine `delta` | cal `thr` (init/ramp/sine) |
+|---|---:|---:|---:|---|
+| AX0 | 3,846 | −2.97 mm | +4.00 mm | 208 / 206 / 210 |
+| AX1 | 6,460 | −1.24 mm | +1.79 mm | 212 / 210 / 206 |
+| AX2 | 1,980 | +6.31 mm | −0.56 mm | 48 / 50 / 50 |
+
+The initial home is the 30 mm reference plus the 30 mm pre-down; the values
+are within 2 mm of that. The adaptive `thr` is stable to ±4 counts across
+homes. The AX0/AX1 sine final home starts at the upper crest only 10 mm below
+the stop, so those sine deltas are mostly the stop offset, not a centred-sine
+endpoint; AX2's 300 mm crest gives the meaningful 1.4 m p-p result. AX0/AX1
+cannot fit 1.4 m p-p (actual strokes ~875 mm).
+
+Logs:
+`20261120T221454_ax0_c50_v500_a1000.jsonl`,
+`20261120T221624_ax1_c30_v500_a1000.jsonl`,
+`20261120T221808_ax2_c100_v500_a1000.jsonl`.
+
 **UART/CAN interference 2026-11-20.** The TMC bit-bang ran from XIP flash while
 core1 ran can2040, so CAN activity shifted the sample grid: ~50 % of
 `SG_RESULT` reads failed with the bus quiet and ~59 % under a panel `query`
