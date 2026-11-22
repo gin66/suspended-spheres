@@ -1377,6 +1377,15 @@ cannot be seen. After those windows the accept is the **first usable DIAG edge
 (0→1)**; there is no hold, duty count or majority test. The legacy
 `stall_ms·2 ≥ elapsed_ms` and free-time gates are removed with it.
 
+**Bench SG trace (2026-11-22).** `homing.cpp` keeps the last search in a
+position-stamped ring: 10,000 entries of `(commanded travel, SG_RESULT,
+2·SGTHRS)`, one per successful 20 ms read (~50/s, 200 s), cleared at each axis
+home. `home log` dumps `traveled,sg,thr`; `home log clear` resets it. The ring
+costs 80,000 B, taking static RAM to ~110 KB (42 %); the remaining 256 KiB app
+RAM stays for stack/heap (`doc/memory_map.md` §6). The AX0 runs are kept as
+`tests/fixtures/homing/ax0_home{1,2}_sg.csv` with their rig parameters in
+`ax0.json`, for a host replay test.
+
 **Timing:** home one axis at a time or four in parallel per board; run boards
 in parallel over CAN. The official sensorless-homing reference uses
 **40 mm/s**; at that speed a 2.0 m worst-case search is 50 s, inside the 60 s

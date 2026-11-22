@@ -1,0 +1,18 @@
+{
+  "axis": 0,
+  "spool": "c30_v2, metal thread",
+  "circ_mm": 30,
+  "run_ma": 300,
+  "speed_hz": 2000,
+  "accel_hz2": 64000,
+  "accel_blank_ms": 51,
+  "settle_steps": 4307,
+  "decel_zone_steps": 1031,
+  "max_travel_steps": 352000,
+  "accept_travel": [161634, 314512],
+  "home_steps": [-6400, 6400],
+  "known_n_turns": 98.55,
+  "measured_n_turns": 99.28,
+  "files": ["ax0_home1_sg.csv", "ax0_home2_sg.csv"],
+  "note": "One sample per successful 20 ms SG read, cleared at each axis home. traveled is the commanded search travel from the search start; thr is 2*SGTHRS at that sample."
+}

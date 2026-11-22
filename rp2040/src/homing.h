@@ -90,4 +90,10 @@ int32_t homePositionSteps();
 
 void printState();
 
+/* Position-stamped SG_RESULT trace from the last search, ring buffer. Entries
+ * are (commanded travel, SG_RESULT, DIAG threshold). Cleared at the start of
+ * each axis home; dump with `home log` while idle. */
+void logClear();
+void logPrint();
+
 }  // namespace homing

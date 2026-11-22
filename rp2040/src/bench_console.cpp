@@ -106,6 +106,7 @@ void print_help() {
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
     Serial.println("  home <axis> [ma] [hz] [sg] [accel] [hold_ms] [dir] [backoff_mm] [circ_mm]  homing; 30 mm pre-down, 40 mm SG calibrate");
     Serial.println("  home stop                  cancel homing");
+    Serial.println("  home log [clear]           dump the last search SG trace (traveled,sg,thr)");
     Serial.println("  span <axis> <turns>        homing span, endstop to endstop; 0 = default");
     Serial.println("  sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest");
     Serial.println("  sine stop|status           stop or report local sine playback");
@@ -499,6 +500,17 @@ void command_home(int argc, char** argv) {
     }
     if (strcmp(argv[1], "status") == 0) {
         homing::printState();
+        return;
+    }
+    if (strcmp(argv[1], "log") == 0) {
+        if (argc >= 3 && strcmp(argv[2], "clear") == 0) {
+            homing::logClear();
+            Serial.println("home log: cleared");
+        } else if (homing::busy()) {
+            Serial.println("home in progress");
+        } else {
+            homing::logPrint();
+        }
         return;
     }
     uint8_t axis = 0;

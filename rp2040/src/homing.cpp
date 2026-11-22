@@ -85,6 +85,34 @@ bool s_detect_pin = false;
 bool s_detected = false;
 homing_core::State s_core;
 
+/* Position-stamped SG_RESULT trace of the last search. One sample per
+ * successful 20 ms SG read (~50/s). 10,000 entries cover 200 s, longer than
+ * the 176 s AX0 span at 2,000 step/s; beyond that the ring keeps the newest.
+ * 10,000 x 8 B = 80,000 B, leaving ~146 KiB of the 256 KiB app RAM for
+ * stack/heap (doc/memory_map.md §6). */
+constexpr uint32_t kSgLogSize = 10000;
+struct SgLogEntry {
+    int32_t traveled;
+    uint16_t sg;
+    uint16_t thr;
+};
+SgLogEntry s_sg_log[kSgLogSize];
+uint32_t s_sg_log_head = 0;   // next write
+uint32_t s_sg_log_count = 0;  // total samples ever written
+
+void resetSgLog() {
+    s_sg_log_head = 0;
+    s_sg_log_count = 0;
+}
+
+void pushSgLog(int32_t traveled, uint16_t sg, uint16_t thr) {
+    s_sg_log[s_sg_log_head].traveled = traveled;
+    s_sg_log[s_sg_log_head].sg = sg;
+    s_sg_log[s_sg_log_head].thr = thr;
+    s_sg_log_head = (s_sg_log_head + 1u) % kSgLogSize;
+    ++s_sg_log_count;
+}
+
 bool validAxis(uint8_t axis) {
     return axis < tmc2209::kDriverCount;
 }
@@ -272,6 +300,7 @@ void beginAxis(uint8_t axis) {
     s_axis = axis;
     s_reason = "";
     s_current_ma = 0;
+    resetSgLog();
     if (!tmc2209::ready(axis) || stepper_axes::axis(axis) == nullptr ||
         stepper_axes::isRunning(axis)) {
         fault("axis not ready or running");
@@ -414,6 +443,7 @@ void pollSearch(uint32_t now_ms) {
         if (tmc2209::readRegister(s_axis, 0x41, &sg)) {  // SG_RESULT
             const uint16_t value = (uint16_t)(sg & 0x3FFu);
             s_sg_value = value;
+            pushSgLog(traveled, value, (uint16_t)(2u * s_config.sgthrs));
             ++s_sg_reads;
             if (s_sg_reads == 1 || value < s_sg_min) {
                 s_sg_min = value;
@@ -892,6 +922,31 @@ void printState() {
         Serial.print(s_reason);
     }
     Serial.println();
+}
+
+void logClear() {
+    resetSgLog();
+}
+
+void logPrint() {
+    const uint32_t kept =
+        s_sg_log_count < kSgLogSize ? s_sg_log_count : kSgLogSize;
+    Serial.print("home log: samples=");
+    Serial.print(s_sg_log_count);
+    Serial.print(" kept=");
+    Serial.print(kept);
+    Serial.println();
+    Serial.println("traveled,sg,thr");
+    uint32_t idx = (s_sg_log_head + kSgLogSize - kept) % kSgLogSize;
+    for (uint32_t i = 0; i < kept; ++i) {
+        Serial.print(s_sg_log[idx].traveled);
+        Serial.print(',');
+        Serial.print(s_sg_log[idx].sg);
+        Serial.print(',');
+        Serial.println(s_sg_log[idx].thr);
+        idx = (idx + 1u) % kSgLogSize;
+    }
+    Serial.println("home log: end");
 }
 
 }  // namespace homing
