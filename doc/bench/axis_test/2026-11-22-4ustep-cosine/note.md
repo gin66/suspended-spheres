@@ -6,6 +6,11 @@ limit and must be re-run at 24 V. The SpreadCycle boundary may also move.
 
 Firmware: worktree `fly_micro4` (mm-aware homing/cosine, `pos`, true-mm
 backoff, 10 s hold at the stop before retract, microstep-aware sine scale).
+The flashed image at power-down was this build. Two source fixes were built
+after the last flash but were not reflashed: the unconditional home
+`microsteps` field and the one-shot `diag->stop` log. They do not change the
+runs above (the tests always passed `backoff_mm`/`circ_mm`); flash the
+committed build before the next session.
 AX0 c30: `C = 30 mm`, measured one-way `L = 1.4835 m`, cosine peak
 `A = 690 mm` (`L/2 − 50 mm`), 4 µstep, one microstep for home, moves and
 cosine. Every test: reference home, then **home at the test start**, verify
