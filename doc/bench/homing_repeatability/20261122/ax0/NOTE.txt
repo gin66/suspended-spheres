@@ -1,0 +1,6 @@
+2026-11-22 16:08 Mac slept during AX0 run 8 (host USB dropped: OSError 6).
+The firmware home completed autonomously: home_steps=-6400 (+1 top),
+7853-sample trace preserved as run08_sg_incomplete.csv. The accept line was
+lost with the USB buffer, so run 8 was re-measured together with runs 9-10
+(ax0_resume/, 3 runs). Valid runs 1-7 in summary.csv, 8-10 renumbered in
+summary_merged.csv. run08_sg_incomplete.csv is kept, not overwritten.

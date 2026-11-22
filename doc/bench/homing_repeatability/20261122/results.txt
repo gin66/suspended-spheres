@@ -1,0 +1,60 @@
+Homing repeatability, 2026-11-22, one axis at a time
+Double drive: N = endstop-to-endstop drum turns; load travel per drum turn = C/2.
+First home finds a top; each rated home alternates direction and traverses a full N.
+N_meas = accept + backoff - pre_down; span_mm = N*C/2; nominal steps/mm = 6400/C.
+Outlier rule: |N - median| > 4*MAD; flagged rows are unloaded endstop run-on (see note).
+
+AXIS 0  C=30 mm  load_mm_per_turn=15.0  nominal_steps_per_mm=213.3333  runs=10
+  all: N=98.902+-0.302 turns  span=1483.5+-4.5 mm  range=0.866 turns=13.0 mm
+  family(n=8): N=98.767+-0.117 turns  span=1481.5+-1.8 mm  range=0.340 turns=5.1 mm
+  steps/mm in family: std=0.2534 range=0.7344
+    run01 dir=-1 N=98.733 span=1481.0 mm accept=312746
+    run02 dir=+1 N=98.949 span=1484.2 mm accept=313436
+    run03 dir=-1 N=98.869 span=1483.0 mm accept=313180
+    run04 dir=+1 N=98.829 span=1482.4 mm accept=313052
+    run05 dir=-1 N=98.609 span=1479.1 mm accept=312348
+    run06 dir=+1 N=98.634 span=1479.5 mm accept=312428
+    run07 dir=-1 N=99.474 span=1492.1 mm accept=315118  <-- RUN-ON
+    run08 dir=-1 N=98.709 span=1480.6 mm accept=312668
+    run09 dir=+1 N=98.809 span=1482.1 mm accept=312990
+    run10 dir=-1 N=99.404 span=1491.1 mm accept=314894  <-- RUN-ON
+
+AXIS 1  C=100 mm  load_mm_per_turn=50.0  nominal_steps_per_mm=64.0000  runs=10
+  all: N=36.185+-0.306 turns  span=1809.3+-15.3 mm  range=1.038 turns=51.9 mm
+  family(n=9): N=36.095+-0.116 turns  span=1804.8+-5.8 mm  range=0.324 turns=16.2 mm
+  steps/mm in family: std=0.2050 range=0.5740
+    run01 dir=-1 N=36.014 span=1800.7 mm accept=114284
+    run02 dir=+1 N=36.998 span=1849.9 mm accept=117434  <-- RUN-ON
+    run03 dir=-1 N=36.029 span=1801.4 mm accept=114332
+    run04 dir=+1 N=36.284 span=1814.2 mm accept=115148
+    run05 dir=-1 N=36.235 span=1811.8 mm accept=114992
+    run06 dir=+1 N=36.120 span=1806.0 mm accept=114624
+    run07 dir=-1 N=36.171 span=1808.6 mm accept=114788
+    run08 dir=+1 N=35.970 span=1798.5 mm accept=114144
+    run09 dir=-1 N=35.960 span=1798.0 mm accept=114112
+    run10 dir=+1 N=36.074 span=1803.7 mm accept=114478
+
+AXIS 2  C=126 mm  load_mm_per_turn=63.0  nominal_steps_per_mm=50.7937  runs=10
+  all: N=28.744+-0.017 turns  span=1810.9+-1.1 mm  range=0.044 turns=2.8 mm
+  family(n=10): N=28.744+-0.017 turns  span=1810.9+-1.1 mm  range=0.044 turns=2.8 mm
+  steps/mm in family: std=0.0302 range=0.0784
+    run01 dir=-1 N=28.727 span=1809.8 mm accept=91166
+    run02 dir=+1 N=28.767 span=1812.3 mm accept=91294
+    run03 dir=-1 N=28.727 span=1809.8 mm accept=91166
+    run04 dir=+1 N=28.747 span=1811.1 mm accept=91230
+    run05 dir=-1 N=28.772 span=1812.6 mm accept=91308
+    run06 dir=+1 N=28.732 span=1810.1 mm accept=91182
+    run07 dir=-1 N=28.747 span=1811.1 mm accept=91230
+    run08 dir=+1 N=28.727 span=1809.8 mm accept=91166
+    run09 dir=-1 N=28.732 span=1810.1 mm accept=91182
+    run10 dir=+1 N=28.758 span=1811.7 mm accept=91264
+
+AX2 serial evidence: accept lines=11, src=pin=11, faults=0, diag->stop ms=['2', '4']
+AX2 calibrated free mean 97..106 (SGTHRS=free/4)
+
+NOTE on run-on rows: the extra 0.70-0.81 turn travels at the free SG level
+(AX0 last-2k SG mean 224.6/224.3 vs 210-222 normal; no stall dip), then the SG
+falls only in the last few samples before the accept. The load stop is still
+detected; the drum angle at that stop has an extra unloaded turn. AX0 run 8
+was interrupted by a Mac sleep after the firmware home had completed; its
+trace is kept as ax0/run08_sg_incomplete.csv and run 8 was re-measured.

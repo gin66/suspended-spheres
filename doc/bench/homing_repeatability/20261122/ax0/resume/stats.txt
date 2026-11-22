@@ -1,0 +1,5 @@
+axis=0 circ_mm=30 known_n=98.700 runs=3
+nominal_steps_per_mm=213.3333
+n_steps mean=316717.3333 std=982.2862 min=315868.0000 max=318094.0000 range=2226.0000
+one_way_mm mean=1.4833 std=0.0047 min=1.4800 max=1.4900 range=0.0100
+span_mm_mean=1.4833 span_mm_std=0.0047

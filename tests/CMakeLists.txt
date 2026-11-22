@@ -116,6 +116,7 @@ add_executable(motion_core_tests
     test_tmc_uart_bits.cpp
     test_homing_core.cpp
     test_homing_trace.cpp
+    test_homing_repeatability.cpp
     test_release_r0.cpp
     test_release_core.cpp
     test_release_pack.cpp

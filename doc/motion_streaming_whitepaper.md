@@ -887,7 +887,7 @@ Housekeeping (10–50 Hz)
 - **Microstepping:** TBD. Until the count is chosen, the host constant
   `MC_STEPS_PER_MM_Q16` and the chunk examples use the 1/16 worked case.
   MicroPlyer (`intpol`) can then interpolate that input toward 1/256.
-- **Chopper:** measured 2026-11-10 at 300 mA, 1/16, unloaded: StealthChop
+- **Chopper:** measured 2026-11-10 at 300 mA, 1/16, motor bench: StealthChop
   `f_stall` is 18 kstep/s (M0) and 21 kstep/s (M2); SpreadCycle is ≈74 kstep/s
   (M0, 76k lost) and ≥94 kstep/s (M2, stopped for mechanical noise). **Run
   motion in SpreadCycle**; keep StealthChop for StallGuard homing, whose speed
@@ -1315,10 +1315,10 @@ stop is the only hard reference. From it, running in one direction lowers the
 weight to the bottom turnaround and, without reversing, raises it back to the
 same stop. Let `N` be the spool rotations for that full excursion and `C` the
 spool circumference: the bottom lies `N/2` rotations from either approach and
-the one-way thread length is `L = N·C/2`. `SG_RESULT` is nearly the same on the
-descent (gravity-assisted) and the ascent (gravity-opposed); the turnaround is
-a small step (AX1: ≈182 → ≈179), and the second arrival at the upper stop is a
-sharp sustained collapse (≈50 or less). The turnaround is **not** a homing
+the one-way thread length is `L = N·C/2`. `SG_RESULT` is lower on the ascent (gravity-opposed) than on the descent
+(gravity-assisted): 2–5 counts on AX0/AX1 and 12–13 on AX2 (table below). The
+turnaround step mirrors this (AX1: ≈182 → ≈179), and the second arrival at the
+upper stop is a sharp sustained collapse (≈50 or less). The turnaround is **not** a homing
 edge. Measure `N` by:
 
 1. home to the upper stop (StallGuard);
@@ -1345,6 +1345,92 @@ Measured with the settled spools (30 / 100 / 125.7 mm circumference):
 The post-fix values are the three clean double-homes on 2026-11-22; `L` is the
 one-way thread, `N·C/2`.
 
+**Repeatability, ten homes per axis (measured 2026-11-22).** One initial home
+establishes the upper stop; each rated home then alternates the winding
+direction and runs the full down-and-up excursion back to that stop, with the
+SG trace recorded. `N` is the excursion in turns, `L = N·C/2` the one-way
+thread. Ten homes per axis, no faults:
+
+| Axis | Spool | `C` (mm) | clean `N` (turns) | `L` (m) | `L` std (mm) | `L` range (mm) | run-on |
+|------|-------|---------:|------------------:|--------:|-------------:|---------------:|--------|
+| AX0 | c30, metal thread | 30 | 98.767 ± 0.117 (8/10) | 1.4815 | 1.8 | 5.1 | 2: 1.491/1.492 m |
+| AX1 | c100, garn | 100 | 36.095 ± 0.116 (9/10) | 1.8048 | 5.8 | 16.2 | 1: 1.850 m |
+| AX2 | d40 (Ø 40), garn | 126 | 28.744 ± 0.017 (10/10) | 1.8109 | 1.1 | 2.8 | 0 |
+
+The mean is over the clean homes; `std` is the sample standard deviation.
+These means agree with the single-shot values above (98.69 / 36.21 / 28.71)
+within their run scatter. **AX2 is the only axis whose endstop repeatability
+is usable as-is** (1.1 mm std, 2.8 mm range). AX0/AX1 are not: two AX0 homes
+and one AX1 home ran on past the usual drum angle by 0.6–0.9 turn (10–45 mm of
+`L`) before the accept. The extra travel runs at the free SG level and the SG
+falls only in the last few samples before the accept: the drum turns on at
+the SG level of the free movement while the sphere is already at the stop. It is not a
+threshold miss, and the load stop is still detected.
+The AX0/AX1 mechanical endstop/drum therefore needs a fix (or a load-side
+endstop) before it is a production reference; AX2 can keep the sensorless stop.
+One AX0 home was interrupted by a host sleep after the firmware home had
+completed; its trace is kept as `run08_sg_incomplete.csv` and the home was
+re-measured, so the ten values are from ten completed rated homes plus that
+re-measurement. Raw traces and per-run tables:
+`doc/bench/homing_repeatability/20261122/`.
+
+**`SG_RESULT`, descent vs ascent (measured 2026-11-22).** Every rated home
+descends from the upper stop to the bottom turnaround and ascends back to the
+same stop. Means over the ten homes per axis, split by winding direction:
+
+| Axis | winding | descent SG | ascent SG | ascent−descent | turnaround step | tail mean | tail min |
+|------|:-------:|-----------:|----------:|---------------:|----------------:|----------:|---------:|
+| AX0 | −1 | 228.1 | 226.5 | −1.6 | −1.2 | 221.5 | 134 |
+| AX0 | +1 | 228.3 | 223.5 | −4.8 | −0.6 | 214.4 | 118 |
+| AX1 | −1 | 182.8 | 179.0 | −3.8 | −1.9 | 174.0 | 82 |
+| AX1 | +1 | 181.9 | 178.3 | −3.6 | −2.5 | 174.1 | 92 |
+| AX2 | −1 | 104.6 | 91.7 | −13.0 | −9.9 | 90.8 | 44 |
+| AX2 | +1 | 106.8 | 94.6 | −12.2 | −9.4 | 91.3 | 56 |
+
+The ascent is always below the descent, as expected for the gravity-opposed
+half: 2–5 counts on AX0/AX1, but 12–13 counts (about 12 %) on AX2. The winding
+direction (+1/−1) changes the free level by about 2 counts, so the
+descent/ascent split is the direction effect that matters. AX2's larger
+asymmetry does not hurt its repeatability: its endstop span is the tightest and
+all accepts are `src=pin` with 2–4 ms from DIAG to stop. On AX0/AX1 the
+asymmetry is small and the weakness is the endstop run-on above.
+
+The free-region minimum (between the stops, only the sphere's weight on
+the thread) is 160 (AX0),
+170 (AX1) and 58 (AX2) counts against `thr` 114 / 92 / 50: false-accept
+margins of 46 / 78 / 8. `thr` is half the free mean, not a margin to the
+minimum, which is why AX1's 170 sits so far above its 92. AX2's mechanics are
+the best of the three, but its false-accept margin is the thinnest: the free
+dip (58) and the stop collapse (44–56) nearly meet, so the accept relies on
+the collapse being sustained rather than on amplitude. Re-check this margin if the AX2 drum,
+thread or current changes.
+
+**Recordings as host fixtures (2026-11-22).** The 30 traces back
+`tests/test_homing_repeatability.cpp` (fixtures under
+`tests/fixtures/homing/repeatability/`). The test derives `thr` from the
+recorded free calibration window (`30·3200/C .. 40·3200/C` drum steps) with
+`adaptive_sgthrs_free_mean()` and matches the recorded `thr` in 30/30. It
+replays the rows with DIAG low, injects one synthetic DIAG at the recorded
+`accept` travel, checks that nothing earlier accepts, that the injected edge
+does, that `N = accept + backoff − pre_down` matches, and that the three run-on
+rows stay classified as run-on. It also injects a DIAG inside the settle,
+acceleration blank and deceleration zone and expects `Continue`.
+`tests/test_homing_trace.cpp` keeps the N-only fixture check.
+
+The trigger is not in the rows. Replaying `homing_core::step` with the sampled
+SG (instantaneous or EMA) against `thr` accepted in only 5 of 30 traces (3 with
+strict `<`); in the other 25 the sampled SG never reaches `thr`. The accept
+follows the last sample by 0–116 steps (median 22; up to 58 ms), and in 25
+traces that last sample is strictly above `thr`: the DIAG edge lies in the
+20 ms sampling gap. The firmware accepts on the ISR-latched DIAG (`pin`/`ev`)
+or the EMA (`sgs`); the AX2 log is all `src=pin`. The trace is deliberately
+gated at 20 ms (`kSgSampleMs`), not at the ~2 ms SG-only read: a 2 ms
+full-search trace needs ~88,000 entries (~0.7 MB) for AX0 and does not fit the
+80 kB ring. The synthetic DIAG in the host test is therefore the recorded
+accept travel, not a re-derived sub-sample edge. To replay the real edge,
+record `pin`, `ev`, `sgs` and the effective `diag` with each row (or a row per
+ISR edge).
+
 **Per-full-step SG and DIAG acceptance (measured 2026-11-22).** `SG_RESULT` is
 not constant during a stall. At 1/16 microstepping and 200 full steps/rev the
 step is 16 µstep, so at 2000 µstep/s the load torque changes every **8 ms**:
@@ -1352,21 +1438,43 @@ part of each full step pulls the weight up, the rest lets it down. With AX0's
 axle stopped (known contact 6,000 steps after the preceding back-off) SG swung
 **50..156** between samples against **210..250 free**. The first sample below
 the free band was 812 steps (~0.4 s) after contact, and the remaining 6,000
-commanded steps were lost with the axle stationary. A 50 ms monitor aliases
-this. One `SG_RESULT` read costs **1.5..1.9 ms** (a full register refresh
+commanded steps were lost with the axle stationary. A home stops at the first
+eligible low phase, 812 steps after contact; the test continued to 6,000 to
+characterise the stall. The stop's high phase (156) is within 4 counts of
+the free ripple trough (160), so only the low phase (50) is separable: the
+0.4 s press is inherent to the SG contrast, not a threshold choice. This
+stall is distinct from the run-on: the run-on traces run at the free SG
+level (~224), i.e. the drum turns without the stop reaction (the sphere is
+already at the stop), not a stall. A 50 ms monitor aliases this. One `SG_RESULT` read costs **1.5..1.9 ms** (a full register refresh
 8.6..10.7 ms; the 250 kBaud wire time is only ~0.6 ms), so an SG-only loop at
 ~2 ms resolves the 8 ms period (~4 samples/step).
 
 The threshold must be derived from the **free** movement, not a fixed count.
 The implemented rule is `2·SGTHRS = free_mean/2` (`SGTHRS = free_mean/4`),
 where `free_mean` is the mean `SG_RESULT` over the 30..40 mm calibration
-window. The recorded free means are AX0 226, AX1 180, AX2 103; the post-settle
-free minima are 160, 156, 62, and the stop falls below ~50 on all three. Half
-the mean therefore sits below every free dip and above the stop. The earlier
-`free_min − 20 % span` placed the level only a few counts under a flat free
-signal (AX1 172–190 → 170) and was crossed by free dips; a `median − 25 %`
-variant was still crossed by AX2's 62 dip (`thr` 77). The mean rule is the one
-that passes all three recorded runs.
+window. The recorded free means are AX0 226, AX1 183, AX2 100; the free
+minima over the 30 homes are 160, 170, 58. Those minima are the sampled low
+phase of the 8 ms ripple, not a sustained trough: AX0's sampled free minimum
+is 160 in 4/10 runs and 210–214 in the other 6 while its free mean stays
+227–229, and the hits are scattered along the ascent every few samples. A
+min-based threshold is therefore phase-dependent unless the free minimum is
+measured at the 2 ms SG-only rate; the mean is stable. Half the mean
+(114 / 92 / 50) sits
+below every free dip; the sampled stop minima are 118 / 82 / 44, and the ISR
+edge catches the sub-sample dip that crosses the threshold (AX0's sampled stop
+stays just above 114). The earlier `free_min − 20 % span` placed the level
+only a few counts under a flat free signal (AX1 172–190 → 170) and was crossed
+by free dips; a `median − 25 %` variant was still crossed by AX2's 58–62 dip
+(`thr` 77). The mean rule is the one that passes all three recorded runs. It is
+a fixed fraction of the level, not of the spread, so the margins differ: AX1
+has 78 counts to its free minimum and ~10 to the stop; AX2 has 8 and ~6. A
+level midway between the sampled free minimum and the stop would be ~126
+(AX1), ~51 (AX2) and ~130–139 (AX0), which would balance the two margins; the
+mean rule is more conservative on AX0/AX1 and marginal on AX2. An 80 %-of-mean
+level is above AX0's and AX2's free minima (160 and 58) and would
+false-accept; 80 % of the sampled free minimum is 128 / 136 / 46, which needs
+the true 2 ms free minimum to be safe and leaves AX2 only 2 counts to the
+stop.
 
 The 10 ms `stall_hold_ms` in `homing_core` resets whenever `diag` drops
 (`diag_seen = false`), so it is a *continuous* requirement. The DIAG pulses of

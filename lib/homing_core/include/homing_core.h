@@ -55,9 +55,10 @@ Action step(const Params& params, State* state, uint32_t now_ms,
 
 // Pick SGTHRS from the free-running SG_RESULT mean measured over the
 // calibration window. The DIAG/software threshold is 2*SGTHRS, placed at half
-// the free mean: the free dips stay well above it (the recorded AX0/AX1/AX2
-// free minima are 160/156/62 against means 226/180/103), while the stop falls
-// below. 0 means the mean is unusable.
+// the free mean: the sampled free dips stay above it (20 ms rows give minima
+// 160/170/58 against means 228/183/100; the 8 ms ripple phase moves the sampled
+// minimum, the mean is stable), while the stop falls below. 0 means the mean is
+// unusable.
 uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean);
 
 // Commanded travel of a trapezoidal FastAccelStepper move at `elapsed_ms`.
