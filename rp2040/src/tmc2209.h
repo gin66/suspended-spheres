@@ -102,6 +102,7 @@ bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma);
 bool setStallGuard(uint8_t index, uint8_t sgthrs);
 bool setTcoolthrs(uint8_t index, uint32_t value);
 bool setMicrosteps(uint8_t index, uint16_t microsteps, bool interpolate);
+uint16_t microsteps(uint8_t index);
 bool setChopper(uint8_t index, uint32_t chopconf);
 bool setPwmConf(uint8_t index, uint32_t pwmconf);
 // GCONF.en_spreadCycle. Call only with the axis stopped; the caller checks

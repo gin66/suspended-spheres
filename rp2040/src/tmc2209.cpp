@@ -499,6 +499,7 @@ uint8_t mresFor(uint16_t microsteps) {
 
 Config s_config[kDriverCount];
 DriverStatus s_status[kDriverCount];
+uint16_t s_microsteps[kDriverCount] = {16, 16, 16, 16};
 // CHOPCONF shadow. On this board CHOPCONF reads fail ~7 of 8 times while the
 // other registers read cleanly, and setCurrents used to require that read as
 // its first step. The shadow is what the firmware has written (IFCNT-verified),
@@ -1007,7 +1008,12 @@ bool setMicrosteps(uint8_t index, uint16_t microsteps, bool interpolate) {
         return false;
     }
     s_chopconf[index] = chopconf;
+    s_microsteps[index] = microsteps;
     return true;
+}
+
+uint16_t microsteps(uint8_t index) {
+    return index < kDriverCount ? s_microsteps[index] : 16;
 }
 
 bool setChopper(uint8_t index, uint32_t chopconf) {

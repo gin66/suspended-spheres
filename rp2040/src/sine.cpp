@@ -127,7 +127,8 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms,
         return false;
     }
 
-    const float spm = 3200.0f / (float)circ_mm;
+    const float spm =
+        200.0f * (float)tmc2209::microsteps(axis) / (float)circ_mm;
     const int32_t amp_steps = (int32_t)lroundf((float)amp_mm * spm);
     if (amp_steps < 1) {
         Serial.println("sine: amplitude too small");
@@ -157,7 +158,10 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms,
     const int8_t down_sign = (int8_t)-up_sign;
     const uint16_t span = homing::spanTurns(axis);
     if (span > 0) {
-        const int64_t stroke = (int64_t)span * 3200;
+        // span is the full down-and-up excursion in turns; the one-way
+        // stroke the cosine may use is half of it, in current-ustep steps.
+        const int64_t stroke = (int64_t)span * 100 *
+                               (int64_t)tmc2209::microsteps(axis);
         const int64_t start_down = (int64_t)down_sign * start_steps;
         if (start_down < 0 || start_down >= stroke) {
             Serial.println("sine: start is not below the top stop");

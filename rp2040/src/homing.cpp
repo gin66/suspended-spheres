@@ -68,6 +68,8 @@ bool s_cal_done = false;
 uint16_t s_span_turns[tmc2209::kDriverCount] = {0};
 int32_t s_home_steps = 0;
 uint32_t s_start_ms = 0;
+uint32_t s_stop_ms = 0;
+bool s_stop_timed = false;
 uint32_t s_next_log_ms = 0;
 uint32_t s_last_sg_ms = 0;
 bool s_sg_stall = false;
@@ -243,8 +245,8 @@ void startSearch() {
     if (axis < tmc2209::kDriverCount && s_span_turns[axis] > 0) {
         /* The doubled drive needs up to N rotations from any start; one turn
          * of margin, then derive the timeout from the search speed. */
-        const int64_t steps =
-            (int64_t)(s_span_turns[axis] + 1u) * 3200;
+        const int64_t steps = (int64_t)(s_span_turns[axis] + 1u) *
+                              (int64_t)200 * s_config.microsteps;
         if (steps > 0 && steps <= INT32_MAX) {
             s_search_cap = (int32_t)steps;
             s_search_timeout_ms =
@@ -252,6 +254,7 @@ void startSearch() {
         }
     }
     s_start_ms = millis();
+    s_stop_timed = false;
     s_next_log_ms = s_start_ms + 500;
     s_last_sg_ms = s_start_ms;
     resetSgStats();
@@ -733,7 +736,7 @@ void poll(uint32_t now_ms) {
                 // Assert the detection-to-stop interval: commanded travel
                 // after the diag, and the elapsed time (1 ms = 2 steps at
                 // 2000 step/s). The force stop drains the queue.
-                if (s_detected) {
+                if (s_detected && !s_stop_timed) {
                     const uint32_t elapsed_ms =
                         (now_ms >= s_start_ms)
                             ? (uint32_t)(now_ms - s_start_ms)
@@ -751,6 +754,17 @@ void poll(uint32_t now_ms) {
                 }
                 // The force stop already set position 0 at the top.
                 s_home_steps = 0;
+                if (!s_stop_timed) {
+                    s_stop_timed = true;
+                    s_stop_ms = now_ms;
+                    printPrefix(s_axis);
+                    Serial.print("settle_ms=");
+                    Serial.println(s_config.settle_ms);
+                }
+                if (s_config.settle_ms > 0 &&
+                    (uint32_t)(now_ms - s_stop_ms) < s_config.settle_ms) {
+                    return;
+                }
                 if (!restoreNormal()) {
                     fault("restore after home");
                     return;

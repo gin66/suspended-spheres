@@ -42,7 +42,8 @@ struct Config {
     uint8_t  sgthrs = 90;
     uint32_t speed_hz = 2000;     // 78 mm/s: SG amplitude and spot the top
     uint32_t accel_hz2 = 2000;    // reach 2000 step/s in 1 s
-    int32_t  max_travel_steps = 128000; // 40 turns; N = 2L/C on the doubled drive
+    uint16_t microsteps = 16;           // current driver setting for the cap
+    int32_t  max_travel_steps = 128000; // 40 turns at 16 ustep; span overrides
     int32_t  backoff_steps = 3200;      // one turn / 126 mm below the stop
     /* The 30 mm pre-down plus the 40 mm DIAG-free window replace the old
      * free-running/early-stall gates: after the calibration the first usable
@@ -59,6 +60,7 @@ struct Config {
      * 30..40 mm; 0 disables the adaptive threshold. */
     int32_t  cal_start_steps = -1;
     int32_t  cal_end_steps = -1;
+    uint32_t settle_ms = 10000;         // hold at the stop before retract
     uint32_t timeout_ms = 90000;        // search timeout
 };
 

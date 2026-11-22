@@ -95,6 +95,15 @@ Stop if any axis is silent, runs backwards, or loses the UART. Fix wiring or
 
 ### Axis ramp + sine test (one axis at a time)
 
+> **2026-11-22 update.** The current rigs are AX0 c30, AX1 c100 and AX2 d40;
+> the c50/c30/c100 figures below are historical. The console now uses a
+> true-mm home backoff and microstep-aware steps/mm, and every test must home
+> at the same microstep it moves at. The 4 µstep cosine record is
+> `doc/bench/axis_test/2026-11-22-4ustep-cosine/note.md`; the current harness
+> is `tools/bench_cosine_test.py`. `tools/bench_axis_test.py` is historical
+> (it halves the old 6400/C backoff and uses the old geometry) and must not be
+> used with the current firmware.
+
 The axis test is a mixture: the harsher **ramp** screen followed by the
 **sine** that is the actual requirement. The ramp applies the full `a` while
 accelerating to `v` and steps the acceleration; the sine reaches `v_peak`
@@ -140,8 +149,8 @@ c100 (zero at `T = 2 s`, the requirement's edge; `a_peak ≤ 0.8g`,
 Ramp fields: `a_test` 0.1 m/s² to g/3 (flag above g/4), `v_test` 10 mm/s to
 0.5 m/s. The doubled drive advances the load one circumference `C` per motor
 turn, so `steps/mm = 3200/C`; `hz = v·3200/C`, `accel = a·3200/C`. The
-console's `home` backoff argument still uses `6400/C` (twice the load travel);
-pass half the intended millimetres until that is corrected.
+console's `home` backoff is now true millimetres at the current microsteps
+(`steps = backoff_mm·200·microsteps/C`); the old half-argument rule is obsolete.
 
 ```sh
 python3 tools/bench_axis_test.py --axis 2 --v 0.5 --a 1.0 --span-turns 20 \

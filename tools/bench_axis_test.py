@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """One-axis bench test: ramp screen plus sine.
 
+DEPRECATED 2026-11-22. The firmware now uses a true-mm home backoff,
+microstep-aware steps/mm and a 10 s hold at the stop; this script still
+halves the old 6400/C backoff and uses the old c50/c30/c100 geometry. Use
+tools/bench_cosine_test.py for the 4-ustep cosine envelope and doc/bench/
+for the current axis records. Do not run this script against the current
+firmware.
+
 Ramp: home, 300 mm down at the reference v/a, 500 mm down/up at the sweep
 v/a, home; delta = accept - 310 mm. Sine: from the upper crest at the
 sine_amp, one cycle per sine_periods entry, then home; delta = accept - 10 mm.

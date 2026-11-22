@@ -87,6 +87,9 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
 - **TMC2209 bring-up console.** USB serial on the Fly-Micro4 accepts `help`.
   Current and StallGuard commands are in `doc/motion_streaming_whitepaper.md`
   §5.6.1. It can command motion and is a bench tool, not a production interface.
+  `home` holds 10 s at the stop before a true-mm retract at the current
+  microsteps; `cosine` (`sine` alias) and `pos` are the motion/position bench
+  commands. `tools/bench_cosine_test.py` is the 4 µstep envelope harness.
 - **BOOTSEL over USB.** The same Fly-Micro4 console has `bootsel`, which calls
   `reset_usb_boot(0, 0)` and enumerates `RPI-RP2` with no BOOT-button press.
   This works only while an application is running; a dead board still needs

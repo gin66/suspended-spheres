@@ -894,6 +894,21 @@ Housekeeping (10–50 Hz)
   is far below its ceiling. A low hybrid crossover is still unmeasured. Duty is
   0.25–0.3 A RMS, so thermal headroom is ample. See
   `tmc2209_characterization.md` measured-results block.
+
+  The 18/74 kstep/s figures are **STEP-input rates at 1/16**, not full-step
+  rates. The 1/16 free-run event corresponds to ≈1.1 k (StealthChop) and
+  ≈4.6 k (SpreadCycle) full-step/s, and at 4 µstep the same STEP rate is
+  4/16 of that. The loaded Stealth run reached 4.8 k full-step/s
+  (19.3 kSTEP/s at 4 µstep) at the 20 V PWM ceiling, so the 18 k figure is
+  not the loaded Stealth limit. Measured on AX0 (c30, 4 µstep, `A = 690 mm`,
+  2026-11-22): SpreadCycle last pass `T = 7 s`, first fail `6 s` at 300 and
+  600 mA; StealthChop `T = 6 s` at `PWM_SCALE = 254` and `5.5 s` abort at 255.
+  16 µstep faults `chunk steps` at `7 s` (the 128-step/2 ms chunk); higher
+  current and 16 µstep did not raise the usable speed. Record:
+  `doc/bench/axis_test/2026-11-22-4ustep-cosine/note.md`. All runs used the
+  20 V bench supply; 24 V is the next variable. The StealthChop
+  `PWM_SCALE = 254/255` result is a 20 V voltage-headroom limit, and the
+  SpreadCycle boundary may also move at 24 V.
 - **Current:** set run/hold current over UART at boot. Do not run at the
   module's 1–2 A rating; the mechanical analysis needs ~0.02 Nm and the 2×
   margin is already covered at 0.25–0.3 A.
@@ -1001,7 +1016,10 @@ interface, and it can command motion.
 | `accel <axis> <steps_s2>` | Acceleration used by `move` / `run`; default 2000 step/s² |
 | `move <axis> <steps> <hz>` | Finite move (axis must be enabled) |
 | `run <axis> <hz> [0\|1]` | Continuous move, 1 = forward (axis must be enabled) |
-| `home <axis> [ma] [hz] [sg]` / `home stop` | StallGuard homing to the upper stop; defaults 100 mA / 1000 step/s / `SGTHRS = 10`; `home stop` cancels and restores the normal current |
+| `home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm]` / `home stop` / `home log` | StallGuard homing to the upper stop. Holds at the stop for `settle_ms` (default 10000) before retracting `backoff_mm` true millimetres at the current microsteps; `circ_mm` is the drum circumference. Defaults 300 mA / 2000 step/s / `SGTHRS = 90` / 2000 step/s². `home stop` cancels; `home log` dumps the SG trace |
+| `span <axis> <turns>` | Full down-and-up endstop excursion in turns; the homing cap and timeout derive from it and it is microstep-independent |
+| `pos [axis]` | Print the absolute position in current microsteps after a home |
+| `cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]` / `cosine stop\|status` | Start a cosine at the upper crest; `amp_mm` is true millimetres. `sine` is an alias; `stop`/`status` as for `home` |
 | `stop [axis]`, `enable <axis> <0\|1>`, `diag [clear]` | Stop, explicitly enable/disable outputs, print DIAG pins, or clear the latched DIAG event flags |
 | `reinit` | Stop, re-run the TMC bring-up; the drivers stay disabled until an explicit `enable` |
 | `quiet [on\|off]` | Silence the periodic CAN statistics and command logs; CAN traffic is unchanged |
@@ -1244,7 +1262,9 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
    over 30..40 mm and write `SGTHRS = (free_min − 20 % of the span)/2`.
 4. Enable DIAG; a held edge (10 ms) stops the move. The driver fault bits are
    still checked throughout.
-5. Restore SpreadCycle, back off 30 mm, and mark the axis ready.
+5. Stop immediately, hold at the stop for 10 s so the pendulum settles,
+   restore SpreadCycle, retract by `backoff_mm` true millimetres at the
+   current microsteps, and mark the axis ready.
 
 The threshold is measured on every home; no per-axis `SGTHRS` is stored.
 
@@ -1272,9 +1292,12 @@ measurement. `SG_RESULT` is read every 20 ms over 30..40 mm; the threshold is
 with a ~20 ms blanking. After that a DIAG edge is the stop: the edge is
 ISR-latched and polled every ~1 ms, and the hold is 10 ms (~20 steps at
 64 steps/mm). The search runs at the run current with no escalation, stops
-immediately, restores SpreadCycle and backs off 30 mm. There is no
-free-running/early-stall gate: the 30 mm pre-down and the 40 mm ignored
-window are the free-path guarantee.
+immediately, holds 10 s at the stop, restores SpreadCycle and retracts the
+requested true-mm backoff at the current microsteps. The pre-down, settle,
+calibration and backoff use `steps/mm = 200·microsteps/circ_mm`; the search
+cap uses `(span + 1)·200·microsteps`. There is no free-running/early-stall
+gate: the 30 mm pre-down and the 40 mm ignored window are the free-path
+guarantee.
 
 **Measured 2026-11-20** (300 mA, 2000 step/s): AX0 cal 214..248 → thr 208,
 `SGTHRS` 104, accept 58,556; AX1 216..238 → 212/106, accept 94,010; AX2
@@ -1373,6 +1396,33 @@ completed; its trace is kept as `run08_sg_incomplete.csv` and the home was
 re-measured, so the ten values are from ten completed rated homes plus that
 re-measurement. Raw traces and per-run tables:
 `doc/bench/homing_repeatability/20261122/`.
+
+**32 µstep trial (measured 2026-11-22).** Re-ran the ten-home series at 32
+µsteps (MRES = 3; 4000 µstep/s, 128000 µstep/s², the same physical speed as
+2000/64000 at 16). AX0: 10/10 full, 99.046 ± 0.267 turns with four elevated
+runs (99.23–99.43); the 16 µstep series gave 98.902 ± 0.302 with two. AX2:
+two attempts from a clean top produced four and six false top accepts at
+0.57 turn (`src=pin`/`sg`) between the full homes; the full subsets are
+28.764 ± 0.007 and 28.806 ± 0.031 turns against 28.744 ± 0.017 at 16 with
+10/10 full. AX1 ran four homes (36.79 ± 0.47) before an unrelated thread
+break ended the series. 32 µsteps gives no repeatability gain and adds an
+AX2 top-slip/false-short mode; the 140 kHz step-rate headroom is not used
+(the homing runs at 4000 µstep/s). Stay at 16. Data:
+`doc/bench/homing_repeatability/20261122_32ustep/`.
+
+**4 µstep trial (measured 2026-11-22).** Same series at 4 µsteps
+(MRES = 6; 500 µstep/s, 16000 µstep/s², same physical speed). AX0: 7/10
+recorded before the run was stopped, 99.2–99.8 turns (16: 98.90; 32:
+99.05), no false tops but the highest N. AX2: 4/10 false top accepts at
+0.57 turn; the full runs are 28.80–28.85 turns against 28.744 at 16 with
+10/10 full. AX1 with the new metal thread: **10/10 full, 34.626 ± 0.042
+turns (L 1.7313 m, std 2.1 mm, range 6.5 mm), no false tops**; the old
+garn 16 µstep AX1 was 36.095 (L 1.80 m, 5.8 mm). The 4 µstep result is
+axis/thread-specific: clean on the AX1 metal, but a top-slip/false-short
+mode on the AX2 and the highest N on the AX0. The 500 µstep/s is inside
+the 20 kHz input and the SG full-step rate; the finer step did not buy
+speed. The 16 µstep default stays for AX0/AX2; the AX1 metal is clean at
+4. Data: `doc/bench/homing_repeatability/20261122_4ustep/`.
 
 **`SG_RESULT`, descent vs ascent (measured 2026-11-22).** Every rated home
 descends from the upper stop to the bottom turnaround and ascends back to the

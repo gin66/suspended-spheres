@@ -1,0 +1,184 @@
+ok
+tmc1@1 ready online run_ma=600 hold_ma=600 irun=18 ihold=18 vsense=1 sgthrs=40 tcoolthrs=0xFFFFF drv=0x801200C0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=18/18 sg_result=100/80 tstep=1048575 pwm=37/0 auto=63/16 diag=0
+ok
+can rx=2553 tx=25610 err=0 drop=0
+span tmc1@1 turns=45
+home: tmc1@1 pre_down steps=960 settle=1320 cal=960..1280
+home: tmc1@1 start ma=600 hz=2000 sgthrs=90 thr=180 settle=1320 cal=960..1280 cap=147200 timeout=83600
+can rx=2553 tx=25612 err=0 drop=0
+home: tmc1@1 t=500 travel=968 ma=600 sg=190 sg_ema=182 thr=180 sg_min=166 sg_max=192 sg_fail=1 pin=1 ev=0 sgs=0 diag=1
+home: tmc1@1 cal sg=176..190 mean=183 n=8 thr=92 sgthrs=46
+home: tmc1@1 t=1000 travel=1968 ma=600 sg=178 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2553 tx=25614 err=0 drop=0
+home: tmc1@1 t=1500 travel=2968 ma=600 sg=182 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=2000 travel=3968 ma=600 sg=192 sg_ema=183 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2553 tx=25616 err=0 drop=0
+home: tmc1@1 t=2500 travel=4968 ma=600 sg=176 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=3000 travel=5968 ma=600 sg=186 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2553 tx=25618 err=0 drop=0
+home: tmc1@1 t=3500 travel=6968 ma=600 sg=190 sg_ema=184 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=4000 travel=7968 ma=600 sg=178 sg_ema=179 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2554 tx=25620 err=0 drop=0
+home: tmc1@1 t=4500 travel=8968 ma=600 sg=184 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=5000 travel=9968 ma=600 sg=178 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2554 tx=25622 err=0 drop=0
+home: tmc1@1 t=5501 travel=10970 ma=600 sg=178 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=6000 travel=11968 ma=600 sg=184 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2554 tx=25624 err=0 drop=0
+home: tmc1@1 t=6500 travel=12968 ma=600 sg=176 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=7000 travel=13968 ma=600 sg=178 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2554 tx=25626 err=0 drop=0
+home: tmc1@1 t=7500 travel=14968 ma=600 sg=184 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=8000 travel=15968 ma=600 sg=176 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2554 tx=25628 err=0 drop=0
+home: tmc1@1 t=8501 travel=16970 ma=600 sg=178 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=9002 travel=17972 ma=600 sg=182 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2555 tx=25630 err=0 drop=0
+home: tmc1@1 t=9500 travel=18968 ma=600 sg=182 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=10000 travel=19968 ma=600 sg=190 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2555 tx=25632 err=0 drop=0
+home: tmc1@1 t=10500 travel=20968 ma=600 sg=176 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=11000 travel=21968 ma=600 sg=186 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2555 tx=25634 err=0 drop=0
+home: tmc1@1 t=11500 travel=22968 ma=600 sg=190 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=12000 travel=23968 ma=600 sg=176 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2555 tx=25636 err=0 drop=0
+home: tmc1@1 t=12501 travel=24970 ma=600 sg=184 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=13000 travel=25968 ma=600 sg=188 sg_ema=183 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2555 tx=25638 err=0 drop=0
+home: tmc1@1 t=13500 travel=26968 ma=600 sg=178 sg_ema=183 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=14000 travel=27968 ma=600 sg=186 sg_ema=183 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2556 tx=25640 err=0 drop=0
+home: tmc1@1 t=14500 travel=28968 ma=600 sg=190 sg_ema=183 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=15000 travel=29968 ma=600 sg=178 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2556 tx=25642 err=0 drop=0
+home: tmc1@1 t=15500 travel=30968 ma=600 sg=186 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=16000 travel=31968 ma=600 sg=184 sg_ema=183 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2556 tx=25644 err=0 drop=0
+home: tmc1@1 t=16500 travel=32968 ma=600 sg=190 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=17000 travel=33968 ma=600 sg=178 sg_ema=181 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2556 tx=25646 err=0 drop=0
+home: tmc1@1 t=17500 travel=34968 ma=600 sg=178 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=18000 travel=35968 ma=600 sg=192 sg_ema=185 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+can rx=2556 tx=25648 err=0 drop=0
+home: tmc1@1 t=18500 travel=36968 ma=600 sg=176 sg_ema=182 thr=92 sg_min=166 sg_max=192 sg_fail=1 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=19000 travel=37968 ma=600 sg=176 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2557 tx=25650 err=0 drop=0
+home: tmc1@1 t=19500 travel=38968 ma=600 sg=186 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=20000 travel=39968 ma=600 sg=174 sg_ema=177 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2557 tx=25652 err=0 drop=0
+home: tmc1@1 t=20500 travel=40968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=21000 travel=41968 ma=600 sg=186 sg_ema=180 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2557 tx=25654 err=0 drop=0
+home: tmc1@1 t=21500 travel=42968 ma=600 sg=172 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=22000 travel=43968 ma=600 sg=180 sg_ema=179 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2557 tx=25656 err=0 drop=0
+home: tmc1@1 t=22500 travel=44968 ma=600 sg=172 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=23000 travel=45968 ma=600 sg=174 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2557 tx=25658 err=0 drop=0
+home: tmc1@1 t=23500 travel=46968 ma=600 sg=180 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=24000 travel=47968 ma=600 sg=172 sg_ema=177 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2558 tx=25660 err=0 drop=0
+home: tmc1@1 t=24500 travel=48968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=25000 travel=49968 ma=600 sg=180 sg_ema=177 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2558 tx=25662 err=0 drop=0
+home: tmc1@1 t=25500 travel=50968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=26000 travel=51968 ma=600 sg=180 sg_ema=177 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2558 tx=25664 err=0 drop=0
+home: tmc1@1 t=26501 travel=52970 ma=600 sg=186 sg_ema=179 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=27000 travel=53968 ma=600 sg=172 sg_ema=177 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2558 tx=25666 err=0 drop=0
+home: tmc1@1 t=27500 travel=54968 ma=600 sg=172 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=28000 travel=55968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2558 tx=25668 err=0 drop=0
+home: tmc1@1 t=28500 travel=56968 ma=600 sg=178 sg_ema=175 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=29000 travel=57968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2559 tx=25670 err=0 drop=0
+home: tmc1@1 t=29500 travel=58968 ma=600 sg=174 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=30000 travel=59968 ma=600 sg=180 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2559 tx=25672 err=0 drop=0
+home: tmc1@1 t=30500 travel=60968 ma=600 sg=184 sg_ema=177 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=31000 travel=61968 ma=600 sg=172 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2559 tx=25674 err=0 drop=0
+home: tmc1@1 t=31500 travel=62968 ma=600 sg=180 sg_ema=178 thr=92 sg_min=166 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=32000 travel=63968 ma=600 sg=174 sg_ema=175 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2559 tx=25676 err=0 drop=0
+home: tmc1@1 t=32500 travel=64968 ma=600 sg=186 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=33000 travel=65968 ma=600 sg=174 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2559 tx=25678 err=0 drop=0
+home: tmc1@1 t=33500 travel=66968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=34000 travel=67968 ma=600 sg=182 sg_ema=174 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2560 tx=25680 err=0 drop=0
+home: tmc1@1 t=34500 travel=68968 ma=600 sg=172 sg_ema=176 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=35000 travel=69968 ma=600 sg=172 sg_ema=176 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2560 tx=25682 err=0 drop=0
+home: tmc1@1 t=35500 travel=70968 ma=600 sg=184 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=36000 travel=71968 ma=600 sg=174 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2560 tx=25684 err=0 drop=0
+home: tmc1@1 t=36500 travel=72968 ma=600 sg=174 sg_ema=175 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=37000 travel=73968 ma=600 sg=184 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2560 tx=25686 err=0 drop=0
+home: tmc1@1 t=37500 travel=74968 ma=600 sg=172 sg_ema=175 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=38000 travel=75968 ma=600 sg=170 sg_ema=174 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2560 tx=25688 err=0 drop=0
+home: tmc1@1 t=38501 travel=76970 ma=600 sg=174 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=39000 travel=77968 ma=600 sg=182 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2561 tx=25690 err=0 drop=0
+home: tmc1@1 t=39500 travel=78968 ma=600 sg=182 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=40000 travel=79968 ma=600 sg=172 sg_ema=176 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2561 tx=25692 err=0 drop=0
+home: tmc1@1 t=40500 travel=80968 ma=600 sg=180 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=41000 travel=81968 ma=600 sg=186 sg_ema=179 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2561 tx=25694 err=0 drop=0
+home: tmc1@1 t=41500 travel=82968 ma=600 sg=172 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=42001 travel=83970 ma=600 sg=180 sg_ema=179 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2561 tx=25696 err=0 drop=0
+home: tmc1@1 t=42500 travel=84968 ma=600 sg=184 sg_ema=180 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=43000 travel=85968 ma=600 sg=172 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2561 tx=25698 err=0 drop=0
+home: tmc1@1 t=43500 travel=86968 ma=600 sg=180 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=44000 travel=87968 ma=600 sg=188 sg_ema=180 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2562 tx=25700 err=0 drop=0
+home: tmc1@1 t=44501 travel=88970 ma=600 sg=174 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=45000 travel=89968 ma=600 sg=180 sg_ema=179 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2562 tx=25702 err=0 drop=0
+home: tmc1@1 t=45500 travel=90968 ma=600 sg=182 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=46000 travel=91968 ma=600 sg=184 sg_ema=179 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2562 tx=25704 err=0 drop=0
+home: tmc1@1 t=46500 travel=92968 ma=600 sg=174 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=47000 travel=93968 ma=600 sg=180 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2562 tx=25706 err=0 drop=0
+home: tmc1@1 t=47500 travel=94968 ma=600 sg=184 sg_ema=179 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=48000 travel=95968 ma=600 sg=172 sg_ema=176 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2562 tx=25708 err=0 drop=0
+home: tmc1@1 t=48500 travel=96968 ma=600 sg=180 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=49000 travel=97968 ma=600 sg=174 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2562 tx=25710 err=0 drop=0
+home: tmc1@1 t=49500 travel=98968 ma=600 sg=172 sg_ema=174 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=50000 travel=99968 ma=600 sg=186 sg_ema=180 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2563 tx=25712 err=0 drop=0
+home: tmc1@1 t=50500 travel=100968 ma=600 sg=172 sg_ema=178 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=51000 travel=101968 ma=600 sg=174 sg_ema=176 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2563 tx=25714 err=0 drop=0
+home: tmc1@1 t=51500 travel=102968 ma=600 sg=186 sg_ema=179 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=52000 travel=103968 ma=600 sg=174 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2563 tx=25716 err=0 drop=0
+home: tmc1@1 t=52500 travel=104968 ma=600 sg=174 sg_ema=175 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=53000 travel=105968 ma=600 sg=180 sg_ema=177 thr=92 sg_min=164 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2563 tx=25718 err=0 drop=0
+home: tmc1@1 t=53500 travel=106968 ma=600 sg=172 sg_ema=174 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=54000 travel=107968 ma=600 sg=178 sg_ema=177 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2563 tx=25720 err=0 drop=0
+home: tmc1@1 t=54500 travel=108968 ma=600 sg=188 sg_ema=180 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=55000 travel=109968 ma=600 sg=174 sg_ema=181 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2564 tx=25722 err=0 drop=0
+home: tmc1@1 t=55501 travel=110970 ma=600 sg=184 sg_ema=180 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=56000 travel=111968 ma=600 sg=186 sg_ema=181 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2564 tx=25724 err=0 drop=0
+home: tmc1@1 t=56500 travel=112968 ma=600 sg=186 sg_ema=180 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=57000 travel=113968 ma=600 sg=174 sg_ema=178 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2564 tx=25726 err=0 drop=0
+home: tmc1@1 t=57500 travel=114968 ma=600 sg=182 sg_ema=180 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+home: tmc1@1 t=58000 travel=115968 ma=600 sg=188 sg_ema=180 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0
+can rx=2564 tx=25728 err=0 drop=0
+home: tmc1@1 t=58500 travel=116968 ma=600 sg=176 sg_ema=179 thr=92 sg_min=126 sg_max=192 sg_fail=2 pin=0 ev=0 sgs=0 diag=0

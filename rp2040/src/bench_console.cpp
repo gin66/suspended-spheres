@@ -104,12 +104,12 @@ void print_help() {
     Serial.println("  chop <axis> <hex>          raw CHOPCONF, e.g. 0x14020054");
     Serial.println("  pwm <axis> <hex>           raw PWMCONF, e.g. 0xC10D0024");
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
-    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [hold_ms] [dir] [backoff_mm] [circ_mm]  homing; 30 mm pre-down, 40 mm SG calibrate");
+    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm]  homing; true mm, current microsteps");
     Serial.println("  home stop                  cancel homing");
     Serial.println("  home log [clear]           dump the last search SG trace (traveled,sg,thr)");
-    Serial.println("  span <axis> <turns>        homing span, endstop to endstop; 0 = default");
-    Serial.println("  sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest");
-    Serial.println("  sine stop|status           stop or report local sine playback");
+    Serial.println("  span <axis> <turns>        full down+up excursion in turns; microstep-independent");
+    Serial.println("  cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest; true mm");
+    Serial.println("  cosine stop|status         stop or report local cosine playback (sine alias)");
     Serial.println("  move <axis> <steps> <hz>   finite move (requires enable)");
     Serial.println("  run <axis> <hz> [0|1]      continuous, 1 = forward (requires enable)");
     Serial.println("  stop [axis]");
@@ -132,6 +132,27 @@ void command_status(int argc, char** argv) {
         tmc2209::refresh(i);
         tmc2209::printDriver(i);
     }
+}
+
+void command_pos(int argc, char** argv) {
+    if (argc < 2) {
+        for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+            Serial.print("pos ");
+            Serial.print(i);
+            Serial.print(" = ");
+            Serial.println(stepper_axes::currentPosition(i));
+        }
+        return;
+    }
+    uint8_t axis = 0;
+    if (!parse_axis(argv[1], &axis)) {
+        Serial.println("bad axis");
+        return;
+    }
+    Serial.print("pos ");
+    Serial.print(axis);
+    Serial.print(" = ");
+    Serial.println(stepper_axes::currentPosition(axis));
 }
 
 void command_read(int argc, char** argv) {
@@ -549,13 +570,12 @@ void command_home(int argc, char** argv) {
         config.accel_hz2 = value;
     }
     if (argc >= 7) {
-        // Deprecated hold_ms argument: accepted for the existing scripts but
-        // no longer used. The accept is the first DIAG edge after the
-        // acceleration and deceleration blanking.
+        // Hold at the stop before the backoff, so the pendulum settles.
         if (!parse_u32(argv[6], &value) || value > 60000u) {
-            Serial.println("bad hold_ms");
+            Serial.println("bad settle_ms");
             return;
         }
+        config.settle_ms = value;
     }
     if (argc >= 8) {
         int32_t dir = 0;
@@ -565,6 +585,7 @@ void command_home(int argc, char** argv) {
         }
         config.up_sign = (int8_t)dir;
     }
+    config.microsteps = tmc2209::microsteps(axis);
     if (argc >= 10) {
         uint32_t backoff_mm = 0, circ_mm = 0;
         if (!parse_u32(argv[8], &backoff_mm) || !parse_u32(argv[9], &circ_mm) ||
@@ -572,19 +593,22 @@ void command_home(int argc, char** argv) {
             Serial.println("bad backoff_mm/circ_mm");
             return;
         }
-        config.backoff_steps = (int32_t)((uint64_t)backoff_mm * 6400u / circ_mm);
+        /* The load travels C per motor turn, so steps/mm depends on both
+         * the drum and the current microstep setting. */
+        const uint32_t spm = 200u * tmc2209::microsteps(axis);
+        config.backoff_steps =
+            (int32_t)(((uint64_t)backoff_mm * spm + circ_mm / 2) / circ_mm);
         if (config.backoff_steps < 1) config.backoff_steps = 1;
-        /* 30 mm free path before the up search and 20 mm of speed settle,
-         * both in load steps (3200/C), not the doubled backoff count. */
+        /* 30 mm free path before the up search and 20 mm of speed settle. */
         config.pre_down_steps =
-            (int32_t)((30u * 3200u + circ_mm / 2) / circ_mm);
+            (int32_t)(((uint64_t)30u * spm + circ_mm / 2) / circ_mm);
         /* Ignore DIAG to 40 mm and measure SG_RESULT over 30..40 mm. */
         config.settle_steps =
-            (int32_t)((40u * 3200u + circ_mm / 2) / circ_mm);
+            (int32_t)(((uint64_t)40u * spm + circ_mm / 2) / circ_mm);
         config.cal_start_steps =
-            (int32_t)((30u * 3200u + circ_mm / 2) / circ_mm);
+            (int32_t)(((uint64_t)30u * spm + circ_mm / 2) / circ_mm);
         config.cal_end_steps =
-            (int32_t)((40u * 3200u + circ_mm / 2) / circ_mm);
+            (int32_t)(((uint64_t)40u * spm + circ_mm / 2) / circ_mm);
     }
     if (!homing::start((uint8_t)(1u << axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");
@@ -720,7 +744,7 @@ void command_sine(int argc, char** argv) {
     if (argc < 5 || !parse_axis(argv[1], &axis) ||
         !parse_u32(argv[2], &amp_mm) || !parse_u32(argv[3], &period_ms) ||
         !parse_u32(argv[4], &circ_mm)) {
-        Serial.println("usage: sine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]");
+        Serial.println("usage: cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]");
         return;
     }
     int32_t up_sign = -1;
@@ -735,7 +759,7 @@ void command_sine(int argc, char** argv) {
     }
     if (!sine::start(axis, amp_mm, period_ms, circ_mm, (int8_t)up_sign,
                      cycles)) {
-        Serial.println("sine: rejected");
+        Serial.println("cosine: rejected");
     }
 }
 
@@ -827,7 +851,8 @@ void execute(char* line) {
     }
     if (sine::active()) {
         const bool allowed =
-            strcmp(command, "sine") == 0 || strcmp(command, "status") == 0 ||
+            strcmp(command, "cosine") == 0 || strcmp(command, "sine") == 0 ||
+            strcmp(command, "status") == 0 ||
             strcmp(command, "read") == 0 || strcmp(command, "stats") == 0 ||
             strcmp(command, "diag") == 0 || strcmp(command, "quiet") == 0 ||
             strcmp(command, "stop") == 0 || strcmp(command, "help") == 0 ||
@@ -844,6 +869,8 @@ void execute(char* line) {
         print_help();
     } else if (strcmp(command, "status") == 0) {
         command_status(argc, argv);
+    } else if (strcmp(command, "pos") == 0) {
+        command_pos(argc, argv);
     } else if (strcmp(command, "read") == 0) {
         command_read(argc, argv);
     } else if (strcmp(command, "stats") == 0) {
@@ -882,7 +909,8 @@ void execute(char* line) {
         command_home(argc, argv);
     } else if (strcmp(command, "accel") == 0) {
         command_accel(argc, argv);
-    } else if (strcmp(command, "sine") == 0) {
+    } else if (strcmp(command, "cosine") == 0 ||
+               strcmp(command, "sine") == 0) {
         command_sine(argc, argv);
     } else if (strcmp(command, "move") == 0) {
         command_move(argc, argv);
