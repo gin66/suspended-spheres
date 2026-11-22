@@ -1,0 +1,18 @@
+{
+  "axis": 2,
+  "spool": "d40 (Ø 40), garn",
+  "circ_mm": 126,
+  "run_ma": 300,
+  "speed_hz": 2000,
+  "accel_hz2": 64000,
+  "accel_blank_ms": 51,
+  "settle_steps": 1056,
+  "decel_zone_steps": 1031,
+  "max_travel_steps": 131200,
+  "accept_travel": [46646, 45632],
+  "home_steps": [-1523, 1523],
+  "known_n_turns": 28.70,
+  "measured_n_turns": 14.50,
+  "files": ["ax2_home1_sg.csv", "ax2_home2_sg.csv"],
+  "note": "Pre-fix, adaptive_sgthrs = free_min - 20% span. Home 1 reaches the top; home 2 stops at the bottom (14.50 turns vs 28.70)."
+}

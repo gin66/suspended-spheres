@@ -1338,11 +1338,12 @@ Measured with the settled spools (30 / 100 / 125.7 mm circumference):
 
 | Axis | Spool | `N` (turns) | `L` (m) | Notes |
 |------|-------|------------:|--------:|-------|
-| AX0 | c30, metal thread | 99.14 | 1.49 | 300 mA; double home |
-| AX1 | c100, garn | 36.30 | 1.82 | 300 mA free dips to ~140; 600 mA flat 172–190 |
-| AX2 | d40 (Ø 40), garn | 28.70* | 1.80* | double-home value, to confirm |
+| AX0 | c30, metal thread | 98.69 | 1.48 | 300 mA; post-fix free-mean threshold |
+| AX1 | c100, garn | 36.21 | 1.81 | 600 mA; 300 mA free dips to ~140 |
+| AX2 | d40 (Ø 40), garn | 28.71 | 1.81 | 300 mA; post-fix free-mean threshold |
 
-`*` AX2's entry predates the monitored run; confirm it with the SG trace.
+The post-fix values are the three clean double-homes on 2026-11-22; `L` is the
+one-way thread, `N·C/2`.
 
 **Per-full-step SG and DIAG acceptance (measured 2026-11-22).** `SG_RESULT` is
 not constant during a stall. At 1/16 microstepping and 200 full steps/rev the
@@ -1357,14 +1358,15 @@ this. One `SG_RESULT` read costs **1.5..1.9 ms** (a full register refresh
 ~2 ms resolves the 8 ms period (~4 samples/step).
 
 The threshold must be derived from the **free** movement, not a fixed count.
-Use the free median over a gated window well below the stop and place the DIAG
-level below it by a margin that covers the free spread, e.g.
-`thr = median − 0.25·median` or `median − 4·MAD`. AX0's free median ~226 gives
-~170, below the 210..250 free band and above the 50..156 stop band. The present
-`2·SGTHRS = free_min − 20 % of (free_max − free_min)` uses a single-window
-minimum and can land only a few counts below a flat free signal (AX1 at 300 mA:
-free 212–260, `thr` 212; at 600 mA: free 172–190, `thr` 170), so a brief free
-dip is accepted as a stop.
+The implemented rule is `2·SGTHRS = free_mean/2` (`SGTHRS = free_mean/4`),
+where `free_mean` is the mean `SG_RESULT` over the 30..40 mm calibration
+window. The recorded free means are AX0 226, AX1 180, AX2 103; the post-settle
+free minima are 160, 156, 62, and the stop falls below ~50 on all three. Half
+the mean therefore sits below every free dip and above the stop. The earlier
+`free_min − 20 % span` placed the level only a few counts under a flat free
+signal (AX1 172–190 → 170) and was crossed by free dips; a `median − 25 %`
+variant was still crossed by AX2's 62 dip (`thr` 77). The mean rule is the one
+that passes all three recorded runs.
 
 The 10 ms `stall_hold_ms` in `homing_core` resets whenever `diag` drops
 (`diag_seen = false`), so it is a *continuous* requirement. The DIAG pulses of
@@ -1382,9 +1384,14 @@ position-stamped ring: 10,000 entries of `(commanded travel, SG_RESULT,
 2·SGTHRS)`, one per successful 20 ms read (~50/s, 200 s), cleared at each axis
 home. `home log` dumps `traveled,sg,thr`; `home log clear` resets it. The ring
 costs 80,000 B, taking static RAM to ~110 KB (42 %); the remaining 256 KiB app
-RAM stays for stack/heap (`doc/memory_map.md` §6). The AX0 runs are kept as
-`tests/fixtures/homing/ax0_home{1,2}_sg.csv` with their rig parameters in
-`ax0.json`, for a host replay test.
+RAM stays for stack/heap (`doc/memory_map.md` §6). The recorded runs are kept
+under `tests/fixtures/homing/post_fix/` and `pre_fix/` with per-axis JSON
+parameters. `post_fix` is the passing baseline (three clean double-homes,
+N = 98.69/36.21/28.71); `pre_fix` keeps the failing AX1/AX2 runs (AX1 home 1
+false-accepts at 1,368 steps, AX1/AX2 home 2 stop at the bottom, N =
+18.20/14.50). The host test `tests/test_homing_trace.cpp` computes
+`N = (last_travel + backoff − pre_down)/3200` from each home-2 trace, requires
+`post_fix` to match the rig span and keeps `pre_fix` as the known-bad baseline.
 
 **Timing:** home one axis at a time or four in parallel per board; run boards
 in parallel over CAN. The official sensorless-homing reference uses

@@ -1,0 +1,18 @@
+{
+  "axis": 1,
+  "spool": "c100, garn",
+  "circ_mm": 100,
+  "run_ma": 600,
+  "speed_hz": 2000,
+  "accel_hz2": 64000,
+  "accel_blank_ms": 51,
+  "settle_steps": 1320,
+  "decel_zone_steps": 1031,
+  "max_travel_steps": 147200,
+  "accept_travel": [1368, 57264],
+  "home_steps": [-1920, 1920],
+  "known_n_turns": 36.30,
+  "measured_n_turns": 18.20,
+  "files": ["ax1_home1_sg.csv", "ax1_home2_sg.csv"],
+  "note": "Pre-fix, adaptive_sgthrs = free_min - 20% span. Home 1 false-accepts at 1,368 steps; home 2 stops at the bottom (18.20 turns vs 36.30)."
+}

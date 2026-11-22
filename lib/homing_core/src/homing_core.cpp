@@ -42,12 +42,12 @@ Action step(const Params& p, State* s, uint32_t now_ms, uint32_t elapsed_ms,
     return Action::Accept;
 }
 
-uint8_t adaptive_sgthrs(uint16_t free_min, uint16_t free_max) {
-    if (free_max <= free_min) return 0;
-    const uint32_t span = (uint32_t)free_max - free_min;
-    int32_t thr = (int32_t)free_min - (int32_t)(span / 5u);
-    if (thr < 2) thr = 2;
-    uint32_t sgthrs = ((uint32_t)thr + 1u) / 2u;
+uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean) {
+    /* DIAG fires at SG_RESULT <= 2*SGTHRS. Put that level at half the free
+     * mean so the free dips (and the per-full-step ripple) stay clear of it. */
+    if (free_mean < 4) return 0;
+    uint32_t sgthrs = (free_mean + 2u) / 4u;
+    if (sgthrs < 1u) sgthrs = 1u;
     if (sgthrs > 255u) sgthrs = 255u;
     return (uint8_t)sgthrs;
 }

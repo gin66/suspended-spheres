@@ -53,11 +53,12 @@ Action step(const Params& params, State* state, uint32_t now_ms,
             uint32_t elapsed_ms, int32_t traveled, bool diag,
             uint16_t current_ma, uint16_t run_ma);
 
-// Pick SGTHRS from the free-running SG_RESULT range measured over the
-// calibration window. The DIAG/software threshold is 2*SGTHRS; place it below
-// the free minimum by a share of the measured span. 0 means the range is
-// unusable.
-uint8_t adaptive_sgthrs(uint16_t free_min, uint16_t free_max);
+// Pick SGTHRS from the free-running SG_RESULT mean measured over the
+// calibration window. The DIAG/software threshold is 2*SGTHRS, placed at half
+// the free mean: the free dips stay well above it (the recorded AX0/AX1/AX2
+// free minima are 160/156/62 against means 226/180/103), while the stop falls
+// below. 0 means the mean is unusable.
+uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean);
 
 // Commanded travel of a trapezoidal FastAccelStepper move at `elapsed_ms`.
 // Used instead of getCurrentPosition() in the search loop: that read drains the

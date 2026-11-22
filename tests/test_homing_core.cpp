@@ -162,13 +162,14 @@ static int test_hc12_decel_zone_ignores_diag(void) {
 }
 
 static int test_hc22_adaptive_sgthrs(void) {
-    /* 20 % of the measured span below the free minimum; the threshold is
-       2*SGTHRS. AX0 214..252 -> 208; AX2 58..92 -> 52. */
-    ASSERT(homing_core::adaptive_sgthrs(214, 252) == 104);
-    ASSERT(homing_core::adaptive_sgthrs(58, 92) == 26);
-    ASSERT(homing_core::adaptive_sgthrs(2, 10) == 1);
-    ASSERT(homing_core::adaptive_sgthrs(100, 100) == 0);
-    ASSERT(homing_core::adaptive_sgthrs(0, 0) == 0);
+    /* DIAG threshold = 2*SGTHRS is half the free mean. Recorded free means
+       AX0/AX1/AX2 are 226/180/103. */
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(226) == 57);
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(180) == 45);
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(103) == 26);
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(4) == 1);
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(3) == 0);
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(0) == 0);
     return 0;
 }
 

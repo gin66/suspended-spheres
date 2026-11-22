@@ -59,6 +59,7 @@ int32_t s_cal_start_steps = 0;
 int32_t s_cal_end_steps = 0;
 uint16_t s_cal_min = 0;
 uint16_t s_cal_max = 0;
+uint32_t s_cal_sum = 0;
 uint32_t s_cal_reads = 0;
 bool s_cal_done = false;
 /* Measured endstop-to-endstop span per axis, in spool rotations. 0 = use the
@@ -367,6 +368,7 @@ void beginAxis(uint8_t axis) {
                           : stepsForMm(axis, 40);
     s_cal_min = 0;
     s_cal_max = 0;
+    s_cal_sum = 0;
     s_cal_reads = 0;
     s_cal_done = s_cal_end_steps <= s_cal_start_steps;
     if (s_pre_down_steps > 0) {
@@ -463,6 +465,7 @@ void pollSearch(uint32_t now_ms) {
                 traveled <= s_cal_end_steps) {
                 if (s_cal_reads == 0 || value < s_cal_min) s_cal_min = value;
                 if (s_cal_reads == 0 || value > s_cal_max) s_cal_max = value;
+                s_cal_sum += value;
                 ++s_cal_reads;
             }
         } else {
@@ -474,13 +477,17 @@ void pollSearch(uint32_t now_ms) {
     }
     if (!s_cal_done && traveled > s_cal_end_steps) {
         s_cal_done = true;
-        const uint8_t sgthrs = homing_core::adaptive_sgthrs(s_cal_min,
-                                                            s_cal_max);
+        const uint16_t free_mean =
+            s_cal_reads > 0 ? (uint16_t)(s_cal_sum / s_cal_reads) : 0;
+        const uint8_t sgthrs =
+            homing_core::adaptive_sgthrs_free_mean(free_mean);
         printPrefix(s_axis);
         Serial.print("cal sg=");
         Serial.print(s_cal_min);
         Serial.print("..");
         Serial.print(s_cal_max);
+        Serial.print(" mean=");
+        Serial.print(free_mean);
         Serial.print(" n=");
         Serial.print(s_cal_reads);
         if (sgthrs != 0 && setStallGuardRetry(s_axis, sgthrs)) {
