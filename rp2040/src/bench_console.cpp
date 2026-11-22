@@ -537,11 +537,13 @@ void command_home(int argc, char** argv) {
         config.accel_hz2 = value;
     }
     if (argc >= 7) {
+        // Deprecated hold_ms argument: accepted for the existing scripts but
+        // no longer used. The accept is the first DIAG edge after the
+        // acceleration and deceleration blanking.
         if (!parse_u32(argv[6], &value) || value > 60000u) {
             Serial.println("bad hold_ms");
             return;
         }
-        config.immediate_hold_ms = value;
     }
     if (argc >= 8) {
         int32_t dir = 0;

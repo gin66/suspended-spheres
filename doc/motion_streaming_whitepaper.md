@@ -1310,6 +1310,73 @@ off 30 mm. A CAN HOME mask is homed sequentially. The bench direction is
 `up_sign = -1` for AX0/AX2 and +1 for AX1. The bench procedure parks at the
 bottom before a flash: drive down, then disable.
 
+**Doubled-drive span and the bottom origin (measured 2026-11-22).** The upper
+stop is the only hard reference. From it, running in one direction lowers the
+weight to the bottom turnaround and, without reversing, raises it back to the
+same stop. Let `N` be the spool rotations for that full excursion and `C` the
+spool circumference: the bottom lies `N/2` rotations from either approach and
+the one-way thread length is `L = N·C/2`. `SG_RESULT` is nearly the same on the
+descent (gravity-assisted) and the ascent (gravity-opposed); the turnaround is
+a small step (AX1: ≈182 → ≈179), and the second arrival at the upper stop is a
+sharp sustained collapse (≈50 or less). The turnaround is **not** a homing
+edge. Measure `N` by:
+
+1. home to the upper stop (StallGuard);
+2. in the back-off direction, run at the homing speed in StealthChop with
+   `TCOOLTHRS = 0xFFFFF`, `SGTHRS` low enough that DIAG stays silent during the
+   free run (this only keeps the trace clean; it is not the homing threshold),
+   and `monitor <axis> <s> 50` sampling `SG_RESULT`;
+3. stop at the sustained collapse; `N = (back-off + run)/3200` rotations;
+4. run back `N/2` in the opposite direction. That point is the bottom and the
+   origin of the show coordinate: a position `+p` and `−p` from it give the
+   same height, with the thread wound in opposite directions. The bench
+   console keeps the raw counter at the stop (`home_steps = ±back-off`), so the
+   bottom reads `±N/2 × 3200`; the node should zero the counter after the
+   pull-back.
+
+Measured with the settled spools (30 / 100 / 125.7 mm circumference):
+
+| Axis | Spool | `N` (turns) | `L` (m) | Notes |
+|------|-------|------------:|--------:|-------|
+| AX0 | c30, metal thread | 99.14 | 1.49 | 300 mA; double home |
+| AX1 | c100, garn | 36.30 | 1.82 | 300 mA free dips to ~140; 600 mA flat 172–190 |
+| AX2 | d40 (Ø 40), garn | 28.70* | 1.80* | double-home value, to confirm |
+
+`*` AX2's entry predates the monitored run; confirm it with the SG trace.
+
+**Per-full-step SG and DIAG acceptance (measured 2026-11-22).** `SG_RESULT` is
+not constant during a stall. At 1/16 microstepping and 200 full steps/rev the
+step is 16 µstep, so at 2000 µstep/s the load torque changes every **8 ms**:
+part of each full step pulls the weight up, the rest lets it down. With AX0's
+axle stopped (known contact 6,000 steps after the preceding back-off) SG swung
+**50..156** between samples against **210..250 free**. The first sample below
+the free band was 812 steps (~0.4 s) after contact, and the remaining 6,000
+commanded steps were lost with the axle stationary. A 50 ms monitor aliases
+this. One `SG_RESULT` read costs **1.5..1.9 ms** (a full register refresh
+8.6..10.7 ms; the 250 kBaud wire time is only ~0.6 ms), so an SG-only loop at
+~2 ms resolves the 8 ms period (~4 samples/step).
+
+The threshold must be derived from the **free** movement, not a fixed count.
+Use the free median over a gated window well below the stop and place the DIAG
+level below it by a margin that covers the free spread, e.g.
+`thr = median − 0.25·median` or `median − 4·MAD`. AX0's free median ~226 gives
+~170, below the 210..250 free band and above the 50..156 stop band. The present
+`2·SGTHRS = free_min − 20 % of (free_max − free_min)` uses a single-window
+minimum and can land only a few counts below a flat free signal (AX1 at 300 mA:
+free 212–260, `thr` 212; at 600 mA: free 172–190, `thr` 170), so a brief free
+dip is accepted as a stop.
+
+The 10 ms `stall_hold_ms` in `homing_core` resets whenever `diag` drops
+(`diag_seen = false`), so it is a *continuous* requirement. The DIAG pulses of
+a real stop repeat every 8 ms with gaps, so a continuous 10 ms hold is never
+satisfied and the accept falls back to the slow SG-EMA path — the delayed
+press. `stall_hold_ms` is removed. Instead, DIAG is **blanked through the
+acceleration ramp** (`accel_blank_ms = speed_hz/accel_hz2 + margin`) and through
+the finite move's deceleration tail, so the false positives at speed change
+cannot be seen. After those windows the accept is the **first usable DIAG edge
+(0→1)**; there is no hold, duty count or majority test. The legacy
+`stall_ms·2 ≥ elapsed_ms` and free-time gates are removed with it.
+
 **Timing:** home one axis at a time or four in parallel per board; run boards
 in parallel over CAN. The official sensorless-homing reference uses
 **40 mm/s**; at that speed a 2.0 m worst-case search is 50 s, inside the 60 s

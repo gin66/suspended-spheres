@@ -6,12 +6,13 @@
 // (doc/motion_streaming_whitepaper.md §5.7).
 //
 // The search uses the lowest current that reliably lifts the ball, StealthChop
-// and a slow constant speed, and detects the stop from a StallGuard assert
-// sustained over `stall_hold_ms` after a free-running interval (a single SG
-// sample is noise). The latched DIAG edge and one SG_RESULT read per 20 ms
-// feed the decision; the progress line logs the SG values for calibration. On
-// an immediate assert the current is raised in small steps up to the normal
-// run current. The bench parameters come from
+// and a slow constant speed. DIAG is blanked through the acceleration ramp and
+// the finite move's deceleration tail; after that the first usable DIAG edge
+// is the stop (the per-full-step torque ripple pulses DIAG every ~8 ms at
+// 2000 µstep/s, so no sustained-low hold is possible). The latched DIAG edge
+// and one SG_RESULT read per 20 ms feed the decision; the progress line logs
+// the SG values for calibration. On an immediate assert the current is raised
+// in small steps up to the normal run current. The bench parameters come from
 // doc/bench/tmc2209/2026-11-15-M0-SC-300-16-01: 100 mA lifts, 30 mA slips,
 // and on that rig negative steps raise while positive steps drive into the
 // bottom stop.
@@ -41,19 +42,11 @@ struct Config {
     uint8_t  sgthrs = 90;
     uint32_t speed_hz = 2000;     // 78 mm/s: SG amplitude and spot the top
     uint32_t accel_hz2 = 2000;    // reach 2000 step/s in 1 s
-    int32_t  min_travel_steps = 16000;  // retired; accept is gated by min_free_ms
     int32_t  max_travel_steps = 128000; // 40 turns; N = 2L/C on the doubled drive
     int32_t  backoff_steps = 3200;      // one turn / 126 mm below the stop
-    /* Reject a brief excursion: the stall must be present this long before
-     * the stop is accepted. DIAG is latched in the ISR and polled every
-     * ~1 ms; the 20 ms SG_RESULT read is only the fallback. At 2000 step/s
-     * 10 ms is ~20 steps (0.31 mm at 64 steps/mm). */
-    uint32_t stall_hold_ms = 10;
     /* The 30 mm pre-down plus the 40 mm DIAG-free window replace the old
-     * free-running/early-stall gates: after the calibration a held DIAG is
-     * the stop. */
-    uint32_t min_free_ms = 0;
-    uint32_t immediate_hold_ms = 0;
+     * free-running/early-stall gates: after the calibration the first usable
+     * DIAG edge is the stop. */
     int8_t   up_sign = -1;              // step sign toward the top stop
     /* Free path before the search: move this far down first. -1 derives
      * 30 mm from the per-axis calibration; 0 disables. */

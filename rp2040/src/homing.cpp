@@ -379,14 +379,15 @@ void startNext() {
 
 homing_core::Params params() {
     homing_core::Params p;
-    p.min_travel_steps = s_config.min_travel_steps;
     p.max_travel_steps = s_search_cap;
     p.timeout_ms = s_search_timeout_ms;
     p.settle_steps = s_settle_steps;
-    p.stall_hold_ms = s_config.stall_hold_ms;
-    p.immediate_hold_ms = s_config.immediate_hold_ms;
-    p.min_free_ms = s_config.min_free_ms;
     p.progress_timeout_ms = 2000;
+    // Blank DIAG through the acceleration ramp; the ramp edge is where the
+    // per-step SG can dip below the free band.
+    p.accel_blank_ms =
+        (uint32_t)((uint64_t)s_config.speed_hz * 1000u / s_config.accel_hz2) +
+        20u;
     // Ignore DIAG in the finite move's deceleration tail.
     const int32_t decel_steps =
         (int32_t)((uint64_t)s_config.speed_hz * s_config.speed_hz /
@@ -552,9 +553,6 @@ void pollSearch(uint32_t now_ms) {
             return;
         case homing_core::Action::FaultTimeout:
             fault("timeout");
-            return;
-        case homing_core::Action::FaultEarly:
-            fault("stall before minimum travel at run current");
             return;
         case homing_core::Action::FaultNoProgress:
             fault("no travel progress");
@@ -859,8 +857,6 @@ void printState() {
     Serial.print(s_config.speed_hz);
     Serial.print(" sgthrs=");
     Serial.print(s_config.sgthrs);
-    Serial.print(" min_steps=");
-    Serial.print(s_config.min_travel_steps);
     Serial.print(" max_steps=");
     Serial.print(s_config.max_travel_steps);
     Serial.print(" home_steps=");
