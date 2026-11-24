@@ -143,6 +143,15 @@ demonstrated on detent. `FR-MOT-011` allows a de-energised descent, so the
 40 mm spool with a pancake is acceptable only where that descent is acceptable
 (or a brake is fitted).
 
+The full NEMA-17 was measured again on 2026-11-23 with the c30/c50/c80 spools
+(C = 30/50/80 mm). With all motors disabled, the 50 g weights stayed in
+position on all three. The load torque is `m g r` = 2.3 / 3.9 / 6.2 mN·m at
+r = 4.77 / 7.96 / 12.73 mm, so the c80 has the smallest detent margin
+(≈ 1.6× against the ≥ 9.8 mN·m full-NEMA-17 detent) and still holds. The hold
+is detent plus spool/thread friction; `FR-MOT-011` only requires that a
+de-energised descent be acceptable, so the hold is a bonus, not a safety
+function. The powered 2× margin of `FR-MOT-008` is separate.
+
 ---
 
 ## 4. Motor Speed and Step Rate
@@ -188,6 +197,25 @@ homing budget in `FR-MOT-010`. A 50 mm circumference gives `N` = 80 and
 A larger drum lowers RPM and narrows the winding, at the cost of slightly more
 torque. At 1.2 m/s even the 20 mm drum is only 1,146 RPM; the 40 mm drum is
 573 RPM, which is much quieter.
+
+**Bench spool selection (24 V, full NEMA-17, 2026-11-23).** All three bench
+axes are full NEMA-17, 24 V, 300 mA, SpreadCycle, at `L/2 − 50 mm`. Measured
+against ASM-015:
+
+| Spool | C (mm) | L (m) | nominal 0.44–0.59 m/s | optional 0.8–1.3 m/s |
+|-------|-------:|------:|-----------------------|----------------------|
+| c30 | 30 | 1.4835 | 20 V: 8 s 0.542 pass; 7 s 0.619 pass at 600 mA | 6 s 0.723 fail; 24 V not run |
+| c50 | 50 | 1.6057 | 24 V: 6 s 0.788, 5 s 0.946 pass | 5 s 0.946 pass; 4 s 1.18 fail |
+| c80 | 80 | 1.7662 | 24 V: 9 s 0.582 pass | 4 s 1.31, 3 s 1.74 pass; 2.5 s 2.09 fail |
+
+The c80 is the only spool that reaches the optional tier and it runs the
+lowest RPM/step rate at a given speed; it is the bench preference. The c50
+meets the nominal only; the c30 meets the nominal at 20 V (24 V not measured)
+and reaches neither the optional tier. The 2 s end is a stretch, not required.
+The exports are `FreeCAD/Spool_c80.stl` (80 mm circumference, 45° flange,
+four lightening holes), `FreeCAD/Spool_c50_v2.stl` and
+`FreeCAD/Spool_c30_v2.stl`; the measured points and logs are in
+`doc/bench/axis_test/2026-11-23-24v-4ustep-cosine/note.md`.
 
 Microstepping is TBD. The two tables are worked cases, not a selection.
 

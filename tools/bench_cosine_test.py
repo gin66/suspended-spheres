@@ -34,12 +34,12 @@ PORT = "/dev/cu.usbmodem1134201"
 
 AXES = {
     0: {"name": "c30", "C": 30.0, "L": 1.4835, "ma": 300, "span": 99},
-    1: {"name": "c100", "C": 100.0, "L": 1.7313, "ma": 600, "span": 35},
-    2: {"name": "d40", "C": 126.0, "L": 1.8109, "ma": 300, "span": 29},
+    1: {"name": "c50", "C": 50.0, "L": 1.6057, "ma": 300, "span": 65},
+    2: {"name": "c80", "C": 80.0, "L": 1.7662, "ma": 300, "span": 45},
 }
 
-HOME_HZ = 500
-HOME_ACCEL = 16000
+HOME_STEP_HZ = 125.0
+HOME_STEP_ACCEL = 4000.0
 HOME_SG = 90
 HOME_SETTLE_MS = 10000
 BACKOFF_MM = 30.0
@@ -118,11 +118,44 @@ def wait_standstill(con, axis, expected_s, timeout_s):
     return None
 
 
-def home(con, log, axis, g, backoff_steps, wall_s):
-    cmd = "home %d %d %d %d %d %d 1 %d %d" % (
-        axis, g["ma"], HOME_HZ, HOME_SG, HOME_ACCEL, HOME_SETTLE_MS,
-        int(BACKOFF_MM), int(g["C"]))
-    log.event("home_start", axis=axis, cmd=cmd)
+def set_chopper(con, axis, mode, attempts=6):
+    """Apply a chopper mode; `ok` means the GCONF readback matched."""
+    for _ in range(attempts):
+        con.drain(0.05)
+        con.send("mode %d %s" % (axis, mode))
+        end = time.time() + 0.6
+        reply = None
+        while time.time() < end:
+            line = con.line()
+            if not line:
+                continue
+            if line == "ok":
+                reply = "ok"
+                break
+            if "FAILED" in line:
+                reply = "FAILED"
+                break
+        if reply != "ok":
+            continue
+        st = None
+        con.send("status %d" % axis)
+        end = time.time() + 0.8
+        while time.time() < end:
+            st = parse_status(con.line(), axis)
+            if st:
+                break
+        return st or {}
+    raise RuntimeError("chopper %s write not confirmed on axis %d"
+                       % (mode, axis))
+
+
+def home(con, log, axis, g, backoff_steps, wall_s, direction=1):
+    hz = max(1, int(round(HOME_STEP_HZ * g["micro"])))
+    accel = max(1, int(round(HOME_STEP_ACCEL * g["micro"])))
+    cmd = "home %d %d %d %d %d %d %d %d %d" % (
+        axis, g["ma"], hz, HOME_SG, accel, HOME_SETTLE_MS,
+        direction, int(BACKOFF_MM), int(g["C"]))
+    log.event("home_start", axis=axis, cmd=cmd, direction=direction)
     con.send(cmd)
     accept = ok = None
     src = None
@@ -175,24 +208,36 @@ def main():
                     help="mm; include the axis' top run-on")
     ap.add_argument("--stop-on-fail", action="store_true",
                     help="stop this axis at the first failed period")
+    ap.add_argument("--measure-span", action="store_true",
+                    help="double-home only: measure N and L, then exit")
+    ap.add_argument("--span-cap", type=int, default=0,
+                    help="home cap in turns for --measure-span")
     ap.add_argument("--log-dir",
                     default="doc/bench/axis_test/2026-11-22-4ustep-cosine")
     args = ap.parse_args()
 
     axis = args.axis
     g = dict(AXES[axis])
+    g["micro"] = args.micro
     if args.run_ma:
         g["ma"] = args.run_ma
+    if args.measure_span:
+        if args.span_cap <= 0:
+            ap.error("--measure-span needs a positive --span-cap")
+        g["span"] = args.span_cap
+    elif g["span"] <= 0:
+        ap.error("AXES span is not measured; run --measure-span first")
     C = g["C"]
     L_mm = g["L"] * 1000.0
     spm = 200.0 * args.micro / C
     backoff_steps = int(round(BACKOFF_MM * spm))
     pre_steps = int(round(30.0 * spm))
     short_mm = 30.0 + BACKOFF_MM
-    home_wall = (g["span"] + 2) * 200 * args.micro / HOME_HZ + 90.0
+    home_wall = (g["span"] + 2) * 200.0 / HOME_STEP_HZ + 90.0
     now = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+    tag = "%s_span" % g["name"] if args.measure_span else g["name"]
     path = os.path.join(args.log_dir,
-                        "%s_ax%d_%s_m%d.jsonl" % (now, axis, g["name"],
+                        "%s_ax%d_%s_m%d.jsonl" % (now, axis, tag,
                                                   args.micro))
     log = Log(path)
     log.event("run", axis=axis, geom=g, micro=args.micro, spm=spm,
@@ -216,6 +261,40 @@ def main():
         con.send("enable %d 1" % axis)
         con.drain(0.2)
 
+        if args.measure_span:
+            log.event("span_start", axis=axis, C=C, cap=g["span"])
+
+            def span_home(direction):
+                accept, ok, src, fault = home(con, log, axis, g,
+                                              backoff_steps, home_wall,
+                                              direction)
+                if fault:
+                    raise RuntimeError("span home %+d fault: %s"
+                                       % (direction, fault))
+                pos = position(con, axis)
+                if pos is None:
+                    raise RuntimeError("span home %+d: no position"
+                                       % direction)
+                if abs(ok) != backoff_steps or abs(pos) != backoff_steps:
+                    raise RuntimeError("span home %+d: ok=%s pos=%s want %d"
+                                       % (direction, ok, pos, backoff_steps))
+                n = accept / (200.0 * args.micro)
+                l_mm = n * C / 2.0
+                log.event("span_home", direction=direction, accept=accept,
+                          ok=ok, src=src, pos=pos, N=round(n, 6),
+                          L_mm=round(l_mm, 3))
+                return n, l_mm
+
+            span_home(1)
+            n1, l1 = span_home(-1)
+            n2, l2 = span_home(1)
+            log.event("span_result", N1=round(n1, 6), L1_mm=round(l1, 3),
+                      N2=round(n2, 6), L2_mm=round(l2, 3))
+            print("SPAN axis=%d C=%.2f N1=%.4f L1=%.2f mm "
+                  "N2=%.4f L2=%.2f mm"
+                  % (axis, C, n1, l1, n2, l2), flush=True)
+            return 0
+
         periods = [int(p) for p in args.periods.split(",") if p]
         amps = [float(a) for a in args.amps.split(",") if a]
         short_steps = short_mm * spm
@@ -226,8 +305,7 @@ def main():
 
         def apply_mode():
             # The home restores SpreadCycle; re-apply the test chopper.
-            con.send("mode %d %s" % (axis, args.mode))
-            con.drain(0.2)
+            set_chopper(con, axis, args.mode)
 
         def start_home_checked():
             # The axis is at top + BACKOFF_MM before every test.  A valid

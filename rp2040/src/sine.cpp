@@ -193,6 +193,11 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms,
     s_chunk_us = chunk_us;
     s_chunk_index = 0;
     s_chunk_total = (total_us + chunk_us - 1u) / chunk_us;
+    const uint32_t last_us =
+        total_us - (s_chunk_total - 1u) * chunk_us;
+    if (last_us < kMinChunkUs && s_chunk_total > 1u) {
+        --s_chunk_total;
+    }
     s_amp_mm = amp_mm;
     s_period_ms = period_ms;
     s_v_peak = v_peak;

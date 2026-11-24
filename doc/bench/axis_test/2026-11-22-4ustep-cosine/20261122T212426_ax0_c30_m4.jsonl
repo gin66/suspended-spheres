@@ -1,0 +1,59 @@
+{"ts": "2026-11-22T21:24:26.999", "event": "run", "axis": 0, "geom": {"name": "c30", "C": 30.0, "L": 1.4835, "ma": 300, "span": 99}, "micro": 4, "spm": 26.666666666666668, "mode": "spread", "settle": 10.0, "backoff_steps": 800, "pre_steps": 800, "home_wall": 251.6}
+{"ts": "2026-11-22T21:24:28.584", "event": "home_start", "axis": 0, "cmd": "home 0 300 500 90 16000 500 1 30 30"}
+{"ts": "2026-11-22T21:24:28.612", "event": "home_line", "axis": 0, "text": "home: tmc0@0 pre_down steps=800 settle=1077 cal=800..1067"}
+{"ts": "2026-11-22T21:24:30.234", "event": "home_line", "axis": 0, "text": "home: tmc0@0 start ma=300 hz=500 sgthrs=90 thr=180 settle=1077 cal=800..1067 cap=80000 timeout=170000"}
+{"ts": "2026-11-22T21:24:30.736", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=500 travel=241 ma=300 sg=210 sg_ema=224 thr=180 sg_min=116 sg_max=258 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:31.233", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=1000 travel=491 ma=300 sg=216 sg_ema=219 thr=180 sg_min=116 sg_max=258 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:31.735", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=1500 travel=741 ma=300 sg=244 sg_ema=227 thr=180 sg_min=116 sg_max=258 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:32.235", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=2000 travel=991 ma=300 sg=220 sg_ema=226 thr=180 sg_min=116 sg_max=258 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:32.390", "event": "home_line", "axis": 0, "text": "home: tmc0@0 cal sg=160..252 mean=223 n=27 thr=112 sgthrs=56"}
+{"ts": "2026-11-22T21:24:32.734", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=2500 travel=1241 ma=300 sg=220 sg_ema=226 thr=112 sg_min=116 sg_max=258 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:33.233", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=3000 travel=1491 ma=300 sg=246 sg_ema=228 thr=112 sg_min=116 sg_max=258 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:33.478", "event": "home_line", "axis": 0, "text": "home: tmc0@0 accept t=3243 travel=1613 pin=1 src=pin"}
+{"ts": "2026-11-22T21:24:33.478", "event": "home_line", "axis": 0, "text": "home: tmc0@0 accept-sg sg_read=162 sg_fail=0 sg_min=90 sg_max=258 sg_thr=112"}
+{"ts": "2026-11-22T21:24:33.489", "event": "home_line", "axis": 0, "text": "home: tmc0@0 diag->stop ms=4 steps=2 pin=1"}
+{"ts": "2026-11-22T21:24:35.131", "event": "home_line", "axis": 0, "text": "home: tmc0@0 ok home_steps=-800"}
+{"ts": "2026-11-22T21:24:35.131", "event": "home_done", "axis": 0, "accept": 1613, "home_steps": -800, "src": "pin", "fault": null}
+{"ts": "2026-11-22T21:24:35.133", "event": "reference_home", "accept": 1613, "home_steps": -800, "src": "pin", "pos": -800}
+{"ts": "2026-11-22T21:24:45.138", "event": "test_start", "axis": 0, "amp_mm": 690.0, "period_ms": 8000, "crest_mm": 51.75}
+{"ts": "2026-11-22T21:24:45.138", "event": "home_start", "axis": 0, "cmd": "home 0 300 500 90 16000 500 1 30 30"}
+{"ts": "2026-11-22T21:24:45.168", "event": "home_line", "axis": 0, "text": "home: tmc0@0 pre_down steps=800 settle=1077 cal=800..1067"}
+{"ts": "2026-11-22T21:24:46.790", "event": "home_line", "axis": 0, "text": "home: tmc0@0 start ma=300 hz=500 sgthrs=90 thr=180 settle=1077 cal=800..1067 cap=80000 timeout=170000"}
+{"ts": "2026-11-22T21:24:47.291", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=500 travel=241 ma=300 sg=248 sg_ema=232 thr=180 sg_min=78 sg_max=250 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:47.791", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=1000 travel=491 ma=300 sg=212 sg_ema=227 thr=180 sg_min=78 sg_max=250 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:48.290", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=1500 travel=741 ma=300 sg=224 sg_ema=220 thr=180 sg_min=78 sg_max=250 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:48.791", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=2000 travel=991 ma=300 sg=226 sg_ema=224 thr=180 sg_min=78 sg_max=252 sg_fail=1 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:48.946", "event": "home_line", "axis": 0, "text": "home: tmc0@0 cal sg=210..252 mean=226 n=26 thr=114 sgthrs=57"}
+{"ts": "2026-11-22T21:24:49.291", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=2500 travel=1241 ma=300 sg=210 sg_ema=220 thr=114 sg_min=78 sg_max=252 sg_fail=1 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:49.790", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=3000 travel=1491 ma=300 sg=250 sg_ema=227 thr=114 sg_min=78 sg_max=252 sg_fail=1 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:24:49.998", "event": "home_line", "axis": 0, "text": "home: tmc0@0 accept t=3208 travel=1595 pin=1 src=pin"}
+{"ts": "2026-11-22T21:24:49.999", "event": "home_line", "axis": 0, "text": "home: tmc0@0 accept-sg sg_read=159 sg_fail=1 sg_min=78 sg_max=252 sg_thr=114"}
+{"ts": "2026-11-22T21:24:50.008", "event": "home_line", "axis": 0, "text": "home: tmc0@0 diag->stop ms=2 steps=1 pin=1"}
+{"ts": "2026-11-22T21:24:51.654", "event": "home_line", "axis": 0, "text": "home: tmc0@0 ok home_steps=-800"}
+{"ts": "2026-11-22T21:24:51.654", "event": "home_done", "axis": 0, "accept": 1595, "home_steps": -800, "src": "pin", "fault": null}
+{"ts": "2026-11-22T21:25:03.174", "event": "move_done", "axis": 0, "steps": -580, "hz": 1333, "accel": 5333, "status": {"run_ma": "300", "hold_ma": "300", "irun": "8", "ihold": "8", "vsense": "1", "sgthrs": "40", "tcoolthrs": "0xFFFFF", "drv": "0x80080000", "otpw": "0", "ot": "0", "s2g": "0", "ola": "0", "olb": "0", "stst": "1", "stealth": "0", "cs": "8/8", "sg_result": "2/80", "tstep": "1048575", "pwm": "18/0", "auto": "64/19", "diag": "0"}}
+{"ts": "2026-11-22T21:25:03.175", "event": "cosine_start", "axis": 0, "cmd": "cosine 0 690 8000 30 1 2"}
+{"ts": "2026-11-22T21:25:03.184", "event": "sine_line", "axis": 0, "text": "tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xFFFFF drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=18/0 auto=64/19 diag=0"}
+{"ts": "2026-11-22T21:25:03.185", "event": "sine_line", "axis": 0, "text": "sine: ax=0 amp=690 mm period=8000 ms chunk=2000 us v_peak=541.92 mm/s a_peak=425.63 mm/s2 steps=8000 chunks"}
+{"ts": "2026-11-22T21:25:04.673", "event": "cosine_abort", "axis": 0, "reason": "current_limited cs=8/8 pwm=255", "min_cs": [8, 8], "max_pwm": 255, "open_load": false}
+{"ts": "2026-11-22T21:25:04.673", "event": "cosine_done", "axis": 0, "done": false, "fault": "current_limited cs=8/8 pwm=255", "min_cs": [8, 8], "max_pwm": 255, "open_load": false}
+{"ts": "2026-11-22T21:25:04.673", "event": "home_start", "axis": 0, "cmd": "home 0 300 500 90 16000 500 1 30 30"}
+{"ts": "2026-11-22T21:25:04.701", "event": "home_line", "axis": 0, "text": "home: tmc0@0 pre_down steps=800 settle=1077 cal=800..1067"}
+{"ts": "2026-11-22T21:25:17.235", "event": "home_line", "axis": 0, "text": "home: tmc0@0 start ma=300 hz=500 sgthrs=90 thr=180 settle=1077 cal=800..1067 cap=80000 timeout=170000"}
+{"ts": "2026-11-22T21:25:17.735", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=500 travel=241 ma=300 sg=210 sg_ema=224 thr=180 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:18.234", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=1000 travel=491 ma=300 sg=222 sg_ema=225 thr=180 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:18.735", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=1500 travel=741 ma=300 sg=228 sg_ema=227 thr=180 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:19.236", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=2000 travel=991 ma=300 sg=210 sg_ema=221 thr=180 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:19.391", "event": "home_line", "axis": 0, "text": "home: tmc0@0 cal sg=160..254 mean=222 n=27 thr=112 sgthrs=56"}
+{"ts": "2026-11-22T21:25:19.736", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=2500 travel=1241 ma=300 sg=254 sg_ema=225 thr=112 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:20.235", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=3000 travel=1491 ma=300 sg=218 sg_ema=222 thr=112 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:20.734", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=3500 travel=1741 ma=300 sg=160 sg_ema=205 thr=112 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:21.235", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=4001 travel=1992 ma=300 sg=248 sg_ema=225 thr=112 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:21.736", "event": "home_line", "axis": 0, "text": "home: tmc0@0 t=4500 travel=2241 ma=300 sg=228 sg_ema=227 thr=112 sg_min=160 sg_max=256 sg_fail=0 pin=0 ev=0 sgs=0 diag=0"}
+{"ts": "2026-11-22T21:25:21.861", "event": "home_line", "axis": 0, "text": "home: tmc0@0 accept t=4626 travel=2304 pin=1 src=pin"}
+{"ts": "2026-11-22T21:25:21.862", "event": "home_line", "axis": 0, "text": "home: tmc0@0 accept-sg sg_read=230 sg_fail=1 sg_min=104 sg_max=256 sg_thr=112"}
+{"ts": "2026-11-22T21:25:21.871", "event": "home_line", "axis": 0, "text": "home: tmc0@0 diag->stop ms=3 steps=2 pin=1"}
+{"ts": "2026-11-22T21:25:23.515", "event": "home_line", "axis": 0, "text": "home: tmc0@0 ok home_steps=-800"}
+{"ts": "2026-11-22T21:25:23.515", "event": "home_done", "axis": 0, "accept": 2304, "home_steps": -800, "src": "pin", "fault": null}
+{"ts": "2026-11-22T21:25:33.520", "event": "test_result", "axis": 0, "amp_mm": 690.0, "period_ms": 8000, "crest_mm": 51.75, "accept": 2304, "src": "pin", "delta_mm": 4.65, "pass": false}
+{"ts": "2026-11-22T21:25:33.521", "event": "summary", "path": "/Users/jochen/src/suspended-spheres/doc/bench/axis_test/2026-11-22-4ustep-cosine/summary_ax0_m4.csv", "n": 1}

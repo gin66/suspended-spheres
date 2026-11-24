@@ -15,6 +15,7 @@ esp32gui/host/build/
 webapp/node_modules/
 webapp/dist/
 *.report.json
+*.FCBak
 
 esp32gui/src/fly_image_data.h
 

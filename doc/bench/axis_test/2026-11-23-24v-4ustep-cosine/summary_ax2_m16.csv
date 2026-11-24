@@ -1,0 +1,2 @@
+axis,amp_mm,period_ms,crest_mm,accept,src,delta_mm,pass
+2,833,9000,50.10,2958,pin,-6.15,True

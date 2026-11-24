@@ -1,0 +1,5 @@
+{"ts": "2026-11-23T23:50:24.367", "event": "run", "axis": 1, "geom": {"name": "c50", "C": 50.0, "L": 1.7313, "ma": 300, "span": 130}, "micro": 4, "spm": 16.0, "mode": "spread", "settle": 10.0, "backoff_steps": 480, "pre_steps": 480, "home_wall": 301.2}
+{"ts": "2026-11-23T23:50:25.912", "event": "span_start", "axis": 1, "C": 50.0, "cap": 130}
+{"ts": "2026-11-23T23:50:25.912", "event": "home_start", "axis": 1, "cmd": "home 1 300 500 90 16000 10000 1 30 50", "direction": 1}
+{"ts": "2026-11-23T23:50:25.914", "event": "home_line", "axis": 1, "text": "home: rejected (busy, not ready, or axis running)"}
+{"ts": "2026-11-23T23:50:25.914", "event": "home_done", "axis": 1, "accept": null, "home_steps": null, "src": null, "fault": "home: rejected (busy, not ready, or axis running)"}

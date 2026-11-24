@@ -1,0 +1,17 @@
+{"ts": "2026-11-22T20:44:19.216", "event": "run", "axis": 2, "geom": {"name": "d40", "C": 126.0, "L": 1.8109, "ma": 300, "thr_mm": 10.0}, "spm4": 12.698412698412698, "spm16": 50.79365079365079, "amp_hi": 855.0, "span_cmd": 31, "home_cmd": "home 2 300 2000 90 64000 500 1 30 126", "cycles": 2}
+{"ts": "2026-11-22T20:44:22.023", "event": "initial_home_start", "axis": 2}
+{"ts": "2026-11-22T20:44:22.056", "event": "home_line", "axis": 2, "text": "home: tmc2@2 pre_down steps=762 settle=1056 cal=762..1016"}
+{"ts": "2026-11-22T20:44:22.465", "event": "home_line", "axis": 2, "text": "home: tmc2@2 start ma=300 hz=2000 sgthrs=90 thr=180 settle=1056 cal=762..1016 cap=102400 timeout=61200"}
+{"ts": "2026-11-22T20:44:22.966", "event": "home_line", "axis": 2, "text": "home: tmc2@2 t=500 travel=968 ma=300 sg=110 sg_ema=68 thr=180 sg_min=0 sg_max=130 sg_fail=1 pin=1 ev=0 sgs=1 diag=1"}
+{"ts": "2026-11-22T20:44:22.994", "event": "home_line", "axis": 2, "text": "home: tmc2@2 cal sg=0..110 mean=50 n=7 thr=26 sgthrs=13"}
+{"ts": "2026-11-22T20:44:23.030", "event": "home_line", "axis": 2, "text": "home: tmc2@2 accept t=565 travel=1098 pin=1 src=pin"}
+{"ts": "2026-11-22T20:44:23.031", "event": "home_line", "axis": 2, "text": "home: tmc2@2 accept-sg sg_read=27 sg_fail=1 sg_min=0 sg_max=130 sg_thr=26"}
+{"ts": "2026-11-22T20:44:23.041", "event": "home_line", "axis": 2, "text": "home: tmc2@2 diag->stop ms=2 steps=4 pin=1"}
+{"ts": "2026-11-22T20:44:23.854", "event": "home_line", "axis": 2, "text": "home: tmc2@2 ok home_steps=-1523"}
+{"ts": "2026-11-22T20:44:23.854", "event": "home_done", "axis": 2, "cmd": "home 2 300 2000 90 64000 500 1 30 126", "accept": 1098, "home_steps": -1523, "fault": null}
+{"ts": "2026-11-22T20:44:23.854", "event": "initial_home_ok", "axis": 2, "accept": 1098, "home_steps": -1523}
+{"ts": "2026-11-22T20:44:23.854", "event": "test_start", "axis": 2, "amp_mm": 200.0, "period_ms": 4000}
+{"ts": "2026-11-22T20:44:38.960", "event": "move_done", "axis": 2, "steps": -8577, "hz": 635, "accel": 2540, "status": "tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xFFFFF drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=32/0 auto=117/14 diag=0"}
+{"ts": "2026-11-22T20:44:38.961", "event": "sine_start", "axis": 2, "cmd": "sine 2 200 4000 252 1 2", "amp_mm": 200.0, "period_ms": 4000}
+{"ts": "2026-11-22T20:44:38.962", "event": "sine_line", "axis": 2, "text": "sine: span unset; no travel check"}
+{"ts": "2026-11-22T20:44:38.962", "event": "sine_line", "axis": 2, "text": "sine: ax=2 amp=200 mm period=4000 ms chunk=2000 us v_peak=314.20 mm/s a_peak=493.54 mm/s2 steps=4000 chunks"}
