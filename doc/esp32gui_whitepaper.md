@@ -314,6 +314,14 @@ joins a selected or stored network and retries without AP fallback; AP is an
 explicit upload mode. Actions that need a network are disabled with a reason.
 There is no language switch: labels are short and the log is English-only.
 
+With WiFi connected to a network and the HTTP service on, `/` serves the SD
+animation page in STA mode: the animation list, **STORE ANIMATION** and a
+DELETE action per file. `GET /api/animations` returns the JSON list;
+`POST /api/animations` uploads one `.hbp`; `POST /api/animations/delete`
+removes one file. With no admin hash set the page is open while the service is
+explicitly on; setting an admin requires Basic auth. The setup AP remains the
+initial network-setup path, not the only file-transfer path.
+
 Commissioning text uses the rules in `Fly_Micro4_addressing.md`. The panel
 is the master that sends ASK and ASSIGN. It stores the host map
 `(uuid, axis) → position`. The nodes still do not know the grid

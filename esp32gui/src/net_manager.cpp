@@ -593,6 +593,7 @@ String control_page(void) {
   p += csrf_input();
   p += "<input type=file name=file accept=.hbp> ";
   p += "<button>STORE ANIMATION</button></form>";
+  p += "<p><a href=/animations>SD ANIMATIONS</a></p>";
   p += "<form method=post action=/api/upgrade/all>";
   p += csrf_input();
   p += "<button>UPGRADE ALL OUTDATED</button></form>";
@@ -602,7 +603,48 @@ String control_page(void) {
   p += "<form method=post action=/api/github/install>";
   p += csrf_input();
   p += "<button>INSTALL GITHUB UPDATE</button></form>";
+  p += "<p><a href=/animations>SD ANIMATIONS</a></p>";
   p += "</body></html>";
+  return p;
+}
+
+String animations_page(void) {
+  int count = 0;
+  ui_animation_t items[UI_MAX_ANIMATIONS];
+  char status[64] = "";
+  animation_store_snapshot(&count, items, UI_MAX_ANIMATIONS, status,
+                           sizeof(status));
+  String p;
+  p += "<!doctype html><html><head><meta charset=utf-8><title>SD animations"
+       "</title><style>body{font-family:sans-serif;max-width:900px;margin:2em"
+       " auto}td,th{padding:.3em .8em;text-align:left}form{display:inline}"
+       "button{padding:.4em 1em}</style></head><body>";
+  p += "<h1>SD animations</h1><p>";
+  p += html_escape(status);
+  p += " &middot; ";
+  p += html_escape(s_ip);
+  p += "</p>";
+  p += "<form method=post enctype=multipart/form-data action=/api/animations>";
+  p += csrf_input();
+  p += "<input type=file name=file accept=.hbp> ";
+  p += "<button>STORE ANIMATION</button></form>";
+  p += "<p><a href=/api/animations>JSON list</a> &middot; <a href=/>refresh</a>"
+       "</p><table><tr><th>Name</th><th>Size</th><th>Duration</th><th></th>"
+       "</tr>";
+  for (int i = 0; i < count; ++i) {
+    p += "<tr><td>";
+    p += html_escape(items[i].name);
+    p += "</td><td>";
+    p += (unsigned long)items[i].size_bytes;
+    p += "</td><td>";
+    p += (unsigned long)items[i].duration_ms;
+    p += " ms</td><td><form method=post action=/api/animations/delete>";
+    p += csrf_input();
+    p += "<input type=hidden name=name value=\"";
+    p += html_escape(items[i].name);
+    p += "\"><button>DELETE</button></form></td></tr>";
+  }
+  p += "</table></body></html>";
   return p;
 }
 
@@ -615,8 +657,10 @@ void handle_root(void) {
   if (!admin_set()) {
     if (s_ap_up) {
       s_server.send(200, "text/html", setup_page());
+    } else if (s_service_on) {
+      s_server.send(200, "text/html", animations_page());
     } else {
-      send_error(409, "enable WiFi setup on the panel");
+      send_error(409, "HTTP service is off");
     }
     return;
   }
@@ -839,13 +883,95 @@ bool anim_name_ok(const char *name) {
   return n > 4 && strcasecmp(name + n - 4, ".hbp") == 0;
 }
 
+void handle_animations_page(void) {
+  if (admin_set() && !authorized()) {
+    send_unauthorized();
+    return;
+  }
+  if (!s_ap_up && !s_service_on) {
+    send_error(409, "HTTP service is off");
+    return;
+  }
+  s_server.send(200, "text/html", animations_page());
+}
+
+String json_escape(const char *s) {
+  String out;
+  for (const char *p = s; p != nullptr && *p != '\0'; ++p) {
+    switch (*p) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      default: out += *p; break;
+    }
+  }
+  return out;
+}
+
+void handle_anim_list(void) {
+  if (admin_set() && !authorized()) {
+    send_unauthorized();
+    return;
+  }
+  int count = 0;
+  ui_animation_t items[UI_MAX_ANIMATIONS];
+  char status[64] = "";
+  animation_store_snapshot(&count, items, UI_MAX_ANIMATIONS, status,
+                           sizeof(status));
+  String out = "{\"count\":";
+  out += count;
+  out += ",\"status\":\"";
+  out += json_escape(status);
+  out += "\",\"animations\":[";
+  for (int i = 0; i < count; ++i) {
+    if (i) out += ',';
+    out += "{\"name\":\"";
+    out += json_escape(items[i].name);
+    out += "\",\"size\":";
+    out += (unsigned long)items[i].size_bytes;
+    out += ",\"duration_ms\":";
+    out += (unsigned long)items[i].duration_ms;
+    out += ",\"valid\":";
+    out += items[i].valid ? "true" : "false";
+    out += '}';
+  }
+  out += "]}";
+  s_server.send(200, "application/json", out);
+}
+
+void handle_anim_delete(void) {
+  if (!csrf_ok()) {
+    send_error(422, "csrf");
+    return;
+  }
+  if (admin_set() && !authorized()) {
+    send_unauthorized();
+    return;
+  }
+  const String name = s_server.arg("name");
+  if (!anim_name_ok(name.c_str())) {
+    send_error(422, "bad animation name");
+    return;
+  }
+  char path[160];
+  std::snprintf(path, sizeof(path), "/sdcard/animations/%s", name.c_str());
+  if (std::remove(path) != 0) {
+    send_error(404, "cannot delete");
+    return;
+  }
+  animation_store_refresh();
+  s_server.sendHeader("Location", "/");
+  s_server.send(303, "text/plain", "");
+}
+
 void handle_anim_upload(void) {
   HTTPUpload &upload = s_server.upload();
   if (upload.status == UPLOAD_FILE_START) {
     if (!s_anim_started) {
       reset_anim_upload();
       s_anim_started = true;
-      s_anim_denied = !authorized();
+      s_anim_denied = admin_set() && !authorized();
       const char *name = upload.filename.c_str();
       const char *slash = strrchr(name, '/');
       if (slash != nullptr) name = slash + 1;
@@ -1010,8 +1136,11 @@ void register_handlers(void) {
   s_server.on("/api/github/install", HTTP_POST, handle_github_install);
   s_server.on("/api/update/panel", HTTP_POST, handle_upload_final, handle_upload);
   s_server.on("/api/images/fly", HTTP_POST, handle_upload_final, handle_upload);
+  s_server.on("/animations", HTTP_GET, handle_animations_page);
+  s_server.on("/api/animations", HTTP_GET, handle_anim_list);
   s_server.on("/api/animations", HTTP_POST, handle_anim_final,
               handle_anim_upload);
+  s_server.on("/api/animations/delete", HTTP_POST, handle_anim_delete);
 }
 
 bool apply_ap_key(const char *key) {
