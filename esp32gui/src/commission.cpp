@@ -28,6 +28,7 @@ enum : int {
   kTypeVersionReq = MC_TYPE_VERSION_REQ,
   kTypeVersionRsp = MC_TYPE_VERSION_RSP,
   kTypeHealth = MC_TYPE_HEALTH,
+  kTypeSpanReport = MC_TYPE_SPAN_REPORT,
 };
 
 constexpr uint32_t kAskPeriodMs = 5000u;
@@ -42,6 +43,11 @@ uint32_t s_last_ask_ms = 0;
 uint8_t s_cmd_seq = 0;
 int s_selected = 0;
 ss_commission_stats_t s_stats;
+bool s_span_pending = false;
+int s_span_pending_board = -1;
+uint8_t s_span_pending_axis = 0;
+uint8_t s_span_pending_status = 0;
+uint16_t s_span_pending_turns = 0;
 pc_vquery_t s_vquery;
 bool s_vquery_active = false;
 
@@ -363,9 +369,21 @@ void handle_miss(const ss_can_frame_t *frame) {
   }
   portEXIT_CRITICAL(&s_lock);
 
-  /* Queue a resend; the show task ignores it unless a show is playing and
-   * the window's sync has not gone out yet. */
+  /* Queue a resend only when a position this board actually owns is missing.
+   * A node with fewer than four motors reports its unused axes as missing;
+   * there is nothing to resend for those. */
   if (flags & 0x01u) {
+    uint8_t position[MC_AXES_PER_NODE];
+    if (!commission_positions_for_board(board_id, position)) return;
+    bool relevant = false;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+      if (position[i] == MC_POS_UNASSIGNED) continue;
+      if ((mask[i] & 0xFFu) != 0xFFu) {
+        relevant = true;
+        break;
+      }
+    }
+    if (!relevant) return;
     SS_LOGW("commission",
             "MISS board %d group=%u ctr=%u %02x %02x %02x %02x", board_id,
             (unsigned)group, (unsigned)counter, (unsigned)(mask[0] & 0xFF),
@@ -373,6 +391,38 @@ void handle_miss(const ss_can_frame_t *frame) {
             (unsigned)(mask[3] & 0xFF));
     show_player_miss_report(board_id, group, mask);
   }
+}
+
+void handle_span_report(const ss_can_frame_t *frame) {
+  const int board_id = mc_id_field((int)frame->id);
+  if (board_id < 0 || board_id >= SS_MAX_BOARDS || frame->len != 8) return;
+
+  mc_span_report_t report;
+  if (mc_unpack_span_report(frame->data, &report) != 0) return;
+
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&s_lock);
+  const int idx = find_board_locked(board_id);
+  if (idx >= 0) {
+    ss_node_t *node = &s_nodes[idx];
+    node->span_seen = true;
+    node->span_axis = report.axis;
+    node->span_status = report.status;
+    node->span_turns_x100 = report.turns_x100;
+    node->span_accept_steps = report.accept_steps;
+    node->last_span_ms = now;
+  }
+  s_span_pending = true;
+  s_span_pending_board = board_id;
+  s_span_pending_axis = report.axis;
+  s_span_pending_status = report.status;
+  s_span_pending_turns = report.turns_x100;
+  portEXIT_CRITICAL(&s_lock);
+
+  SS_LOGI("commission", "SPAN board %d axis %u turns %u.%02u status %u",
+          board_id, (unsigned)report.axis,
+          (unsigned)(report.turns_x100 / 100u),
+          (unsigned)(report.turns_x100 % 100u), (unsigned)report.status);
 }
 
 void handle_health(const ss_can_frame_t *frame) {
@@ -400,6 +450,7 @@ void handle_health(const ss_can_frame_t *frame) {
     node->ntc_bed_c = h.ntc_bed_c;
     node->health_valid = h.valid_mask;
     node->health_seq = h.seq;
+    node->homed_mask = h.homed_mask;
     portEXIT_CRITICAL(&s_lock);
 
     if (h.otpw_mask != old_otpw) {
@@ -518,17 +569,29 @@ bool commission_positions_for_board(int board_id, uint8_t position[4]) {
 }
 
 bool commission_any_fault(void) {
-  bool fault = false;
+  int faulted[SS_MAX_BOARDS];
+  int count = 0;
   portENTER_CRITICAL(&s_lock);
   for (int i = 0; i < s_count; ++i) {
     if (!s_nodes[i].used || !s_nodes[i].status_seen) continue;
+    if (s_nodes[i].board_id < 0) continue;
     if (s_nodes[i].state == MC_STATUS_FAULT || s_nodes[i].fault_flags != 0) {
-      fault = true;
-      break;
+      faulted[count++] = i;
     }
   }
   portEXIT_CRITICAL(&s_lock);
-  return fault;
+
+  for (int k = 0; k < count; ++k) {
+    ss_node_t node;
+    if (!commission_get_node(faulted[k], &node)) continue;
+    /* A known board with no assigned position cannot affect the show; its
+     * stale fault bits must not stop every other ball. */
+    if (node.assigned_positions == 0) continue;
+    SS_LOGW("commission", "fault board %d state %u flags 0x%02x",
+            node.board_id, (unsigned)node.state, (unsigned)node.fault_flags);
+    return true;
+  }
+  return false;
 }
 
 bool commission_all_stopped(void) {
@@ -608,6 +671,9 @@ void commission_on_frame(const ss_can_frame_t *frame, void *ctx) {
       break;
     case kTypeMiss:
       handle_miss(frame);
+      break;
+    case kTypeSpanReport:
+      handle_span_report(frame);
       break;
     case kTypeFault:
       SS_LOGW("commission", "fault frame id=0x%03lx board=%d",
@@ -796,14 +862,14 @@ bool commission_test_motor(const uint8_t uuid[8], uint8_t axis,
   ss_node_t node;
   if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
 
+  if (action == SS_MOTOR_HOME) {
+    return commission_home(uuid, axis, 0, 0);
+  }
+
   ss_can_frame_t f;
   std::memset(&f, 0, sizeof(f));
   f.len = 8;
-
-  if (action == SS_MOTOR_HOME) {
-    f.id = (uint32_t)mc_id_make(node.board_id, kTypeHome);
-    mc_pack_home((uint8_t)(1u << axis), f.data);
-  } else {
+  {
     mc_command_t cmd = {};
     cmd.action = (action == SS_MOTOR_STOP) ? MC_CMD_STOP
                  : (action == SS_MOTOR_UP) ? MC_CMD_UP
@@ -827,6 +893,122 @@ bool commission_test_motor(const uint8_t uuid[8], uint8_t axis,
             node.board_id, (unsigned)axis);
   }
   return ok;
+}
+
+bool commission_home(const uint8_t uuid[8], uint8_t axis,
+                     uint16_t max_turns, uint16_t backoff_mm) {
+  if (uuid == nullptr || axis >= SS_AXES_PER_BOARD) return false;
+  const int idx = commission_find_node(uuid);
+  if (idx < 0) return false;
+  ss_node_t node;
+  if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
+
+  mc_home_t home = {};
+  home.axis_mask = (uint8_t)(1u << axis);
+  home.mode = MC_HOME_MODE_NORMAL;
+  home.direction = 0;
+  home.max_turns = max_turns;
+  home.backoff_mm = backoff_mm;
+
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  f.id = (uint32_t)mc_id_make(node.board_id, kTypeHome);
+  if (mc_pack_home_ex(&home, f.data) != 0) return false;
+  const bool ok = can_transport_send(&f);
+  if (!ok) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "HOME board %d axis %u send failed", node.board_id,
+            (unsigned)axis);
+  } else {
+    SS_LOGI("commission", "HOME board %d axis %u turns %u backoff %u mm",
+            node.board_id, (unsigned)axis, (unsigned)max_turns,
+            (unsigned)backoff_mm);
+  }
+  return ok;
+}
+
+bool commission_move_to(const uint8_t uuid[8], uint8_t axis,
+                        uint16_t target_mm) {
+  if (uuid == nullptr || axis >= SS_AXES_PER_BOARD || target_mm == 0)
+    return false;
+  const int idx = commission_find_node(uuid);
+  if (idx < 0) return false;
+  ss_node_t node;
+  if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
+  if ((node.homed_mask & (uint8_t)(1u << axis)) == 0) {
+    SS_LOGW("commission", "MOVE_TO board %d axis %u not homed", node.board_id,
+            (unsigned)axis);
+    return false;
+  }
+
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  f.id = (uint32_t)mc_id_make(node.board_id, kTypeCommand);
+  mc_command_t cmd = {};
+  cmd.action = MC_CMD_MOVE_TO;
+  cmd.axis_mask = (uint8_t)(1u << axis);
+  cmd.distance_mm = target_mm;
+  cmd.seq = s_cmd_seq++;
+  mc_pack_command(&cmd, f.data);
+  const bool ok = can_transport_send(&f);
+  if (!ok) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "MOVE_TO board %d axis %u target %u send failed",
+            node.board_id, (unsigned)axis, (unsigned)target_mm);
+  } else {
+    SS_LOGI("commission", "MOVE_TO board %d axis %u target %u mm",
+            node.board_id, (unsigned)axis, (unsigned)target_mm);
+  }
+  return ok;
+}
+
+bool commission_measure_span(const uint8_t uuid[8], uint8_t axis,
+                             uint16_t max_turns) {
+  if (uuid == nullptr || axis >= SS_AXES_PER_BOARD) return false;
+  const int idx = commission_find_node(uuid);
+  if (idx < 0) return false;
+  ss_node_t node;
+  if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
+
+  mc_home_t home = {};
+  home.axis_mask = (uint8_t)(1u << axis);
+  home.mode = MC_HOME_MODE_SPAN;
+  home.direction = 0;
+  home.max_turns = max_turns == 0 ? 200 : max_turns;
+
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  f.id = (uint32_t)mc_id_make(node.board_id, kTypeHome);
+  if (mc_pack_home_ex(&home, f.data) != 0) return false;
+  const bool ok = can_transport_send(&f);
+  if (!ok) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "SPAN board %d axis %u send failed", node.board_id,
+            (unsigned)axis);
+  } else {
+    SS_LOGI("commission", "SPAN board %d axis %u cap %u", node.board_id,
+            (unsigned)axis, (unsigned)home.max_turns);
+  }
+  return ok;
+}
+
+bool commission_take_span_report(int *board_id, uint8_t *axis,
+                                 uint8_t *status, uint16_t *turns_x100) {
+  bool any = false;
+  portENTER_CRITICAL(&s_lock);
+  if (s_span_pending) {
+    any = true;
+    if (board_id != nullptr) *board_id = s_span_pending_board;
+    if (axis != nullptr) *axis = s_span_pending_axis;
+    if (status != nullptr) *status = s_span_pending_status;
+    if (turns_x100 != nullptr) *turns_x100 = s_span_pending_turns;
+    s_span_pending = false;
+  }
+  portEXIT_CRITICAL(&s_lock);
+  return any;
 }
 
 bool commission_stop_all(void) {

@@ -114,6 +114,12 @@ void add_node(ui_snapshot_t *s, int index, uint8_t tag, int board, bool online,
   std::snprintf(n->sw_version, sizeof(n->sw_version), "%s",
                 (board == 3) ? "1.1.0-dirty" : "1.1.0");
   n->assigned_positions = 3;
+  {
+    n->span_seen = true;
+    n->span_axis = 1;
+    n->span_status = 0;
+    n->span_turns_x100 = 3684;
+  }
   n->current_build = 1794839000u;
   n->version_flags = 0;
   n->version_age_ms = 300u;

@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "release_gate.h"
 
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -44,10 +45,31 @@ const lv_color_t C_WARN = lv_color_hex(0xF1C40F);
 const lv_color_t C_ERR = lv_color_hex(0xE74C3C);
 const lv_color_t C_OFF = lv_color_hex(0x2A2F38);
 
+/* set_label_text() invalidates the widget even when the text is identical.
+ * The 500 ms snapshot sets dozens of labels; without this guard every refresh
+ * repaints most of the visible screen. */
+void set_label_text(lv_obj_t *obj, const char *text) {
+  if (obj == nullptr || text == nullptr) return;
+  const char *old = lv_label_get_text(obj);
+  if (old != nullptr && std::strcmp(old, text) == 0) return;
+  lv_label_set_text(obj, text);
+}
+
+void set_label_text_fmt(lv_obj_t *obj, const char *fmt, ...) {
+  if (obj == nullptr || fmt == nullptr) return;
+  char buf[512];
+  va_list ap;
+  va_start(ap, fmt);
+  std::vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  set_label_text(obj, buf);
+}
+
 ui_actions_t s_actions;
 ui_snapshot_t *s_snap = nullptr;
 lv_obj_t *s_screens[UI_SCREEN_COUNT];
 lv_obj_t *s_nav;
+int s_nav_section = -1;
 lv_obj_t *s_link_label;
 int s_screen = UI_SCREEN_SHOW;
 int s_selected_axis = 0;
@@ -93,18 +115,32 @@ lv_obj_t *s_update_bar;
 lv_obj_t *s_update_dismiss;
 bool s_playlist_flags[UI_MAX_ANIMATIONS];
 
+/* Prominent block for PLAY without a homed motor. */
+lv_obj_t *s_home_overlay;
+lv_obj_t *s_home_msg;
+
 /* Animations screen */
 lv_obj_t *s_anim_list;
 lv_obj_t *s_anim_summary;
 lv_obj_t *s_anim_status;
 uint32_t s_anim_shown_hash = 0;
 
-/* Grid screen */
+/* Grid screen.  The cells are a read-only layout view; position selection
+ * belongs on the Align Motors screen. */
 lv_obj_t *s_grid_summary;
+lv_obj_t *s_grid_canvas;
+lv_draw_buf_t *s_grid_draw_buf;
+uint32_t s_grid_canvas_hash;
+lv_color_t s_grid_canvas_bg[UI_MAX_POSITIONS];
+bool s_grid_canvas_assigned[UI_MAX_POSITIONS];
+bool s_grid_canvas_valid[UI_MAX_POSITIONS];
+int s_grid_canvas_cols = 0;
+int s_grid_canvas_rows = 0;
 lv_obj_t *s_grid_cells[UI_MAX_POSITIONS];
+lv_color_t s_grid_cell_bg[UI_MAX_POSITIONS];
+bool s_grid_cell_bg_valid[UI_MAX_POSITIONS];
 int s_grid_cols = 0;
 int s_grid_rows = 0;
-int s_grid_selected = -1;
 
 /* Nodes screen */
 lv_obj_t *s_nodes_list;
@@ -119,9 +155,29 @@ lv_obj_t *s_motor_axis_btn[4];
 lv_obj_t *s_motor_result;
 lv_obj_t *s_motor_assign_pos;
 lv_obj_t *s_motor_grid;
+lv_obj_t *s_motor_canvas;
+lv_draw_buf_t *s_motor_draw_buf;
+uint32_t s_motor_canvas_hash;
+lv_color_t s_motor_canvas_bg[UI_MAX_POSITIONS];
+bool s_motor_canvas_assigned[UI_MAX_POSITIONS];
+bool s_motor_canvas_valid[UI_MAX_POSITIONS];
+int s_motor_canvas_selected = -1;
+int s_motor_canvas_cols = 0;
+int s_motor_canvas_rows = 0;
 lv_obj_t *s_motor_cells[UI_MAX_POSITIONS];
+lv_color_t s_motor_cell_bg[UI_MAX_POSITIONS];
+bool s_motor_cell_bg_valid[UI_MAX_POSITIONS];
+int s_motor_cell_border[UI_MAX_POSITIONS];
 int s_motor_cols = 0;
 int s_motor_rows = 0;
+lv_color_t s_motor_axis_bg[4];
+int s_motor_axis_border[4];
+bool s_motor_axis_valid[4];
+
+/* Press-and-hold jog.  The press starts one long finite move; release sends
+ * STOP, so the move runs while the finger stays down. */
+int s_jog_dir = 0;
+int s_jog_axis = 0;
 
 /* Config screen */
 lv_obj_t *s_cfg_cols;
@@ -236,7 +292,7 @@ lv_obj_t *s_diag_radio;
 lv_obj_t *make_label(lv_obj_t *parent, const char *text, const lv_font_t *font,
                      lv_color_t color) {
   lv_obj_t *l = lv_label_create(parent);
-  lv_label_set_text(l, text != nullptr ? text : "");
+  set_label_text(l, text != nullptr ? text : "");
   lv_obj_set_style_text_font(l, font, 0);
   lv_obj_set_style_text_color(l, color, 0);
   lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
@@ -274,7 +330,7 @@ lv_obj_t *make_button(lv_obj_t *parent, const char *text, int w, int h,
   lv_obj_set_style_border_color(b, C_LINE, LV_STATE_DISABLED);
   lv_obj_set_style_opa(b, LV_OPA_70, LV_STATE_DISABLED);
   lv_obj_t *l = lv_label_create(b);
-  lv_label_set_text(l, text);
+  set_label_text(l, text);
   lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
   lv_obj_set_style_text_color(l, C_TEXT, 0);
   lv_obj_center(l);
@@ -291,6 +347,12 @@ lv_obj_t *make_kv(lv_obj_t *parent, const char *key, int y) {
 }
 
 void set_hidden(lv_obj_t *obj, bool hidden) {
+  if (obj == nullptr) return;
+  /* lv_obj_add_flag(HIDDEN) invalidates the object even when the flag is
+   * already set.  The snapshot calls this every 500 ms for the large
+   * playlist/library panels, so an unconditional call repainted most of the
+   * screen. */
+  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN) == hidden) return;
   if (hidden) {
     lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
   } else {
@@ -306,23 +368,32 @@ void nav_job(void *arg) {
 
 void on_tab(lv_event_t *e) {
   const int index = (int)(intptr_t)lv_event_get_user_data(e);
-  lv_async_call(nav_job, (void *)(intptr_t)index);
+  /* The rail tabs live in s_nav, which ui_show_screen() deletes.  Switching
+   * screen from inside their event is unsafe, so those stay deferred.  Every
+   * other caller (back chevron, hub row) is in the screen content and can
+   * switch immediately: that removes the async delay on the way back. */
+  bool in_nav = false;
+  lv_obj_t *obj = static_cast<lv_obj_t *>(lv_event_get_target(e));
+  for (lv_obj_t *p = obj; p != nullptr; p = lv_obj_get_parent(p)) {
+    if (p == s_nav) {
+      in_nav = true;
+      break;
+    }
+  }
+  if (in_nav) {
+    lv_async_call(nav_job, (void *)(intptr_t)index);
+  } else {
+    ui_show_screen(index);
+  }
 }
 
 /* Every detail screen carries the same back target as its section rail icon.
  * The chevron is the second way home, so a sub-screen is never a dead end. */
 void make_back_button(lv_obj_t *head, int target) {
-  lv_obj_t *b = make_button(head, LV_SYMBOL_LEFT, 32, 32, on_tab,
+  lv_obj_t *b = make_button(head, LV_SYMBOL_LEFT, 40, 40, on_tab,
                             (void *)(intptr_t)target);
   lv_obj_set_pos(b, 0, 0);
-  lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_14, 0);
-}
-
-void on_grid_cell(lv_event_t *e) {
-  const int pos = (int)(intptr_t)lv_event_get_user_data(e);
-  s_grid_selected = pos;
-  s_assign_position = pos;
-  if (s_actions.grid_select != nullptr) s_actions.grid_select(pos);
+  lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_16, 0);
 }
 
 void on_node_row(lv_event_t *e) {
@@ -343,6 +414,28 @@ void on_motor(lv_event_t *e) {
   }
 }
 
+void on_jog(lv_event_t *e) {
+  const int dir = (int)(intptr_t)lv_event_get_user_data(e);
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (s_actions.motor_action == nullptr) return;
+
+  if (code == LV_EVENT_PRESSED) {
+    /* The action is a long finite move at the configured speed.  It runs
+     * while the finger stays down and the release below stops it with the
+     * normal deceleration, so it does not stutter by restarting the ramp. */
+    s_jog_dir = dir;
+    s_jog_axis = s_selected_axis;
+    s_actions.motor_action(dir, s_jog_axis);
+    return;
+  }
+  if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    if (s_jog_dir == dir) {
+      s_actions.motor_action(3, s_jog_axis);
+      s_jog_dir = 0;
+    }
+  }
+}
+
 void on_assign(lv_event_t *e) {
   (void)e;
   if (s_actions.assign_position != nullptr) {
@@ -359,6 +452,35 @@ void on_unassign(lv_event_t *e) {
 
 void on_motor_pos(lv_event_t *e) {
   s_assign_position = (int)(intptr_t)lv_event_get_user_data(e);
+  ui_update(s_snap);
+}
+
+void on_motor_canvas(lv_event_t *e) {
+  if (s_snap == nullptr || s_motor_canvas == nullptr) return;
+  lv_indev_t *indev = lv_indev_active();
+  if (indev == nullptr) return;
+  lv_point_t p;
+  lv_indev_get_point(indev, &p);
+  lv_area_t area;
+  lv_obj_get_coords(s_motor_canvas, &area);
+  const int cols = s_snap->grid_cols;
+  const int rows = s_snap->grid_rows;
+  if (cols < 1 || rows < 1) return;
+  const int gap = 3, cw = 36, ch = 26;
+  const int gw = cols * cw + (cols - 1) * gap;
+  const int x0 = (404 - gw) / 2;
+  int relx = p.x - area.x1 - x0;
+  int rely = p.y - area.y1;
+  if (relx < 0 || rely < 0) return;
+  const int c = relx / (cw + gap);
+  const int r = rely / (ch + gap);
+  if (c >= cols || r >= rows) return;
+  relx -= c * (cw + gap);
+  rely -= r * (ch + gap);
+  if (relx >= cw || rely >= ch) return;
+  const int pos = r * cols + c;
+  if (pos >= cols * rows || pos >= UI_MAX_POSITIONS) return;
+  s_assign_position = pos;
   ui_update(s_snap);
 }
 
@@ -428,6 +550,11 @@ void on_drum_plus(lv_event_t *e) {
   uint16_t v = s_snap->drum_circumference_0p1mm;
   if (v == 0) v = 1240;
   if (v < 3990) s_actions.config_drum((uint16_t)(v + 10));
+}
+
+void on_drum_preset(lv_event_t *e) {
+  const uint16_t circ = (uint16_t)(intptr_t)lv_event_get_user_data(e);
+  if (s_actions.config_drum != nullptr) s_actions.config_drum(circ);
 }
 
 void on_drop_minus(lv_event_t *e) {
@@ -563,18 +690,18 @@ void can_refresh_rows(void) {
     const ui_can_entry_t *e = &s_snap->can_entries[idx];
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%03lx", (unsigned long)e->identifier);
-    lv_label_set_text(id, buf);
+    set_label_text(id, buf);
     std::snprintf(buf, sizeof(buf), "%u", (unsigned)e->type);
-    lv_label_set_text(type, buf);
+    set_label_text(type, buf);
     std::snprintf(buf, sizeof(buf), "%lu", (unsigned long)e->frame_count);
-    lv_label_set_text(cnt, buf);
+    set_label_text(cnt, buf);
     size_t dp = 0;
     for (int b = 0; b < e->data_len && b < 8; ++b) {
       dp += (size_t)std::snprintf(buf + dp, sizeof(buf) - dp, "%s%02x",
                                   b ? " " : "", e->data[b]);
     }
     buf[dp] = '\0';
-    lv_label_set_text(data, buf);
+    set_label_text(data, buf);
 
     lv_obj_clear_flag(id, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(type, LV_OBJ_FLAG_HIDDEN);
@@ -883,7 +1010,7 @@ void wifi_build_keypad(void) {
 void wifi_open_modal(int target) {
   if (s_wifi_modal == nullptr) return;
   s_wifi_modal_target = target;
-  lv_label_set_text(s_wifi_modal_title,
+  set_label_text(s_wifi_modal_title,
                     target == 0 ? "WiFi password"
                                 : (target == 1 ? "Admin password"
                                                : "AP password"));
@@ -900,7 +1027,7 @@ void wifi_open_modal(int target) {
     set_hidden(s_wifi_modal_show_btn, target == 2);
     lv_obj_t *l = lv_obj_get_child(s_wifi_modal_show_btn, 0);
     if (l != nullptr)
-      lv_label_set_text(l, s_wifi_modal_show ? "HIDE" : "SHOW");
+      set_label_text(l, s_wifi_modal_show ? "HIDE" : "SHOW");
   }
   wifi_build_keypad();
   lv_obj_clear_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
@@ -922,7 +1049,7 @@ void on_wifi_modal_show(lv_event_t *e) {
   s_wifi_modal_show = !s_wifi_modal_show;
   lv_textarea_set_password_mode(s_wifi_modal_ta, !s_wifi_modal_show);
   lv_obj_t *l = lv_obj_get_child(s_wifi_modal_show_btn, 0);
-  if (l != nullptr) lv_label_set_text(l, s_wifi_modal_show ? "HIDE" : "SHOW");
+  if (l != nullptr) set_label_text(l, s_wifi_modal_show ? "HIDE" : "SHOW");
 }
 
 void on_wifi_modal_done(lv_event_t *e) {
@@ -1171,6 +1298,42 @@ lv_obj_t *make_screen(void) {
   return s;
 }
 
+void on_home_dismiss(lv_event_t *e) {
+  (void)e;
+  if (s_actions.home_warning_dismiss != nullptr)
+    s_actions.home_warning_dismiss();
+  set_hidden(s_home_overlay, true);
+}
+
+void build_home_overlay(void) {
+  s_home_overlay = lv_obj_create(lv_screen_active());
+  lv_obj_remove_style_all(s_home_overlay);
+  lv_obj_set_pos(s_home_overlay, 0, 0);
+  lv_obj_set_size(s_home_overlay, kWidth, kHeight);
+  lv_obj_set_style_bg_color(s_home_overlay, C_BG, 0);
+  lv_obj_set_style_bg_opa(s_home_overlay, LV_OPA_90, 0);
+  lv_obj_clear_flag(s_home_overlay, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(s_home_overlay, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(s_home_overlay, LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_t *card = make_panel(s_home_overlay, 100, 110, 600, 260);
+  lv_obj_set_style_border_width(card, 3, 0);
+  lv_obj_set_style_border_color(card, C_ERR, 0);
+  lv_obj_t *title = make_label(card, "HOME REQUIRED", &lv_font_montserrat_28,
+                               C_ERR);
+  lv_obj_set_width(title, 552);
+  lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(title, 0, 0);
+  s_home_msg = make_label(card, "", &lv_font_montserrat_16, C_TEXT);
+  lv_obj_set_width(s_home_msg, 552);
+  lv_label_set_long_mode(s_home_msg, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(s_home_msg, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_home_msg, 0, 54);
+  lv_obj_t *dismiss = make_button(card, "DISMISS", 180, 48, on_home_dismiss,
+                                  nullptr);
+  lv_obj_set_pos(dismiss, 186, 176);
+}
+
 void build_update_overlay(void) {
   s_update_overlay = lv_obj_create(lv_screen_active());
   lv_obj_remove_style_all(s_update_overlay);
@@ -1411,7 +1574,7 @@ void build_grid(void) {
   lv_obj_set_pos(title, 44, 0);
   s_grid_summary = make_label(head, "", &lv_font_montserrat_14, C_MUTED);
   lv_obj_set_pos(s_grid_summary, 150, 8);
-  lv_obj_t *hint = make_label(head, "row 0 = back, column 0 = left",
+  lv_obj_t *hint = make_label(head, "read-only; row 0 = back, column 0 = left",
                               &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -1420,6 +1583,19 @@ void build_grid(void) {
   lv_obj_set_pos(body, 12, 72);
   lv_obj_set_size(body, 688, 372);
   lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
+  s_grid_canvas = lv_canvas_create(body);
+  s_grid_draw_buf =
+      lv_draw_buf_create(688, 372, LV_COLOR_FORMAT_RGB565, 0);
+  if (s_grid_draw_buf != nullptr) {
+    lv_canvas_set_draw_buf(s_grid_canvas, s_grid_draw_buf);
+    lv_obj_set_pos(s_grid_canvas, 0, 0);
+    lv_obj_set_size(s_grid_canvas, 688, 372);
+    lv_obj_clear_flag(s_grid_canvas, LV_OBJ_FLAG_SCROLLABLE);
+  } else {
+    lv_obj_delete(s_grid_canvas);
+    s_grid_canvas = nullptr;
+  }
+  s_grid_canvas_hash = 0;
   s_grid_cols = 0;
   s_grid_rows = 0;
 }
@@ -1430,6 +1606,11 @@ void rebuild_grid(int cols, int rows) {
   s_grid_rows = rows;
 
   lv_obj_t *body = lv_obj_get_child(s_screens[UI_SCREEN_GRID], 1);
+  if (s_grid_canvas != nullptr) {
+    /* The canvas is the only child; keep it and redraw the cells. */
+    s_grid_canvas_hash = 0;
+    return;
+  }
   lv_obj_clean(body);
 
   if (cols < 1 || rows < 1) return;
@@ -1441,24 +1622,225 @@ void rebuild_grid(int cols, int rows) {
   const int x0 = (688 - gw) / 2;
   const int y0 = (372 - gh) / 2;
 
-  for (int i = 0; i < UI_MAX_POSITIONS; ++i) s_grid_cells[i] = nullptr;
+  for (int i = 0; i < UI_MAX_POSITIONS; ++i) {
+    s_grid_cells[i] = nullptr;
+    s_grid_cell_bg_valid[i] = false;
+  }
   const int cap = cols * rows;
   for (int r = 0; r < rows; ++r) {
     for (int c = 0; c < cols; ++c) {
       const int pos = r * cols + c;
       if (pos >= cap) continue;
-      lv_obj_t *cell = make_button(body, "", cw, ch, on_grid_cell,
-                                   (void *)(intptr_t)pos);
+      /* A plain object, not a button: the layout view must not react to taps
+       * or steal touch from the back chevron. */
+      lv_obj_t *cell = lv_obj_create(body);
       lv_obj_set_pos(cell, x0 + c * (cw + gap), y0 + r * (ch + gap));
+      lv_obj_set_size(cell, cw, ch);
       lv_obj_set_style_radius(cell, 4, 0);
       lv_obj_set_style_bg_color(cell, C_OFF, 0);
-      lv_obj_t *l = lv_obj_get_child(cell, 0);
-      lv_label_set_text_fmt(l, "%d", pos);
+      lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
+      lv_obj_set_style_border_width(cell, 1, 0);
+      lv_obj_set_style_border_color(cell, C_LINE, 0);
+      lv_obj_set_style_pad_all(cell, 0, 0);
+      lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_t *l = lv_label_create(cell);
+      set_label_text_fmt(l, "%d", pos);
       lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
       lv_obj_set_style_text_color(l, C_MUTED, 0);
+      lv_obj_center(l);
       s_grid_cells[pos] = cell;
     }
   }
+}
+
+void grid_cell_appearance(int i, lv_color_t *bg, bool *assigned) {
+  const ui_cell_t *c = &s_snap->cells[i];
+  *assigned = c->assigned;
+  lv_color_t color = c->assigned ? C_OK : C_OFF;
+  const ui_node_t *n = nullptr;
+  if (c->node_index >= 0 && c->node_index < s_snap->node_count) {
+    n = &s_snap->nodes[c->node_index];
+  }
+  const bool has_fault = n != nullptr && n->status_seen && n->fault_flags != 0;
+  if (has_fault) color = C_ERR;
+  if (n != nullptr && n->health_seen && n->health_age_ms <= 3000u &&
+      (n->health_valid & UI_HEALTH_VALID_DRV_STATUS) != 0) {
+    if (n->ot_mask != 0)
+      color = C_ERR;
+    else if (n->otpw_mask != 0 && !has_fault)
+      color = C_WARN;
+  }
+  *bg = color;
+}
+
+void draw_grid_cell(lv_layer_t *layer, int pos, int cols, int rows,
+                    lv_color_t bg, bool assigned) {
+  const int gap = 4;
+  const int cw = (660 - (cols - 1) * gap) / cols;
+  const int ch = (344 - (rows - 1) * gap) / rows;
+  const int gw = cols * cw + (cols - 1) * gap;
+  const int gh = rows * ch + (rows - 1) * gap;
+  const int x0 = (688 - gw) / 2;
+  const int y0 = (372 - gh) / 2;
+  const int r = pos / cols;
+  const int c = pos % cols;
+  const int x = x0 + c * (cw + gap);
+  const int y = y0 + r * (ch + gap);
+  lv_area_t area = {x, y, x + cw - 1, y + ch - 1};
+
+  lv_draw_rect_dsc_t clear;
+  lv_draw_rect_dsc_init(&clear);
+  clear.bg_color = C_BG;
+  clear.bg_opa = LV_OPA_COVER;
+  lv_draw_rect(layer, &clear, &area);
+
+  lv_draw_rect_dsc_t rd;
+  lv_draw_rect_dsc_init(&rd);
+  rd.bg_color = bg;
+  rd.bg_opa = LV_OPA_COVER;
+  rd.radius = 4;
+  rd.border_width = 1;
+  rd.border_color = C_LINE;
+  rd.border_opa = LV_OPA_COVER;
+  lv_draw_rect(layer, &rd, &area);
+
+  char num[8];
+  std::snprintf(num, sizeof(num), "%d", pos);
+  lv_draw_label_dsc_t td;
+  lv_draw_label_dsc_init(&td);
+  td.text = num;
+  td.text_local = 1;
+  td.font = &lv_font_montserrat_12;
+  td.color = assigned ? C_BG : C_MUTED;
+  td.align = LV_TEXT_ALIGN_CENTER;
+  td.ofs_y = (ch - lv_font_get_line_height(&lv_font_montserrat_12)) / 2;
+  lv_draw_label(layer, &td, &area);
+}
+
+void draw_motor_cell(lv_layer_t *layer, int pos, int cols, int rows,
+                     bool assigned, bool selected) {
+  const int gap = 3, cw = 36, ch = 26;
+  const int gw = cols * cw + (cols - 1) * gap;
+  const int x0 = (404 - gw) / 2;
+  const int r = pos / cols;
+  const int c = pos % cols;
+  const int x = x0 + c * (cw + gap);
+  const int y = r * (ch + gap);
+  lv_area_t area = {x, y, x + cw - 1, y + ch - 1};
+
+  lv_draw_rect_dsc_t clear;
+  lv_draw_rect_dsc_init(&clear);
+  clear.bg_color = C_BG;
+  clear.bg_opa = LV_OPA_COVER;
+  lv_draw_rect(layer, &clear, &area);
+
+  lv_draw_rect_dsc_t rd;
+  lv_draw_rect_dsc_init(&rd);
+  rd.bg_color = assigned ? C_OK : C_OFF;
+  rd.bg_opa = LV_OPA_COVER;
+  rd.radius = 3;
+  rd.border_width = selected ? 2 : 1;
+  rd.border_color = selected ? C_ACCENT : C_LINE;
+  rd.border_opa = LV_OPA_COVER;
+  lv_draw_rect(layer, &rd, &area);
+
+  char num[8];
+  std::snprintf(num, sizeof(num), "%d", pos);
+  lv_draw_label_dsc_t td;
+  lv_draw_label_dsc_init(&td);
+  td.text = num;
+  td.text_local = 1;
+  td.font = &lv_font_montserrat_12;
+  td.color = assigned ? C_BG : C_TEXT;
+  td.align = LV_TEXT_ALIGN_CENTER;
+  td.ofs_y = (ch - lv_font_get_line_height(&lv_font_montserrat_12)) / 2;
+  lv_draw_label(layer, &td, &area);
+}
+
+void draw_grid_canvas(void) {
+  if (s_grid_canvas == nullptr || s_snap == nullptr) return;
+  const int cols = s_snap->grid_cols;
+  const int rows = s_snap->grid_rows;
+  if (cols < 1 || rows < 1 || cols > UI_GRID_MAX_COLS ||
+      rows > UI_GRID_MAX_ROWS) {
+    return;
+  }
+  const int cap = cols * rows;
+  const bool full = cols != s_grid_canvas_cols ||
+                    rows != s_grid_canvas_rows ||
+                    !s_grid_canvas_valid[0];
+  if (full) {
+    s_grid_canvas_cols = cols;
+    s_grid_canvas_rows = rows;
+    lv_canvas_fill_bg(s_grid_canvas, C_BG, LV_OPA_COVER);
+    for (int i = 0; i < UI_MAX_POSITIONS; ++i) s_grid_canvas_valid[i] = false;
+  }
+
+  lv_layer_t layer;
+  bool layer_ready = false;
+  for (int i = 0; i < cap && i < UI_MAX_POSITIONS; ++i) {
+    lv_color_t bg;
+    bool assigned = false;
+    grid_cell_appearance(i, &bg, &assigned);
+    const bool changed =
+        full || !s_grid_canvas_valid[i] ||
+        !lv_color_eq(s_grid_canvas_bg[i], bg) ||
+        s_grid_canvas_assigned[i] != assigned;
+    if (!changed) continue;
+    if (!layer_ready) {
+      lv_canvas_init_layer(s_grid_canvas, &layer);
+      layer_ready = true;
+    }
+    s_grid_canvas_bg[i] = bg;
+    s_grid_canvas_assigned[i] = assigned;
+    s_grid_canvas_valid[i] = true;
+    draw_grid_cell(&layer, i, cols, rows, bg, assigned);
+  }
+  if (!layer_ready) return;
+  lv_canvas_finish_layer(s_grid_canvas, &layer);
+  lv_obj_invalidate(s_grid_canvas);
+}
+
+void draw_motor_canvas(void) {
+  if (s_motor_canvas == nullptr || s_snap == nullptr) return;
+  const int cols = s_snap->grid_cols;
+  const int rows = s_snap->grid_rows;
+  if (cols < 1 || rows < 1) return;
+  const int cap = cols * rows;
+  const bool full = cols != s_motor_canvas_cols ||
+                    rows != s_motor_canvas_rows ||
+                    !s_motor_canvas_valid[0];
+  if (full) {
+    s_motor_canvas_cols = cols;
+    s_motor_canvas_rows = rows;
+    lv_canvas_fill_bg(s_motor_canvas, C_BG, LV_OPA_COVER);
+    for (int i = 0; i < UI_MAX_POSITIONS; ++i) s_motor_canvas_valid[i] = false;
+    s_motor_canvas_selected = -1;
+  }
+
+  lv_layer_t layer;
+  bool layer_ready = false;
+  for (int i = 0; i < cap && i < UI_MAX_POSITIONS; ++i) {
+    const bool assigned = s_snap->cells[i].assigned;
+    const bool selected = (i == s_assign_position);
+    const bool was_selected = (i == s_motor_canvas_selected);
+    const bool changed = full || !s_motor_canvas_valid[i] ||
+                         s_motor_canvas_assigned[i] != assigned ||
+                         selected != was_selected;
+    if (!changed) continue;
+    if (!layer_ready) {
+      lv_canvas_init_layer(s_motor_canvas, &layer);
+      layer_ready = true;
+    }
+    s_motor_canvas_assigned[i] = assigned;
+    s_motor_canvas_valid[i] = true;
+    draw_motor_cell(&layer, i, cols, rows, assigned, selected);
+  }
+  s_motor_canvas_selected = s_assign_position;
+  if (!layer_ready) return;
+  lv_canvas_finish_layer(s_motor_canvas, &layer);
+  lv_obj_invalidate(s_motor_canvas);
 }
 
 void build_nodes(void) {
@@ -1497,11 +1879,11 @@ void build_motor(void) {
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   s_motor_node = make_label(head, "no board", &lv_font_montserrat_14, C_TEXT);
-  lv_obj_set_pos(s_motor_node, 12, 34);
+  lv_obj_set_pos(s_motor_node, 56, 34);
   s_motor_flash = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_motor_flash, 200, 36);
+  lv_obj_set_pos(s_motor_flash, 220, 36);
   s_motor_board = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_motor_board, 440, 36);
+  lv_obj_set_pos(s_motor_board, 450, 36);
   lv_obj_t *prev = make_button(head, "<", 36, 36, on_node_prev, nullptr);
   lv_obj_set_pos(prev, 580, 8);
   lv_obj_t *next = make_button(head, ">", 36, 36, on_node_next, nullptr);
@@ -1520,14 +1902,22 @@ void build_motor(void) {
 
   lv_obj_t *jog = make_panel(s, 356, 80, 344, 112);
   make_label(jog, "JOG / HOME", &lv_font_montserrat_14, C_MUTED);
-  lv_obj_t *home = make_button(jog, "HOME", 72, 46, on_motor, (void *)0);
+  lv_obj_t *home = make_button(jog, "HOME", 60, 46, on_motor, (void *)0);
   lv_obj_set_pos(home, 8, 42);
-  lv_obj_t *up = make_button(jog, "UP", 72, 46, on_motor, (void *)1);
-  lv_obj_set_pos(up, 86, 42);
-  lv_obj_t *down = make_button(jog, "DOWN", 72, 46, on_motor, (void *)2);
-  lv_obj_set_pos(down, 164, 42);
-  lv_obj_t *stop = make_button(jog, "STOP", 72, 46, on_motor, (void *)3);
-  lv_obj_set_pos(stop, 242, 42);
+  lv_obj_t *span = make_button(jog, "HOME x2", 76, 46, on_motor, (void *)4);
+  lv_obj_set_pos(span, 72, 42);
+  lv_obj_t *fwd = make_button(jog, "FWD", 56, 46, nullptr, nullptr);
+  lv_obj_set_pos(fwd, 152, 42);
+  lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_PRESSED, (void *)1);
+  lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_RELEASED, (void *)1);
+  lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_PRESS_LOST, (void *)1);
+  lv_obj_t *back = make_button(jog, "BACK", 60, 46, nullptr, nullptr);
+  lv_obj_set_pos(back, 212, 42);
+  lv_obj_add_event_cb(back, on_jog, LV_EVENT_PRESSED, (void *)2);
+  lv_obj_add_event_cb(back, on_jog, LV_EVENT_RELEASED, (void *)2);
+  lv_obj_add_event_cb(back, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
+  lv_obj_t *stop = make_button(jog, "STOP", 56, 46, on_motor, (void *)3);
+  lv_obj_set_pos(stop, 276, 42);
 
   lv_obj_t *assign = make_panel(s, 12, 200, 688, 244);
   make_label(assign, "ASSIGN TO GRID POSITION", &lv_font_montserrat_14, C_MUTED);
@@ -1544,6 +1934,22 @@ void build_motor(void) {
   lv_obj_set_scroll_dir(grid, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_ACTIVE);
   s_motor_grid = grid;
+  s_motor_canvas = lv_canvas_create(grid);
+  s_motor_draw_buf =
+      lv_draw_buf_create(404, 345, LV_COLOR_FORMAT_RGB565, 0);
+  if (s_motor_draw_buf != nullptr) {
+    lv_canvas_set_draw_buf(s_motor_canvas, s_motor_draw_buf);
+    lv_obj_set_pos(s_motor_canvas, 0, 0);
+    lv_obj_set_size(s_motor_canvas, 404, 345);
+    lv_obj_clear_flag(s_motor_canvas, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_motor_canvas, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_motor_canvas, on_motor_canvas, LV_EVENT_CLICKED,
+                        nullptr);
+  } else {
+    lv_obj_delete(s_motor_canvas);
+    s_motor_canvas = nullptr;
+  }
+  s_motor_canvas_hash = 0;
   s_motor_cols = 0;
   s_motor_rows = 0;
   add_scroll_buttons(assign, grid, 0, 196, 52, 24, 8, false);
@@ -1558,10 +1964,10 @@ void build_motor(void) {
   lv_label_set_long_mode(s_motor_result, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_motor_result, 236);
   lv_obj_t *set = make_button(assign, "ASSIGN", 236, 40, on_assign, nullptr);
-  lv_obj_set_pos(set, 420, 128);
+  lv_obj_set_pos(set, 420, 140);
   lv_obj_t *unset = make_button(assign, "UNASSIGN", 236, 40, on_unassign,
                                 nullptr);
-  lv_obj_set_pos(unset, 420, 176);
+  lv_obj_set_pos(unset, 420, 188);
 }
 
 void rebuild_motor_grid(int cols, int rows) {
@@ -1569,8 +1975,15 @@ void rebuild_motor_grid(int cols, int rows) {
   s_motor_cols = cols;
   s_motor_rows = rows;
 
+  if (s_motor_canvas != nullptr) {
+    s_motor_canvas_hash = 0;
+    return;
+  }
   lv_obj_clean(s_motor_grid);
-  for (int i = 0; i < UI_MAX_POSITIONS; ++i) s_motor_cells[i] = nullptr;
+  for (int i = 0; i < UI_MAX_POSITIONS; ++i) {
+    s_motor_cells[i] = nullptr;
+    s_motor_cell_bg_valid[i] = false;
+  }
   if (cols < 1 || rows < 1) return;
 
   const int gap = 3;
@@ -1583,13 +1996,27 @@ void rebuild_motor_grid(int cols, int rows) {
     for (int c = 0; c < cols; ++c) {
       const int pos = r * cols + c;
       if (pos >= cap) continue;
-      lv_obj_t *cell = make_button(s_motor_grid, "", cw, ch, on_motor_pos,
-                                   (void *)(intptr_t)pos);
+      /* Plain clickable object, not an lv_button: the motor screen draws 120
+       * of these and the button class adds state styles that dominate the
+       * redraw time. */
+      lv_obj_t *cell = lv_obj_create(s_motor_grid);
       lv_obj_set_pos(cell, x0 + c * (cw + gap), r * (ch + gap));
+      lv_obj_set_size(cell, cw, ch);
       lv_obj_set_style_radius(cell, 3, 0);
-      lv_obj_t *l = lv_obj_get_child(cell, 0);
-      lv_label_set_text_fmt(l, "%d", pos);
+      lv_obj_set_style_bg_color(cell, C_OFF, 0);
+      lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
+      lv_obj_set_style_bg_color(cell, C_ACCENT, LV_STATE_PRESSED);
+      lv_obj_set_style_border_width(cell, 1, 0);
+      lv_obj_set_style_border_color(cell, C_LINE, 0);
+      lv_obj_set_style_pad_all(cell, 0, 0);
+      lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(cell, on_motor_pos, LV_EVENT_CLICKED,
+                          (void *)(intptr_t)pos);
+      lv_obj_t *l = lv_label_create(cell);
+      set_label_text_fmt(l, "%d", pos);
       lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+      lv_obj_center(l);
       s_motor_cells[pos] = cell;
     }
   }
@@ -1723,6 +2150,16 @@ void build_config(void) {
   lv_obj_set_pos(s_cfg_drum, 196, 134);
   lv_obj_t *drp = make_button(actions, "+", 40, 30, on_drum_plus, nullptr);
   lv_obj_set_pos(drp, 300, 132);
+  /* Mixed spools are common (c30/c50/c80); typing 30.0 with 1 mm steps from
+   * the 40 mm default is not practical.  Presets cover the bench spools. */
+  const uint16_t drum_presets[] = {300, 500, 800};
+  const char *drum_labels[] = {"30", "50", "80"};
+  for (int i = 0; i < 3; ++i) {
+    lv_obj_t *b = make_button(actions, drum_labels[i], 56, 30,
+                              on_drum_preset,
+                              (void *)(intptr_t)drum_presets[i]);
+    lv_obj_set_pos(b, 356 + i * 64, 132);
+  }
 }
 
 void build_log(void) {
@@ -2384,6 +2821,12 @@ void build_service_hub(void) {
 
 }  // namespace
 
+void ui_prime_canvases(void) {
+  if (s_snap == nullptr) return;
+  draw_grid_canvas();
+  draw_motor_canvas();
+}
+
 void ui_init(const ui_actions_t *actions) {
   if (actions != nullptr) s_actions = *actions;
   if (s_snap == nullptr) {
@@ -2417,6 +2860,7 @@ void ui_init(const ui_actions_t *actions) {
   build_setup_hub();
   build_service_hub();
   build_update_overlay();
+  build_home_overlay();
 
   s_screen = UI_SCREEN_SHOW;
   ui_show_screen(UI_SCREEN_SHOW);
@@ -2436,13 +2880,28 @@ void ui_show_screen(int index) {
   }
   if (s_wifi_modal != nullptr)
     lv_obj_add_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
-  if (s_nav != nullptr) lv_obj_delete(s_nav);
-  s_nav = nullptr;
-  build_nav(index);
+  /* The rail only changes when the active section changes.  Rebuilding it
+   * for every screen in the same section needlessly invalidates the rail. */
+  const int section = section_for_screen(index);
+  if (s_nav == nullptr || section != s_nav_section) {
+    if (s_nav != nullptr) lv_obj_delete(s_nav);
+    s_nav = nullptr;
+    build_nav(index);
+    s_nav_section = section;
+  }
   if (s_update_overlay != nullptr) lv_obj_move_foreground(s_update_overlay);
+  if (s_home_overlay != nullptr && s_snap != nullptr &&
+      s_snap->home_required)
+    lv_obj_move_foreground(s_home_overlay);
+  /* The snapshot task only updates the visible screen; refresh the new one
+   * now so it does not show data from the previous visit. */
+  if (s_snap != nullptr) ui_update(s_snap);
+  if (s_actions.screen_changed != nullptr) s_actions.screen_changed(index);
 }
 
 int ui_current_screen(void) { return s_screen; }
+int ui_selected_axis(void) { return s_selected_axis; }
+int ui_assign_position(void) { return s_assign_position; }
 
 void ui_debug_open_wifi_modal(int target) { wifi_open_modal(target); }
 
@@ -2457,12 +2916,23 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (s_assign_position >= cap) s_assign_position = cap - 1;
 
   /* Status strip link state. */
-  lv_label_set_text_fmt(s_link_label, "fw %s  %s %s  boot %lu  %lus",
+  set_label_text_fmt(s_link_label, "fw %s  %s %s  boot %lu  %lus",
                         s_snap->firmware_version,
                         s_snap->can_running ? "CAN" : "CAN OFF",
                         s_snap->can_mock ? "MOCK" : "HW",
                         (unsigned long)s_snap->boot_count,
                         (unsigned long)s_snap->uptime_s);
+
+  /* A refused PLAY due to an unhomed motor must not be a small line next to
+   * the transport buttons; show a blocking modal. */
+  const bool home_warn = s_snap->home_required;
+  set_hidden(s_home_overlay, !home_warn);
+  if (home_warn) {
+    set_label_text(s_home_msg,
+                   s_snap->home_required_text[0] ? s_snap->home_required_text
+                                                 : "A motor is not homed.");
+    lv_obj_move_foreground(s_home_overlay);
+  }
 
   /* Update overlay: the network task owns the state, the main loop owns the
    * backlight.  Keep the overlay above the rail while it is active. */
@@ -2473,7 +2943,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     const bool failed = s_snap->panel_update_error;
     const bool done = !failed && std::strcmp(s_snap->panel_update_stage,
                                              "done") == 0;
-    lv_label_set_text(s_update_title,
+    set_label_text(s_update_title,
                       failed ? "UPDATE FAILED"
                              : (done ? "UPDATE COMPLETE" : "UPDATING PANEL"));
     lv_obj_set_style_text_color(s_update_title,
@@ -2496,7 +2966,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                         ? s_snap->panel_update_stage
                         : "preparing");
     }
-    lv_label_set_text(s_update_stage, stage);
+    set_label_text(s_update_stage, stage);
     if (failed || s_snap->panel_update_progress < 0) {
       lv_obj_add_flag(s_update_bar, LV_OBJ_FLAG_HIDDEN);
     } else {
@@ -2504,7 +2974,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_bar_set_value(s_update_bar, s_snap->panel_update_progress,
                        LV_ANIM_OFF);
     }
-    lv_label_set_text(s_update_result,
+    set_label_text(s_update_result,
                       done ? "Rebooting into the new image."
                            : (failed ? s_snap->panel_update_result : ""));
     set_hidden(s_update_dismiss, !failed);
@@ -2513,6 +2983,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
     return;
   }
 
+  /* Only the visible screen is updated; hidden screens keep their
+   * last content until ui_show_screen() calls back into ui_update(). */
+  if (s_screen == UI_SCREEN_SHOW) {
   /* SHOW — now playing, transport, playlist and library.  A file that fails
    * validation is kept out of both lists and counted as skipped. */
   uint32_t source_hash = 2166136261u;
@@ -2549,23 +3022,26 @@ void ui_update(const ui_snapshot_t *snapshot) {
       if (first_playlist < 0) first_playlist = i;
     }
   }
+  /* The show player takes one file.  Requiring the selected file to be in
+   * the playlist was a UI restriction with no player behind it. */
   const bool selected_valid =
       s_snap->selected_animation >= 0 &&
       s_snap->selected_animation < s_snap->animation_count &&
-      s_snap->animations[s_snap->selected_animation].valid &&
-      s_playlist_flags[s_snap->selected_animation];
+      s_snap->animations[s_snap->selected_animation].valid;
 
   const char *playing_name = s_snap->pattern_name;
-  if ((playing_name == nullptr || playing_name[0] == '\0' ||
-       std::strcmp(playing_name, "NO ANIMATION") == 0) &&
-      first_playlist >= 0) {
-    playing_name = s_snap->animations[first_playlist].name;
+  if (playing_name == nullptr || playing_name[0] == '\0' ||
+      std::strcmp(playing_name, "NO ANIMATION") == 0) {
+    if (first_playlist >= 0)
+      playing_name = s_snap->animations[first_playlist].name;
+    else if (selected_valid)
+      playing_name = s_snap->animations[s_snap->selected_animation].name;
   }
-  lv_label_set_text(s_show_pattern,
+  set_label_text(s_show_pattern,
                     (playing_name != nullptr && playing_name[0] != '\0')
                         ? playing_name
                         : "NO ANIMATION");
-  lv_label_set_text(s_show_state, s_snap->run_state);
+  set_label_text(s_show_state, s_snap->run_state);
   lv_color_t run_color = C_MUTED;
   if (std::strcmp(s_snap->run_state, "TEST RUN") == 0 ||
       std::strcmp(s_snap->run_state, "PLAYING") == 0)
@@ -2577,7 +3053,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
            std::strcmp(s_snap->run_state, "LOADING") == 0)
     run_color = C_WARN;
   lv_obj_set_style_text_color(s_show_state, run_color, 0);
-  lv_label_set_text_fmt(s_show_elapsed, "%lu:%02lu",
+  set_label_text_fmt(s_show_elapsed, "%lu:%02lu",
                         (unsigned long)(s_snap->elapsed_ms / 60000),
                         (unsigned long)((s_snap->elapsed_ms / 1000) % 60));
   uint32_t show_ms = 0;
@@ -2593,7 +3069,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   const bool loading = s_snap->animation_loading;
   const bool playing = s_snap->show_playing;
   lv_obj_t *play_lbl = lv_obj_get_child(s_show_play, 0);
-  if (play_lbl != nullptr) lv_label_set_text(play_lbl, loading ? "LOADING" : "PLAY");
+  if (play_lbl != nullptr) set_label_text(play_lbl, loading ? "LOADING" : "PLAY");
   /* Exactly one filled accent action: PLAY while idle/paused, PAUSE while
    * running.  PLAY never stays highlighted once the show is running. */
   const bool play_primary = selected_valid && !loading && !playing;
@@ -2622,7 +3098,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (cycle_lbl != nullptr)
     lv_obj_set_style_text_color(cycle_lbl,
                                 s_snap->show_cycle ? C_ACCENT : C_MUTED, 0);
-  lv_label_set_text(s_show_transport,
+  set_label_text(s_show_transport,
                     s_snap->animation_status[0] ? s_snap->animation_status
                                                 : (loading ? "loading" : "idle"));
   lv_obj_set_style_text_color(s_show_transport, loading ? C_WARN : C_MUTED, 0);
@@ -2688,7 +3164,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 46);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_label_set_text_fmt(duration, "%lu s",
+      set_label_text_fmt(duration, "%lu s",
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *remove = make_button(row, LV_SYMBOL_MINUS, 24, 22,
                                      on_anim_remove, (void *)(intptr_t)i);
@@ -2718,15 +3194,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 46);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_label_set_text_fmt(duration, "%lu s",
+      set_label_text_fmt(duration, "%lu s",
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *add = make_button(row, LV_SYMBOL_PLUS, 24, 22, on_anim_add,
                                   (void *)(intptr_t)i);
       lv_obj_set_style_text_font(add, &lv_font_montserrat_14, 0);
     }
   }
-  lv_label_set_text_fmt(s_show_anim_summary, "%d in playlist", playlist_count);
-  lv_label_set_text_fmt(s_show_library_summary, "%d available  %d skipped",
+  set_label_text_fmt(s_show_anim_summary, "%d in playlist", playlist_count);
+  set_label_text_fmt(s_show_library_summary, "%d available  %d skipped",
                         valid_count - playlist_count, invalid_count);
 
   int max_temp = -128;
@@ -2743,7 +3219,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   } else {
     std::snprintf(thermal, sizeof(thermal), "max %dC all boards", max_temp);
   }
-  lv_label_set_text_fmt(s_show_status,
+  set_label_text_fmt(s_show_status,
                         "CAN %s  |  %lu/%lu boards  |  %lu/%lu positions  |  %s",
                         s_snap->can_running
                             ? (s_snap->can_mock ? "MOCK" : "OK")
@@ -2755,7 +3231,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   lv_obj_set_style_text_color(s_show_status,
                               s_snap->bus_ok ? C_MUTED : C_ERR, 0);
   if (s_snap->safe_hold) {
-    lv_label_set_text(s_show_hold, s_snap->hold_reason);
+    set_label_text(s_show_hold, s_snap->hold_reason);
     lv_obj_clear_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_show_status, LV_OBJ_FLAG_HIDDEN);
   } else {
@@ -2763,6 +3239,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_clear_flag(s_show_status, LV_OBJ_FLAG_HIDDEN);
   }
 
+  }
+  if (s_screen == UI_SCREEN_ANIMATIONS) {
   /* Animations */
   uint32_t anim_hash = 2166136261u;
   for (int i = 0; i < s_snap->animation_count; ++i) {
@@ -2811,12 +3289,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_t *size = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(size, 100);
       lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_label_set_text_fmt(size, "%lu KB",
+      set_label_text_fmt(size, "%lu KB",
                             (unsigned long)(a->size_bytes / 1024u));
       lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 90);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      lv_label_set_text_fmt(duration, "%lu s",
+      set_label_text_fmt(duration, "%lu s",
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *state = make_label(row, a->valid ? "ok" : "invalid",
                                    &lv_font_montserrat_12,
@@ -2825,50 +3303,48 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_set_style_text_align(state, LV_TEXT_ALIGN_RIGHT, 0);
     }
   }
-  lv_label_set_text_fmt(s_anim_summary, "%d files  %s",
+  set_label_text_fmt(s_anim_summary, "%d files  %s",
                         s_snap->animation_count, s_snap->animation_source);
-  lv_label_set_text(s_anim_status,
+  set_label_text(s_anim_status,
                     s_snap->animation_status[0] ? s_snap->animation_status
                                                : "idle");
   lv_obj_set_style_text_color(s_anim_status,
                               s_snap->animation_loading ? C_WARN : C_MUTED, 0);
 
+  }
+  if (s_screen == UI_SCREEN_GRID) {
   /* Grid */
   rebuild_grid(s_snap->grid_cols, s_snap->grid_rows);
-  lv_label_set_text_fmt(s_grid_summary, "%d x %d, %lu assigned, %lu free",
+  set_label_text_fmt(s_grid_summary, "%d x %d, %lu assigned, %lu free",
                         s_snap->grid_cols, s_snap->grid_rows,
                         (unsigned long)s_snap->assigned_positions,
                         (unsigned long)s_snap->unassigned_positions);
-  const int grid_cap = s_snap->grid_cols * s_snap->grid_rows;
-  for (int i = 0; i < grid_cap && i < UI_MAX_POSITIONS; ++i) {
-    lv_obj_t *cell = s_grid_cells[i];
-    if (cell == nullptr) continue;
-    const ui_cell_t *c = &s_snap->cells[i];
-    lv_color_t bg = c->assigned ? C_OK : C_OFF;
-    const ui_node_t *n = nullptr;
-    if (c->node_index >= 0 && c->node_index < s_snap->node_count) {
-      n = &s_snap->nodes[c->node_index];
-    }
-    const bool has_fault =
-        n != nullptr && n->status_seen && n->fault_flags != 0;
-    if (has_fault) bg = C_ERR;
-    if (n != nullptr && n->health_seen && n->health_age_ms <= 3000u &&
-        (n->health_valid & UI_HEALTH_VALID_DRV_STATUS) != 0) {
-      if (n->ot_mask != 0)
-        bg = C_ERR;
-      else if (n->otpw_mask != 0 && !has_fault)
-        bg = C_WARN;
-    }
-    lv_obj_set_style_bg_color(cell, bg, 0);
-    lv_obj_set_style_border_width(cell, (i == s_grid_selected) ? 2 : 1, 0);
-    lv_obj_set_style_border_color(
-        cell, (i == s_grid_selected) ? C_ACCENT : C_LINE, 0);
-    lv_obj_t *l = lv_obj_get_child(cell, 0);
-    if (l != nullptr) {
-      lv_obj_set_style_text_color(l, c->assigned ? C_BG : C_MUTED, 0);
+  if (s_grid_canvas != nullptr) {
+    /* One canvas: cells are redrawn only when a colour or the size changes.
+     * Entering the screen is therefore one image blit, not 120 widgets. */
+    draw_grid_canvas();
+  } else {
+    const int grid_cap = s_snap->grid_cols * s_snap->grid_rows;
+    for (int i = 0; i < grid_cap && i < UI_MAX_POSITIONS; ++i) {
+      lv_obj_t *cell = s_grid_cells[i];
+      if (cell == nullptr) continue;
+      lv_color_t bg;
+      bool assigned = false;
+      grid_cell_appearance(i, &bg, &assigned);
+      if (!s_grid_cell_bg_valid[i] || !lv_color_eq(s_grid_cell_bg[i], bg)) {
+        s_grid_cell_bg[i] = bg;
+        s_grid_cell_bg_valid[i] = true;
+        lv_obj_set_style_bg_color(cell, bg, 0);
+        lv_obj_t *l = lv_obj_get_child(cell, 0);
+        if (l != nullptr) {
+          lv_obj_set_style_text_color(l, assigned ? C_BG : C_MUTED, 0);
+        }
+      }
     }
   }
 
+  }
+  if (s_screen == UI_SCREEN_NODES) {
   /* Nodes list: rebuild only when the visible data or selection changes. */
   uint32_t hash = 2166136261u;
   for (int i = 0; i < s_snap->node_count; ++i) {
@@ -2967,11 +3443,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
       make_label(row, health, &lv_font_montserrat_12, health_color);
     }
   }
-  lv_label_set_text_fmt(s_nodes_summary, "%lu discovered, %lu online, %lu assigned",
+  set_label_text_fmt(s_nodes_summary, "%lu discovered, %lu online, %lu assigned",
                         (unsigned long)s_snap->discovered_boards,
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->assigned_boards);
 
+  }
+  if (s_screen == UI_SCREEN_MOTOR) {
   /* Motor */
   const ui_node_t *sel = nullptr;
   if (s_snap->selected_node >= 0 && s_snap->selected_node < s_snap->node_count) {
@@ -2982,13 +3460,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
     std::snprintf(flash, sizeof(flash), "%02x%02x%02x%02x%02x%02x",
                   sel->uuid[0], sel->uuid[1], sel->uuid[2],
                   sel->uuid[3], sel->uuid[4], sel->uuid[5]);
-    lv_label_set_text_fmt(s_motor_node, "#%d  %s", s_snap->selected_node,
+    set_label_text_fmt(s_motor_node, "#%d  %s", s_snap->selected_node,
                           sel->online ? "online" : "offline");
-    lv_label_set_text(s_motor_flash, flash);
+    set_label_text(s_motor_flash, flash);
     if (sel->board_id >= 0) {
-      lv_label_set_text_fmt(s_motor_board, "board %d", sel->board_id);
+      set_label_text_fmt(s_motor_board, "board %d", sel->board_id);
     } else {
-      lv_label_set_text(s_motor_board, "board unassigned");
+      set_label_text(s_motor_board, "board unassigned");
     }
     char health[64];
     if (!sel->health_seen) {
@@ -3020,15 +3498,35 @@ void ui_update(const ui_snapshot_t *snapshot) {
                       (unsigned)sel->diag_mask);
       }
     }
-    lv_label_set_text_fmt(s_motor_result,
-                          "%d pos, buf %u, faults 0x%02x\n%s",
+    char span[72] = "";
+    if (sel->span_seen) {
+      if (sel->span_status != 0) {
+        std::snprintf(span, sizeof(span), "SPAN AX%u failed",
+                      (unsigned)sel->span_axis);
+      } else {
+        const uint16_t c01 = s_snap->drum_circumference_0p1mm != 0
+                                 ? s_snap->drum_circumference_0p1mm
+                                 : 1257;
+        const double turns = (double)sel->span_turns_x100 / 100.0;
+        /* N turns × C is the endstop-to-endstop thread run: twice the
+         * one-way stroke L. */
+        const double run_m =
+            (double)sel->span_turns_x100 * (double)c01 / 1000000.0;
+        std::snprintf(span, sizeof(span),
+                      "SPAN AX%u %.2f turns, %.2f m thread",
+                      (unsigned)sel->span_axis, turns, run_m);
+      }
+    }
+    set_label_text_fmt(s_motor_result,
+                          "%d pos, buf %u, faults 0x%02x\n%s%s%s",
                           sel->assigned_positions, (unsigned)sel->buffer_depth,
-                          (unsigned)sel->fault_flags, health);
+                          (unsigned)sel->fault_flags, health,
+                          span[0] != '\0' ? "\n" : "", span);
   } else {
-    lv_label_set_text(s_motor_node, "no board selected");
-    lv_label_set_text(s_motor_flash, "");
-    lv_label_set_text(s_motor_board, "");
-    lv_label_set_text(s_motor_result, "Discover boards on the Nodes screen first.");
+    set_label_text(s_motor_node, "no board selected");
+    set_label_text(s_motor_flash, "");
+    set_label_text(s_motor_board, "");
+    set_label_text(s_motor_result, "Discover boards on the Nodes screen first.");
   }
   rebuild_motor_grid(s_snap->grid_cols, s_snap->grid_rows);
   bool axis_assigned[4] = {false, false, false, false};
@@ -3041,8 +3539,17 @@ void ui_update(const ui_snapshot_t *snapshot) {
   }
   for (int i = 0; i < 4; ++i) {
     lv_obj_t *btn = s_motor_axis_btn[i];
-    lv_obj_set_style_bg_color(btn, axis_assigned[i] ? C_OK : C_PANEL2, 0);
-    lv_obj_set_style_border_width(btn, (i == s_selected_axis) ? 2 : 1, 0);
+    const lv_color_t bg = axis_assigned[i] ? C_OK : C_PANEL2;
+    const int border = (i == s_selected_axis) ? 2 : 1;
+    if (s_motor_axis_valid[i] && lv_color_eq(s_motor_axis_bg[i], bg) &&
+        s_motor_axis_border[i] == border) {
+      continue;
+    }
+    s_motor_axis_valid[i] = true;
+    s_motor_axis_bg[i] = bg;
+    s_motor_axis_border[i] = border;
+    lv_obj_set_style_bg_color(btn, bg, 0);
+    lv_obj_set_style_border_width(btn, border, 0);
     lv_obj_set_style_border_color(
         btn, (i == s_selected_axis) ? C_ACCENT : C_LINE, 0);
     lv_obj_t *l = lv_obj_get_child(btn, 0);
@@ -3050,58 +3557,75 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_set_style_text_color(l, axis_assigned[i] ? C_BG : C_TEXT, 0);
     }
   }
-  for (int i = 0; i < motor_cap && i < UI_MAX_POSITIONS; ++i) {
-    lv_obj_t *cell = s_motor_cells[i];
-    if (cell == nullptr) continue;
-    const ui_cell_t *c = &s_snap->cells[i];
-    lv_obj_set_style_bg_color(cell, c->assigned ? C_OK : C_OFF, 0);
-    lv_obj_set_style_border_width(cell, (i == s_assign_position) ? 2 : 1, 0);
-    lv_obj_set_style_border_color(
-        cell, (i == s_assign_position) ? C_ACCENT : C_LINE, 0);
-    lv_obj_t *l = lv_obj_get_child(cell, 0);
-    if (l != nullptr) {
-      lv_obj_set_style_text_color(l, c->assigned ? C_BG : C_MUTED, 0);
+  if (s_motor_canvas != nullptr) {
+    draw_motor_canvas();
+  } else {
+    for (int i = 0; i < motor_cap && i < UI_MAX_POSITIONS; ++i) {
+      lv_obj_t *cell = s_motor_cells[i];
+      if (cell == nullptr) continue;
+      const ui_cell_t *c = &s_snap->cells[i];
+      const lv_color_t bg = c->assigned ? C_OK : C_OFF;
+      const int border = (i == s_assign_position) ? 2 : 1;
+      if (s_motor_cell_bg_valid[i] && lv_color_eq(s_motor_cell_bg[i], bg) &&
+          s_motor_cell_border[i] == border) {
+        continue;
+      }
+      s_motor_cell_bg_valid[i] = true;
+      s_motor_cell_bg[i] = bg;
+      s_motor_cell_border[i] = border;
+      lv_obj_set_style_bg_color(cell, bg, 0);
+      lv_obj_set_style_border_width(cell, border, 0);
+      lv_obj_set_style_border_color(
+          cell, (i == s_assign_position) ? C_ACCENT : C_LINE, 0);
+      lv_obj_t *l = lv_obj_get_child(cell, 0);
+      if (l != nullptr) {
+        lv_obj_set_style_text_color(l, c->assigned ? C_BG : C_MUTED, 0);
+      }
     }
   }
-  lv_label_set_text_fmt(s_motor_assign_pos, "%d", s_assign_position);
+  set_label_text_fmt(s_motor_assign_pos, "%d", s_assign_position);
 
+  }
+  if (s_screen == UI_SCREEN_CONFIG) {
   /* Config */
-  lv_label_set_text_fmt(s_cfg_cols, "%d", s_snap->grid_cols);
-  lv_label_set_text_fmt(s_cfg_rows, "%d", s_snap->grid_rows);
-  lv_label_set_text_fmt(s_cfg_drop, "%u", (unsigned)s_snap->test_drop_mm);
-  lv_label_set_text_fmt(s_cfg_speed, "%u", (unsigned)s_snap->test_speed_mm_s);
-  lv_label_set_text_fmt(s_cfg_delay, "%u", (unsigned)s_snap->test_step_delay_ms);
+  set_label_text_fmt(s_cfg_cols, "%d", s_snap->grid_cols);
+  set_label_text_fmt(s_cfg_rows, "%d", s_snap->grid_rows);
+  set_label_text_fmt(s_cfg_drop, "%u", (unsigned)s_snap->test_drop_mm);
+  set_label_text_fmt(s_cfg_speed, "%u", (unsigned)s_snap->test_speed_mm_s);
+  set_label_text_fmt(s_cfg_delay, "%u", (unsigned)s_snap->test_step_delay_ms);
   if (s_snap->drum_circumference_0p1mm == 0) {
-    lv_label_set_text(s_cfg_drum, "default");
+    set_label_text(s_cfg_drum, "default");
   } else {
-    lv_label_set_text_fmt(s_cfg_drum, "%u.%u",
+    set_label_text_fmt(s_cfg_drum, "%u.%u",
                           (unsigned)(s_snap->drum_circumference_0p1mm / 10u),
                           (unsigned)(s_snap->drum_circumference_0p1mm % 10u));
   }
   lv_obj_t *serp_lbl = lv_obj_get_child(s_cfg_serp, 0);
-  lv_label_set_text(serp_lbl, s_snap->test_serpentine ? "SERPENTINE ON"
+  set_label_text(serp_lbl, s_snap->test_serpentine ? "SERPENTINE ON"
                                                       : "SERPENTINE OFF");
   lv_obj_set_style_text_color(serp_lbl,
                               s_snap->test_serpentine ? C_BG : C_TEXT, 0);
   lv_obj_set_style_bg_color(s_cfg_serp,
                             s_snap->test_serpentine ? C_OK : C_PANEL2, 0);
-  lv_label_set_text(s_cfg_status,
+  set_label_text(s_cfg_status,
                     s_snap->config_dirty ? "UNSAVED CHANGES" : "saved");
   lv_obj_set_style_text_color(s_cfg_status,
                               s_snap->config_dirty ? C_WARN : C_OK, 0);
 
+  }
+  if (s_screen == UI_SCREEN_CAN) {
   /* CAN scope */
   if (!s_snap->can_running) {
-    lv_label_set_text(s_can_bus, "STOPPED");
+    set_label_text(s_can_bus, "STOPPED");
     lv_obj_set_style_text_color(s_can_bus, C_MUTED, 0);
   } else if (s_snap->can_bus_off) {
-    lv_label_set_text(s_can_bus, "BUS OFF");
+    set_label_text(s_can_bus, "BUS OFF");
     lv_obj_set_style_text_color(s_can_bus, C_ERR, 0);
   } else {
-    lv_label_set_text(s_can_bus, "BUS OK");
+    set_label_text(s_can_bus, "BUS OK");
     lv_obj_set_style_text_color(s_can_bus, C_OK, 0);
   }
-  lv_label_set_text_fmt(s_can_summary,
+  set_label_text_fmt(s_can_summary,
                         "rx %lu/s  %lu ids  tx %lu sent  %lu rej  %lu drop",
                         (unsigned long)s_snap->can_rate_1s,
                         (unsigned long)s_snap->can_unique_ids,
@@ -3129,6 +3653,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
     }
   }
 
+  }
+  if (s_screen == UI_SCREEN_UPGRADE) {
   /* Upgrade — one page of 30 tiles, 6 columns by 5 rows. */
   int versioned = 0;
   int done = 0;
@@ -3244,8 +3770,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
                   s_snap->upgrade_done,
                   s_snap->upgrade_status[0] ? s_snap->upgrade_status : "idle");
   }
-  lv_label_set_text(s_upgrade_summary, head);
-  lv_label_set_text(s_upgrade_status,
+  set_label_text(s_upgrade_summary, head);
+  set_label_text(s_upgrade_status,
                     s_snap->upgrade_status[0] ? s_snap->upgrade_status : "idle");
   lv_obj_set_style_text_color(s_upgrade_status,
                               s_snap->upgrade_active ? C_WARN : C_MUTED, 0);
@@ -3264,7 +3790,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   } else if (std::strncmp(gh, "error", 5) == 0) {
     gh_color = C_ERR;
   }
-  lv_label_set_text(s_upg_github_status, gh);
+  set_label_text(s_upg_github_status, gh);
   lv_obj_set_style_text_color(s_upg_github_status, gh_color, 0);
   if (s_snap->wifi_connected) {
     lv_obj_clear_state(s_upg_github_check, LV_STATE_DISABLED);
@@ -3292,13 +3818,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
   } else if (panel_text[0] == '\0' || std::strcmp(panel_text, "idle") == 0) {
     panel_text = "ready to load";
   }
-  lv_label_set_text(s_upg_panel_status, panel_text);
+  set_label_text(s_upg_panel_status, panel_text);
   lv_color_t panel_color = panel_ready ? C_OK : C_MUTED;
   if (std::strncmp(panel_text, "error", 5) == 0 ||
       std::strstr(panel_text, "failed") != nullptr)
     panel_color = C_ERR;
   lv_obj_set_style_text_color(s_upg_panel_status, panel_color, 0);
 
+  }
+  if (s_screen == UI_SCREEN_WIFI) {
   /* Network screen */
   uint32_t wifi_hash = 2166136261u;
   for (const char *p = s_snap->wifi_state; *p != '\0'; ++p)
@@ -3334,13 +3862,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
 
   if (s_wifi_selected_index >= 0 &&
       s_wifi_selected_index < s_snap->wifi_scan_count) {
-    lv_label_set_text(s_wifi_selected,
+    set_label_text(s_wifi_selected,
                       s_snap->wifi_scan_ssid[s_wifi_selected_index]);
   } else if (!wifi_ap && s_snap->wifi_has_credentials &&
              s_snap->wifi_ssid[0] != '\0') {
-    lv_label_set_text(s_wifi_selected, s_snap->wifi_ssid);
+    set_label_text(s_wifi_selected, s_snap->wifi_ssid);
   } else {
-    lv_label_set_text(s_wifi_selected, "--");
+    set_label_text(s_wifi_selected, "--");
   }
   if (!s_snap->wifi_has_credentials) s_wifi_sta_seeded = false;
   if (!wifi_ap && !s_wifi_sta_seeded && s_snap->wifi_has_credentials) {
@@ -3375,12 +3903,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
       s_wifi_url_qr_hash = url_hash;
       lv_qrcode_update(s_wifi_url_qr, url, (uint32_t)std::strlen(url));
     }
-    lv_label_set_text(s_wifi_ap_key,
+    set_label_text(s_wifi_ap_key,
                       s_snap->wifi_ap_password[0]
                           ? s_snap->wifi_ap_password
                           : "--------");
-    lv_label_set_text(s_wifi_ap_name, ssid[0] ? ssid : "SuspendedSpheres");
-    lv_label_set_text(s_wifi_ap_reason,
+    set_label_text(s_wifi_ap_name, ssid[0] ? ssid : "SuspendedSpheres");
+    set_label_text(s_wifi_ap_reason,
                       s_snap->wifi_reason[0] ? s_snap->wifi_reason : "");
     lv_obj_set_style_bg_color(
         s_wifi_ap_service, s_snap->service_on ? C_OK : C_PANEL2, 0);
@@ -3420,11 +3948,11 @@ void ui_update(const ui_snapshot_t *snapshot) {
   set_disabled(s_wifi_admin_btn, !wifi_ap);
 
   lv_obj_t *sl = lv_obj_get_child(s_wifi_scan_btn, 0);
-  if (sl != nullptr) lv_label_set_text(sl, scanning ? "SCANNING" : "SCAN");
+  if (sl != nullptr) set_label_text(sl, scanning ? "SCANNING" : "SCAN");
   lv_obj_set_style_bg_color(s_wifi_service,
                             s_snap->service_on ? C_OK : C_PANEL2, 0);
 
-  lv_label_set_text_fmt(s_wifi_status, "%s  %s  service %s",
+  set_label_text_fmt(s_wifi_status, "%s  %s  service %s",
                         s_snap->wifi_state[0] ? s_snap->wifi_state : "OFF",
                         s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--",
                         s_snap->service_on ? "on" : "off");
@@ -3434,7 +3962,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   else if (wifi_connecting) wifi_color = C_WARN;
   lv_obj_set_style_text_color(s_wifi_status, wifi_color, 0);
 
-  lv_label_set_text(
+  set_label_text(
       s_wifi_ap_info,
       wifi_connected
           ? "CONNECT for downloads; AP for browser upload."
@@ -3442,71 +3970,73 @@ void ui_update(const ui_snapshot_t *snapshot) {
                       : "AP mode uploads through the browser."));
   lv_obj_t *connect_lbl = lv_obj_get_child(s_wifi_mode_connect, 0);
   if (connect_lbl != nullptr)
-    lv_label_set_text(connect_lbl, wifi_connecting ? "CONNECTING" : "CONNECT");
+    set_label_text(connect_lbl, wifi_connecting ? "CONNECTING" : "CONNECT");
   if (s_wifi_connect_hint != nullptr) {
     if (wifi_connecting) {
-      lv_label_set_text(s_wifi_connect_hint,
+      set_label_text(s_wifi_connect_hint,
                         "Connecting... retrying automatically.");
       lv_obj_set_style_text_color(s_wifi_connect_hint, C_WARN, 0);
     } else if (wifi_connected) {
-      lv_label_set_text(s_wifi_connect_hint, "Connected.");
+      set_label_text(s_wifi_connect_hint, "Connected.");
       lv_obj_set_style_text_color(s_wifi_connect_hint, C_OK, 0);
     } else {
-      lv_label_set_text(s_wifi_connect_hint,
+      set_label_text(s_wifi_connect_hint,
                         "No selection uses the stored pair.");
       lv_obj_set_style_text_color(s_wifi_connect_hint, C_MUTED, 0);
     }
   }
-  lv_label_set_text(s_wifi_reason,
+  set_label_text(s_wifi_reason,
                     s_snap->wifi_reason[0]
                         ? s_snap->wifi_reason
                         : (wifi_off ? "WiFi is off. Nothing starts until you choose a mode."
                                     : ""));
 
+  }
+  if (s_screen == UI_SCREEN_SETTINGS) {
   /* System */
   const bool wifi_present = s_snap->wifi_present;
   const char *wifi_state =
       s_snap->wifi_state[0] ? s_snap->wifi_state : "OFF";
-  lv_label_set_text(s_set_wifi, wifi_present ? wifi_state : "not compiled");
+  set_label_text(s_set_wifi, wifi_present ? wifi_state : "not compiled");
   lv_color_t state_color = C_MUTED;
   if (std::strcmp(wifi_state, "CONNECTED") == 0) state_color = C_OK;
   else if (std::strcmp(wifi_state, "FAILED") == 0) state_color = C_ERR;
   else if (wifi_present && std::strcmp(wifi_state, "OFF") != 0)
     state_color = C_WARN;
   lv_obj_set_style_text_color(s_set_wifi, state_color, 0);
-  lv_label_set_text(s_set_ip, s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--");
-  lv_label_set_text_fmt(s_set_boards, "%lu/%lu online",
+  set_label_text(s_set_ip, s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--");
+  set_label_text_fmt(s_set_boards, "%lu/%lu online",
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->discovered_boards);
-  lv_label_set_text_fmt(s_set_positions, "%lu/%lu assigned",
+  set_label_text_fmt(s_set_positions, "%lu/%lu assigned",
                         (unsigned long)s_snap->assigned_positions,
                         (unsigned long)s_snap->capacity);
   if (s_snap->sd_present) {
-    lv_label_set_text_fmt(s_set_sd, "%d fly / %d panel / %lu GB",
+    set_label_text_fmt(s_set_sd, "%d fly / %d panel / %lu GB",
                           s_snap->sd_fly_images, s_snap->sd_panel_images,
                           (unsigned long)(s_snap->sd_free_mb / 1024u));
     lv_obj_set_style_text_color(s_set_sd, C_TEXT, 0);
   } else {
-    lv_label_set_text(s_set_sd, "no card");
+    set_label_text(s_set_sd, "no card");
     lv_obj_set_style_text_color(s_set_sd, C_MUTED, 0);
   }
   if (s_snap->upgrade_image_version[0]) {
-    lv_label_set_text_fmt(s_set_node_image, "%s  %s",
+    set_label_text_fmt(s_set_node_image, "%s  %s",
                           s_snap->upgrade_image_version,
                           s_snap->upgrade_source[0] ? s_snap->upgrade_source
                                                     : "SD");
   } else {
-    lv_label_set_text(s_set_node_image, "--");
+    set_label_text(s_set_node_image, "--");
   }
-  lv_label_set_text_fmt(s_set_can, "%s %s",
+  set_label_text_fmt(s_set_can, "%s %s",
                         s_snap->can_running ? "running" : "stopped",
                         s_snap->can_mock ? "MOCK" : "HW");
-  lv_label_set_text(s_set_firmware, s_snap->firmware_version);
-  lv_label_set_text_fmt(s_set_boot, "%lu", (unsigned long)s_snap->boot_count);
-  lv_label_set_text_fmt(s_set_uptime, "%lu s", (unsigned long)s_snap->uptime_s);
-  lv_label_set_text_fmt(s_set_capacity, "%lu positions",
+  set_label_text(s_set_firmware, s_snap->firmware_version);
+  set_label_text_fmt(s_set_boot, "%lu", (unsigned long)s_snap->boot_count);
+  set_label_text_fmt(s_set_uptime, "%lu s", (unsigned long)s_snap->uptime_s);
+  set_label_text_fmt(s_set_capacity, "%lu positions",
                         (unsigned long)s_snap->capacity);
-  lv_label_set_text(s_set_ota,
+  set_label_text(s_set_ota,
                     s_snap->ota_last_result[0] ? s_snap->ota_last_result
                                                : "--");
   lv_color_t ota_color = C_MUTED;
@@ -3531,14 +4061,14 @@ void ui_update(const ui_snapshot_t *snapshot) {
   }
 
   /* SERVICE hub footer: the three facts that decide what to do next. */
-  lv_label_set_text_fmt(s_diag_can, "CAN %s %s  |  %lu/%lu boards  |  %lu/%lu positions",
+  set_label_text_fmt(s_diag_can, "CAN %s %s  |  %lu/%lu boards  |  %lu/%lu positions",
                         s_snap->can_running ? "running" : "stopped",
                         s_snap->can_mock ? "MOCK" : "HW",
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->discovered_boards,
                         (unsigned long)s_snap->assigned_positions,
                         (unsigned long)s_snap->capacity);
-  lv_label_set_text_fmt(s_diag_radio, "WiFi %s  %s  |  panel %s",
+  set_label_text_fmt(s_diag_radio, "WiFi %s  %s  |  panel %s",
                         wifi_state,
                         s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--",
                         s_snap->firmware_version);
@@ -3549,15 +4079,17 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                                                     : C_WARN),
       0);
   if (s_snap->upgrade_image_version[0]) {
-    lv_label_set_text_fmt(s_diag_fly, "Fly image %s  build %lu  %s",
+    set_label_text_fmt(s_diag_fly, "Fly image %s  build %lu  %s",
                           s_snap->upgrade_image_version,
                           (unsigned long)s_snap->upgrade_image_build,
                           s_snap->upgrade_source[0] ? s_snap->upgrade_source
                                                     : "SD");
   } else {
-    lv_label_set_text(s_diag_fly, "Fly image --");
+    set_label_text(s_diag_fly, "Fly image --");
   }
 
+  }
+  if (s_screen == UI_SCREEN_LOG) {
   /* Log */
   uint32_t log_hash = 2166136261u;
   for (const char *p = s_snap->log_text; *p != '\0'; ++p) {
@@ -3570,8 +4102,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
     s_log_last_ms = now;
     lv_textarea_set_text(s_log_text, s_snap->log_text);
   }
-  lv_label_set_text_fmt(s_log_status, "boot #%lu  last watchpoint %u  %s",
+  set_label_text_fmt(s_log_status, "boot #%lu  last watchpoint %u  %s",
                         (unsigned long)s_snap->boot_count,
                         (unsigned)s_snap->last_watchpoint,
                         s_snap->firmware_version);
+  }
 }

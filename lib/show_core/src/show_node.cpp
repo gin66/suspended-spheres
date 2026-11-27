@@ -59,11 +59,16 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
 
     /* A duplicate or older sync must not rewind window_start.  The panel
      * increments seq by one per window, so a signed modular delta > 0 is the
-     * only acceptable case once synced.  Check before unwrap(), which mutates
-     * the unwrap state. */
+     * only acceptable case once synced.  A large backward jump is not a
+     * duplicate: it is a restarted master whose STOP was lost.  Re-anchor to
+     * the new epoch and drop the stale pending frames, otherwise the new
+     * syncs are rejected until the ring overflows (UNDERRUN). */
     if (node->synced) {
         const int8_t delta = (int8_t)(uint8_t)(sync->seq - node->sync_seq);
-        if (delta <= 0) return 0;
+        if (delta <= 0) {
+            if (delta > -16) return 0;
+            show_node_reset(node);
+        }
     }
 
     const int64_t window_start =

@@ -308,6 +308,43 @@ int show_hbp_segment(const show_hbp_t *hbp, int window, int ball,
     return 0;
 }
 
+int show_hbp_position_range(const show_hbp_t *hbp, int32_t *min_um,
+                            int32_t *max_um) {
+    if (hbp == NULL || min_um == NULL || max_um == NULL)
+        return -1;
+    if (hbp->balls <= 0 || hbp->window_count <= 0)
+        return -1;
+    const int64_t t_us = (int64_t)hbp->window_ms * 1000;
+    int32_t lo = INT32_MAX;
+    int32_t hi = INT32_MIN;
+    for (int w = 0; w < hbp->window_count; ++w) {
+        for (int b = 0; b < hbp->balls; ++b) {
+            mc_segment_t seg;
+            if (show_hbp_segment(hbp, w, b, &seg) != 0)
+                return -1;
+            const int64_t ts[3] = {0, t_us / 2, t_us};
+            for (int k = 0; k < 3; ++k) {
+                const int32_t p = mc_segment_eval_um(&seg, ts[k]);
+                if (p < lo) lo = p;
+                if (p > hi) hi = p;
+            }
+        }
+    }
+    *min_um = lo;
+    *max_um = hi;
+    return 0;
+}
+
+int show_hbp_fits_span(const show_hbp_t *hbp, int32_t margin_um,
+                       int32_t span_um) {
+    if (hbp == NULL || margin_um < 0 || span_um <= 0)
+        return -1;
+    int32_t lo = 0, hi = 0;
+    if (show_hbp_position_range(hbp, &lo, &hi) != 0)
+        return -1;
+    return (lo >= margin_um && hi <= margin_um + span_um) ? 1 : 0;
+}
+
 int show_hbp_loopable(const show_hbp_t *hbp, int32_t position_tol_um,
                       int32_t speed_tol_um_s) {
     if (hbp == NULL || hbp->window_count < 1 || hbp->balls < 1) return 0;

@@ -29,6 +29,22 @@ void show_miss_add(show_miss_t *m,
     m->seen |= (uint8_t)(1u << tag);
 }
 
+void show_miss_finalize(show_miss_t *m,
+                        const uint8_t rx[MC_AXES_PER_NODE],
+                        const uint8_t position[MC_AXES_PER_NODE]) {
+    if (m == NULL || rx == NULL || position == NULL) return;
+    uint8_t received[MC_AXES_PER_NODE];
+    for (uint8_t tag = 0; tag < SHOW_MISS_TAGS; ++tag) {
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+            received[i] =
+                (position[i] == MC_POS_UNASSIGNED)
+                    ? 1u
+                    : (uint8_t)((rx[i] >> tag) & 1u);
+        }
+        show_miss_add(m, received, tag);
+    }
+}
+
 int show_miss_due(const show_miss_t *m) {
     if (m == NULL) return 0;
     return (m->seen & kFullTags) == kFullTags ? 1 : 0;

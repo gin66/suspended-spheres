@@ -153,7 +153,7 @@ they are never a legal show frame. `katapult_whitepaper.md` owns their use:
 | Type | Meaning |
 |------|---------|
 | 0 | motion: cubic segment `p0, v0, a0, j` (whitepaper §4.2); window in bits 2:0 |
-| 1 | reserved |
+| 1 | `SPAN_REPORT` — node → master double-home result (axis, status, turns, accept travel) |
 | 2 | sync / window header |
 | 3 | status |
 | 4 | command |
@@ -175,13 +175,14 @@ The board bits depend on the type:
 | 0 (motion) | motor/position field as above; window 0–7 |
 | 2 (sync), 8 (`DISC`), 11 (`ASK`) | 0 (broadcast) |
 | 3–6 (status, command, home, parameter), 12 (`VERSION_REQ`) | 0–29, or 31 for every board |
-| 9 (`MISS`), 10 (`ASSIGN`), 13 (`VERSION_RSP`), 14 (`HEALTH`) | 0–29 only |
+| 1 (`SPAN_REPORT`), 9 (`MISS`), 10 (`ASSIGN`), 13 (`VERSION_RSP`), 14 (`HEALTH`) | 0–29 only |
 
 - Type 4 `COMMAND` carries `action, axis_mask, distance_mm, speed_mm_s,
   seq` (whitepaper §4.5). Action `0x7F` is re-identify: board 31 reaches
   every board, a single board ID reaches one. Action 3 on board 31 with
-  mask `0x0F` is the operational stop. Type 5 `HOME` carries only the axis
-  mask.
+  mask `0x0F` is the operational stop. Type 5 `HOME` carries the axis mask,
+  an optional mode (normal or double-home span measurement), a direction and
+  a search cap in turns (whitepaper §4.5).
 - Type 0 carries a motor field, never a board ID. The same numeric value can
   be a motor or a board because bit 10 differs.
 - Board 31 on types 3–6 and 12 addresses every board. Board 0 on those types
@@ -193,8 +194,8 @@ The board bits depend on the type:
   parsed. The receive-path timing is in
   `motion_streaming_whitepaper.md` §5.5.
 - Types 12 and 13 are the version query and response; type 14 is the periodic
-  health record; type 9 is the node → master missing-frame report. Types 1,
-  7 and 15 remain reserved.
+  health record; type 9 is the node → master missing-frame report; type 1 is
+  the node → master double-home span report. Types 7 and 15 remain reserved.
 - Type 9 (`MISS`) is node → master only. The board sends one 8-byte record
   per rolling-tag group (4 motors × 8 tags, plus group, counter and flags);
   nodes ignore received type-9 frames.

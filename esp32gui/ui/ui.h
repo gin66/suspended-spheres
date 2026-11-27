@@ -28,6 +28,9 @@ void ui_init(const ui_actions_t *actions);
 void ui_update(const ui_snapshot_t *snapshot);
 void ui_show_screen(int index);
 int ui_current_screen(void);
+int ui_selected_axis(void);
+int ui_assign_position(void);
+void ui_prime_canvases(void);
 void ui_debug_open_wifi_modal(int target);
 
 #ifdef __cplusplus

@@ -242,7 +242,12 @@ The UI and commissioning service run in the Arduino main loop, and the
 transport owns its own RX task (TWAI build) or delivers synchronously (mock
 build). The `show` task in `src/show_player.cpp` is pinned to core 0, reads
 the HBP2 body into PSRAM, and sends one sync plus 120 position frames per
-window at `T − 20 ms`; it is the only task that drives a frame burst. The
+window at `T − 20 ms`; it is the only task that drives a frame burst. Before
+that it samples the HBP position range and refuses a take outside the stored
+`[margin, margin + span]`; an old 2 m-authored file is rejected rather than
+played into the endstop. It then sends `MOVE_TO` to the first HBP position on
+every active axis and waits 2.2 s, so the node's absolute playback starts from
+the homed coordinate and not from its backoff position. The
 SPIFFS config store is mutated only from the main loop; the CAN callback
 only updates the RAM registry and queues `ASSIGN`.
 
@@ -262,11 +267,11 @@ in `esp32gui/host/png/`.
 
 | Section / screen | Shows |
 |--------|--------|
-| Show | Now playing, elapsed time, PLAY/PAUSE/STOP/CYCLE, `.hbp` library from `/sdcard/animations` with add/remove, compact CAN/board/thermal status; while playing the library slot becomes the square immediate STOP and the playlist stays visible |
+| Show | Now playing, elapsed time, PLAY/PAUSE/STOP/CYCLE, `.hbp` library from `/sdcard/animations` with add/remove, compact CAN/board/thermal status; PLAY is enabled by a valid selected file, not by playlist membership; PLAY is refused with a blocking HOME REQUIRED modal if any assigned axis is not homed; while playing the library slot becomes the square immediate STOP and the playlist stays visible |
 | Build hub | Grid & Layout, Boards, Align Motors, Test & Config |
-| Grid | One cell per ball: assigned, free, thermal warning, fault; click a cell to select its board |
+| Grid | Read-only one cell per ball: assigned, free, thermal warning, fault; the grid size is set on Test & Config |
 | Nodes | Discovered boards by 6-byte UUID, board ID, online state, running `sw` version, assigned positions, MCU temperature, TMC OTPW/OT, health age |
-| Motor | Selected board and axis (assigned axes are green); board health; HOME, UP, DOWN, STOP; tap a grid cell to choose the position, then assign/unassign |
+| Motor | Selected board and axis (assigned axes are green); board health; HOME, HOME x2, press-and-hold FWD/BACK, STOP; the last double-home span; tap a grid cell to choose the position, then assign/unassign |
 | Config | Grid size, test-run drop/speed/gap, serpentine, save/reset/clear, SPIFFS state |
 | Connect | Explicit OFF / CONNECT / AP, scan with security and RSSI, password keypad with SHOW/HIDE, service, AP password/rotate/edit, join/browser QR, disconnect reason |
 | Service hub | Firmware, CAN scope, Log, System |
@@ -274,6 +279,11 @@ in `esp32gui/host/png/`.
 | CAN | Received-frame scope by identifier (raw ID, type, count, last data), TX sent/rejected, RX drops, bus-off state; clear |
 | Log | Recent PSRAM log ring, boot count, last watchpoint, last safe hold, thermal transitions |
 | System | Running firmware/build, boot, uptime, capacity, last OTA boot-check result, CAN state, WiFi/IP, online boards, assigned positions, node image, SD counts/free, display timeout |
+
+The Show player takes one file. The playlist is a staging list, not a gate:
+a valid selected animation enables PLAY whether or not it has been added to
+the playlist. AppleDouble `._*` files are ignored by the SD scan, so the
+first animation is a real `.hbp`.
 
 The Animations screen is the file-selection UI. The SD enumeration and the
 HBP2 load/playback backend are implemented: `LOAD SELECTED` starts (or
@@ -368,11 +378,19 @@ The screen flows are in §9.
    board ID and how many positions it owns. The Motor screen selects one
    board and one local axis (0–3) and assigns it to a grid position. The map
    is one-to-one: assigning a position removes the position's previous owner
-   and any previous position of the same `(uuid, axis)`.
+   and any previous position of the same `(uuid, axis)`.  An assignment or
+   unassignment is sent to the nodes and written to SPIFFS immediately, so it
+   survives a restart without pressing SAVE.
 3. **Jog and home.** The Motor screen sends `HOME` (type 5) or `COMMAND`
-   (type 4) with a 10 mm jog at the configured test speed. These are
-   commissioning moves, not playback. The node does not use the cubic
-   playback evaluator for them.
+   (type 4) with a long finite jog (2 m cap) at the configured test speed.
+   These are commissioning moves, not playback. The node does not use the cubic
+   playback evaluator for them. FWD/BACK start a long jog on press; release
+   sends STOP, so the axis runs while the finger stays down and decelerates
+   when it lifts. HOME x2 runs
+   the double-home span measurement: home to the top, home again from the
+   opposite winding, store the endstop-to-endstop turns, move to the bottom
+   and report the turns. The panel stores the result in NVS and uses it as the
+   search cap for later homes.
 4. **Test the cascade.** With every position assigned, `START TEST RUN`
    walks rows from the back to the front. Inside a row the order is
    left→right, and the next row is right→left (serpentine). Each sphere drops
@@ -406,15 +424,22 @@ of this store. A card failure or a corrupt block still stops the show, as in
 
 ### 9.3 Proposed commissioning frames
 
-The motion streaming baseline in `motion_streaming_whitepaper.md` §4.5 does
-not define the HOME/COMMAND payloads. This is the proposed extension. It must
-be implemented in `rp2040/` before the Motor screen can drive real hardware;
-until then the mock accepts the frames and the UI is testable.
+The HOME/COMMAND payloads are the commissioning extension defined in
+`motion_streaming_whitepaper.md` §4.5 and implemented in `rp2040/`.
 
 ```
 HOME (type 5), field = board 0–29, exactly 8 bytes:
   [0]      axis mask, bit0 = Drive0 … bit3 = Drive3
-  [1..7]   zero
+  [1]      mode: 0 = normal, 1 = double-home span measurement
+  [2]      direction: 0 = firmware default, 1 = +, 2 = −
+  [3..4]   u16 search cap in spool turns, little-endian (0 = default)
+  [5..7]   zero
+
+SPAN_REPORT (type 1), node → master, exactly 8 bytes:
+  [0]      axis 0–3
+  [1]      status: 0 = ok
+  [2..3]   u16 endstop-to-endstop turns × 100
+  [4..7]   i32 accepted search travel in steps
 
 COMMAND (type 4), field = board 0–29 or 127, exactly 8 bytes:
   [0]      op: 1 = UP, 2 = DOWN, 3 = STOP, 4 = ENTER_BOOTLOADER
@@ -434,5 +459,8 @@ the hardwired E-stop of `FR-MOT-011`. A node must reject an axis mask outside
 `0x0F`, a speed outside its safe range, or a move that leaves the 0–2000 mm
 range; it must hold and report a fault rather than clamp.
 
-If the Fly-Micro4 firmware chooses a different layout, change this section,
-`esp32gui/src/commission.cpp` and the node together. Do not keep two layouts.
+The panel stores the reported turns per board and axis in NVS. A later normal
+HOME sends `ceil(turns)` as `[3..4]`, so the search covers the full excursion
+even above the firmware's default cap. If the firmware chooses a different
+layout, change this section, `esp32gui/src/commission.cpp` and the node
+together. Do not keep two layouts.

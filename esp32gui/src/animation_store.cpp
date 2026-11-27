@@ -87,6 +87,8 @@ void animation_store_refresh(void) {
   struct dirent *ent;
   while ((ent = readdir(d)) != nullptr && count < kMaxFiles) {
     const size_t n = std::strlen(ent->d_name);
+    /* Skip macOS AppleDouble files (._name) and other hidden entries. */
+    if (ent->d_name[0] == '.') continue;
     if (n < 4 || strcasecmp(ent->d_name + n - 4, ".hbp") != 0) continue;
     char path[160];
     std::snprintf(path, sizeof(path), "%s/%s", kAnimationDir, ent->d_name);

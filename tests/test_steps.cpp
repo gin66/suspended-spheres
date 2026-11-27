@@ -266,3 +266,35 @@ static int reg_s7 = add_test("S7", test_s7_shared_ticks_independent_axes);
 static int reg_s8 = add_test("S8", test_s8_chunk_result);
 static int reg_s9 = add_test("S9", test_s9_latched_underrun);
 static int reg_s10 = add_test("S10", test_s10_horizon);
+
+/* S11 — the show start uses the homed coordinate.  From the post-homing
+ * backoff, a positive HBP target is reached by moving downward; the sign
+ * flips with the per-axis up direction.  The 2 s profile is triangular. */
+static int test_s11_homed_transition(void) {
+    const int32_t q = MC_STEPS_PER_MM_Q16;
+    const int32_t backoff = 3200;   /* one c30 turn at 16 µstep */
+    const int32_t target_um = 508000;
+
+    /* Axis 0: up_sign −1, so after homing the stepper is +backoff and the
+     * load target is at +508 mm × steps/mm. */
+    const int32_t d0 = mc_move_to_delta_steps(+backoff, target_um, q, -1);
+    ASSERT(d0 > 0);
+    ASSERT(abs_i32(d0 - (mc_um_to_steps(target_um) - backoff)) <= 1);
+
+    /* Axis 1: up_sign +1, mirrored coordinate. */
+    const int32_t d1 = mc_move_to_delta_steps(-backoff, target_um, q, +1);
+    ASSERT(d1 < 0);
+    ASSERT(abs_i32(d1 + (mc_um_to_steps(target_um) - backoff)) <= 1);
+
+    uint32_t v = 0, a = 0;
+    ASSERT(mc_transition_speed_accel(d0, 2000, &v, &a) == 0);
+    const uint32_t d = (uint32_t)d0;
+    ASSERT(v == 2u * d / 2u);
+    ASSERT(a == 4u * d / 4u);
+    ASSERT(mc_transition_speed_accel(0, 2000, &v, &a) == 0);
+    ASSERT(v >= 32 && a >= 32);
+    ASSERT(mc_transition_speed_accel(10, 0, &v, &a) != 0);
+    return 0;
+}
+
+static int reg_t11 = add_test("T11", test_s11_homed_transition);

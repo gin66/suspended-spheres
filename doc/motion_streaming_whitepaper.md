@@ -335,13 +335,16 @@ Positive position, speed, and acceleration are upward. The node converts
 `p0` with `code × 2 000 000 / 65 535` and the other three fields by their
 LSBs, then evaluates with the integer Horner form in §4.7.
 
-**Start reference.** `p0` is absolute. When a node accepts its first segment
-it resets its step accumulator to `p0`; it does not command a move to `p0`
-first. The physical axis must therefore already be at the first frame's
-position when a show starts. Homing and commissioning establish that
-reference; a pre-show positioning move is not part of this firmware. This is
-also why `CYCLE` is only offered for a take that ends where it starts: the
-end position then equals the next start and no re-reference is needed.
+**Start reference.** `p0` is absolute in the homed coordinate system:
+0 at the top stop, downward positive. When a node accepts a show segment it
+resets its step accumulator to `p0`. The physical axis must therefore already
+be at the first frame's position when a show starts. Homing establishes the
+coordinate; the master then sends one `MOVE_TO` per active axis to the HBP's
+first `p0` and waits 2.2 s for the node's 2 s transition before the first
+window. A show is refused if any assigned axis lacks a fresh home reference,
+or if the HBP's sampled position range lies outside
+`[margin, margin + span]`. `CYCLE` remains restricted to a take that ends
+where it starts, so the next iteration needs no re-reference.
 
 A lost frame is still a bounded gap: the next message carries an absolute
 `p0`, not a delta from the previous sample. The master chooses `p0`, `v0`,
@@ -488,9 +491,12 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   | 7 | `uint8` | 0 |
 
   Bit *t* of motor *m*'s mask is 1 when that motor's frame carrying tag *t*
-  arrived. The master maps tag *t* back to window `group·8 + t` and resends
-  the clear bits before that group plays. One report per ~8 windows is
-  ~125 frames/s over 30 boards (~1.6 %) at 30 ms windows.
+  arrived. A motor whose POSMAP entry is `MC_POS_UNASSIGNED` is reported as
+  received for every tag: the master never sends it a frame, and treating it
+  as missing would flood the bus with false MISS reports. The master maps tag
+  *t* back to window `group·8 + t` and resends the clear bits before that
+  group plays. One report per ~8 windows is ~125 frames/s over 30 boards
+  (~1.6 %) at 30 ms windows.
   Nodes phase-offset the 1 Hz period by `33 ms × board_id` so 30 health frames
   do not arrive as a burst. The detailed `DRV_STATUS` is read on demand or
   logged when an `otpw`/`ot` bit changes; this frame carries the
@@ -518,7 +524,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
 
   | Offset | Type | Field |
   |--------|------|--------|
-  | 0 | `uint8` | `action`: 1 up, 2 down, 3 stop, 4 enter bootloader, `0x7F` re-identify |
+  | 0 | `uint8` | `action`: 1 up, 2 down, 3 stop, 4 enter bootloader, 5 move-to, `0x7F` re-identify |
   | 1 | `uint8` | `axis_mask`, bits 0–3 |
   | 2–3 | `uint16` | `distance_mm` |
   | 4–5 | `uint16` | `speed_mm_s` |
@@ -532,10 +538,24 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   immediately, and the panel treats every reported node as idle as the
   acknowledgement (best effort, ≤100 ms; offline nodes are ignored). Action
   4 (`ENTER_BOOTLOADER`) is sent to one board ID only and is never broadcast
-  (`katapult_whitepaper.md` §6.2).
+  (`katapult_whitepaper.md` §6.2). Action 5 (`MOVE_TO`) is also one
+  board ID only. `distance_mm` is the absolute target in millimetres measured
+  downward from the homed top; the node reads its current stepper position,
+  moves to the target with a 2 s rest-to-rest transition and holds. It is
+  refused when the axis has no valid home reference. The master uses it at
+  show start to bring the physical ball to the HBP's first absolute position;
+  it never treats the HBP `p0` as a relative origin.
 - **Home** (master → node, type 5, field = board ID). One 8-byte frame:
-  `[0]` axis mask, `[1..7]` reserved zero. Homing and calibration are on
-  demand and are not part of the motion stream.
+  `[0]` axis mask, `[1]` mode (0 = normal, 1 = double-home span measurement),
+  `[2]` direction (0 = firmware default, 1 = +, 2 = −), `[3..4]` search cap in
+  spool turns (u16 LE, 0 = firmware default), `[5..7]` reserved zero. Homing
+  and calibration are on demand and are not part of the motion stream. A
+  legacy all-zero tail is a normal home with the default cap.
+- **Span report** (node → master, type 1, field = answering board ID). One
+  8-byte frame: `[0]` axis, `[1]` status (0 = ok), `[2..3]` endstop-to-endstop
+  turns × 100 (u16 LE), `[4..7]` accepted search travel in steps (i32 LE).
+  The node sends it after a double-home measurement. The one-way stroke is
+  `turns × C / 2`; the physical thread run is `turns × C`.
 - **E-stop**: the hardwired power removal remains the safety function
   (`FR-MOT-011`). A CAN stop is operational only.
 
@@ -544,8 +564,10 @@ carry it, and per-motor or per-node frames already give natural grouping.
 
 ### 4.6 Bus budget
 
-Total bus budget for 120 motors. Motion frames are `120/(N·Δt)`; add the 50 Hz
-sync, 30 × 1 Hz status and 30 × 1 Hz health (110 frames/s). The show miss
+Total bus budget for 120 motors. Motion frames are `assigned/(N·Δt)`: the
+master skips positions that are unassigned or owned by an unknown board, so
+the load scales with the commissioned set rather than the full grid. Add the
+50 Hz sync, 30 × 1 Hz status and 30 × 1 Hz health (110 frames/s). The show miss
 report adds 30 boards / 10 windows ≈ 100 frames/s (≈ 1.3 %) at 30 ms windows;
 fold it in once the send-ahead window enables resends.
 
@@ -642,6 +664,7 @@ coefficients it is given.
 | Normal | Keep the current and previous message; evaluate on the global timeline |
 | One message lost | The next message starts `N·Δt` later; there is no overlap. Decelerate at the end of the known segment and hold; the next absolute message re-anchors. A lost message affects one motor. can2040 auto-retransmits a failed frame, so a loss usually means the bus is disturbed |
 | Next message absent before the buffer empties | Decelerate along the last velocity within the accel limit, then hold; flag fault |
+| New master epoch | A large backward sync-sequence jump clears the stale pending ring and re-anchors; a lost STOP does not leave the node rejecting the new show until the ring overflows |
 | Sync lost | Free-run on the local clock; after a timeout, stop or hold |
 | Sample out of range | Reject, hold, flag; do not clamp silently into another ball's range |
 | Node reset | Drivers disable (EN pull-up), balls descend or hold by detent; master re-homes that node |
@@ -1333,6 +1356,23 @@ off 30 mm. A CAN HOME mask is homed sequentially. The bench direction is
 `up_sign = -1` for AX0/AX2 and +1 for AX1. The bench procedure parks at the
 bottom before a flash: drive down, then disable.
 
+**POSMAP has two consumers.**  The PARAM/POSMAP frame feeds both the node's
+RX filter (which motion fields this board owns) and the show engine's
+window-activation map.  Keep the two copies in step: if the show engine still
+sees every position as unassigned, it buffers the board's motion frames but
+never activates an axis, and the 256-window ring overflows as an UNDERRUN
+about 7.7 s after play.  The rp2040 `playback::set_posmap()` call from
+`can_node::apply_posmap()` is the link.
+
+**Panel double-home.** A HOME frame with mode 1 runs the same measurement on
+one axis: home to the top, home again from the opposite winding direction,
+take the accepted travel of the second run as `N`, store it as the per-axis
+span, move down `N/2` turns to the bottom and send a type-1 span report. The
+direction of the first home does not matter because the doubled drive reaches
+the single top stop from either side. The panel stores the reported turns in
+NVS and passes `ceil(N)` back in the `max_turns` field of every later HOME,
+so a normal home keeps the cap that covers the full excursion.
+
 **Doubled-drive span and the bottom origin (measured 2026-11-22).** The upper
 stop is the only hard reference. From it, running in one direction lowers the
 weight to the bottom turnaround and, without reversing, raises it back to the
@@ -1956,7 +1996,7 @@ field, or a numeric field that is not an integer, fails the parse.
 | `n` | yes | `3` or `4` |
 | `duration_ms` | yes | length of the take, in milliseconds |
 | `tier` | yes | `ordinary`, `nominal`, or `optional` |
-| `base_um` | no | rest position of every ball, default `1000000` (1.000 m) |
+| `base_um` | no | rest position of every ball, default `1000000` (1.000 m). For a 1000 mm machine span author the pattern around 500 mm (`500000`) and check the sampled range against `[margin, margin + span]` |
 | `layers` | yes | array of layer objects |
 
 All layer offsets are added to `base_um`, so layers sum. Every field is an

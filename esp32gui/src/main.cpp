@@ -35,6 +35,7 @@
 #include "panel_ota.h"
 #include "panel_update.h"
 #include "show_player.h"
+#include "span_store.h"
 #include "ui.h"
 #include "upgrade_manager.h"
 
@@ -55,7 +56,21 @@ uint8_t s_draw_buf[BOARD_WS7_SCREEN_WIDTH * BOARD_WS7_DRAW_LINES * 2];
 ui_snapshot_t *s_snapshot = nullptr;
 lv_display_t *s_display = nullptr;
 SemaphoreHandle_t s_lvgl_mux = nullptr;
+SemaphoreHandle_t s_snapshot_mux = nullptr;
+SemaphoreHandle_t s_cfg_mux = nullptr;
 uint32_t s_test_run_started_ms = 0;
+
+/* Bench timing: serial `press` -> UI action -> first completed display flush. */
+bool s_press_pending = false;
+char s_press_name[48] = "";
+uint32_t s_press_ts = 0;
+bool s_ui_refresh_now = false;
+bool s_render_pending = false;
+char s_render_label[16] = "";
+uint32_t s_render_ts = 0;
+uint32_t s_render_flush_before = 0;
+bool s_action_active = false;
+uint32_t s_action_ts = 0;
 
 Preferences s_ui_prefs;
 const uint16_t kDisplayTimeouts[] = {0, 30, 60, 300};
@@ -64,10 +79,43 @@ uint32_t s_display_last_ms = 0;
 bool s_display_on = true;
 bool s_display_wake_lock = false;
 int s_selected_animation = 0;
+char s_animation_restore[UI_ANIM_NAME_LEN];
+bool s_animation_restore_pending = false;
 bool s_show_cycle_on = false;
+bool s_home_required = false;
+char s_home_required_text[72] = "";
 char s_animation_status[64] = "";
 char s_panel_status[64] = "";
 ss_can_id_entry_t *s_can_scratch = nullptr;
+bool s_cfg_save_pending = false;
+uint32_t s_cfg_save_due_ms = 0;
+
+void mark_render_start(const char *label) {
+  s_render_pending = true;
+  std::snprintf(s_render_label, sizeof(s_render_label), "%s",
+                label ? label : "ui");
+  s_render_ts = millis();
+  s_render_flush_before = board_ws7_flush_count();
+}
+
+void action_screen_changed(int index) {
+  if (s_action_active) {
+    SS_LOGI("bench", "screen %d built +%lu ms", index,
+            (unsigned long)(millis() - s_action_ts));
+  } else {
+    SS_LOGI("bench", "screen %d built t=%lu", index,
+            (unsigned long)millis());
+  }
+  mark_render_start("screen");
+}
+
+/* Do not write SPIFFS from a touch event: the erase/rename can block the
+ * LVGL loop long enough to leave a button pressed and make the screen feel
+ * frozen.  Coalesce a burst of assignments into one save after a pause. */
+void schedule_config_save(void) {
+  s_cfg_save_pending = true;
+  s_cfg_save_due_ms = millis() + 1500u;
+}
 
 static uint32_t lv_tick_cb(void) { return (uint32_t)millis(); }
 
@@ -101,26 +149,57 @@ void action_motor(int action, int axis) {
     return;
   }
   const ss_config_t *cfg = config_store_get();
-  ss_motor_action_t op = SS_MOTOR_STOP;
-  uint16_t distance = 10;
+  /* Long enough to cover the full stroke while the finger is held.  The
+   * release sends STOP, so this cap only bounds a lost STOP. */
+  uint16_t distance = 2000;
   uint16_t speed = cfg->test_speed_mm_s;
   switch (action) {
-    case 0:
-      op = SS_MOTOR_HOME;
-      distance = 0;
-      break;
+    case 0: {
+      /* Global one-way span L sets the search cap: the doubled drive can
+       * need a full 2L/C loop, plus margin.  The show top margin is NOT the
+       * homing backoff; keep the node's default backoff so the stop stays
+       * outside the 30–40 mm SG calibration window.  The double-home result
+       * remains a reference only. */
+      const uint16_t span_mm = span_store_span_mm();
+      const uint16_t turns_x100 = span_store_get(node.board_id, (uint8_t)axis);
+      uint16_t max_turns = 0;
+      if (span_mm >= 100 && span_mm <= 4000) {
+        uint16_t circ_0p1mm = cfg->drum_circumference_0p1mm;
+        const int cap = config_store_capacity();
+        for (int p = 0; p < cap; ++p) {
+          const ss_position_map_t *pm = &cfg->positions[p];
+          if (pm->assigned && pm->axis == axis &&
+              std::memcmp(pm->uuid, node.uuid, SS_UUID_LEN) == 0) {
+            circ_0p1mm = config_store_drum_circumference((uint8_t)p);
+            break;
+          }
+        }
+        if (circ_0p1mm < 200 || circ_0p1mm > 4000) circ_0p1mm = 1257;
+        const uint32_t circ_mm = circ_0p1mm / 10u;
+        uint32_t turns = (2u * span_mm + circ_mm - 1u) / circ_mm + 2u;
+        if (turns > 0xFFFFu) turns = 0xFFFFu;
+        max_turns = (uint16_t)turns;
+      } else if (turns_x100 != 0) {
+        max_turns = (uint16_t)((turns_x100 + 99u) / 100u);
+      }
+      commission_home(node.uuid, (uint8_t)axis, max_turns, 0);
+      return;
+    }
     case 1:
-      op = SS_MOTOR_UP;
-      break;
+      commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_UP, distance,
+                            speed);
+      return;
     case 2:
-      op = SS_MOTOR_DOWN;
-      break;
+      commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_DOWN, distance,
+                            speed);
+      return;
+    case 4:
+      commission_measure_span(node.uuid, (uint8_t)axis, 200);
+      return;
     default:
-      op = SS_MOTOR_STOP;
-      distance = 0;
-      break;
+      commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_STOP, 0, 0);
+      return;
   }
-  commission_test_motor(node.uuid, (uint8_t)axis, op, distance, speed);
 }
 
 void action_assign_position(int position, int axis) {
@@ -129,15 +208,26 @@ void action_assign_position(int position, int axis) {
     SS_LOGW("motor", "cannot assign: no assigned board selected");
     return;
   }
-  if (config_store_assign_position((uint8_t)position, node.uuid,
-                                   (uint8_t)axis)) {
-    SS_LOGI("motor", "position %d <- board %d axis %d", position, node.board_id,
-            axis);
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  const bool assigned = config_store_assign_position(
+      (uint8_t)position, node.uuid, (uint8_t)axis);
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (assigned) {
+    commission_sync_posmaps();
+    schedule_config_save();
+    s_ui_refresh_now = true;
+    SS_LOGI("motor", "position %d <- board %d axis %d", position,
+            node.board_id, axis);
   }
 }
 
 void action_unassign_position(int position) {
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
   config_store_unassign_position((uint8_t)position);
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  commission_sync_posmaps();
+  schedule_config_save();
+  s_ui_refresh_now = true;
 }
 
 void action_grid_select(int position) {
@@ -150,32 +240,42 @@ void action_grid_select(int position) {
 }
 
 void action_config_grid(int cols, int rows) {
-  if (!config_store_set_grid((uint8_t)cols, (uint8_t)rows)) {
-    SS_LOGW("config", "grid %dx%d rejected", cols, rows);
-  }
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  const bool ok = config_store_set_grid((uint8_t)cols, (uint8_t)rows);
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (!ok) SS_LOGW("config", "grid %dx%d rejected", cols, rows);
   commission_sync_posmaps();
 }
 
 void action_config_test(int drop_mm, int speed_mm_s, int delay_ms, int serp) {
-  if (!config_store_set_test_params((uint16_t)drop_mm, (uint16_t)speed_mm_s,
-                                    (uint16_t)delay_ms, serp != 0)) {
-    SS_LOGW("config", "test parameters rejected");
-  }
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  const bool ok = config_store_set_test_params(
+      (uint16_t)drop_mm, (uint16_t)speed_mm_s, (uint16_t)delay_ms, serp != 0);
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (!ok) SS_LOGW("config", "test parameters rejected");
 }
 
 void action_config_drum(uint16_t circumference_0p1mm) {
-  if (!config_store_set_drum_circumference(circumference_0p1mm)) {
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  const bool ok = config_store_set_drum_circumference(circumference_0p1mm);
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (!ok) {
     SS_LOGW("config", "drum circumference %u rejected",
             (unsigned)circumference_0p1mm);
     return;
   }
   /* Re-send POSMAP + DRUM so the nodes pick up the new calibration. */
   commission_sync_posmaps();
+  schedule_config_save();
 }
 
 void action_config_save(void) {
   commission_poll(); /* flush newly assigned board IDs into the config */
-  if (config_store_save()) {
+  s_cfg_save_pending = false;
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  const bool saved = config_store_save();
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (saved) {
     SS_LOGI("config", "saved to SPIFFS");
   } else {
     SS_LOGE("config", "save failed");
@@ -183,14 +283,18 @@ void action_config_save(void) {
 }
 
 void action_config_reset(void) {
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
   config_store_reset_defaults();
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
   commission_reload_config();
   commission_select(0);
   commission_sync_posmaps();
 }
 
 void action_config_clear_map(void) {
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
   config_store_clear_positions();
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
   commission_sync_posmaps();
   SS_LOGI("config", "grid mapping cleared (unsaved)");
 }
@@ -318,6 +422,18 @@ void action_animation_select(int index) {
   if (index < 0) index = 0;
   if (index >= UI_MAX_ANIMATIONS) index = UI_MAX_ANIMATIONS - 1;
   s_selected_animation = index;
+  char name[UI_ANIM_NAME_LEN];
+  if (animation_store_get_name(index, name, sizeof(name))) {
+    if (s_ui_prefs.begin("ssui", false)) {
+      s_ui_prefs.putString("anim", name);
+      s_ui_prefs.end();
+    }
+  }
+}
+
+void action_home_warning_dismiss(void) {
+  s_home_required = false;
+  s_home_required_text[0] = '\0';
 }
 
 void action_animation_load(void) {
@@ -334,10 +450,9 @@ void action_animation_load(void) {
   }
   const ss_commission_stats_t *cs = commission_stats();
   if (cs != nullptr && cs->assigned_positions < cs->capacity) {
-    /* The master still sends all 120 position frames; a position without an
-     * owner is simply ignored by every Fly.  Report it, do not block the
-     * burst: this is also how a bench validates the stream before all nodes
-     * are commissioned. */
+    /* The show player skips positions that are unassigned or owned by an
+     * unknown board; those balls simply stay still.  Report it, do not block
+     * the other positions. */
     SS_LOGW("anim", "%lu positions unassigned; those balls stay still",
             (unsigned long)(cs->capacity - cs->assigned_positions));
   }
@@ -346,6 +461,34 @@ void action_animation_load(void) {
      * balls.  Log it, but do not block the other 116. */
     SS_LOGW("anim", "%lu boards offline; degraded show",
             (unsigned long)(cs->assigned_boards - cs->online_boards));
+  }
+  /* A motor without a valid top reference must not be driven by a show. */
+  {
+    const ss_config_t *cfg = config_store_get();
+    const int cap = config_store_capacity();
+    for (int p = 0; p < cap; ++p) {
+      const ss_position_map_t *pm = &cfg->positions[p];
+      if (!pm->assigned) continue;
+      const int idx = commission_find_node(pm->uuid);
+      ss_node_t n;
+      const bool node_ok = idx >= 0 && commission_get_node(idx, &n) &&
+                           n.board_id >= 0;
+      const bool fresh = node_ok && n.health_seen &&
+                         (uint32_t)(millis() - n.last_health_ms) <= 3000u;
+      if (!fresh || (n.homed_mask & (uint8_t)(1u << pm->axis)) == 0) {
+        std::snprintf(s_animation_status, sizeof(s_animation_status),
+                      "HOME required: board %d axis %u",
+                      node_ok ? n.board_id : -1, (unsigned)pm->axis);
+        s_home_required = true;
+        std::snprintf(s_home_required_text, sizeof(s_home_required_text),
+                      "Board %d axis %u is not homed.\n"
+                      "Home it in ALIGN MOTORS.",
+                      node_ok ? n.board_id : -1, (unsigned)pm->axis);
+        s_ui_refresh_now = true;
+        SS_LOGW("anim", "%s; play refused", s_animation_status);
+        return;
+      }
+    }
   }
   ss_show_status_t st;
   show_player_snapshot(&st);
@@ -361,6 +504,8 @@ void action_animation_load(void) {
    * window.  A node that just rebooted has none yet. */
   commission_sync_posmaps();
   if (show_player_start(path, name, s_show_cycle_on)) {
+    s_home_required = false;
+    s_home_required_text[0] = '\0';
     std::snprintf(s_animation_status, sizeof(s_animation_status),
                   "loading %s", name);
     SS_LOGI("anim", "show start requested: %s", name);
@@ -591,6 +736,7 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->ntc_bed_c = n.ntc_bed_c;
     u->health_valid = n.health_valid;
     u->health_seq = n.health_seq;
+    u->homed_mask = n.homed_mask;
     u->version_seen = n.version_seen;
     std::snprintf(u->sw_version, sizeof(u->sw_version), "%s", n.sw_version);
     u->version_flags = n.version_flags;
@@ -599,6 +745,13 @@ void build_snapshot(ui_snapshot_t *snap) {
                             ? (uint32_t)(millis() - n.last_version_ms)
                             : 0u;
     u->assigned_positions = n.assigned_positions;
+    u->span_seen = n.span_seen;
+    u->span_axis = n.span_axis;
+    u->span_status = n.span_status;
+    u->span_turns_x100 = n.span_turns_x100;
+    u->span_age_ms = n.span_seen
+                         ? (uint32_t)(millis() - n.last_span_ms)
+                         : 0u;
   }
   upgrade_manager_snapshot(snap);
   net_manager_snapshot(snap);
@@ -611,6 +764,9 @@ void build_snapshot(ui_snapshot_t *snap) {
   if (s_selected_animation >= animation_count)
     s_selected_animation = animation_count > 0 ? animation_count - 1 : 0;
   snap->animation_count = animation_count;
+  snap->home_required = s_home_required;
+  std::snprintf(snap->home_required_text, sizeof(snap->home_required_text),
+                "%s", s_home_required_text);
   snap->selected_animation = s_selected_animation;
   snap->animation_loading = show_loading;
   std::snprintf(snap->animation_source, sizeof(snap->animation_source), "SD");
@@ -682,14 +838,47 @@ static void snapshot_task(void *arg) {
   (void)arg;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(500));
+    if (s_snapshot_mux != nullptr)
+      xSemaphoreTake(s_snapshot_mux, portMAX_DELAY);
     build_snapshot(s_snapshot);
     xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
+    const uint32_t u0 = millis();
     ui_update(s_snapshot);
+    const uint32_t udt = (uint32_t)(millis() - u0);
+    static bool s_canvases_primed = false;
+    if (!s_canvases_primed && millis() >= 2000u) {
+      s_canvases_primed = true;
+      ui_prime_canvases();
+    }
     xSemaphoreGive(s_lvgl_mux);
+    if (udt >= 20) SS_LOGI("bench", "ui_update %lu ms", (unsigned long)udt);
+    if (s_snapshot_mux != nullptr) xSemaphoreGive(s_snapshot_mux);
+    /* The SPIFFS write blocks for ~0.6 s.  Do it here, not in the main loop,
+     * so touch/render keep running on the other core. */
+    if (s_cfg_save_pending &&
+        (int32_t)(millis() - s_cfg_save_due_ms) >= 0) {
+      s_cfg_save_pending = false;
+      if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+      const uint32_t t0 = millis();
+      const bool ok = config_store_save();
+      if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+      SS_LOGI("cfg", "deferred save %lu ms %s",
+              (unsigned long)(millis() - t0), ok ? "ok" : "FAILED");
+    }
   }
 }
 
 }  // namespace
+
+/* Bench hook: the serial `press <name>` command queues one simulated UI press.
+ * The main loop executes it under the LVGL mutex, then logs action and flush
+ * timestamps. */
+extern "C" void bench_ui_press(const char *name) {
+  if (name == nullptr || *name == '\0') return;
+  std::snprintf(s_press_name, sizeof(s_press_name), "%s", name);
+  s_press_ts = millis();
+  s_press_pending = true;
+}
 
 void setup() {
   Serial.begin(115200);
@@ -721,6 +910,7 @@ void setup() {
   WATCH(1);
 
   config_store_init();
+  span_store_init();
 
   /* CH422G first: it owns touch reset, panel reset, backlight, USB_SEL and
    * the SD chip-select used by the image scan. */
@@ -734,6 +924,12 @@ void setup() {
 
   firmware_image_init();
   animation_store_init();
+  if (s_ui_prefs.begin("ssui", true)) {
+    s_ui_prefs.getString("anim", s_animation_restore,
+                        sizeof(s_animation_restore));
+    s_ui_prefs.end();
+    s_animation_restore_pending = s_animation_restore[0] != '\0';
+  }
   commission_init();
   show_player_init();
   upgrade_manager_init();
@@ -788,6 +984,7 @@ void setup() {
   actions.display_timeout_cycle = action_display_timeout_cycle;
   actions.display_timeout_set = action_display_timeout_set;
   actions.panel_update_dismiss = panel_update_clear;
+  actions.screen_changed = action_screen_changed;
   actions.log_clear = action_log_clear;
   actions.can_start = action_can_start;
   actions.can_stop = action_can_stop;
@@ -797,6 +994,7 @@ void setup() {
   actions.animation_add = action_animation_add;
   actions.animation_remove = action_animation_remove;
   actions.animation_load = action_animation_load;
+  actions.home_warning_dismiss = action_home_warning_dismiss;
   actions.animation_pause = action_animation_pause;
   actions.animation_stop = action_animation_stop;
   actions.animation_stop_immediate = action_animation_stop_immediate;
@@ -842,21 +1040,172 @@ void setup() {
    * main loop / touch path so the GT911 I2C bus is never starved.  The
    * stack only holds build_snapshot()'s locals; the snapshot is static. */
   s_lvgl_mux = xSemaphoreCreateMutex();
-  if (s_lvgl_mux == nullptr || s_snapshot == nullptr ||
-      xTaskCreate(snapshot_task, "snapshot", 4096, nullptr, 1, nullptr) !=
-          pdPASS) {
+  s_snapshot_mux = xSemaphoreCreateMutex();
+  s_cfg_mux = xSemaphoreCreateMutex();
+  if (s_lvgl_mux == nullptr || s_snapshot_mux == nullptr ||
+      s_cfg_mux == nullptr ||
+      s_snapshot == nullptr ||
+      xTaskCreatePinnedToCore(snapshot_task, "snapshot", 4096, nullptr, 1,
+                              nullptr, 0) != pdPASS) {
     SS_LOGE("boot", "snapshot task not started");
   }
 }
 
 void loop() {
   panel_console_poll();
+
+  if (s_press_pending) {
+    s_press_pending = false;
+    s_action_active = true;
+    s_action_ts = s_press_ts;
+    SS_LOGI("bench", "press %s start +%lu ms", s_press_name,
+            (unsigned long)(millis() - s_press_ts));
+    if (s_lvgl_mux != nullptr) xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
+    const char *anim_arg = nullptr;
+    if (std::strncmp(s_press_name, "select ", 7) == 0) {
+      anim_arg = s_press_name + 7;
+    } else if (std::strncmp(s_press_name, "play ", 5) == 0) {
+      anim_arg = s_press_name + 5;
+    }
+    if (std::strncmp(s_press_name, "span ", 5) == 0) {
+      unsigned mm = 0, margin = 0;
+      if (std::sscanf(s_press_name + 5, "%u %u", &mm, &margin) >= 1) {
+        span_store_set_span_mm((uint16_t)mm);
+        if (margin) span_store_set_margin_mm((uint16_t)margin);
+        SS_LOGI("bench", "span L=%u mm margin=%u mm",
+                (unsigned)span_store_span_mm(),
+                (unsigned)span_store_margin_mm());
+      }
+    } else if (std::strncmp(s_press_name, "drum ", 5) == 0) {
+      const unsigned long circ = std::strtoul(s_press_name + 5, nullptr, 10);
+      if (circ <= 4000) action_config_drum((uint16_t)circ);
+    } else if (anim_arg != nullptr) {
+      bool found = false;
+      for (int i = 0; i < animation_store_count(); ++i) {
+        char name[UI_ANIM_NAME_LEN];
+        if (animation_store_get_name(i, name, sizeof(name)) &&
+            std::strcmp(name, anim_arg) == 0) {
+          action_animation_select(i);
+          found = true;
+          break;
+        }
+      }
+      if (found && std::strncmp(s_press_name, "play ", 5) == 0) {
+        action_animation_load();
+      } else if (!found) {
+        SS_LOGW("bench", "animation '%s' not found", anim_arg);
+      }
+    } else if (std::strcmp(s_press_name, "grid") == 0) {
+      ui_show_screen(UI_SCREEN_GRID);
+    } else if (std::strcmp(s_press_name, "motor") == 0) {
+      ui_show_screen(UI_SCREEN_MOTOR);
+    } else if (std::strcmp(s_press_name, "setup") == 0) {
+      ui_show_screen(UI_SCREEN_SETUP);
+    } else if (std::strcmp(s_press_name, "show") == 0) {
+      ui_show_screen(UI_SCREEN_SHOW);
+    } else if (std::strcmp(s_press_name, "config") == 0) {
+      ui_show_screen(UI_SCREEN_CONFIG);
+    } else if (std::strcmp(s_press_name, "assign") == 0) {
+      action_assign_position(ui_assign_position(), ui_selected_axis());
+      s_ui_refresh_now = true;
+    } else if (std::strcmp(s_press_name, "unassign") == 0) {
+      action_unassign_position(ui_assign_position());
+      s_ui_refresh_now = true;
+    } else if (std::strcmp(s_press_name, "home") == 0) {
+      action_motor(0, ui_selected_axis());
+    } else if (std::strcmp(s_press_name, "span") == 0) {
+      action_motor(4, ui_selected_axis());
+    } else if (std::strcmp(s_press_name, "up") == 0) {
+      action_motor(1, ui_selected_axis());
+    } else if (std::strcmp(s_press_name, "down") == 0) {
+      action_motor(2, ui_selected_axis());
+    } else if (std::strcmp(s_press_name, "stop") == 0) {
+      action_motor(3, ui_selected_axis());
+    } else if (std::strcmp(s_press_name, "play") == 0) {
+      action_animation_load();
+    } else {
+      SS_LOGW("bench", "unknown press '%s'", s_press_name);
+    }
+    if (s_lvgl_mux != nullptr) xSemaphoreGive(s_lvgl_mux);
+    SS_LOGI("bench", "press %s action +%lu ms", s_press_name,
+            (unsigned long)(millis() - s_press_ts));
+  }
+
+  if (s_ui_refresh_now) {
+    s_ui_refresh_now = false;
+    if (s_snapshot_mux != nullptr)
+      xSemaphoreTake(s_snapshot_mux, portMAX_DELAY);
+    build_snapshot(s_snapshot);
+    if (s_lvgl_mux != nullptr) xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
+    const uint32_t u0 = millis();
+    ui_update(s_snapshot);
+    const uint32_t udt = (uint32_t)(millis() - u0);
+    if (s_lvgl_mux != nullptr) xSemaphoreGive(s_lvgl_mux);
+    if (udt >= 20) SS_LOGI("bench", "ui_update %lu ms", (unsigned long)udt);
+    if (s_snapshot_mux != nullptr) xSemaphoreGive(s_snapshot_mux);
+    mark_render_start("update");
+  }
+
   if (s_lvgl_mux != nullptr) xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
+  board_ws7_frame_reset();
+  const uint32_t l0 = millis();
   lv_task_handler();
+  const uint32_t ldt = (uint32_t)(millis() - l0);
+  const uint32_t ff = board_ws7_frame_flush_count();
+  const uint32_t fm = board_ws7_frame_flush_ms();
   if (s_lvgl_mux != nullptr) xSemaphoreGive(s_lvgl_mux);
+  if (s_render_pending || ldt >= 20) {
+    SS_LOGI("bench", "lv_task %lu ms%s flush %lu/%lu ms", (unsigned long)ldt,
+            s_render_pending ? " (render pending)" : "", (unsigned long)ff,
+            (unsigned long)fm);
+  }
+
+  if (s_render_pending &&
+      board_ws7_flush_count() != s_render_flush_before) {
+    const uint32_t dt = millis() - s_render_ts;
+    if (s_action_active) {
+      SS_LOGI("bench", "render %s +%lu ms (last flush %lu ms)",
+              s_render_label, (unsigned long)dt,
+              (unsigned long)board_ws7_last_flush_ms());
+      s_action_active = false;
+    } else {
+      SS_LOGI("bench", "render %s %lu ms (last flush %lu ms)", s_render_label,
+              (unsigned long)dt, (unsigned long)board_ws7_last_flush_ms());
+    }
+    s_render_pending = false;
+  }
+
   commission_poll();
+  {
+    int span_board = -1;
+    uint8_t span_axis = 0, span_status = 0;
+    uint16_t span_turns = 0;
+    if (commission_take_span_report(&span_board, &span_axis, &span_status,
+                                    &span_turns)) {
+      if (span_status == 0 && span_board >= 0) {
+        span_store_set(span_board, span_axis, span_turns);
+        SS_LOGI("span", "board %d axis %u: %u.%02u turns stored", span_board,
+                (unsigned)span_axis, (unsigned)(span_turns / 100u),
+                (unsigned)(span_turns % 100u));
+      } else {
+        SS_LOGW("span", "board %d axis %u failed (status %u)", span_board,
+                (unsigned)span_axis, (unsigned)span_status);
+      }
+    }
+  }
   upgrade_manager_poll();
   animation_store_poll();
+  if (s_animation_restore_pending && animation_store_count() > 0) {
+    for (int i = 0; i < animation_store_count(); ++i) {
+      char name[UI_ANIM_NAME_LEN];
+      if (animation_store_get_name(i, name, sizeof(name)) &&
+          std::strcmp(name, s_animation_restore) == 0) {
+        s_selected_animation = i;
+        break;
+      }
+    }
+    s_animation_restore_pending = false;
+  }
   app_watchdog_poll();
   display_power_poll();
   app_watchdog_kick(SS_WATCH_ALL);

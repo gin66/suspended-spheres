@@ -184,7 +184,8 @@ static int test_p12_health_payload(void) {
         25,
         -5,
         MC_HEALTH_VALID_MCU | MC_HEALTH_VALID_NTC_T0,
-        77
+        77,
+        0x05
     };
     const uint8_t expect[8] = {
         0xF4,  /* −12 °C */
@@ -194,7 +195,7 @@ static int test_p12_health_payload(void) {
         0xFB,  /* −5 °C */
         0x03,  /* valid mask */
         0x4D,  /* seq */
-        0x00,  /* reserved */
+        0x05,  /* homed mask */
     };
     uint8_t buf[8];
     mc_health_t out = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -212,6 +213,7 @@ static int test_p12_health_payload(void) {
     ASSERT(out.ntc_bed_c == in.ntc_bed_c);
     ASSERT(out.valid_mask == in.valid_mask);
     ASSERT(out.seq == in.seq);
+    ASSERT(out.homed_mask == in.homed_mask);
 
     ASSERT(mc_pack_health(0, buf) == -1);
     ASSERT(mc_pack_health(&in, 0) == -1);
@@ -298,3 +300,80 @@ static int reg_p11 = add_test("P11", test_p11_version_payloads);
 static int reg_p12 = add_test("P12", test_p12_health_payload);
 static int reg_p13 = add_test("P13", test_p13_command_payloads);
 static int reg_p14 = add_test("P14", test_p14_home_payload);
+
+/* P15 — extended HOME and the double-home span report. */
+static int test_p15_home_span_payloads(void) {
+    uint8_t buf[8];
+    mc_home_t in = {};
+    in.axis_mask = 0x02;
+    in.mode = MC_HOME_MODE_SPAN;
+    in.direction = 2;
+    in.max_turns = 200;
+    in.backoff_mm = 10;
+    ASSERT(mc_pack_home_ex(&in, buf) == 0);
+    ASSERT(buf[0] == 0x02);
+    ASSERT(buf[1] == MC_HOME_MODE_SPAN);
+    ASSERT(buf[2] == 2);
+    ASSERT(buf[3] == 200 && buf[4] == 0);
+    ASSERT(buf[5] == 10 && buf[6] == 0);
+
+    mc_home_t out = {};
+    ASSERT(mc_unpack_home_ex(buf, 8, &out) == 0);
+    ASSERT(out.axis_mask == 0x02);
+    ASSERT(out.mode == MC_HOME_MODE_SPAN);
+    ASSERT(out.direction == 2);
+    ASSERT(out.max_turns == 200);
+    ASSERT(out.backoff_mm == 10);
+
+    in.axis_mask = 0;
+    ASSERT(mc_pack_home_ex(&in, buf) == -1);
+    in.axis_mask = 0x10;
+    ASSERT(mc_pack_home_ex(&in, buf) == -1);
+    in.axis_mask = 0x01;
+    in.mode = 9;
+    ASSERT(mc_pack_home_ex(&in, buf) == -1);
+    in.mode = MC_HOME_MODE_NORMAL;
+    in.direction = 3;
+    ASSERT(mc_pack_home_ex(&in, buf) == -1);
+
+    mc_span_report_t r = {};
+    r.axis = 2;
+    r.status = 0;
+    r.turns_x100 = 9869;
+    r.accept_steps = 315808;
+    ASSERT(mc_pack_span_report(&r, buf) == 0);
+    mc_span_report_t ro = {};
+    ASSERT(mc_unpack_span_report(buf, &ro) == 0);
+    ASSERT(ro.axis == 2 && ro.status == 0 && ro.turns_x100 == 9869);
+    ASSERT(ro.accept_steps == 315808);
+    ASSERT(mc_id_type(mc_id_make(7, MC_TYPE_SPAN_REPORT)) ==
+           MC_TYPE_SPAN_REPORT);
+
+    r.axis = 4;
+    ASSERT(mc_pack_span_report(&r, buf) == -1);
+    return 0;
+}
+
+static int reg_p15 = add_test("P15", test_p15_home_span_payloads);
+
+/* P16 — action 5 moves one axis to an absolute HBP position.  The field is a
+ * single board ID (127 is not a broadcast for this command). */
+static int test_p16_move_to_payload(void) {
+    const mc_command_t in = {MC_CMD_MOVE_TO, 0x04, 508, 0, 0x33};
+    uint8_t buf[8];
+    ASSERT(mc_pack_command(&in, buf) == 0);
+    mc_command_t out;
+    ASSERT(mc_unpack_command(buf, 8, &out) == 0);
+    ASSERT(out.action == MC_CMD_MOVE_TO);
+    ASSERT(out.axis_mask == 0x04);
+    ASSERT(out.distance_mm == 508);
+    ASSERT(out.speed_mm_s == 0);
+    ASSERT(out.seq == 0x33);
+    ASSERT(mc_command_field_ok(MC_CMD_MOVE_TO, 0) == 1);
+    ASSERT(mc_command_field_ok(MC_CMD_MOVE_TO, 29) == 1);
+    ASSERT(mc_command_field_ok(MC_CMD_MOVE_TO, 30) == 0);
+    ASSERT(mc_command_field_ok(MC_CMD_MOVE_TO, 127) == 0);
+    return 0;
+}
+
+static int reg_p16 = add_test("P16", test_p16_move_to_payload);

@@ -102,6 +102,15 @@ lv_display_t* board_ws7_display_init(uint8_t rotation, uint32_t* buf,
  * Settings -> PANEL RESET. */
 esp_err_t board_ws7_reset_rgb_timing(void);
 
+/* Display refresh confirmation: number of completed flushes and the time
+ * spent in the last draw_bitmap call.  The bench console uses this to time a
+ * simulated press from the action to the first visible frame. */
+uint32_t board_ws7_flush_count(void);
+uint32_t board_ws7_last_flush_ms(void);
+void board_ws7_frame_reset(void);
+uint32_t board_ws7_frame_flush_count(void);
+uint32_t board_ws7_frame_flush_ms(void);
+
 // GT911 touch (S5)
 esp_err_t board_ws7_touch_init(void);
 void board_ws7_touch_read_cb(lv_indev_t* indev, lv_indev_data_t* data);

@@ -53,7 +53,14 @@ bool can_transport_send(const ss_can_frame_t *frame);
  * as soon as the driver queue is full; this variant waits up to
  * `timeout_ms` for room. */
 bool can_transport_send_timeout(const ss_can_frame_t *frame,
-                                uint32_t timeout_ms);void can_transport_get_stats(ss_can_stats_t *out);
+                                uint32_t timeout_ms);
+
+/* Drop frames still queued for transmission.  A new show uses this before
+ * its STOP so a full TX queue cannot swallow the STOP and leave a node on the
+ * previous sync epoch. */
+void can_transport_flush_tx(void);
+
+void can_transport_get_stats(ss_can_stats_t *out);
 bool can_transport_is_mock(void);
 
 #ifdef SS_CAN_MOCK

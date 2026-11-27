@@ -11,6 +11,7 @@
 
 #include "board_pins.h"
 #include "motion_core.h"
+#include "playback.h"
 
 #ifndef SS_FW_VERSION
 #define SS_FW_VERSION "0.1.0"
@@ -138,7 +139,8 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
 
         /* Drop the type-0 traffic of the other 119 positions here, before the
          * queue: the node hears every motion frame on the bus. */
-        if (frame_type == kParameter || frame_type == kMiss) return;
+        if (frame_type == kParameter || frame_type == kMiss ||
+            frame_type == kSpanReport) return;
         if (frame_type == kMotion) {
             const int f = (int)field(id);
             bool owned = false;
@@ -271,6 +273,8 @@ void apply_posmap(void) {
                 : (int16_t)mc_position_field(map.position[i]);
     }
     s_posmap_seq = map.seq;
+    /* The show engine has its own copy; keep it in step with the RX filter. */
+    playback::set_posmap(map);
 }
 
 void apply_drum(void) {

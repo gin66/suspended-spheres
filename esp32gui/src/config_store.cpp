@@ -29,9 +29,12 @@ void set_defaults(ss_config_t *cfg) {
 bool write_config(const ss_config_t *cfg) {
   if (pc_config_v2_pack(cfg, s_blob, sizeof(s_blob)) != 0) return false;
 
-  File f = SPIFFS.open(SS_CONFIG_TMP_FILE, FILE_WRITE);
+  /* Direct overwrite.  The former /config.tmp + remove + rename update made
+   * every assignment stall the panel for ~0.6 s in SPIFFS directory/GC work.
+   * The CRC still rejects a torn record at boot and falls back to defaults. */
+  File f = SPIFFS.open(SS_CONFIG_FILE, FILE_WRITE);
   if (!f) {
-    SS_LOGE("cfg", "open %s failed", SS_CONFIG_TMP_FILE);
+    SS_LOGE("cfg", "open %s failed", SS_CONFIG_FILE);
     return false;
   }
   const size_t written = f.write(s_blob, sizeof(s_blob));
@@ -39,13 +42,6 @@ bool write_config(const ss_config_t *cfg) {
   if (written != sizeof(s_blob)) {
     SS_LOGE("cfg", "short write %u/%u", (unsigned)written,
             (unsigned)sizeof(s_blob));
-    SPIFFS.remove(SS_CONFIG_TMP_FILE);
-    return false;
-  }
-  SPIFFS.remove(SS_CONFIG_FILE);
-  if (!SPIFFS.rename(SS_CONFIG_TMP_FILE, SS_CONFIG_FILE)) {
-    SS_LOGE("cfg", "rename %s -> %s failed", SS_CONFIG_TMP_FILE,
-            SS_CONFIG_FILE);
     return false;
   }
   return true;

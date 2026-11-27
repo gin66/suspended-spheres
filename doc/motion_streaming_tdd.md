@@ -263,8 +263,20 @@ Whitepaper §4.2, §4.3, §4.5. Addressing §3.
   action, axis mask, `distance_mm`, `speed_mm_s`, sequence. Action `0x7F`
   is the re-identify broadcast (board 31); pack and unpack accept it.
   Unknown actions and mask bits above 3 are rejected.
-- [x] **P14** The type-5 `HOME` payload is exactly 8 bytes and carries only
-  the axis mask; bits above 3 are rejected.
+- [x] **P14** The type-5 `HOME` payload is exactly 8 bytes and its legacy
+  form carries only the axis mask; bits above 3 are rejected.
+- [x] **P15** The extended `HOME` packs mode, direction and search cap and
+  round trips; a zero mask, a bad mode/direction and an out-of-range axis are
+  rejected. The type-1 `SPAN_REPORT` packs axis, status, turns × 100 and
+  accepted travel.
+- [x] **P16** Action 5 (`MOVE_TO`) carries an absolute target in
+  `distance_mm`, accepts one board ID (127 is not a broadcast), and round
+  trips through `mc_pack_command` / `mc_unpack_command`.
+- [x] **S20** `show_hbp_position_range` / `show_hbp_fits_span` reject the
+  1 m-centred golden take for the 10…1010 mm span while accepting it for the
+  0…2000 mm wire range; the regenerated 500 mm SD take fits 10…1010 mm.
+- [x] **T11** The show start converts the homed backoff to the HBP absolute
+  target with the per-axis up sign and produces a 2 s triangular profile.
 
 ---
 
@@ -591,6 +603,12 @@ tests are `tests/test_show.cpp`.
 - [x] **S16** One outlier sync moves the offset by at most 2 ms.
 - [x] **S17** The 8-byte miss report packs four 8-bit tag masks plus group,
   counter and flags and round trips.
+- [x] **S18** `show_miss_finalize` marks motors with an unassigned position
+  as received, so a board with fewer than four motors cannot raise a false
+  MISS group; a real miss on an assigned axis still sets the flag.
+- [x] **S19** A large backward sync sequence jump is a restarted master: the
+  node clears the stale pending ring and re-anchors.  A small backward step
+  is still treated as a duplicate.
 
 - [x] **SYS1** A virtual-CAN harness (`tests/test_system.cpp`) runs a panel
   driver and a simulated Fly: window W's frames go at `T_W − 1 s`, its sync
@@ -600,8 +618,8 @@ tests are `tests/test_show.cpp`.
   ~3 ms transient recovers), and the step totals match the carried-remainder
   end point within one step.
 
-**Status (2026-11-18).** S1–S17 and SYS1 pass as part of
-`./build/motion_core_tests` (209 tests). The v3 config migration is R6-G3 in
+**Status (2026-11-27).** S1–S20, P1–P16, T11 and SYS1 pass as part of
+`./build/motion_core_tests` (216 tests). The v3 config migration is R6-G3 in
 `test_panel_core.cpp`.
 
 ---

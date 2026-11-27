@@ -71,12 +71,18 @@ typedef struct {
   int8_t ntc_bed_c;
   uint8_t health_valid;
   uint8_t health_seq;
+  uint8_t homed_mask;   /* bits 0…3 */
   bool version_seen;
   char sw_version[24];
   uint8_t version_flags;   /* bit 0 dirty */
   uint32_t current_build;  /* 0 unknown */
   uint32_t version_age_ms;
   int assigned_positions;
+  bool span_seen;
+  uint8_t span_axis;
+  uint8_t span_status;
+  uint16_t span_turns_x100;
+  uint32_t span_age_ms;
   uint8_t upgrade_state;   /* fleet_core fl_state_t */
   uint8_t upgrade_color;   /* fleet_core fl_color_t */
   uint8_t upgrade_progress;
@@ -174,6 +180,8 @@ typedef struct {
   bool animation_loading;
   char animation_source[24];
   char animation_status[64];
+  bool home_required;
+  char home_required_text[72];
 
   /* Node software upgrade */
   bool upgrade_active;
@@ -231,7 +239,8 @@ typedef struct {
 
 typedef struct {
   void (*node_select)(int index);
-  void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down, 3 stop */
+  void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down,
+                                                * 3 stop, 4 double home */
   void (*assign_position)(int position, int axis);
   void (*unassign_position)(int position);
   void (*grid_select)(int position);
@@ -252,6 +261,7 @@ typedef struct {
   void (*animation_add)(int index);
   void (*animation_remove)(int index);
   void (*animation_load)(void);
+  void (*home_warning_dismiss)(void);
   void (*animation_pause)(void);
   void (*animation_stop)(void);
   void (*animation_stop_immediate)(void);
@@ -277,6 +287,7 @@ typedef struct {
   void (*display_timeout_cycle)(void);
   void (*display_timeout_set)(uint16_t seconds);
   void (*panel_update_dismiss)(void);
+  void (*screen_changed)(int index);  /* bench timing hook; may be NULL */
   void (*mock_inject)(void);  /* host harness only; may be NULL */
 } ui_actions_t;
 

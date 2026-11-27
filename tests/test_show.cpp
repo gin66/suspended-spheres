@@ -493,6 +493,61 @@ static int test_s8_golden_playback(void) {
 
 static int reg_s8 = add_test("S8", test_s8_golden_playback);
 
+/* S20 — the HBP position range is checked against the installed span, not the
+ * 2 m wire range.  The golden fixture is authored around 1 m; it must be
+ * rejected for a 1000 mm span and accepted for 2000 mm.  The regenerated SD
+ * take is authored around 500 mm and must fit the 1000 mm span. */
+static int test_s20_span_range(void) {
+    char err[64];
+#ifdef SHOW_GOLDEN_HBP
+    {
+        FILE *f = fopen(SHOW_GOLDEN_HBP, "rb");
+        ASSERT(f != NULL);
+        ASSERT(fseek(f, 0, SEEK_END) == 0);
+        const long size = ftell(f);
+        ASSERT(size > 0);
+        ASSERT(fseek(f, 0, SEEK_SET) == 0);
+        std::vector<uint8_t> buf((size_t)size);
+        ASSERT(fread(buf.data(), 1, buf.size(), f) == buf.size());
+        fclose(f);
+        show_hbp_t hbp;
+        ASSERT(show_hbp_parse(buf.data(), buf.size(), &hbp, err,
+                              sizeof(err)) == 0);
+        int32_t lo = 0, hi = 0;
+        ASSERT(show_hbp_position_range(&hbp, &lo, &hi) == 0);
+        /* 0…2000 mm wire range: valid. */
+        ASSERT(lo >= 0 && hi <= 2000000);
+        /* 10…1010 mm installed span: this 1 m-centred file is outside. */
+        ASSERT(show_hbp_fits_span(&hbp, 10000, 1000000) == 0);
+        ASSERT(show_hbp_fits_span(&hbp, 10000, 2000000) == 1);
+    }
+#endif
+#ifdef SHOW_SINE60_HBP
+    {
+        FILE *f = fopen(SHOW_SINE60_HBP, "rb");
+        ASSERT(f != NULL);
+        ASSERT(fseek(f, 0, SEEK_END) == 0);
+        const long size = ftell(f);
+        ASSERT(size > 0);
+        ASSERT(fseek(f, 0, SEEK_SET) == 0);
+        std::vector<uint8_t> buf((size_t)size);
+        ASSERT(fread(buf.data(), 1, buf.size(), f) == buf.size());
+        fclose(f);
+        show_hbp_t hbp;
+        ASSERT(show_hbp_parse(buf.data(), buf.size(), &hbp, err,
+                              sizeof(err)) == 0);
+        int32_t lo = 0, hi = 0;
+        ASSERT(show_hbp_position_range(&hbp, &lo, &hi) == 0);
+        ASSERT(lo >= 10000 && hi <= 1010000);
+        ASSERT(show_hbp_fits_span(&hbp, 10000, 1000000) == 1);
+    }
+#endif
+    return 0;
+}
+
+static int reg_s20 = add_test("S20", test_s20_span_range);
+
+
 /* ------------------------------------------------------------------ */
 /*  S9 — sync-rate correction bounds crystal drift                     */
 /* ------------------------------------------------------------------ */
@@ -837,3 +892,76 @@ static int test_s17_miss_report(void) {
 }
 
 static int reg_s17 = add_test("S17", test_s17_miss_report);
+
+/* ------------------------------------------------------------------ */
+/*  S18 — MISS ignores axes without an assigned position               */
+/* ------------------------------------------------------------------ */
+
+static int test_s18_miss_unassigned(void) {
+    show_miss_t m;
+    show_miss_init(&m, 0);
+    uint8_t rx[MC_AXES_PER_NODE] = {0xFF, 0x00, 0x00, 0x00};
+    uint8_t position[MC_AXES_PER_NODE] = {7, MC_POS_UNASSIGNED,
+                                          MC_POS_UNASSIGNED,
+                                          MC_POS_UNASSIGNED};
+    show_miss_finalize(&m, rx, position);
+    ASSERT(show_miss_due(&m) == 1);
+    uint8_t out[8];
+    ASSERT(show_miss_pack(&m, out) == 0);
+    ASSERT(out[2] == 0xFF);   /* assigned axis: all tags received */
+    ASSERT(out[3] == 0xFF);   /* unused axes are not "missing" */
+    ASSERT(out[4] == 0xFF);
+    ASSERT(out[5] == 0xFF);
+    ASSERT(out[6] == 0x00);   /* no missed frame, so no false MISS alarm */
+
+    /* A real miss on an assigned axis keeps the flag and the clear bit. */
+    show_miss_init(&m, 0);
+    rx[0] = 0x7F;             /* tag 7 did not arrive */
+    show_miss_finalize(&m, rx, position);
+    ASSERT(show_miss_pack(&m, out) == 0);
+    ASSERT(out[2] == 0x7F);
+    ASSERT(out[3] == 0xFF);
+    ASSERT(out[6] == 0x01);
+    return 0;
+}
+
+static int reg_s18 = add_test("S18", test_s18_miss_unassigned);
+/* ------------------------------------------------------------------ */
+/*  S19 — a large backward sync jump re-anchors to a restarted master  */
+/* ------------------------------------------------------------------ */
+
+static int test_s19_sync_restart(void) {
+    show_node_t node;
+    show_node_init(&node);
+    mc_sync_t s;
+    s.dt_us = 10000;
+    s.n = 3;
+    s.t_us_low = 0;
+    s.seq = 40;
+    ASSERT(show_node_sync(&node, &s, 1000000) == 0);
+    ASSERT(node.sync_seq == 40);
+    ASSERT(node.synced == 1);
+
+    /* Stale pending frames from the old take must not survive the re-anchor. */
+    node.pending_count[0] = 7;
+    node.pending_count[1] = 2;
+
+    /* A small backward step is still a duplicate, not a restart. */
+    s.seq = 39;
+    ASSERT(show_node_sync(&node, &s, 2000000) == 0);
+    ASSERT(node.sync_seq == 40);
+    ASSERT(node.pending_count[0] == 7);
+
+    /* Seq 0 after 40 is a new master epoch: reset and accept it. */
+    s.seq = 0;
+    s.t_us_low = 0;
+    ASSERT(show_node_sync(&node, &s, 3000000) == 0);
+    ASSERT(node.sync_seq == 0);
+    ASSERT(node.synced == 1);
+    ASSERT(node.pending_count[0] == 0);
+    ASSERT(node.pending_count[1] == 0);
+    ASSERT(node.window_start_us == 0);
+    return 0;
+}
+
+static int reg_s19 = add_test("S19", test_s19_sync_restart);

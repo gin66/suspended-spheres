@@ -15,6 +15,7 @@
 #include "commission.h"
 #include "config_store.h"
 #include "show_core/show_core.h"
+#include "span_store.h"
 
 namespace {
 
@@ -67,6 +68,34 @@ bool s_pause_pending = false;
 int64_t s_epoch_us = 0;       /* local time of master T = 0 */
 int64_t s_window_us = 0;
 
+/* Positions that are both assigned in the config and owned by a known,
+ * board-ID-assigned node.  Everything else is skipped: sending frames for a
+ * ball that no node owns only wastes CAN bandwidth and makes every node
+ * report its unassigned axes as missing. */
+bool s_pos_active[SS_MAX_POSITIONS];
+
+void refresh_active_positions(void) {
+  std::memset(s_pos_active, 0, sizeof(s_pos_active));
+  const ss_config_t *cfg = config_store_get();
+  if (cfg == nullptr) return;
+  const int cap = config_store_capacity();
+  int active = 0;
+  for (int p = 0; p < cap && p < SS_MAX_POSITIONS; ++p) {
+    if (!cfg->positions[p].assigned) continue;
+    const int idx = commission_find_node(cfg->positions[p].uuid);
+    if (idx < 0) continue;
+    ss_node_t node;
+    if (!commission_get_node(idx, &node) || node.board_id < 0) continue;
+    s_pos_active[p] = true;
+    ++active;
+  }
+  SS_LOGI("show", "%d of %d positions active", active, cap);
+}
+
+bool ball_active(int ball) {
+  return ball >= 0 && ball < SS_MAX_POSITIONS && s_pos_active[ball];
+}
+
 void set_state(ss_show_state_t state) {
   portENTER_CRITICAL(&s_lock);
   s_status.state = state;
@@ -103,15 +132,21 @@ void send_stop(void) {
   if (can_transport_running()) commission_stop_all();
 }
 
-/* Operational stop: broadcast STOP, then wait briefly for the nodes' status
- * frames to report idle.  The hardwired E-stop remains the safety function. */
-void stop_and_confirm(void) {
+/* Operational stop: drop any stale queued motion, broadcast STOP, then wait
+ * briefly for the nodes' status frames to report idle.  The hardwired E-stop
+ * remains the safety function. */
+bool stop_and_confirm(void) {
+  /* Without this, a full TX queue from the previous take can swallow the
+   * STOP.  The node then keeps its old sync epoch, rejects the new show's
+   * sequence and fills its 256-window ring (UNDERRUN). */
+  can_transport_flush_tx();
   send_stop();
   for (int i = 0; i < 100; ++i) {
-    if (commission_all_stopped()) return;
+    if (commission_all_stopped()) return true;
     vTaskDelay(pdMS_TO_TICKS(1));
   }
   SS_LOGW("show", "STOP not confirmed by every node");
+  return false;
 }
 
 bool load_file(const char *path, const char *name, char *error,
@@ -165,6 +200,23 @@ bool load_file(const char *path, const char *name, char *error,
                   hbp.rows, cfg->grid_cols, cfg->grid_rows);
     return false;
   }
+  /* The machine span is the homed coordinate range.  A pattern authored for
+   * the full 2 m wire range must be rejected, not played into the endstop. */
+  const uint16_t span_mm = span_store_span_mm();
+  const uint16_t margin_mm = span_store_margin_mm();
+  if (span_mm >= 100 && span_mm <= 4000) {
+    if (show_hbp_fits_span(&hbp, (int32_t)margin_mm * 1000,
+                           (int32_t)span_mm * 1000) != 1) {
+      int32_t lo_um = 0, hi_um = 0;
+      show_hbp_position_range(&hbp, &lo_um, &hi_um);
+      heap_caps_free(buf);
+      std::snprintf(error, error_cap,
+                    "pattern %ld..%ld mm outside span %u..%u mm",
+                    (long)(lo_um / 1000), (long)(hi_um / 1000),
+                    (unsigned)margin_mm, (unsigned)(margin_mm + span_mm));
+      return false;
+    }
+  }
 
   release_buffer();
   s_buf = buf;
@@ -187,8 +239,50 @@ bool load_file(const char *path, const char *name, char *error,
   return true;
 }
 
+/* The post-homing coordinate is authoritative: move every active ball from
+ * its current position to the HBP's first absolute position before the first
+ * motion window.  Without this the node plays the pattern relative to the
+ * backoff position and the first upward excursion can hit the top stop. */
+bool start_transitions(void) {
+  const ss_config_t *cfg = config_store_get();
+  if (cfg == nullptr) return false;
+  int moving = 0;
+  for (int p = 0; p < SS_MAX_POSITIONS; ++p) {
+    if (!s_pos_active[p]) continue;
+    mc_segment_t seg;
+    if (show_hbp_segment(&s_hbp, 0, p, &seg) != 0) return false;
+    const int32_t target_um = mc_code_to_um(seg.p0);
+    if (target_um < 0) return false;
+    const uint16_t target_mm = (uint16_t)((target_um + 500) / 1000);
+    const int node_idx = commission_find_node(cfg->positions[p].uuid);
+    ss_node_t node;
+    if (node_idx < 0 || !commission_get_node(node_idx, &node)) return false;
+    if (!node.health_seen || (node.homed_mask &
+                              (uint8_t)(1u << cfg->positions[p].axis)) == 0) {
+      SS_LOGW("show", "position %d not homed; start refused", p);
+      return false;
+    }
+    if (!commission_move_to(cfg->positions[p].uuid, cfg->positions[p].axis,
+                            target_mm)) {
+      SS_LOGW("show", "position %d MOVE_TO refused", p);
+      return false;
+    }
+    ++moving;
+  }
+  SS_LOGI("show", "start transition: %d axes moved to first position", moving);
+  /* The node's transition is a 2 s rest-to-rest profile.  Wait for it before
+   * the first frames/sync; the last 200 ms absorb the task and CAN latency. */
+  vTaskDelay(pdMS_TO_TICKS(2200));
+  return moving > 0;
+}
+
 void start_show(const ShowCommand &cmd) {
-  send_stop();
+  /* A node that did not acknowledge STOP is still on an old sync epoch.  Do
+   * not start a new take underneath it. */
+  if (!stop_and_confirm()) {
+    set_error("STOP not confirmed");
+    return;
+  }
   set_state(SS_SHOW_LOADING);
   char error[64];
   if (!load_file(cmd.path, cmd.name, error, sizeof(error))) {
@@ -199,6 +293,12 @@ void start_show(const ShowCommand &cmd) {
   s_cycle = cmd.cycle && s_loopable;
   if (cmd.cycle && !s_loopable)
     SS_LOGW("show", "%s does not end where it starts; CYCLE ignored", cmd.name);
+  refresh_active_positions();
+  if (!start_transitions()) {
+    release_buffer();
+    set_error("start transition refused");
+    return;
+  }
   s_next_window = 0;
   s_next_frames = 0;
   s_group_origin = -1;
@@ -283,6 +383,7 @@ void play_step(void) {
       return;
     }
     for (int i = 1; i < count; ++i) {   /* frames, not the sync */
+      if (!ball_active(i - 1)) continue;
       ss_can_frame_t f;
       std::memset(&f, 0, sizeof(f));
       f.id = plan[i].id;
@@ -351,6 +452,7 @@ void resend_miss(uint8_t group, const uint16_t mask[MC_AXES_PER_NODE],
     if (window >= s_hbp.window_count) continue;
     for (int axis = 0; axis < MC_AXES_PER_NODE; ++axis) {
       if (position[axis] == MC_POS_UNASSIGNED) continue;
+      if (!ball_active(position[axis])) continue;
       if (mask[axis] & (uint16_t)(1u << tag)) continue;   /* received */
       mc_segment_t seg;
       if (show_hbp_segment(&s_hbp, window, position[axis], &seg) != 0) continue;
@@ -390,6 +492,7 @@ void handle_command(const ShowCommand &cmd) {
         s_epoch_us = esp_timer_get_time() + kLookaheadUs -
                      (int64_t)s_next_window * s_window_us;
         s_next_frames = s_next_window;
+        refresh_active_positions();
         s_group_origin = -1;
         s_finish_at_us = 0;
         s_pause_pending = false;

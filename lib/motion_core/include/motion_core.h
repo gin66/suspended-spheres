@@ -88,6 +88,7 @@ int mc_posmap_valid(const uint8_t position[MC_AXES_PER_NODE]);
  *   bit 10 = 1  motion   [9:3] motor field  [2:0] window (0…7)
  *   bit 10 = 0  control  [9:6] type  [5:1] board (0…29, 31 = all)  [0]=0
  *
+ *     type 1   SPAN_REPORT  board 0…29
  *     type 2   sync         broadcast
  *     type 3–6 board/param  board 0…29 or 31
  *     type 7   reserved (keeps Katapult 0x1E8/0x1E9 invalid)
@@ -242,11 +243,13 @@ int mc_unpack_status(const uint8_t buf[8], mc_status_t *s);
 #define MC_CMD_DOWN             2
 #define MC_CMD_STOP             3
 #define MC_CMD_ENTER_BOOTLOADER 4
+#define MC_CMD_MOVE_TO          5   /* distance_mm = absolute target */
 #define MC_CMD_REIDENTIFY       0x7F
 #define MC_AXIS_MASK_ALL        0x0F
 
 /* Field rules shared by the panel and the node. Actions 1, 2, 3 and 0x7F
- * accept a board ID 0…29 or field 127. Action 4 accepts only one board ID. */
+ * accept a board ID 0…29 or field 127. Actions 4 and 5 accept only one
+ * board ID. */
 int mc_command_field_ok(uint8_t action, int field);
 
 typedef struct {
@@ -261,9 +264,44 @@ int mc_pack_command(const mc_command_t *c, uint8_t buf[8]);
 int mc_unpack_command(const uint8_t buf[8], int len, mc_command_t *c);
 
 /* Home frame, type 5, exactly 8 bytes:
- *   [0] axis_mask   [1..7] reserved (0) */
+ *   [0] axis_mask
+ *   [1] mode: 0 = normal home, 1 = double-home span measurement
+ *   [2] direction: 0 = firmware default, 1 = +, 2 = - (normal home only)
+ *   [3..4] max_turns (u16 LE): search cap; 0 = firmware default
+ *   [5..6] backoff_mm (u16 LE): distance below the stop; 0 = firmware default
+ *   [7]    reserved (0)
+ * The legacy four-zero frame is mode 0 / default / no cap.  A node that only
+ * implements the original frame ignores the new bytes. */
+#define MC_HOME_MODE_NORMAL 0
+#define MC_HOME_MODE_SPAN   1
+typedef struct {
+    uint8_t  axis_mask;
+    uint8_t  mode;
+    uint8_t  direction;   /* 0 default, 1 +, 2 - */
+    uint16_t max_turns;
+    uint16_t backoff_mm;
+} mc_home_t;
+
 int mc_pack_home(uint8_t axis_mask, uint8_t buf[8]);
 int mc_unpack_home(const uint8_t buf[8], int len, uint8_t *axis_mask);
+int mc_pack_home_ex(const mc_home_t *h, uint8_t buf[8]);
+int mc_unpack_home_ex(const uint8_t buf[8], int len, mc_home_t *h);
+
+/* Double-home span report, type 1, node → master, exactly 8 bytes:
+ *   [0] axis (0…3)  [1] status (0 = ok)  [2..3] turns × 100 (u16 LE)
+ *   [4..7] accepted search travel in steps (i32 LE)
+ * turns is the endstop-to-endstop excursion; one-way thread length is
+ * turns × circumference / 2. */
+#define MC_TYPE_SPAN_REPORT 1
+typedef struct {
+    uint8_t axis;
+    uint8_t status;
+    uint16_t turns_x100;
+    int32_t  accept_steps;
+} mc_span_report_t;
+
+int mc_pack_span_report(const mc_span_report_t *r, uint8_t buf[8]);
+int mc_unpack_span_report(const uint8_t buf[8], mc_span_report_t *r);
 
 /* Parameter frame, type 6, field = board 0…29 or 127.  Payload byte 0 is the
  * sub-command; the rest is parameter-specific.  Byte 0 = 1 is POSMAP: one
@@ -322,7 +360,7 @@ int mc_unpack_version_rsp(const uint8_t buf[8], mc_version_t *v);
 /* Health / temperature frame, type 14, exactly 8 bytes, little-endian:
  *   [0] mcu_temp_c (s8) [1] otpw_mask low nibble | ot_mask high nibble
  *   [2] diag_mask low nibble [3] ntc_t0_c (s8) [4] ntc_bed_c (s8)
- *   [5] valid_mask [6] seq [7] reserved (0)
+ *   [5] valid_mask [6] seq [7] homed_mask (bits 0…3)
  * The frame is periodic telemetry, not the fault path. */
 #define MC_TYPE_HEALTH 14
 
@@ -342,6 +380,7 @@ typedef struct {
     int8_t  ntc_bed_c;
     uint8_t valid_mask;
     uint8_t seq;
+    uint8_t homed_mask;   /* bits 0…3: axis has a valid home reference */
 } mc_health_t;
 
 int mc_pack_health(const mc_health_t *h, uint8_t buf[8]);
@@ -425,6 +464,18 @@ int mc_window_plan_ok(int64_t start_us, int64_t finish_us, int64_t T_us,
  * pattern boundary; update *cur_n / *cur_dt_ms on success. */
 int mc_cadence_change(int n, int dt_ms, int segment_in_flight,
                       int at_boundary, int *cur_n, int *cur_dt_ms);
+
+/* Absolute move from a homed coordinate.  target_um is the HBP position
+ * (top = 0, downward positive); up_sign is the step sign toward the top.
+ * Returns the signed step delta from the current stepper position. */
+int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
+                               int32_t steps_per_mm_q16, int8_t up_sign);
+
+/* Rest-to-rest transition of `delta_steps` in `duration_ms`.  For a
+ * triangular profile the peak speed is 2·d/T and acceleration 4·d/T².
+ * Returns 0 on success. */
+int mc_transition_speed_accel(int32_t delta_steps, uint32_t duration_ms,
+                              uint32_t *speed_hz, uint32_t *accel_hz2);
 
 /* ------------------------------------------------------------------ */
 /*  Playback polynomial (whitepaper §4.7; TDD §6)                      */

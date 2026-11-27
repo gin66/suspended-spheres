@@ -101,7 +101,9 @@ int mc_id_make(int field, int type) {
     case 13:  /* VERSION_RSP: board only */
     case 14:  /* HEALTH: board only */
         return (field <= 29) ? ((type << 6) | (field << 1)) : -1;
-    default:  /* 0, 1, 7 and 15 reserved */
+    case 1:   /* SPAN_REPORT: node → master, board only */
+        return (field <= 29) ? ((type << 6) | (field << 1)) : -1;
+    default:  /* 0, 7 and 15 reserved */
         return -1;
     }
 }
@@ -131,6 +133,8 @@ int mc_id_valid(int id) {
     case 10:
     case 13:
     case 14:
+        return (board <= 29) ? 1 : 0;
+    case 1:   /* SPAN_REPORT: node → master, board only */
         return (board <= 29) ? 1 : 0;
     default:
         return 0;
@@ -417,13 +421,13 @@ int mc_unpack_status(const uint8_t buf[8], mc_status_t *s) {
 static int command_action_valid(uint8_t action) {
     return action == MC_CMD_UP || action == MC_CMD_DOWN ||
            action == MC_CMD_STOP || action == MC_CMD_ENTER_BOOTLOADER ||
-           action == MC_CMD_REIDENTIFY;
+           action == MC_CMD_MOVE_TO || action == MC_CMD_REIDENTIFY;
 }
 
 int mc_command_field_ok(uint8_t action, int field) {
     if (field < 0 || field > 127)
         return 0;
-    if (action == MC_CMD_ENTER_BOOTLOADER)
+    if (action == MC_CMD_ENTER_BOOTLOADER || action == MC_CMD_MOVE_TO)
         return field <= 29 ? 1 : 0;
     if (action == MC_CMD_UP || action == MC_CMD_DOWN ||
         action == MC_CMD_STOP || action == MC_CMD_REIDENTIFY)
@@ -479,6 +483,65 @@ int mc_unpack_home(const uint8_t buf[8], int len, uint8_t *axis_mask) {
     if ((buf[0] & (uint8_t)~MC_AXIS_MASK_ALL) != 0)
         return -1;
     *axis_mask = buf[0];
+    return 0;
+}
+
+int mc_pack_home_ex(const mc_home_t *h, uint8_t buf[8]) {
+    if (h == 0 || buf == 0)
+        return -1;
+    if ((h->axis_mask & (uint8_t)~MC_AXIS_MASK_ALL) != 0 ||
+        h->axis_mask == 0)
+        return -1;
+    if (h->mode != MC_HOME_MODE_NORMAL && h->mode != MC_HOME_MODE_SPAN)
+        return -1;
+    if (h->direction > 2)
+        return -1;
+    for (int i = 0; i < 8; ++i)
+        buf[i] = 0;
+    buf[0] = h->axis_mask;
+    buf[1] = h->mode;
+    buf[2] = h->direction;
+    put_u16le(buf + 3, h->max_turns);
+    put_u16le(buf + 5, h->backoff_mm);
+    return 0;
+}
+
+int mc_unpack_home_ex(const uint8_t buf[8], int len, mc_home_t *h) {
+    if (buf == 0 || h == 0 || len != 8)
+        return -1;
+    if ((buf[0] & (uint8_t)~MC_AXIS_MASK_ALL) != 0 || buf[0] == 0)
+        return -1;
+    if (buf[1] != MC_HOME_MODE_NORMAL && buf[1] != MC_HOME_MODE_SPAN)
+        return -1;
+    if (buf[2] > 2)
+        return -1;
+    h->axis_mask = buf[0];
+    h->mode = buf[1];
+    h->direction = buf[2];
+    h->max_turns = get_u16le(buf + 3);
+    h->backoff_mm = get_u16le(buf + 5);
+    return 0;
+}
+
+int mc_pack_span_report(const mc_span_report_t *r, uint8_t buf[8]) {
+    if (r == 0 || buf == 0 || r->axis >= MC_AXES_PER_NODE)
+        return -1;
+    for (int i = 0; i < 8; ++i)
+        buf[i] = 0;
+    buf[0] = r->axis;
+    buf[1] = r->status;
+    put_u16le(buf + 2, r->turns_x100);
+    put_u32le(buf + 4, (uint32_t)r->accept_steps);
+    return 0;
+}
+
+int mc_unpack_span_report(const uint8_t buf[8], mc_span_report_t *r) {
+    if (buf == 0 || r == 0 || buf[0] >= MC_AXES_PER_NODE)
+        return -1;
+    r->axis = buf[0];
+    r->status = buf[1];
+    r->turns_x100 = get_u16le(buf + 2);
+    r->accept_steps = (int32_t)get_u32le(buf + 4);
     return 0;
 }
 
@@ -587,7 +650,7 @@ int mc_pack_health(const mc_health_t *h, uint8_t buf[8]) {
     buf[4] = (uint8_t)h->ntc_bed_c;
     buf[5] = h->valid_mask;
     buf[6] = h->seq;
-    buf[7] = 0;
+    buf[7] = (uint8_t)(h->homed_mask & 0x0Fu);
     return 0;
 }
 
@@ -603,6 +666,7 @@ int mc_unpack_health(const uint8_t buf[8], mc_health_t *h) {
     tmp.ntc_bed_c = (int8_t)buf[4];
     tmp.valid_mask = buf[5];
     tmp.seq = buf[6];
+    tmp.homed_mask = (uint8_t)(buf[7] & 0x0Fu);
     *h = tmp;
     return 0;
 }
@@ -850,6 +914,41 @@ static int64_t seg_speed_um_s(const mc_segment_t *s, int64_t tau_us) {
 static int32_t seg_accel_um_s2(const mc_segment_t *s, int64_t tau_us) {
     /* a(τ) = a0 + j·τ; with j in µm/s³ and τ in µs this is a0 + j_code·τ */
     return (int32_t)((int64_t)s->a0 * 1000 + (int64_t)s->j * tau_us);
+}
+
+int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
+                               int32_t steps_per_mm_q16, int8_t up_sign) {
+    if (steps_per_mm_q16 <= 0 || (up_sign != 1 && up_sign != -1))
+        return 0;
+    /* target_um is µm: steps = µm · q16 / (1000 · 65536), rounded.
+     * Downward from the top is opposite the step sign toward the top. */
+    const int64_t denom = 1000LL * 65536LL;
+    const int64_t mag =
+        ((int64_t)target_um * steps_per_mm_q16 + denom / 2) / denom;
+    const int64_t signed_target = -(int64_t)up_sign * mag;
+    return (int32_t)(signed_target - current_steps);
+}
+
+int mc_transition_speed_accel(int32_t delta_steps, uint32_t duration_ms,
+                              uint32_t *speed_hz, uint32_t *accel_hz2) {
+    if (speed_hz == 0 || accel_hz2 == 0 || duration_ms == 0)
+        return -1;
+    const uint32_t d = (uint32_t)(delta_steps < 0 ? -delta_steps : delta_steps);
+    if (d == 0) {
+        *speed_hz = 32;
+        *accel_hz2 = 32;
+        return 0;
+    }
+    const uint64_t t2 = (uint64_t)duration_ms * duration_ms;
+    uint64_t a = (4ull * d * 1000ull * 1000ull) / t2;
+    uint64_t v = (2ull * d * 1000ull) / duration_ms;
+    if (a < 32) a = 32;
+    if (v < 32) v = 32;
+    if (a > 0xFFFFFFFFull) a = 0xFFFFFFFFull;
+    if (v > 0xFFFFFFFFull) v = 0xFFFFFFFFull;
+    *speed_hz = (uint32_t)v;
+    *accel_hz2 = (uint32_t)a;
+    return 0;
 }
 
 int32_t mc_segment_eval_um(const mc_segment_t *seg, int64_t tau_us) {

@@ -273,6 +273,10 @@ static lv_display_t* s_lv_display = NULL;
  * coordinate space into the panel's native orientation. LVGL hands a custom
  * flush callback un-rotated pixels and expects the driver to rotate. */
 static uint8_t* s_rot_buf = NULL;
+static volatile uint32_t s_flush_count = 0;
+static volatile uint32_t s_last_flush_ms = 0;
+static volatile uint32_t s_frame_flushes = 0;
+static volatile uint32_t s_frame_flush_ms = 0;
 
 static void ws7_rgb_flush_cb(lv_display_t* disp, const lv_area_t* area,
                              uint8_t* px_map) {
@@ -281,10 +285,15 @@ static void ws7_rgb_flush_cb(lv_display_t* disp, const lv_area_t* area,
     return;
   }
 
+  const uint32_t t0 = millis();
   lv_display_rotation_t rot = lv_display_get_rotation(disp);
   if (rot == LV_DISPLAY_ROTATION_0 || s_rot_buf == NULL) {
     esp_lcd_panel_draw_bitmap(s_rgb_panel, area->x1, area->y1, area->x2 + 1,
                               area->y2 + 1, px_map);
+    s_last_flush_ms = (uint32_t)(millis() - t0);
+    s_frame_flush_ms += s_last_flush_ms;
+    ++s_frame_flushes;
+    ++s_flush_count;
     lv_display_flush_ready(disp);
     return;
   }
@@ -303,8 +312,21 @@ static void ws7_rgb_flush_cb(lv_display_t* disp, const lv_area_t* area,
   esp_lcd_panel_draw_bitmap(s_rgb_panel, rot_area.x1, rot_area.y1,
                             rot_area.x2 + 1, rot_area.y2 + 1, s_rot_buf);
 
+  s_last_flush_ms = (uint32_t)(millis() - t0);
+  s_frame_flush_ms += s_last_flush_ms;
+  ++s_frame_flushes;
+  ++s_flush_count;
   lv_display_flush_ready(disp);
 }
+
+uint32_t board_ws7_flush_count(void) { return s_flush_count; }
+uint32_t board_ws7_last_flush_ms(void) { return s_last_flush_ms; }
+void board_ws7_frame_reset(void) {
+  s_frame_flushes = 0;
+  s_frame_flush_ms = 0;
+}
+uint32_t board_ws7_frame_flush_count(void) { return s_frame_flushes; }
+uint32_t board_ws7_frame_flush_ms(void) { return s_frame_flush_ms; }
 
 /* Create (or re-create) the RGB panel from the compile-time BOARD_WS7_* timing
  * defaults. Kept separate from the LVGL display so Settings can reset the panel
@@ -428,12 +450,21 @@ lv_display_t* board_ws7_display_init(uint8_t rotation, uint32_t* buf,
 
   if (ws7_rgb_panel_create() != ESP_OK) return NULL;
 
+#if BOARD_WS7_FULL_FRAME
+  const size_t full_bytes =
+      (size_t)BOARD_WS7_SCREEN_WIDTH * BOARD_WS7_SCREEN_HEIGHT * 2;
+  const size_t rot_bytes = full_bytes;
+#else
+  const size_t rot_bytes = buf_size;
+#endif
+
   // Scratch buffer for software rotation. The CPU rotates into it and
   // draw_bitmap copies the result into the PSRAM framebuffer, so the scratch
   // buffer itself is not a DMA source. DIRAM has only a few KB free after the
-  // static image, which is why this lives in PSRAM.
+  // static image, which is why this lives in PSRAM. In full-frame mode the
+  // scratch must cover the whole screen, not one partial band.
   if (lv_rotation != LV_DISPLAY_ROTATION_0 && s_rot_buf == NULL) {
-    s_rot_buf = (uint8_t*)heap_caps_malloc(buf_size,
+    s_rot_buf = (uint8_t*)heap_caps_malloc(rot_bytes,
                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (s_rot_buf == NULL) {
       ESP_LOGW(TAG, "Rotation buffer alloc failed; rotation will be skipped");
@@ -448,8 +479,6 @@ lv_display_t* board_ws7_display_init(uint8_t rotation, uint32_t* buf,
      * callback issues a single draw_bitmap. The partial path needs one
      * draw_bitmap per band, and each call waits for the RGB DMA; on IDF 5.5
      * that made a full redraw take ~0.5 s. */
-    const size_t full_bytes =
-        (size_t)BOARD_WS7_SCREEN_WIDTH * BOARD_WS7_SCREEN_HEIGHT * 2;
     void* full_buf =
         heap_caps_malloc(full_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!full_buf) {

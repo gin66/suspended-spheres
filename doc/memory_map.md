@@ -108,19 +108,24 @@ The module is `ESP32-S3-WROOM-1-N16R8`. `CONFIG_SPIRAM_USE_MALLOC=y` and
 | User | Bytes | Note |
 |------|-------|------|
 | RGB panel framebuffer | 768 000 | `800 × 480 × 2 B`, allocated by `esp_lcd` in PSRAM |
+| LVGL full-frame draw buffer | 0 | not allocated in the default partial build (`BOARD_WS7_FULL_FRAME=0`); when enabled it is 768 000 B |
+| Grid canvas | 512 000 | `688 × 372 × 2 B`, read-only position view, drawn only on change |
+| Motor canvas | 278 760 | `404 × 345 × 2 B`, interactive position grid, drawn only on change |
 | LVGL object pool | — | `lv_mem_custom.cpp`; fallback to internal on failure |
 | UI snapshot | 18 952 | `s_snapshot` and `s_snap` |
 | CAN scope scratch | 14 336 | `s_can_scratch` copy before the UI snapshot |
 | SD Fly scan / selected image | ≤ 100 000 | one verified Fly app, PSRAM; freed when replaced |
 | SD panel image | ≤ 786 432 | read for the OTA write, PSRAM; freed after `esp_ota_end` |
 | Application log ring | 262 144 | 256 KiB, `APP_LOG_DEFAULT_BYTES` |
-| Rotation scratch | 32 000 | only when the panel is not in landscape |
+| Rotation scratch | 32 000 | partial render, only when the panel is not in landscape |
 | **HBP2 show body** | **≤ 4 194 304** | whole file in PSRAM, see §4 |
-| **Committed total** | **~5.01 MiB** | with rotation scratch |
-| **Margin** | **~2.99 MiB** | heap, fragmentation, future buffers |
+| **Committed total** | **~5.76 MiB** | landscape, partial render: framebuffer + both grid canvases + show body |
+| **Margin** | **~2.24 MiB** | heap, fragmentation, future buffers |
 
-The framebuffer is the only PSRAM allocation made by the display path in
-landscape. LVGL object memory stays in internal RAM; `lv_conf.h` deliberately
+The panel framebuffer, the partial draw buffer (internal RAM) and the two
+grid canvases are the display-path allocations.  The RGB DMA still reads from
+internal bounce buffers.  The full-frame LVGL buffer remains available but is
+not used by default. LVGL object memory stays in internal RAM; `lv_conf.h` deliberately
 does not move objects to PSRAM.
 
 ---
@@ -163,7 +168,8 @@ A card that cannot sustain 32 KiB/s or that fails CRC repeatedly is a fault,
 not something the PSRAM buffer should mask indefinitely.
 
 If a later codec reduces the file size, keep the cache size and increase the
-covered time; do not spend the saved PSRAM on a larger framebuffer.
+covered time.  Do not move the grid canvases back to individual widgets: the
+canvas buffers are what keep the screen entry under ~0.2 s.
 
 ---
 

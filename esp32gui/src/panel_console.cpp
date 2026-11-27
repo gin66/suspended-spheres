@@ -20,6 +20,8 @@
 
 #ifdef SS_BENCH_CONSOLE
 
+extern "C" void bench_ui_press(const char *name);
+
 namespace {
 
 char s_line[160];
@@ -89,6 +91,7 @@ void print_help(void) {
   Serial.println("  can                         USB_SEL/CAN state and counters");
   Serial.println("  canon                       force USB_SEL to CAN and print state");
   Serial.println("  canstop                     stop TWAI and route USB_SEL to USB");
+  Serial.println("  press <name>                simulate a UI press and time it");
 }
 
 void print_status(void) {
@@ -215,6 +218,14 @@ void execute(char *line) {
     Serial.printf("USB_SEL->CAN: write %s, read can_mux=%d shadow=%d\n",
                   esp_err_to_name(e), can ? 1 : 0,
                   board_ws7_can_available() ? 1 : 0);
+  } else if (strcmp(cmd, "press") == 0) {
+    /* Pass the whole remainder so `press play sine_30s.hbp` works. */
+    char *name = strtok(nullptr, "");
+    if (name == nullptr) {
+      Serial.println("press grid|motor|setup|show|config|assign|unassign|home|span|up|down|stop|play [file]");
+    } else {
+      bench_ui_press(name);
+    }
   } else if (strcmp(cmd, "canstop") == 0) {
     can_transport_stop();
     Serial.println("CAN stopped");

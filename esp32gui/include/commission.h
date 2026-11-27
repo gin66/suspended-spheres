@@ -61,12 +61,20 @@ typedef struct {
   int8_t ntc_bed_c;
   uint8_t health_valid;
   uint8_t health_seq;
+  uint8_t homed_mask;   /* bits 0…3 */
   bool version_seen;
   char sw_version[24];
   uint8_t version_flags;   /* bit 0 dirty */
   uint32_t current_build;  /* 0 = unknown */
   uint32_t last_version_ms;
   int assigned_positions;  /* count of grid positions for this board */
+  /* Last double-home span measurement (type 1). */
+  bool span_seen;
+  uint8_t span_axis;
+  uint8_t span_status;
+  uint16_t span_turns_x100;
+  int32_t span_accept_steps;
+  uint32_t last_span_ms;
   /* Last missing-frame report (4 × 10 windows). */
   uint16_t miss_mask[4];
   uint8_t miss_group;
@@ -119,6 +127,28 @@ void commission_select(int index);
 bool commission_test_motor(const uint8_t uuid[SS_UUID_LEN], uint8_t axis,
                            ss_motor_action_t action, uint16_t distance_mm,
                            uint16_t speed_mm_s);
+
+/* Home one axis with an explicit search cap (spool turns).  The panel sends
+ * the stored span from the last double-home test so a full excursion cannot
+ * hit the firmware's default cap.  0 keeps the firmware default. */
+bool commission_home(const uint8_t uuid[SS_UUID_LEN], uint8_t axis,
+                     uint16_t max_turns, uint16_t backoff_mm);
+
+/* Move one axis to an absolute HBP position (mm from the homed top) over the
+ * node's 2 s transition.  Used by the show player to bring the ball from the
+ * current homed position to the pattern's first absolute position. */
+bool commission_move_to(const uint8_t uuid[SS_UUID_LEN], uint8_t axis,
+                        uint16_t target_mm);
+
+/* Run the double-home span measurement on one axis.  The node homes in both
+ * directions, stores the measured turns, moves to the bottom and answers with
+ * a type-1 SPAN_REPORT. */
+bool commission_measure_span(const uint8_t uuid[SS_UUID_LEN], uint8_t axis,
+                             uint16_t max_turns);
+
+/* Take one completed span report (from the CAN handler) exactly once. */
+bool commission_take_span_report(int *board_id, uint8_t *axis,
+                                 uint8_t *status, uint16_t *turns_x100);
 
 /* Operational stop for every board (type 4, field 127). Not the hardwired
  * E-stop in FR-MOT-011. */

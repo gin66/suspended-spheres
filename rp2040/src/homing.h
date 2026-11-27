@@ -48,7 +48,7 @@ struct Config {
     /* The 30 mm pre-down plus the 40 mm DIAG-free window replace the old
      * free-running/early-stall gates: after the calibration the first usable
      * DIAG edge is the stop. */
-    int8_t   up_sign = -1;              // step sign toward the top stop
+    int8_t   up_sign = 0;               // 0 = per-axis bench default; else +/-1
     /* Free path before the search: move this far down first. -1 derives
      * 30 mm from the per-axis calibration; 0 disables. */
     int32_t  pre_down_steps = -1;
@@ -62,6 +62,11 @@ struct Config {
     int32_t  cal_end_steps = -1;
     uint32_t settle_ms = 10000;         // hold at the stop before retract
     uint32_t timeout_ms = 90000;        // search timeout
+    /* When false, max_travel_steps is used verbatim and the per-axis span
+     * turns are ignored. The double-home measurement sets this so it can
+     * search the full endstop-to-endstop excursion even above the stored
+     * span. */
+    bool     use_span_cap = true;
 };
 
 const Config& defaults();
@@ -82,13 +87,28 @@ void poll(uint32_t now_ms);
 // Stop the search and restore the normal current/mode. Safe when idle.
 void cancel();
 
+// Emergency/reinit escape: abandon the search/restore state without touching
+// the TMC.  The caller reinitializes the driver and disables the axes.  The
+// home reference is invalidated.
+void abort();
+
 bool busy();
 bool faulted();
+
+// Bit n is set when axis n has a valid home reference (top position).
+uint8_t homedMask();
 State state();
 uint8_t activeAxis();
 
 // Steps from the last ok home: 0 at the stop, +backoff after the backoff move.
 int32_t homePositionSteps();
+
+// Step sign toward the top for this axis (+1/-1), including the bench override.
+int8_t upSign(uint8_t axis);
+
+// Commanded travel at the last accepted stop, in steps. The double-home
+// measurement uses it to derive the spool turns. 0 before the first home.
+int32_t lastAcceptTravelSteps();
 
 void printState();
 

@@ -368,6 +368,10 @@ bool can_transport_send_timeout(const ss_can_frame_t *frame,
   return enqueue(frame, pdMS_TO_TICKS(timeout_ms));
 }
 
+void can_transport_flush_tx(void) {
+  if (s_tx_queue != nullptr) xQueueReset(s_tx_queue);
+}
+
 void can_transport_get_stats(ss_can_stats_t *out) {
   if (out == nullptr) return;
   refresh_status();

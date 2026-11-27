@@ -15,7 +15,7 @@
 /* I1 — id construction, the bit-10 split and the 0…0x7FF domain. */
 static int test_i1_make_and_range(void) {
     /* Control types: bit 10 = 0, type in [9:6], board in [5:1]. */
-    for (int type : {2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14}) {
+    for (int type : {1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14}) {
         const int id = mc_id_make(0, type);
         ASSERT(id >= 0 && (id & MC_MOTION_BIT) == 0);
         ASSERT(mc_id_type(id) == type);
@@ -27,7 +27,7 @@ static int test_i1_make_and_range(void) {
     ASSERT(mc_id_motion(0, 7) == MC_MOTION_BIT + 7);
     ASSERT(mc_id_type(mc_id_make(0, 0)) == 0);
     /* Reserved types and out-of-map motion fields are rejected. */
-    for (int type : {1, 7, 15})
+    for (int type : {7, 15})
         ASSERT(mc_id_make(0, type) == -1);
 
     ASSERT(mc_id_make(5, 0) == (MC_MOTION_BIT | (5 << 3)));
@@ -47,7 +47,8 @@ static int test_i1_make_and_range(void) {
 }
 
 /* I2 — type 0 carries a motor field 0…62 and 64…120; motor 0 is legal;
- * type 1 is reserved; field 63 and 121…127 are rejected. */
+ * type 1 is the node-to-master SPAN_REPORT; field 63 and 121…127 are
+ * rejected. */
 static int test_i2_motion_field_rules(void) {
     ASSERT(mc_id_make(0, 0) == MC_MOTION_BIT);
     ASSERT(mc_id_valid(MC_MOTION_BIT) == 1);
@@ -59,8 +60,10 @@ static int test_i2_motion_field_rules(void) {
     ASSERT(mc_id_valid(mc_id_make(120, 0)) == 1);
     ASSERT(mc_id_make(121, 0) == -1);
     ASSERT(mc_id_make(127, 0) == -1);
-    ASSERT(mc_id_make(0, 1) == -1);
-    ASSERT(mc_id_make(5, 1) == -1);
+    ASSERT(mc_id_make(0, 1) == (1 << 6));
+    ASSERT(mc_id_make(5, 1) == ((1 << 6) | (5 << 1)));
+    ASSERT(mc_id_make(30, 1) == -1);
+    ASSERT(mc_id_make(MC_BOARD_ALL, 1) == -1);
     ASSERT(mc_id_valid(0x11) == 0);          /* control type 0 is reserved */
     ASSERT(mc_id_window(mc_id_motion(5, 3)) == 3);
     ASSERT(mc_id_motion(5, 8) == -1);
@@ -110,7 +113,7 @@ static int test_i5_commissioning_types(void) {
     return 0;
 }
 
-/* I6 — types 12 and 13 carry board 0…29 or 127; type 14 carries board
+/* I6 — types 12 and 13 carry board 0…29 or 127; types 1 and 14 carry board
  * 0…29; type 15 is reserved. */
 static int test_i6_reserved_types(void) {
     /* VERSION_REQ reaches one board or all; the response and health do not. */
@@ -119,7 +122,7 @@ static int test_i6_reserved_types(void) {
     ASSERT(mc_id_valid(mc_id_make(MC_BOARD_ALL, MC_TYPE_VERSION_REQ)) == 1);
     ASSERT(mc_id_make(30, MC_TYPE_VERSION_REQ) == -1);
 
-    for (int type : {MC_TYPE_VERSION_RSP, MC_TYPE_HEALTH}) {
+    for (int type : {MC_TYPE_VERSION_RSP, MC_TYPE_HEALTH, MC_TYPE_SPAN_REPORT}) {
         ASSERT(mc_id_valid(mc_id_make(0, type)) == 1);
         ASSERT(mc_id_valid(mc_id_make(29, type)) == 1);
         ASSERT(mc_id_make(30, type) == -1);

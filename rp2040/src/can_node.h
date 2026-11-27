@@ -25,6 +25,7 @@ inline constexpr uint8_t window(uint16_t id) {
 
 enum Type : uint8_t {
     kMotion = 0,
+    kSpanReport = 1,
     kSync = 2,
     kStatus = 3,
     kCommand = 4,

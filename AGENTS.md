@@ -135,6 +135,10 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   PSRAM so internal DRAM remains for lwIP and the WiFi driver. `release_gate.h` rejects a
   build that sets both `SS_RELEASE` and `SS_CAN_MOCK`. Never upload or flash
   without an explicit request.
+- **Panel UI performance.** Before changing a screen layout or a periodic
+  update, read `doc/UI-performance.md`.  The bench build has a serial
+  `press <name>` hook that logs command → action → first display flush with
+  timings; use it on the real panel, not the host harness, to judge a change.
 - **Screen preview (CMake, no hardware).** The host harness builds the same
   `ui/ui.cpp` and writes one PNG per screen:
   ```sh

@@ -39,8 +39,14 @@ enum class Phase : uint8_t {
 
 Config s_defaults;
 Config s_config;
+
+/* Step sign toward the upper stop, per drive, measured on the bench:
+ * AX0 = -1, AX1 = +1, AX2 = +1.  AX3 follows AX0's wiring until measured. */
+constexpr int8_t kAxisUpSign[tmc2209::kDriverCount] = {-1, +1, +1, -1};
+int8_t s_up_sign_override = 0;
 uint8_t s_pending_mask = 0;
 uint8_t s_axis = 0xFF;
+uint8_t s_homed_mask = 0;
 Phase s_phase = Phase::Idle;
 const char* s_reason = "";
 
@@ -67,10 +73,13 @@ bool s_cal_done = false;
  * set it directly. */
 uint16_t s_span_turns[tmc2209::kDriverCount] = {0};
 int32_t s_home_steps = 0;
+constexpr uint32_t kRestoreGiveUpMs = 5000;
+int32_t s_last_accept_travel = 0;
 uint32_t s_start_ms = 0;
 uint32_t s_stop_ms = 0;
 bool s_stop_timed = false;
 uint32_t s_next_log_ms = 0;
+uint32_t s_restore_start_ms = 0;
 uint32_t s_last_sg_ms = 0;
 bool s_sg_stall = false;
 uint16_t s_sg_value = 0;
@@ -222,7 +231,9 @@ bool restoreNormal() {
 
 void fault(const char* reason) {
     s_reason = reason;
+    if (s_axis < tmc2209::kDriverCount) s_homed_mask &= (uint8_t)~(1u << s_axis);
     s_pending_mask = 0;
+    s_restore_start_ms = millis();
     if (validAxis(s_axis)) {
         stepper_axes::stop(s_axis);
         s_phase = Phase::FaultWait;
@@ -242,7 +253,8 @@ void startSearch() {
     const uint8_t axis = s_axis;
     s_search_cap = s_config.max_travel_steps;
     s_search_timeout_ms = s_config.timeout_ms;
-    if (axis < tmc2209::kDriverCount && s_span_turns[axis] > 0) {
+    if (s_config.use_span_cap && axis < tmc2209::kDriverCount &&
+        s_span_turns[axis] > 0) {
         /* The doubled drive needs up to N rotations from any start; one turn
          * of margin, then derive the timeout from the search speed. */
         const int64_t steps = (int64_t)(s_span_turns[axis] + 1u) *
@@ -292,6 +304,7 @@ void startSearch() {
 }
 
 void finishOk() {
+    if (s_axis < tmc2209::kDriverCount) s_homed_mask |= (uint8_t)(1u << s_axis);
     printPrefix(s_axis);
     Serial.print("ok home_steps=");
     Serial.println(s_home_steps);
@@ -302,6 +315,10 @@ void finishOk() {
 
 void beginAxis(uint8_t axis) {
     s_axis = axis;
+    s_config.up_sign = (s_up_sign_override != 0)
+                           ? s_up_sign_override
+                           : kAxisUpSign[axis];
+    s_homed_mask &= (uint8_t)~(1u << axis);
     s_reason = "";
     s_current_ma = 0;
     resetSgLog();
@@ -570,6 +587,7 @@ void pollSearch(uint32_t now_ms) {
             s_detect_ms = now_ms;
             s_detect_travel = traveled;
             s_detect_pin = diag_pin;
+            s_last_accept_travel = traveled;
             printPrefix(s_axis);
             Serial.print("accept t=");
             Serial.print((uint32_t)(now_ms - s_start_ms));
@@ -641,6 +659,7 @@ bool start(uint8_t axis_mask, const Config* override_config) {
     }
 
     s_config = override_config != nullptr ? *override_config : s_defaults;
+    s_up_sign_override = s_config.up_sign;
     s_pending_mask = axis_mask;
     s_reason = "";
     s_phase = Phase::Idle;
@@ -791,6 +810,20 @@ void poll(uint32_t now_ms) {
         case Phase::FaultWait:
             if (stopped(s_axis)) {
                 if (!restoreNormal()) {
+                    if ((int32_t)(now_ms - s_restore_start_ms) >
+                        (int32_t)kRestoreGiveUpMs) {
+                        /* The TMC UART is not answering.  Leave the outputs
+                         * enabled (the ball is held by current), report a
+                         * fault and let the operator secure the ball and
+                         * reinit/power-cycle.  Do not spin here forever. */
+                        printPrefix(s_axis);
+                        Serial.println("restore failed; give up; secure ball, "
+                                       "reinit");
+                        s_reason = "TMC restore failed; reinit required";
+                        s_axis = 0xFF;
+                        s_phase = Phase::Fault;
+                        return;
+                    }
                     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
                         printPrefix(s_axis);
                         Serial.println("restore failed; retrying");
@@ -810,6 +843,16 @@ void poll(uint32_t now_ms) {
         case Phase::CancelWait:
             if (stopped(s_axis)) {
                 if (!restoreNormal()) {
+                    if ((int32_t)(now_ms - s_restore_start_ms) >
+                        (int32_t)kRestoreGiveUpMs) {
+                        printPrefix(s_axis);
+                        Serial.println("restore failed; give up; secure ball, "
+                                       "reinit");
+                        s_reason = "cancel restore failed; reinit required";
+                        s_axis = 0xFF;
+                        s_phase = Phase::Fault;
+                        return;
+                    }
                     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
                         printPrefix(s_axis);
                         Serial.println("restore failed; retrying");
@@ -829,6 +872,15 @@ void poll(uint32_t now_ms) {
     }
 }
 
+void abort() {
+    s_pending_mask = 0;
+    s_axis = 0xFF;
+    s_saved = false;
+    s_homed_mask = 0;
+    s_restore_start_ms = 0;
+    s_phase = Phase::Idle;
+}
+
 void cancel() {
     s_pending_mask = 0;
     if (s_phase == Phase::Idle) {
@@ -843,6 +895,7 @@ void cancel() {
         return;
     }
     stepper_axes::stop(s_axis);
+    s_restore_start_ms = millis();
     s_phase = Phase::CancelWait;
 }
 
@@ -856,6 +909,8 @@ bool busy() {
 bool faulted() {
     return s_phase == Phase::Fault;
 }
+
+uint8_t homedMask() { return s_homed_mask; }
 
 State state() {
     switch (s_phase) {
@@ -876,8 +931,18 @@ uint8_t activeAxis() {
     return s_axis;
 }
 
+int32_t lastAcceptTravelSteps() {
+    return s_last_accept_travel;
+}
+
 int32_t homePositionSteps() {
     return s_home_steps;
+}
+
+int8_t upSign(uint8_t axis) {
+    if (s_up_sign_override != 0) return s_up_sign_override;
+    if (axis >= tmc2209::kDriverCount) return -1;
+    return kAxisUpSign[axis];
 }
 
 void printState() {

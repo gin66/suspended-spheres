@@ -71,6 +71,17 @@ int show_hbp_segment(const show_hbp_t *hbp, int window, int ball,
 int show_hbp_loopable(const show_hbp_t *hbp, int32_t position_tol_um,
                       int32_t speed_tol_um_s);
 
+/* Position range of every segment start and end, sampled at the window start,
+ * middle and end.  Used by the master to reject a pattern that lies outside
+ * the machine's [top margin, top margin + span] before any frame is sent. */
+int show_hbp_position_range(const show_hbp_t *hbp, int32_t *min_um,
+                            int32_t *max_um);
+
+/* 1 when every segment lies inside [margin_um, margin_um + span_um],
+ * 0 when it does not, -1 on bad input.  This is the master's play gate. */
+int show_hbp_fits_span(const show_hbp_t *hbp, int32_t margin_um,
+                       int32_t span_um);
+
 /* ---------------------------------------------------------------- */
 /*  Window plan: sync + one frame per position                       */
 /* ---------------------------------------------------------------- */
@@ -197,6 +208,14 @@ void show_miss_init(show_miss_t *m, uint8_t group);
 /* Call once per window with the four motors' received flags and the tag. */
 void show_miss_add(show_miss_t *m, const uint8_t received[MC_AXES_PER_NODE],
                    uint8_t tag);
+
+/* Finish a rolling group from the raw per-tag receive bits.  Motors whose
+ * position is MC_POS_UNASSIGNED are marked received: the master never sends
+ * frames for them, so reporting them as missing would flood the master with
+ * false MISS groups. */
+void show_miss_finalize(show_miss_t *m,
+                        const uint8_t rx[MC_AXES_PER_NODE],
+                        const uint8_t position[MC_AXES_PER_NODE]);
 
 /* True when all SHOW_MISS_TAGS tags have a result. */
 int show_miss_due(const show_miss_t *m);

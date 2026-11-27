@@ -37,12 +37,7 @@ void send_miss(void) {
 }
 
 void finalize_group(void) {
-    uint8_t received[MC_AXES_PER_NODE];
-    for (uint8_t tag = 0; tag < SHOW_MISS_TAGS; ++tag) {
-        for (int i = 0; i < MC_AXES_PER_NODE; ++i)
-            received[i] = (uint8_t)((s_rx[i] >> tag) & 1u);
-        show_miss_add(&s_miss, received, tag);
-    }
+    show_miss_finalize(&s_miss, s_rx, s_node.position);
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
     send_miss();
 }
@@ -92,6 +87,10 @@ void stop() {
 void on_sync(const mc_sync_t& sync) {
     if (s_faulted) return;
     if (show_node_sync(&s_node, &sync, time_us_64()) != 0) fail();
+}
+
+void set_posmap(const mc_posmap_t& map) {
+    show_node_set_posmap(&s_node, &map);
 }
 
 void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {

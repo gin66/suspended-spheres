@@ -471,8 +471,7 @@ bool homing_locked_command(const char* command) {
            strcmp(command, "mode") == 0 || strcmp(command, "tcool") == 0 ||
            strcmp(command, "micro") == 0 || strcmp(command, "chop") == 0 ||
            strcmp(command, "pwm") == 0 || strcmp(command, "move") == 0 ||
-           strcmp(command, "run") == 0 || strcmp(command, "enable") == 0 ||
-           strcmp(command, "reinit") == 0;
+           strcmp(command, "run") == 0 || strcmp(command, "enable") == 0;
 }
 
 void command_span(int argc, char** argv) {

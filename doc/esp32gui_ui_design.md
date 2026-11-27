@@ -58,9 +58,11 @@ dead end.
 
 **BUILD**
 
-1. **GRID & LAYOUT** — dimensions and position map.
+1. **GRID & LAYOUT** — read-only position map (assignment, thermal warning,
+   fault). Grid dimensions are on Test & Config.
 2. **BOARDS** — discovery, board IDs and health.
-3. **ALIGN MOTORS** — jog, select axis, assign/unassign positions.
+3. **ALIGN MOTORS** — press-and-hold FWD/BACK jog, HOME, double-home span
+   test, select axis, assign/unassign positions.
 4. **TEST & CONFIG** — drop, speed, gap, global drum circumference
    (`drum circ. mm`, 0.1 mm steps, shown as `default` at 0), save/reset/clear
    map.  A per-position override exists in the config/API but has no panel

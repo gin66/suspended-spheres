@@ -13,6 +13,11 @@ void begin();
 void on_sync(const mc_sync_t& sync);
 void on_motion(int field, uint8_t tag, const mc_segment_t& seg);
 
+// PARAM/POSMAP is applied in can_node for the RX filter.  The show engine
+// keeps its own copy and must receive the same map, otherwise it never
+// activates the assigned axes and the pending ring overruns.
+void set_posmap(const mc_posmap_t& map);
+
 // Called from the main loop: emits at most a few 2 ms chunks when due.
 void poll();
 

@@ -26,6 +26,7 @@
 #include "motion_core.h"
 #include "playback.h"
 #include "sine.h"
+#include "span_measure.h"
 #include "status_led.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
@@ -78,6 +79,7 @@ void send_health(int board_id) {
         }
     }
     h.seq = s_health_seq++;
+    h.homed_mask = homing::homedMask();
 
     uint8_t payload[8];
     if (mc_pack_health(&h, payload) != 0) {
@@ -123,13 +125,12 @@ void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
     if (speed_mm_s == 0) {
         speed_mm_s = kDefaultSpeedMmS;
     }
-    /* mc_um_to_steps uses the shared provisional 40 mm drum / 1/16 value
-     * until the mechanics fix the real steps/mm. */
-    int32_t steps = mc_um_to_steps((int32_t)distance_mm * 1000);
-    if (steps <= 0) {
-        steps = 1;
-    }
-    const uint32_t hz = mm_s_to_steps_s(speed_mm_s);
+    /* Use the per-axis calibration from the DRUM frame.  The global default
+     * is a 40 mm drum at 1/16 microstepping; at another microstep setting or
+     * drum it would make a commanded millimetre travel the wrong distance. */
+    const int64_t um = (int64_t)distance_mm * 1000;
+    int32_t first_steps = 0;
+    uint32_t first_hz = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         if ((mask & (uint8_t)(1u << i)) == 0) {
             continue;
@@ -137,9 +138,22 @@ void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
         if (!tmc2209::ready(i)) {
             continue;
         }
+        int32_t q = mc_axis_steps_per_mm_q16(i);
+        if (q <= 0) q = MC_STEPS_PER_MM_Q16;
+        int32_t steps = (int32_t)((um * q + 32768) >> 16);
+        if (steps <= 0) {
+            steps = 1;
+        }
+        uint32_t hz =
+            (uint32_t)(((uint64_t)speed_mm_s * 1000u * (uint32_t)q) >> 16);
+        if (hz < 32u) hz = 32u;
         stepper_axes::setSpeed(i, hz);
         stepper_axes::setAcceleration(i, kJogAccelStepsS2);
         stepper_axes::move(i, up ? steps : -steps);
+        if (first_steps == 0) {
+            first_steps = steps;
+            first_hz = hz;
+        }
     }
 
     if (bench_console::logs_enabled()) {
@@ -148,12 +162,51 @@ void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
         Serial.print(" mask=0x");
         Serial.print((unsigned)mask, HEX);
         Serial.print(" steps=");
-        Serial.print(steps);
+        Serial.print(first_steps);
         Serial.print(" hz=");
-        Serial.print(hz);
+        Serial.print(first_hz);
         Serial.print(" seq=");
         Serial.println((unsigned)seq);
     }
+}
+
+void move_to(uint8_t mask, uint16_t target_mm, uint8_t seq) {
+    (void)seq;
+    if (target_mm == 0 || target_mm > 4000) return;
+    playback::stop();
+    sine::stop();
+    if (mask == 0) mask = MC_AXIS_MASK_ALL;
+    const uint8_t homed = homing::homedMask();
+    for (uint8_t i = 0; i < board::kDriveCount; ++i) {
+        if ((mask & (uint8_t)(1u << i)) == 0) continue;
+        if ((homed & (uint8_t)(1u << i)) == 0) continue;
+        int32_t q = mc_axis_steps_per_mm_q16(i);
+        if (q <= 0) q = MC_STEPS_PER_MM_Q16;
+        const int32_t current = stepper_axes::currentPosition(i);
+        const int32_t delta = mc_move_to_delta_steps(
+            current, (int32_t)target_mm * 1000, q, homing::upSign(i));
+        uint32_t speed_hz = 0, accel_hz2 = 0;
+        if (mc_transition_speed_accel(delta, 2000, &speed_hz, &accel_hz2) != 0)
+            continue;
+        stepper_axes::setSpeed(i, speed_hz);
+        stepper_axes::setAcceleration(i, accel_hz2);
+        stepper_axes::move(i, delta);
+        if (bench_console::logs_enabled()) {
+            Serial.print("move_to: axis ");
+            Serial.print(i);
+            Serial.print(" target_mm=");
+            Serial.print(target_mm);
+            Serial.print(" current=");
+            Serial.print(current);
+            Serial.print(" delta=");
+            Serial.print(delta);
+            Serial.print(" speed=");
+            Serial.print(speed_hz);
+            Serial.print(" accel=");
+            Serial.println(accel_hz2);
+        }
+    }
+    s_node_state = MC_STATUS_HOLDING;
 }
 
 void handle_frame(const can_node::Frame& frame) {
@@ -191,6 +244,7 @@ void handle_frame(const can_node::Frame& frame) {
             return;
         }
         if (cmd.action == MC_CMD_STOP) {
+            span_measure::cancel();
             homing::cancel();
             playback::stop();
             sine::stop();
@@ -203,6 +257,10 @@ void handle_frame(const can_node::Frame& frame) {
             jog(true, cmd.axis_mask, cmd.distance_mm, cmd.speed_mm_s, cmd.seq);
         } else if (cmd.action == MC_CMD_DOWN) {
             jog(false, cmd.axis_mask, cmd.distance_mm, cmd.speed_mm_s, cmd.seq);
+        } else if (cmd.action == MC_CMD_MOVE_TO) {
+            /* One board only; field 127 is not a MOVE_TO broadcast. */
+            if (mc_id_field(id) != board) return;
+            move_to(cmd.axis_mask, cmd.distance_mm, cmd.seq);
         } else if (cmd.action == MC_CMD_ENTER_BOOTLOADER) {
             /* Action 4 is one board only; field 127 is not an enter request.
              * Disable the four drivers before the bootloader reset. */
@@ -223,8 +281,8 @@ void handle_frame(const can_node::Frame& frame) {
             }
         }
     } else if (type == can_node::kHome) {
-        uint8_t mask = 0;
-        if (mc_unpack_home(frame.data, frame.dlc, &mask) != 0) {
+        mc_home_t home = {};
+        if (mc_unpack_home_ex(frame.data, frame.dlc, &home) != 0) {
             return;
         }
         if (board < 0 || mc_board_accepts_id(board, id) == 0) {
@@ -232,10 +290,65 @@ void handle_frame(const can_node::Frame& frame) {
         }
         playback::stop();
         sine::stop();
-        if (!homing::start(mask)) {
+
+        if (home.mode == MC_HOME_MODE_SPAN) {
+            /* The span test is one axis at a time; it owns the axis for both
+             * homes and the move to the bottom. */
+            uint8_t axis = 0xFF;
+            int axes = 0;
+            for (uint8_t i = 0; i < 4; ++i) {
+                if (home.axis_mask & (uint8_t)(1u << i)) {
+                    axis = i;
+                    ++axes;
+                }
+            }
+            const uint16_t turns =
+                home.max_turns > 0 ? home.max_turns : (uint16_t)200;
+            if (axes != 1 || !span_measure::start(axis, turns)) {
+                if (bench_console::logs_enabled()) {
+                    Serial.println("span: rejected");
+                }
+                return;
+            }
+            s_node_state = MC_STATUS_HOMING;
+            if (bench_console::logs_enabled()) {
+                Serial.print("span: start axis ");
+                Serial.println(axis);
+            }
+            return;
+        }
+
+        homing::Config cfg = homing::defaults();
+        uint8_t first_axis = 0;
+        while (first_axis < 4 &&
+               (home.axis_mask & (uint8_t)(1u << first_axis)) == 0) {
+            ++first_axis;
+        }
+        if (home.max_turns > 0) {
+            const uint16_t micro = tmc2209::microsteps(first_axis);
+            uint64_t cap = (uint64_t)(home.max_turns + 1u) * 200u *
+                           (micro == 0 ? 1u : micro);
+            if (cap > 2000000000ull) cap = 2000000000ull;
+            cfg.use_span_cap = false;
+            cfg.max_travel_steps = (int32_t)cap;
+        }
+        if (home.backoff_mm > 0) {
+            int32_t q = mc_axis_steps_per_mm_q16(first_axis);
+            if (q <= 0) q = MC_STEPS_PER_MM_Q16;
+            int32_t steps =
+                (int32_t)((((int64_t)home.backoff_mm * 1000 * q) + 32768) >>
+                          16);
+            if (steps > 0) cfg.backoff_steps = steps;
+        }
+        if (home.direction == 1) {
+            cfg.up_sign = 1;
+        } else if (home.direction == 2) {
+            cfg.up_sign = -1;
+        }
+        if (!homing::start(home.axis_mask, &cfg)) {
             if (bench_console::logs_enabled()) {
                 Serial.print("home: rejected (mask=0x");
-                Serial.print((unsigned)mask, HEX);
+                Serial.print((unsigned)home.axis_mask, HEX);
                 Serial.println(")");
             }
             return;
@@ -243,7 +356,9 @@ void handle_frame(const can_node::Frame& frame) {
         s_node_state = MC_STATUS_HOMING;
         if (bench_console::logs_enabled()) {
             Serial.print("home: start (mask=0x");
-            Serial.print((unsigned)mask, HEX);
+            Serial.print((unsigned)home.axis_mask, HEX);
+            Serial.print(" turns=");
+            Serial.print(home.max_turns);
             Serial.println(")");
         }
     }
@@ -313,6 +428,7 @@ void loop() {
     if (can_node::take_reidentify_request()) {
         /* can_node dropped the RAM ID in the receive path. Leave the
          * outputs enabled so a partly wound ball is held, not dropped. */
+        span_measure::cancel();
         homing::cancel();
         playback::stop();
         sine::stop();
@@ -338,7 +454,8 @@ void loop() {
     // Fresh timestamp: a command in bench_console::poll() may have started a
     // search and set its start time after `now` was captured.
     homing::poll(millis());
-    if (homing::busy()) {
+    span_measure::poll();
+    if (span_measure::busy() || homing::busy()) {
         s_node_state = MC_STATUS_HOMING;
     } else if (homing::faulted()) {
         s_node_state = MC_STATUS_FAULT;
@@ -352,8 +469,12 @@ void loop() {
     }
 
     if (bench_console::take_reinit_request()) {
-        homing::cancel();
+        /* reinit is the recovery path: it must work even when the homing
+         * restore is stuck.  Abandon the state machine, stop and disable the
+         * axes, then re-run the TMC bring-up. */
+        homing::abort();
         stepper_axes::stopAll();
+        stepper_axes::setEnabled(false);
         const uint8_t ready = tmc2209::begin();
         if (ready == (uint8_t)((1u << board::kDriveCount) - 1u)) {
             s_node_state = MC_STATUS_IDLE;
