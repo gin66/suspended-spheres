@@ -3708,9 +3708,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
       if (n != nullptr) {
         switch (n->upgrade_color) {
           case UI_UPG_COLOR_RED:
-            /* Fleet core calls an outdated, queued board "red".  On the
-             * panel red means fault, so queued is neutral until work starts. */
-            bg = C_PANEL2; border = C_LINE; fg = C_TEXT; phase = "queued"; break;
+            /* Fleet core calls an outdated board "red".  On the panel red
+             * means fault, so keep it neutral.  It is only "queued" while an
+             * upgrade is actually running; at rest it is "outdated". */
+            bg = C_PANEL2; border = C_LINE; fg = C_TEXT;
+            phase = s_snap->upgrade_active ? "queued" : "outdated";
+            break;
           case UI_UPG_COLOR_YELLOW:
             bg = C_WARN; border = C_WARN; fg = C_BG;
             switch (n->upgrade_state) {
