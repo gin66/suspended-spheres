@@ -176,7 +176,7 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   in `webapp/`, the viewer lists the files in `patterns/`, watches the selected
   one, and rebakes on save. The agent loop is: edit the JSON or generator, run
   `pattern_check`, read the report, repeat until `violations` is empty.
-- **Firmware release.** Pushing an tag `vMAJOR.MINOR.PATCH` is the
+- **Firmware release.** Pushing a tag `vMAJOR.MINOR.PATCH` is the
   publish action.  The workflow drops the Arduino RainMaker, Zigbee and
   diagnostics managed components with `tools/drop_optional_components.py`
   before the panel build, and `lib_ignore` excludes the matching Arduino
@@ -185,6 +185,21 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   after the host tests pass. The contract is
   `doc/firmware_release_whitepaper.md` §1.6. The test order is
   `doc/firmware_release_tdd.md`.
+- **Version and tag discipline (professional, mandatory).** The tag is the
+  version; a commit hash is **not**. Every flashed or published image is
+  identified by `vMAJOR.MINOR.PATCH`, and the hash/build ID exists **only**
+  to detect a mismatch (fleet `current_build < image.build`, an
+  `outdated`/behind decision, a bootloader refusing the wrong image). It is
+  never a version name and never used in place of the tag.
+  - A tag maps **one-to-one** to exactly one commit. Never put two versions
+    on one commit, never move, reuse or re-create a tag, and never flash a
+    commit that is not tagged.
+  - Before flashing, bump the tag, commit and push; the tree must be clean.
+    Build from that tagged commit with `SS_FW_VERSION` = the tag and
+    `SS_BUILD_ID` = the tagged commit's time.
+  - Verify the mapping (`git rev-parse vX.Y.Z^{commit}`). If the tag, the
+    commit and the build ID do not agree one-to-one, **stop**: that is an
+    error to fix, not something to flash.
 - **Markdown + SI units.** Use metres, seconds, kilograms, newtons, and watts. Keep tables aligned with the surrounding style.
 - **Source of truth:** requirements in `doc/system_requirements.md`; physics in `doc/mechanical_analysis.md`; platform and bus decisions in `doc/controller_analysis.md`; motion payloads in `doc/motion_streaming_whitepaper.md`; node identity and CAN-ID allocation in `doc/Fly_Micro4_addressing.md`; CAN bootloader and in-place update in `doc/katapult_whitepaper.md`; image identity, the tag-triggered GitHub Release, panel image loading and the fleet upgrade queue in `doc/firmware_release_whitepaper.md`; the host test order for that contract in `doc/firmware_release_tdd.md`; the internal-RAM, flash and PSRAM budget in `doc/memory_map.md`; the host test plan in `doc/motion_streaming_tdd.md`; the gated bench bring-up order in `doc/bring_up_test_spec.md`; the TMC2209/stepper characterization and StallGuard test plan in `doc/tmc2209_characterization.md`, with measured results and per-session evidence in `doc/bench/tmc2209/`; risks in `doc/RISK.md`.
 - **No duplicated calculations outside `doc/`.** `AGENTS.md` and `README.md` describe the project; they do not carry datasheets, torque tables, or protocol frames.
