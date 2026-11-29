@@ -34,6 +34,9 @@
 namespace {
 
 uint8_t s_node_state = MC_STATUS_IDLE;
+uint8_t s_tmc_ready = 0;
+constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
+uint32_t s_next_tmc_retry_ms = 0;
 bool s_boot_done = false;
 uint32_t s_boot_start_ms = 0;
 uint32_t s_next_status_ms = 0;
@@ -111,6 +114,15 @@ void stop_axes(uint8_t mask) {
             stepper_axes::stop(i);
         }
     }
+}
+
+bool any_axis_running() {
+    for (uint8_t i = 0; i < board::kDriveCount; i++) {
+        if (stepper_axes::isRunning(i)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /* Runtime endstop guard. A DIAG rising edge on an axis that is still stepping
@@ -261,7 +273,7 @@ void handle_frame(const can_node::Frame& frame) {
     const int board = can_node::assigned_board_id();
 
     if (type == can_node::kMotion) {
-        if (board < 0 || homing::busy() || s_node_state == MC_STATUS_FAULT) {
+        if (board < 0 || homing::busy() || s_node_state == MC_STATUS_FAULT || s_node_state == MC_STATUS_WAIT_DRIVER) {
             return;
         }
         const int field = mc_id_field(id);
@@ -272,7 +284,7 @@ void handle_frame(const can_node::Frame& frame) {
         return;
     }
     if (type == can_node::kSync) {
-        if (homing::busy() || s_node_state == MC_STATUS_FAULT) return;
+        if (homing::busy() || s_node_state == MC_STATUS_FAULT || s_node_state == MC_STATUS_WAIT_DRIVER) return;
         if (mc_id_field(id) != 0) return;
         mc_sync_t sync;
         if (mc_unpack_sync(frame.data, &sync) != 0) return;
@@ -425,10 +437,11 @@ void setup() {
     stepper_axes::begin();
     playback::begin();
 
-    const uint8_t tmc_all = (uint8_t)((1u << board::kDriveCount) - 1u);
+    const uint8_t tmc_all = kTmcAll;
     uint8_t tmc_ready = tmc2209::begin();
     // The UART occasionally loses a write-verification frame at power-on.
-    // Re-run the (idempotent, write-only) bring-up before declaring a fault.
+    // Re-run the (idempotent, write-only) bring-up before declaring a
+    // non-fault wait state. An unpowered TMC UART is retried from loop().
     for (uint8_t attempt = 1; attempt <= 3 && tmc_ready != tmc_all; ++attempt) {
         Serial.print("TMC init incomplete (ready=0x");
         Serial.print(tmc_ready, HEX);
@@ -437,6 +450,7 @@ void setup() {
         delay(50);
         tmc_ready = tmc2209::begin();
     }
+    s_tmc_ready = tmc_ready;
     uint8_t axes_configured = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         if (stepper_axes::axis(i) != nullptr) {
@@ -444,7 +458,7 @@ void setup() {
         }
     }
     if (tmc_ready != tmc_all) {
-        s_node_state = MC_STATUS_FAULT;
+        s_node_state = MC_STATUS_WAIT_DRIVER;
     }
 
     status_led::init();
@@ -507,12 +521,35 @@ void loop() {
     // search and set its start time after `now` was captured.
     homing::poll(millis());
     span_measure::poll();
+
+    // A TMC UART that is unpowered at boot is not a fault: retry the
+    // idempotent bring-up while nothing is moving. The panel sees
+    // MC_STATUS_WAIT_DRIVER until every driver answers.
+    if (s_tmc_ready != kTmcAll && !homing::busy() && !span_measure::busy() &&
+        !playback::active() && !sine::active() && !any_axis_running() &&
+        (int32_t)(now - s_next_tmc_retry_ms) >= 0) {
+        s_next_tmc_retry_ms = now + 1000u;
+        const uint8_t ready = tmc2209::begin();
+        s_tmc_ready = ready;
+        if (ready == kTmcAll) {
+            status_led::clear_fault();
+            s_node_state = MC_STATUS_IDLE;
+            Serial.println("tmc: driver power ready");
+        } else if (bench_console::logs_enabled()) {
+            Serial.print("tmc: still not ready (0x");
+            Serial.print(ready, HEX);
+            Serial.println("); retrying");
+        }
+    }
+
     if (span_measure::busy() || homing::busy()) {
         s_node_state = MC_STATUS_HOMING;
     } else if (homing::faulted()) {
         s_node_state = MC_STATUS_FAULT;
     } else if (playback::fault_flags() != 0) {
         s_node_state = MC_STATUS_FAULT;
+    } else if (s_tmc_ready != kTmcAll) {
+        s_node_state = MC_STATUS_WAIT_DRIVER;
     } else if (playback::active()) {
         s_node_state = MC_STATUS_PLAYING;
     } else if (s_node_state == MC_STATUS_HOMING ||
@@ -528,11 +565,12 @@ void loop() {
         stepper_axes::stopAll();
         stepper_axes::setEnabled(false);
         const uint8_t ready = tmc2209::begin();
-        if (ready == (uint8_t)((1u << board::kDriveCount) - 1u)) {
+        s_tmc_ready = ready;
+        if (ready == kTmcAll) {
             s_node_state = MC_STATUS_IDLE;
             status_led::clear_fault();
         } else {
-            s_node_state = MC_STATUS_FAULT;
+            s_node_state = MC_STATUS_WAIT_DRIVER;
         }
         Serial.print("reinit: TMC ready=0x");
         Serial.print(ready, HEX);

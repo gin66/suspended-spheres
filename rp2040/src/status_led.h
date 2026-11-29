@@ -14,6 +14,7 @@ enum class State : uint8_t {
     Playing,
     Holding,
     Fault,
+    Waiting,   /* TMC UART/driver power not ready; retrying */
 };
 
 void init();

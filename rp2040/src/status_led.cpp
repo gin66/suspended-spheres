@@ -57,6 +57,11 @@ const Segment kFault[] = {
     {100, false},
 };
 
+const Segment kWaiting[] = {
+    {200, true},
+    {1800, false},
+};
+
 const Pattern kPatterns[] = {
     {kBoot, 2, false},
     {kUnidentified, 5, true},
@@ -66,6 +71,7 @@ const Pattern kPatterns[] = {
     {kPlaying, 2, true},
     {kHolding, 7, true},
     {kFault, 2, true},
+    {kWaiting, 2, true},
 };
 
 State s_state = State::Boot;
@@ -132,6 +138,9 @@ void set_mc_state(uint8_t mc_state) {
             break;
         case MC_STATUS_FAULT:
             set(State::Fault);
+            break;
+        case MC_STATUS_WAIT_DRIVER:
+            set(State::Waiting);
             break;
         case MC_STATUS_IDLE:
         default:

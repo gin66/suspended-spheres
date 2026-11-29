@@ -212,6 +212,9 @@ int64_t mc_sync_time_unwrap(mc_sync_time_t *t, uint32_t low);
 #define MC_STATUS_PLAYING  3
 #define MC_STATUS_HOLDING  4
 #define MC_STATUS_FAULT    5
+/* TMC drivers are not configured yet (UART/driver power off). The node keeps
+ * retrying begin(); this is not a fault and no motion is accepted. */
+#define MC_STATUS_WAIT_DRIVER 6
 
 #define MC_STATUS_FAULT_SAMPLE_TIMEOUT  (1u << 0)
 #define MC_STATUS_FAULT_SYNC_LOST       (1u << 1)

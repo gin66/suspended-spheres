@@ -575,7 +575,9 @@ bool commission_any_fault(void) {
   for (int i = 0; i < s_count; ++i) {
     if (!s_nodes[i].used || !s_nodes[i].status_seen) continue;
     if (s_nodes[i].board_id < 0) continue;
-    if (s_nodes[i].state == MC_STATUS_FAULT || s_nodes[i].fault_flags != 0) {
+    if (s_nodes[i].state == MC_STATUS_FAULT ||
+        s_nodes[i].state == MC_STATUS_WAIT_DRIVER ||
+        s_nodes[i].fault_flags != 0) {
       faulted[count++] = i;
     }
   }
@@ -599,7 +601,8 @@ bool commission_all_stopped(void) {
   portENTER_CRITICAL(&s_lock);
   for (int i = 0; i < s_count; ++i) {
     if (!s_nodes[i].used || !s_nodes[i].status_seen) continue;
-    if (s_nodes[i].state != MC_STATUS_IDLE) {
+    if (s_nodes[i].state != MC_STATUS_IDLE &&
+        s_nodes[i].state != MC_STATUS_WAIT_DRIVER) {
       stopped = false;
       break;
     }

@@ -8,6 +8,8 @@
 
 #include <lvgl.h>
 
+#include "motion_core.h"
+
 #ifdef BOARD_HAS_PSRAM
 #include <esp_heap_caps.h>
 #endif
@@ -21,6 +23,21 @@ constexpr int kRailX = kWidth - kRailW;
 constexpr int kStatusH = 28;
 constexpr int kScreenW = kRailX;
 constexpr int kScreenH = kHeight - kStatusH;
+
+/* Node state text for the BOARDS rows. IDLE is the normal case and is not
+ * printed; MC_STATUS_WAIT_DRIVER means the TMC UART/driver power is missing
+ * and the node keeps retrying. */
+const char *mc_state_text(uint8_t s) {
+  switch (s) {
+    case MC_STATUS_HOMING: return "homing";
+    case MC_STATUS_PRIMED: return "primed";
+    case MC_STATUS_PLAYING: return "playing";
+    case MC_STATUS_HOLDING: return "holding";
+    case MC_STATUS_FAULT: return "fault";
+    case MC_STATUS_WAIT_DRIVER: return "wait driver";
+    default: return "";
+  }
+}
 
 /* CAN scope: fixed columns and a paged row pool. A proportional font cannot
  * keep space-padded columns aligned, so each field has its own label x. */
@@ -3404,9 +3421,16 @@ void ui_update(const ui_snapshot_t *snapshot) {
       } else {
         std::snprintf(board, sizeof(board), "unassigned");
       }
-      char state[40];
-      std::snprintf(state, sizeof(state), "%s%s", n->online ? "online" : "offline",
-                    n->status_seen ? "" : " (no status)");
+      char state[48];
+      const char *mc_st = mc_state_text(n->state);
+      if (mc_st[0])
+        std::snprintf(state, sizeof(state), "%s%s - %s",
+                      n->online ? "online" : "offline",
+                      n->status_seen ? "" : " (no status)", mc_st);
+      else
+        std::snprintf(state, sizeof(state), "%s%s",
+                      n->online ? "online" : "offline",
+                      n->status_seen ? "" : " (no status)");
       char pos[24];
       std::snprintf(pos, sizeof(pos), "%d pos", n->assigned_positions);
       char health[40];
