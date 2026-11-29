@@ -269,17 +269,19 @@ int mc_unpack_command(const uint8_t buf[8], int len, mc_command_t *c);
  *   [2] direction: 0 = firmware default, 1 = +, 2 = - (normal home only)
  *   [3..4] max_turns (u16 LE): search cap; 0 = firmware default
  *   [5..6] backoff_mm (u16 LE): distance below the stop; 0 = firmware default
- *   [7]    reserved (0)
+ *   [7]    flags: bit 0 = record the SG_RESULT trace (monitor) during home
  * The legacy four-zero frame is mode 0 / default / no cap.  A node that only
  * implements the original frame ignores the new bytes. */
 #define MC_HOME_MODE_NORMAL 0
 #define MC_HOME_MODE_SPAN   1
+#define MC_HOME_FLAG_MONITOR_SG  (1u << 0)
 typedef struct {
     uint8_t  axis_mask;
     uint8_t  mode;
     uint8_t  direction;   /* 0 default, 1 +, 2 - */
     uint16_t max_turns;
     uint16_t backoff_mm;
+    uint8_t  flags;       /* MC_HOME_FLAG_* */
 } mc_home_t;
 
 int mc_pack_home(uint8_t axis_mask, uint8_t buf[8]);
@@ -417,6 +419,13 @@ int mc_assign_board(int *board_id, int field, const uint8_t payload[8],
  * 0x1E8/0x1E9; both are invalid show identifiers
  * (Fly_Micro4_addressing.md §2, katapult_whitepaper.md §6.3). */
 #define MC_KATAPULT_NODE_BYTE 116u
+/* A fleet needs one node byte per board so several boards can sit in Katapult
+ * at once.  Boards 0..29 use 96..125 -> data IDs 0x1C0..0x1FB, all reserved
+ * type 7 (mc_id_valid rejects them). */
+#define MC_KATAPULT_NODE_BYTE_BASE 96u
+/* Board id -> node byte, or -1 when the board has no fleet byte (id outside
+ * 0..29). */
+int mc_katapult_node_byte_for_board(int board_id);
 uint32_t mc_katapult_data_id(uint8_t node);
 #define MC_CANBOOT_REQUEST   0x5984E3FA6CA1589BULL
 

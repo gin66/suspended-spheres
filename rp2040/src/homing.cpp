@@ -60,6 +60,7 @@ uint16_t s_current_ma = 0;
 int32_t s_search_cap = 0;
 uint32_t s_search_timeout_ms = 0;
 int32_t s_pre_down_steps = 0;
+int32_t s_backoff_steps = 0;
 int32_t s_settle_steps = 0;
 int32_t s_cal_start_steps = 0;
 int32_t s_cal_end_steps = 0;
@@ -74,7 +75,7 @@ bool s_cal_done = false;
 uint16_t s_span_turns[tmc2209::kDriverCount] = {0};
 int32_t s_home_steps = 0;
 constexpr uint32_t kRestoreGiveUpMs = 5000;
-int32_t s_last_accept_travel = 0;
+int32_t s_accept_position = 0;
 uint32_t s_start_ms = 0;
 uint32_t s_stop_ms = 0;
 bool s_stop_timed = false;
@@ -273,6 +274,7 @@ void startSearch() {
     s_detected = false;
     s_detect_ms = 0;
     s_detect_travel = 0;
+    s_accept_position = 0;
     homing_core::reset(&s_core, s_start_ms);
     s_phase = Phase::Search;
 
@@ -374,7 +376,15 @@ void beginAxis(uint8_t axis) {
 
     s_pre_down_steps = s_config.pre_down_steps >= 0
                            ? s_config.pre_down_steps
-                           : stepsForMm(axis, 30);
+                           : stepsForMm(axis, 50);
+    // Keep the derived default per axis in a local: s_config is shared across
+    // the queued axes and must not be overwritten by the first axis.
+    s_backoff_steps = s_config.backoff_steps > 0
+                          ? s_config.backoff_steps
+                          : stepsForMm(axis, 60);
+    if (s_backoff_steps < 1) {
+        s_backoff_steps = 1;
+    }
     s_settle_steps = s_config.settle_steps >= 0
                          ? s_config.settle_steps
                          : stepsForMm(axis, 40);
@@ -459,13 +469,20 @@ void pollSearch(uint32_t now_ms) {
     const uint8_t diag_events = tmc2209::takeDiagEvents();
     const bool diag_latched =
         (diag_events & (uint8_t)(1u << s_axis)) != 0;
-    if ((uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
+    // Monitor ON reads SG_RESULT for the whole search (trace to the ring and
+    // serial). Monitor OFF reads only the free calibration window that sets
+    // the per-axis SGTHRS; after it, the search and the stop are UART-free, so
+    // the bit-bang mask cannot delay the DIAG accept.
+    const bool in_cal_window =
+        !s_cal_done && traveled >= s_cal_start_steps &&
+        traveled <= s_cal_end_steps;
+    const bool read_sg = s_config.monitor_sg || in_cal_window;
+    if (read_sg && (uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
         s_last_sg_ms = now_ms;
         uint32_t sg = 0;
         if (tmc2209::readRegister(s_axis, 0x41, &sg)) {  // SG_RESULT
             const uint16_t value = (uint16_t)(sg & 0x3FFu);
             s_sg_value = value;
-            pushSgLog(traveled, value, (uint16_t)(2u * s_config.sgthrs));
             ++s_sg_reads;
             if (s_sg_reads == 1 || value < s_sg_min) {
                 s_sg_min = value;
@@ -473,16 +490,20 @@ void pollSearch(uint32_t now_ms) {
             if (s_sg_reads == 1 || value > s_sg_max) {
                 s_sg_max = value;
             }
-            if (s_sg_ema_q8 < 0) {
-                s_sg_ema_q8 = (int32_t)value << 8;
+            if (s_config.monitor_sg) {
+                pushSgLog(traveled, value, (uint16_t)(2u * s_config.sgthrs));
+                if (s_sg_ema_q8 < 0) {
+                    s_sg_ema_q8 = (int32_t)value << 8;
+                } else {
+                    s_sg_ema_q8 +=
+                        (((int32_t)value << 8) - s_sg_ema_q8) / 4;
+                }
+                s_sg_stall = (s_sg_ema_q8 >> 8) <
+                             (int32_t)(2u * s_config.sgthrs);
             } else {
-                s_sg_ema_q8 +=
-                    (((int32_t)value << 8) - s_sg_ema_q8) / 4;
+                s_sg_stall = false;   // no trace, DIAG-only accept
             }
-            s_sg_stall = (s_sg_ema_q8 >> 8) <
-                         (int32_t)(2u * s_config.sgthrs);
-            if (!s_cal_done && traveled >= s_cal_start_steps &&
-                traveled <= s_cal_end_steps) {
+            if (in_cal_window) {
                 if (s_cal_reads == 0 || value < s_cal_min) s_cal_min = value;
                 if (s_cal_reads == 0 || value > s_cal_max) s_cal_max = value;
                 s_cal_sum += value;
@@ -587,12 +608,17 @@ void pollSearch(uint32_t now_ms) {
             s_detect_ms = now_ms;
             s_detect_travel = traveled;
             s_detect_pin = diag_pin;
-            s_last_accept_travel = traveled;
+            // Read the commanded position before the zero. The next stop is
+            // one full excursion from the zeroed first stop, so the
+            // double-home measurement uses this value directly as N.
+            s_accept_position = stepper_axes::currentPosition(s_axis);
             printPrefix(s_axis);
             Serial.print("accept t=");
             Serial.print((uint32_t)(now_ms - s_start_ms));
             Serial.print(" travel=");
             Serial.print(traveled);
+            Serial.print(" pos=");
+            Serial.print(s_accept_position);
             Serial.print(" pin=");
             Serial.print(diag_pin ? 1 : 0);
             Serial.print(" src=");
@@ -626,6 +652,23 @@ const Config& defaults() {
 
 void setDefaults(const Config& config) {
     s_defaults = config;
+}
+
+int32_t defaultPreDownSteps(uint8_t axis) {
+    if (s_defaults.pre_down_steps > 0) {
+        return s_defaults.pre_down_steps;
+    }
+    if (s_defaults.pre_down_steps == 0) {
+        return 0;
+    }
+    return stepsForMm(axis, 50);
+}
+
+int32_t defaultBackoffSteps(uint8_t axis) {
+    if (s_defaults.backoff_steps > 0) {
+        return s_defaults.backoff_steps;
+    }
+    return stepsForMm(axis, 60);
 }
 
 bool setSpanTurns(uint8_t axis, uint16_t turns) {
@@ -734,6 +777,7 @@ void poll(uint32_t now_ms) {
                 s_detected = false;
                 s_detect_ms = 0;
                 s_detect_travel = 0;
+                s_accept_position = 0;
                 homing_core::reset(&s_core, now_ms);
                 s_phase = Phase::Search;
                 if (!stepper_axes::move(s_axis, s_config.up_sign * s_search_cap)) {
@@ -791,7 +835,7 @@ void poll(uint32_t now_ms) {
                 stepper_axes::setSpeed(s_axis, s_config.speed_hz);
                 stepper_axes::setAcceleration(s_axis, s_config.accel_hz2);
                 if (!stepper_axes::move(s_axis,
-                                        -s_config.up_sign * s_config.backoff_steps)) {
+                                        -s_config.up_sign * s_backoff_steps)) {
                     fault("backoff");
                     return;
                 }
@@ -801,7 +845,7 @@ void poll(uint32_t now_ms) {
 
         case Phase::Backoff:
             if (stopped(s_axis)) {
-                s_home_steps = -s_config.up_sign * s_config.backoff_steps;
+                s_home_steps = -s_config.up_sign * s_backoff_steps;
                 finishOk();
                 startNext();
             }
@@ -912,6 +956,10 @@ bool faulted() {
 
 uint8_t homedMask() { return s_homed_mask; }
 
+void invalidate(uint8_t axis_mask) {
+    s_homed_mask &= (uint8_t)~axis_mask;
+}
+
 State state() {
     switch (s_phase) {
         case Phase::Idle:
@@ -931,8 +979,8 @@ uint8_t activeAxis() {
     return s_axis;
 }
 
-int32_t lastAcceptTravelSteps() {
-    return s_last_accept_travel;
+int32_t lastAcceptPositionSteps() {
+    return s_accept_position;
 }
 
 int32_t homePositionSteps() {

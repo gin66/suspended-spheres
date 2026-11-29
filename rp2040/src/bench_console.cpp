@@ -104,7 +104,7 @@ void print_help() {
     Serial.println("  chop <axis> <hex>          raw CHOPCONF, e.g. 0x14020054");
     Serial.println("  pwm <axis> <hex>           raw PWMCONF, e.g. 0xC10D0024");
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
-    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm]  homing; true mm, current microsteps");
+    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm] [mon]  homing; true mm, current microsteps");
     Serial.println("  home stop                  cancel homing");
     Serial.println("  home log [clear]           dump the last search SG trace (traveled,sg,thr)");
     Serial.println("  span <axis> <turns>        full down+up excursion in turns; microstep-independent");
@@ -598,9 +598,10 @@ void command_home(int argc, char** argv) {
         config.backoff_steps =
             (int32_t)(((uint64_t)backoff_mm * spm + circ_mm / 2) / circ_mm);
         if (config.backoff_steps < 1) config.backoff_steps = 1;
-        /* 30 mm free path before the up search and 20 mm of speed settle. */
+        /* 50 mm free path before the up search and 40 mm of speed settle.
+         * Keep r < b (the default backoff is 60 mm) for the double home. */
         config.pre_down_steps =
-            (int32_t)(((uint64_t)30u * spm + circ_mm / 2) / circ_mm);
+            (int32_t)(((uint64_t)50u * spm + circ_mm / 2) / circ_mm);
         /* Ignore DIAG to 40 mm and measure SG_RESULT over 30..40 mm. */
         config.settle_steps =
             (int32_t)(((uint64_t)40u * spm + circ_mm / 2) / circ_mm);
@@ -608,6 +609,17 @@ void command_home(int argc, char** argv) {
             (int32_t)(((uint64_t)30u * spm + circ_mm / 2) / circ_mm);
         config.cal_end_steps =
             (int32_t)(((uint64_t)40u * spm + circ_mm / 2) / circ_mm);
+    }
+    // The bench records the SG trace by default; `... <mon 0>` runs the
+    // production path (calibration window only).
+    config.monitor_sg = true;
+    if (argc >= 11) {
+        uint32_t mon = 1;
+        if (!parse_u32(argv[10], &mon) || mon > 1) {
+            Serial.println("bad mon (0|1)");
+            return;
+        }
+        config.monitor_sg = mon != 0;
     }
     if (!homing::start((uint8_t)(1u << axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");

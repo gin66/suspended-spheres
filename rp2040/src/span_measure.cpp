@@ -106,6 +106,13 @@ bool start(uint8_t axis, uint16_t max_turns) {
         stepper_axes::isRunning(axis)) {
         return false;
     }
+    /* The reversed second home pre-retracts toward the stop by r; the backoff
+     * b must clear it (b > r) or the pre-down presses into the stop. */
+    if (homing::defaultBackoffSteps(axis) <=
+        homing::defaultPreDownSteps(axis)) {
+        Serial.println("span: backoff must exceed pre-down");
+        return false;
+    }
     s_axis = axis;
     s_max_turns = max_turns;
     /* The direction is arbitrary: the single top stop is reached from either
@@ -143,12 +150,18 @@ void poll() {
         break;
 
     case State::HomeB: {
-        s_accept_steps = homing::lastAcceptTravelSteps();
+        /* The first home zeroed the stop. The second home's commanded
+         * position at its accept is therefore one full excursion from that
+         * zero, so it is N directly; the pre-down and backoff need no
+         * correction. */
+        const int32_t n_steps = homing::lastAcceptPositionSteps();
+        const int32_t excursion = n_steps < 0 ? -n_steps : n_steps;
+        s_accept_steps = excursion;
         const uint32_t per_turn = stepsPerTurn(s_axis);
-        if (s_accept_steps > 0 && per_turn > 0) {
+        if (excursion > 0 && per_turn > 0) {
             s_turns_x100 = (uint32_t)(
-                ((uint64_t)(uint32_t)s_accept_steps * 100u +
-                 per_turn / 2u) / per_turn);
+                ((uint64_t)(uint32_t)excursion * 100u + per_turn / 2u) /
+                per_turn);
         }
         if (s_turns_x100 == 0) {
             finish(1);
@@ -163,8 +176,8 @@ void poll() {
          * Homing already backed off in the down direction, so only the rest
          * of the run is left. */
         const int8_t down = (int8_t)-s_up_b;
-        const int32_t half = s_accept_steps / 2;
-        const int32_t backoff = homing::defaults().backoff_steps;
+        const int32_t backoff = homing::defaultBackoffSteps(s_axis);
+        const int32_t half = excursion / 2;
         const int32_t steps = half > backoff ? (half - backoff) : 0;
         if (steps <= 0) {
             finish(0);

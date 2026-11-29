@@ -44,13 +44,18 @@ struct Config {
     uint32_t accel_hz2 = 2000;    // reach 2000 step/s in 1 s
     uint16_t microsteps = 16;           // current driver setting for the cap
     int32_t  max_travel_steps = 128000; // 40 turns at 16 ustep; span overrides
-    int32_t  backoff_steps = 3200;      // one turn / 126 mm below the stop
-    /* The 30 mm pre-down plus the 40 mm DIAG-free window replace the old
+    /* Backoff below the stop. 0 derives 60 mm from the per-axis calibration.
+     * For the double home the reversed pre-retract moves toward the stop by
+     * `pre_down_steps`, so keep backoff > pre-down. */
+    int32_t  backoff_steps = 0;
+    /* The 50 mm pre-down plus the 40 mm DIAG-free window replace the old
      * free-running/early-stall gates: after the calibration the first usable
      * DIAG edge is the stop. */
     int8_t   up_sign = 0;               // 0 = per-axis bench default; else +/-1
     /* Free path before the search: move this far down first. -1 derives
-     * 30 mm from the per-axis calibration; 0 disables. */
+     * 50 mm from the per-axis calibration; 0 disables. The 50 mm keeps the
+     * 30..40 mm calibration window clear of the stop when the ball starts at
+     * the top. */
     int32_t  pre_down_steps = -1;
     /* Ignore DIAG until the up search has covered this distance, so the
      * acceleration ramp and the calibration window cannot look like a stall.
@@ -60,6 +65,10 @@ struct Config {
      * 30..40 mm; 0 disables the adaptive threshold. */
     int32_t  cal_start_steps = -1;
     int32_t  cal_end_steps = -1;
+    /* Read SG_RESULT for the whole search and record the trace. Off (the
+     * production default) reads only `cal_start..cal_end` to set the per-axis
+     * SGTHRS and then leaves the rest of the search and the stop UART-free. */
+    bool     monitor_sg = false;
     uint32_t settle_ms = 10000;         // hold at the stop before retract
     uint32_t timeout_ms = 90000;        // search timeout
     /* When false, max_travel_steps is used verbatim and the per-axis span
@@ -71,6 +80,12 @@ struct Config {
 
 const Config& defaults();
 void setDefaults(const Config& config);
+
+/* Derived default geometry in steps for this axis: r = 50 mm pre-down and
+ * b = 60 mm backoff unless the Config overrides them. The double-home check
+ * requires b > r. */
+int32_t defaultPreDownSteps(uint8_t axis);
+int32_t defaultBackoffSteps(uint8_t axis);
 
 /* Per-axis measured endstop-to-endstop span in spool rotations. 0 uses the
  * default cap. The homing cap and timeout are derived from it. */
@@ -97,6 +112,10 @@ bool faulted();
 
 // Bit n is set when axis n has a valid home reference (top position).
 uint8_t homedMask();
+// Drop the home reference for the axes in mask (bit per axis) without touching
+// the drivers. A DIAG hit outside homing uses this: the assertion is not proof
+// that the axis reached the top, so the axis must be homed again.
+void invalidate(uint8_t axis_mask);
 State state();
 uint8_t activeAxis();
 
@@ -106,9 +125,11 @@ int32_t homePositionSteps();
 // Step sign toward the top for this axis (+1/-1), including the bench override.
 int8_t upSign(uint8_t axis);
 
-// Commanded travel at the last accepted stop, in steps. The double-home
-// measurement uses it to derive the spool turns. 0 before the first home.
-int32_t lastAcceptTravelSteps();
+// Commanded position at the last accepted stop, read before the position is
+// zeroed. The double-home measurement uses the second home's value as N: the
+// first home zeroed the stop, so the position at the next stop is the full
+// excursion. 0 before the first home.
+int32_t lastAcceptPositionSteps();
 
 void printState();
 

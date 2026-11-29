@@ -3672,6 +3672,14 @@ void ui_update(const ui_snapshot_t *snapshot) {
     up_hash = (up_hash ^ n->upgrade_state) * 16777619u;
     up_hash = (up_hash ^ n->upgrade_color) * 16777619u;
     up_hash = (up_hash ^ n->upgrade_progress) * 16777619u;
+    /* The tile text carries the reported version and the reason, so they
+     * must be in the hash or a version reply leaves the page stale. */
+    up_hash = (up_hash ^ (n->version_seen ? 1u : 0u)) * 16777619u;
+    up_hash = (up_hash ^ n->current_build) * 16777619u;
+    for (const char *p = n->sw_version; *p != '\0'; ++p)
+      up_hash = (up_hash ^ (uint8_t)*p) * 16777619u;
+    for (const char *p = n->upgrade_result; *p != '\0'; ++p)
+      up_hash = (up_hash ^ (uint8_t)*p) * 16777619u;
   }
   if (up_hash != s_upgrade_shown_hash) {
     s_upgrade_shown_hash = up_hash;
@@ -3722,10 +3730,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
           case UI_UPG_COLOR_DIM:
           default:
             bg = C_OFF; border = C_LINE; fg = C_MUTED;
-            phase = "skipped";
+            /* The reason is useful: "version unknown" means the node did
+             * not answer the VERSION query, so the fleet cannot decide. */
             if (n->upgrade_result[0] &&
                 std::strcmp(n->upgrade_result, "version unknown") != 0)
               phase = n->upgrade_result;
+            else if (n->version_seen)
+              phase = "not queued";
+            else
+              phase = "no version";
             break;
         }
         lv_obj_add_event_cb(tile, on_upgrade_row, LV_EVENT_CLICKED,
@@ -3735,13 +3748,20 @@ void ui_update(const ui_snapshot_t *snapshot) {
       }
       lv_obj_set_style_bg_color(tile, bg, 0);
       lv_obj_set_style_border_color(tile, border, 0);
-      char id[8];
-      if (n != nullptr && n->board_id >= 0)
-        std::snprintf(id, sizeof(id), "%02d", n->board_id);
-      else
+      char id[24];
+      if (n != nullptr && n->board_id >= 0) {
+        if (n->version_seen && n->sw_version[0])
+          std::snprintf(id, sizeof(id), "%02d %s", n->board_id,
+                        n->sw_version);
+        else
+          std::snprintf(id, sizeof(id), "%02d --", n->board_id);
+      } else {
         std::snprintf(id, sizeof(id), "--");
-      lv_obj_t *idlabel = make_label(tile, id, &lv_font_montserrat_16, fg);
-      lv_obj_set_pos(idlabel, 8, 4);
+      }
+      lv_obj_t *idlabel = make_label(tile, id, &lv_font_montserrat_12, fg);
+      lv_obj_set_pos(idlabel, 6, 3);
+      lv_obj_set_width(idlabel, 95);
+      lv_label_set_long_mode(idlabel, LV_LABEL_LONG_CLIP);
       char phase_txt[20];
       if (n != nullptr && n->upgrade_state == UI_UPG_WRITING &&
           n->upgrade_color == UI_UPG_COLOR_YELLOW) {
@@ -3750,8 +3770,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
         phase = phase_txt;
       }
       lv_obj_t *pl = make_label(tile, phase, &lv_font_montserrat_12, fg);
-      lv_obj_set_pos(pl, 8, 23);
-      lv_obj_set_width(pl, 91);
+      lv_obj_set_pos(pl, 6, 22);
+      lv_obj_set_width(pl, 95);
       lv_label_set_long_mode(pl, LV_LABEL_LONG_CLIP);
     }
   }

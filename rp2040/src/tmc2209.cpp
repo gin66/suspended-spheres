@@ -130,10 +130,6 @@ UartStats& statsFor(uint8_t address) {
     return s_uart_stats[address & 0x03u];
 }
 
-// Round-robin IFCNT check, one ready driver per second.
-uint32_t s_ifcnt_check_ms = 0;
-uint8_t s_ifcnt_check_index = 0;
-
 // Scheduling runs on the cycle clock: it reads the low 16 bits of SysTick's
 // 24-bit down counter and XORs them with 0xFFFF, which turns the down count
 // into an up count. Plain 16-bit arithmetic wraps naturally, so no mask is
@@ -507,8 +503,6 @@ uint16_t s_microsteps[kDriverCount] = {16, 16, 16, 16};
 uint32_t s_chopconf[kDriverCount];
 uint8_t s_ready_mask = 0;
 uint8_t s_seen_mask = 0;
-uint8_t s_last_diag = 0;
-bool s_diag_valid = false;
 
 void initPrefix(uint8_t index) {
     Serial.print("tmc");
@@ -767,8 +761,6 @@ uint8_t begin() {
 
     s_ready_mask = 0;
     s_seen_mask = 0;
-    s_last_diag = 0;
-    s_diag_valid = false;
 
     Serial.print("tmc: init GPIO");
     Serial.print(board::kTmcUartPin);
@@ -917,6 +909,11 @@ uint8_t takeDiagEvents() {
     const uint8_t events = s_diag_events;
     s_diag_events = 0;
     restore_interrupts(save);
+    for (uint8_t i = 0; i < kDriverCount; ++i) {
+        if (events & (uint8_t)(1u << i)) {
+            s_status[i].diag_event = true;
+        }
+    }
     return events;
 }
 
@@ -1180,115 +1177,20 @@ bool startMonitor(uint8_t index, uint32_t duration_ms, uint32_t interval_ms) {
 }
 
 void poll(uint32_t now_ms) {
-    if (s_monitor_index < kDriverCount) {
-        if ((int32_t)(now_ms - s_monitor_until_ms) >= 0) {
-            s_monitor_index = kDriverCount;
-            Serial.println("monitor: done");
-        } else if ((int32_t)(now_ms - s_monitor_next_ms) >= 0) {
-            s_monitor_next_ms = now_ms + s_monitor_interval_ms;
-            refresh(s_monitor_index);
-            printMonitorLine(s_monitor_index, now_ms);
-        }
-    }
-
-    if (s_ready_mask == 0) {
+    // Production motion does no UART work: the bit-bang masks interrupts for
+    // 1.5-1.9 ms and would delay the DIAG edge service. The only automatic
+    // reader is the explicit bench monitor (`mon`); `refresh()`, `stats` and
+    // `read` are on-demand requests.
+    if (s_monitor_index >= kDriverCount) {
         return;
     }
-
-    // One IFCNT comparison per second, round-robin over the ready drivers.
-    if ((int32_t)(now_ms - s_ifcnt_check_ms) >= 0) {
-        s_ifcnt_check_ms = now_ms + 1000;
-        for (uint8_t tries = 0; tries < kDriverCount; ++tries) {
-            const uint8_t i = s_ifcnt_check_index;
-            s_ifcnt_check_index =
-                (uint8_t)((s_ifcnt_check_index + 1u) % kDriverCount);
-            if (s_ready_mask & (uint8_t)(1u << i)) {
-                checkIfcnt(i);
-                break;
-            }
-        }
-    }
-
-    // Take the latched edges from the GPIO ISR. A short StallGuard pulse is
-    // gone before this loop runs, so it must be remembered in the ISR.
-    uint32_t save = save_and_disable_interrupts();
-    const uint8_t events = s_diag_events;
-    s_diag_events = 0;
-    restore_interrupts(save);
-
-    // DIAG is the event path; UART stays off the motion loop. A changed DIAG
-    // pin (stall, pre-warning, short, open load) triggers one DRV_STATUS and
-    // SG_RESULT read, which the 1 Hz health frame and the status flags use.
-    uint8_t diag = 0;
-    for (uint8_t i = 0; i < kDriverCount; ++i) {
-        if (digitalRead(board::kDrives[i].diag)) {
-            diag |= (uint8_t)(1u << i);
-        }
-    }
-    if (!s_diag_valid) {
-        s_diag_valid = true;
-        s_last_diag = diag;
-        return;
-    }
-    const uint8_t changed = diag ^ s_last_diag;
-    s_last_diag = diag;
-    const uint8_t pending = (uint8_t)(changed | events);
-    if (pending == 0) {
-        return;
-    }
-
-    for (uint8_t i = 0; i < kDriverCount; ++i) {
-        const uint8_t bit = (uint8_t)(1u << i);
-        if ((pending & bit) == 0 || (s_ready_mask & bit) == 0) {
-            continue;
-        }
-        const bool edge = (events & bit) != 0;
-        if (edge) {
-            s_status[i].diag_event = true;
-        }
-        uint32_t drv_status = 0;
-        const bool ok = readDriverReg(i, kDrvStatus, &drv_status);
-        s_status[i].online = ok;
-        if (ok) {
-            s_status[i].drv_status = drv_status;
-            s_status[i].cs_actual = (uint8_t)((drv_status >> 16) & 0x1Fu);
-            s_seen_mask |= bit;
-        }
-        uint32_t sg_result = 0;
-        if (readDriverReg(i, kSgResult, &sg_result)) {
-            s_status[i].sg_result = (uint16_t)sg_result;
-            s_seen_mask |= bit;
-        }
-        if (!ok) {
-            continue;
-        }
-        updateMotionFlags(i);
-        const bool moving = (s_status[i].drv_status & (1u << 31)) == 0;
-        const bool fault = (s_status[i].drv_status & 0xFu) != 0;
-        if (edge && (moving || fault)) {
-            Serial.print("tmc");
-            Serial.print(i);
-            Serial.print("@");
-            Serial.print(driverAddress(i));
-            Serial.print(": DIAG");
-            if (fault) {
-                Serial.print(" fault=0x");
-                Serial.print(s_status[i].drv_status & 0xFu, HEX);
-            }
-            if (s_status[i].stall) {
-                Serial.print(" STALL");
-            }
-            Serial.print(" sg=");
-            Serial.print(s_status[i].sg_result);
-            Serial.print("/");
-            Serial.print((uint16_t)(2u * s_status[i].sgthrs));
-            Serial.print(" cs=");
-            Serial.print(s_status[i].cs_actual);
-            Serial.print("/");
-            Serial.print(s_status[i].irun);
-            Serial.print(" pwm=");
-            Serial.println(s_status[i].pwm_scale_sum);
-        }
+    if ((int32_t)(now_ms - s_monitor_until_ms) >= 0) {
+        s_monitor_index = kDriverCount;
+        Serial.println("monitor: done");
+    } else if ((int32_t)(now_ms - s_monitor_next_ms) >= 0) {
+        s_monitor_next_ms = now_ms + s_monitor_interval_ms;
+        refresh(s_monitor_index);
+        printMonitorLine(s_monitor_index, now_ms);
     }
 }
 

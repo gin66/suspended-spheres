@@ -310,12 +310,14 @@ static int test_p15_home_span_payloads(void) {
     in.direction = 2;
     in.max_turns = 200;
     in.backoff_mm = 10;
+    in.flags = MC_HOME_FLAG_MONITOR_SG;
     ASSERT(mc_pack_home_ex(&in, buf) == 0);
     ASSERT(buf[0] == 0x02);
     ASSERT(buf[1] == MC_HOME_MODE_SPAN);
     ASSERT(buf[2] == 2);
     ASSERT(buf[3] == 200 && buf[4] == 0);
     ASSERT(buf[5] == 10 && buf[6] == 0);
+    ASSERT(buf[7] == MC_HOME_FLAG_MONITOR_SG);
 
     mc_home_t out = {};
     ASSERT(mc_unpack_home_ex(buf, 8, &out) == 0);
@@ -324,6 +326,7 @@ static int test_p15_home_span_payloads(void) {
     ASSERT(out.direction == 2);
     ASSERT(out.max_turns == 200);
     ASSERT(out.backoff_mm == 10);
+    ASSERT(out.flags == MC_HOME_FLAG_MONITOR_SG);
 
     in.axis_mask = 0;
     ASSERT(mc_pack_home_ex(&in, buf) == -1);

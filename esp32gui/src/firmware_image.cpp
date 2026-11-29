@@ -439,6 +439,23 @@ extern "C" void firmware_image_reload(void) {
   if (!s_fly.present) load_embedded();
 }
 
+/* Bench: drop the persisted SPIFFS Fly bundle so the embedded image (or the
+ * SD card, when present) is selected again. */
+extern "C" bool firmware_image_clear_fly_store(void) {
+  if (!spiffs_ready()) return false;
+  bool removed = false;
+  if (SPIFFS.exists(kSpiffsFlyBin)) {
+    SPIFFS.remove(kSpiffsFlyBin);
+    removed = true;
+  }
+  if (SPIFFS.exists(kSpiffsFlyJson)) {
+    SPIFFS.remove(kSpiffsFlyJson);
+    removed = true;
+  }
+  firmware_image_reload();
+  return removed;
+}
+
 extern "C" bool firmware_image_store_fly(const rc_manifest_t *m,
                                          const uint8_t *data, size_t len,
                                          char *status, unsigned status_len) {

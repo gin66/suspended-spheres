@@ -134,6 +134,20 @@ static int test_r3_c3_katapult_request(void) {
     ASSERT(MC_KATAPULT_NODE_BYTE == 116u);
     ASSERT(mc_katapult_data_id(MC_KATAPULT_NODE_BYTE) == 0x1E8u);
     ASSERT(mc_katapult_data_id(MC_KATAPULT_NODE_BYTE) + 1u == 0x1E9u);
+    /* A fleet gives each board its own node byte in the reserved type-7
+     * data range, so several boards can sit in Katapult at once. */
+    ASSERT(mc_katapult_node_byte_for_board(0) == 96);
+    ASSERT(mc_katapult_node_byte_for_board(29) == 125);
+    ASSERT(mc_katapult_node_byte_for_board(-1) == -1);
+    ASSERT(mc_katapult_node_byte_for_board(30) == -1);
+    ASSERT(mc_katapult_data_id(96) == 0x1C0u);
+    ASSERT(mc_katapult_data_id(125) == 0x1FAu);
+    for (int b = 0; b < 30; ++b) {
+        const int n = mc_katapult_node_byte_for_board(b);
+        ASSERT(n >= 96 && n <= 125);
+        ASSERT(mc_id_valid((int)mc_katapult_data_id((uint8_t)n)) == 0);
+        ASSERT(mc_id_valid((int)mc_katapult_data_id((uint8_t)n) + 1) == 0);
+    }
     ASSERT(mc_id_make(30, 8) == -1);
     ASSERT(mc_id_make(30, 9) == -1);
     return 0;

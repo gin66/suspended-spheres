@@ -113,6 +113,49 @@ void stop_axes(uint8_t mask) {
     }
 }
 
+/* Runtime endstop guard. A DIAG rising edge on an axis that is still stepping
+ * during normal motion is an error: with all axes moving, the assertion is not
+ * proof that this axis reached the upper stop (StallGuard can pulse in free
+ * travel). Stop every generator and force the axes to a standstill (no
+ * deceleration ramp), keep the commanded position, and drop the home reference
+ * so the axis must be homed again. Homing is excluded: it owns the DIAG edges,
+ * treats the hit as expected, and re-references the axis itself. */
+void guard_endstop(uint8_t events) {
+    if (events == 0) {
+        return;
+    }
+
+    uint8_t tripped = 0;
+    for (uint8_t i = 0; i < board::kDriveCount; i++) {
+        if ((events & (uint8_t)(1u << i)) != 0 && stepper_axes::isRunning(i)) {
+            tripped |= (uint8_t)(1u << i);
+        }
+    }
+    if (tripped == 0) {
+        return;
+    }
+
+    int32_t position = 0;
+    for (uint8_t i = 0; i < board::kDriveCount; i++) {
+        if (tripped & (uint8_t)(1u << i)) {
+            position = stepper_axes::currentPosition(i);
+            break;
+        }
+    }
+    playback::stop();
+    sine::stop();
+    span_measure::cancel();
+    homing::invalidate(tripped);
+    s_node_state = MC_STATUS_FAULT;
+
+    if (bench_console::logs_enabled()) {
+        Serial.print("endstop: emergency stop mask=0x");
+        Serial.print((unsigned)tripped, HEX);
+        Serial.print("; home invalidated; position=");
+        Serial.println(position);
+    }
+}
+
 void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
          uint8_t seq) {
     playback::stop();
@@ -218,7 +261,9 @@ void handle_frame(const can_node::Frame& frame) {
     const int board = can_node::assigned_board_id();
 
     if (type == can_node::kMotion) {
-        if (board < 0 || homing::busy()) return;
+        if (board < 0 || homing::busy() || s_node_state == MC_STATUS_FAULT) {
+            return;
+        }
         const int field = mc_id_field(id);
         if (!can_node::owns_motion_field(field)) return;
         mc_segment_t seg;
@@ -227,7 +272,7 @@ void handle_frame(const can_node::Frame& frame) {
         return;
     }
     if (type == can_node::kSync) {
-        if (homing::busy()) return;
+        if (homing::busy() || s_node_state == MC_STATUS_FAULT) return;
         if (mc_id_field(id) != 0) return;
         mc_sync_t sync;
         if (mc_unpack_sync(frame.data, &sync) != 0) return;
@@ -345,6 +390,7 @@ void handle_frame(const can_node::Frame& frame) {
         } else if (home.direction == 2) {
             cfg.up_sign = -1;
         }
+        cfg.monitor_sg = (home.flags & MC_HOME_FLAG_MONITOR_SG) != 0;
         if (!homing::start(home.axis_mask, &cfg)) {
             if (bench_console::logs_enabled()) {
                 Serial.print("home: rejected (mask=0x");
@@ -439,14 +485,20 @@ void loop() {
         }
     }
 
+    // Take the DIAG edges before generating any motion, so an endstop hit
+    // stops the generators in this iteration. This is GPIO-only: the UART
+    // bit-bang masks interrupts and is never run implicitly on the motion
+    // loop (only an explicit `mon`/`read`/`stats` request reads it).
+    if (!homing::busy()) {
+        guard_endstop(tmc2209::takeDiagEvents());
+    }
+
     playback::poll();
     sine::poll();
 
     uint32_t now = millis();
-    // Keep tmc2209::poll() out of the homing search: its DRV_STATUS refresh is
-    // a multi-register burst that stalls the loop while the stepper is moving.
-    // homing uses the ISR-latched DIAG edges plus one SG_RESULT read per
-    // sample, and refreshes once the axis has stopped.
+    // Keep tmc2209::poll() out of the homing search: it only drives the
+    // explicit bench monitor, and homing owns the axis.
     if (!homing::busy()) {
         tmc2209::poll(now);
     }

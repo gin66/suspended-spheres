@@ -44,6 +44,10 @@ const char *firmware_image_panel_path(void);
 bool firmware_image_store_fly(const rc_manifest_t *m, const uint8_t *data,
                               size_t len, char *status, unsigned status_len);
 
+/* Bench: remove the persisted SPIFFS Fly bundle and reload, so the embedded
+ * image is used when no SD card is present. Returns true if files existed. */
+bool firmware_image_clear_fly_store(void);
+
 void firmware_image_reload(void);
 
 #ifdef __cplusplus

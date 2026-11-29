@@ -93,9 +93,10 @@ void printStats();
 // is not changed; a new rising edge latches again.
 void clearDiagEvents();
 
-// Return and clear the pending ISR-latched DIAG rising edges (bit per driver).
-// StallGuard pulses DIAG, so a level sample in the main loop misses it; the
-// homing search uses this instead of relying on the pin level alone.
+// Return and clear the pending ISR-latched DIAG rising edges (bit per driver)
+// and set each driver's diag_event flag. StallGuard pulses DIAG, so a level
+// sample in the main loop misses it. The homing search and the runtime endstop
+// guard use this instead of relying on the pin level alone.
 uint8_t takeDiagEvents();
 
 bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma);
@@ -118,8 +119,8 @@ bool setSendDelay(uint8_t index, uint8_t delay);
 bool readRegister(uint8_t index, uint8_t address, uint32_t* value);
 bool writeRegister(uint8_t index, uint8_t address, uint32_t value);
 
-// Watch the four DIAG pins. A changed pin triggers one DRV_STATUS read for
-// the health frame; no periodic UART work is done on the motion loop.
+// Drive the explicit bench monitor. No UART work is done unless a `mon`
+// request started one; production motion never reads UART from this path.
 void poll(uint32_t now_ms);
 
 // Read DRV_STATUS, SG_RESULT, TSTEP and the current/SG registers now.

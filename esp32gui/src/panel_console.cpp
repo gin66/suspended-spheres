@@ -305,6 +305,18 @@ void execute(char *line) {
     upgrade_manager_status(text, sizeof(text));
     Serial.println(text);
   } else if (strcmp(cmd, "image") == 0) {
+    char *sub = strtok(nullptr, " ");
+    if (sub != nullptr && strcmp(sub, "clear") == 0) {
+      const bool removed = firmware_image_clear_fly_store();
+      const ss_fw_image_t *img = firmware_image_fly();
+      Serial.printf("stored Fly %s; selected %s %s build %lu, %u bytes\n",
+                    removed ? "cleared" : "already empty",
+                    img ? img->source : "none",
+                    img ? img->version : "--",
+                    img ? (unsigned long)img->build : 0ul,
+                    img ? (unsigned)img->size : 0u);
+      return;
+    }
     const ss_fw_image_t *img = firmware_image_fly();
     if (img != nullptr)
       Serial.printf("fly image: %s %s build %lu, %u bytes\n", img->source,

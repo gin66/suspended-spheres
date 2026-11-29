@@ -267,8 +267,8 @@ Whitepaper §4.2, §4.3, §4.5. Addressing §3.
   form carries only the axis mask; bits above 3 are rejected.
 - [x] **P15** The extended `HOME` packs mode, direction and search cap and
   round trips; a zero mask, a bad mode/direction and an out-of-range axis are
-  rejected. The type-1 `SPAN_REPORT` packs axis, status, turns × 100 and
-  accepted travel.
+  rejected. The type-1 `SPAN_REPORT` packs axis, status, turns × 100 and the
+  commanded position at the second accept.
 - [x] **P16** Action 5 (`MOVE_TO`) carries an absolute target in
   `distance_mm`, accepts one board ID (127 is not a broadcast), and round
   trips through `mc_pack_command` / `mc_unpack_command`.

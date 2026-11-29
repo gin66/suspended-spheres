@@ -14,12 +14,13 @@ namespace {
 
 constexpr uint32_t kAdminId = 0x3F0;
 /* Katapult's admin SET_NODEID carries an 8-bit node byte.  Upstream decodes
- * the data pair as (node << 1) + 0x100, so 0x3E8/0x3E9 (node 372) cannot be
- * expressed.  Node 116 gives 0x1E8/0x1E9; both are invalid show IDs
- * (type 8 with field 30 and reserved type 9), so no show node accepts them. */
-constexpr uint8_t kNodeByte = MC_KATAPULT_NODE_BYTE;
-const uint32_t kDataTxId = mc_katapult_data_id(kNodeByte);
-const uint32_t kDataRxId = kDataTxId + 1;
+ * the data pair as (node << 1) + 0x100.  Each board gets its own byte so
+ * several boards can sit in Katapult at once and still be addressed one at a
+ * time; mc_katapult_node_byte_for_board() keeps the range in reserved type-7
+ * IDs, which no show node accepts.  The session byte is set per flash. */
+uint8_t s_node_byte = MC_KATAPULT_NODE_BYTE;
+uint32_t s_data_tx = 0;
+volatile uint32_t s_data_rx = 0;
 constexpr uint32_t kAppStart = 0x10004000u;
 constexpr uint32_t kAppEnd = 0x10200000u;
 constexpr unsigned kBlock = 64;
@@ -60,6 +61,18 @@ void rx_clear(void) {
   portEXIT_CRITICAL(&s_lock);
 }
 
+/* Select this board's Katapult byte and data pair.  Two boards in Katapult
+ * must never share a byte, or their data frames and replies collide. */
+bool session_begin(int board_id) {
+  const int nb = mc_katapult_node_byte_for_board(board_id);
+  if (nb < 0) return false;
+  s_node_byte = (uint8_t)nb;
+  s_data_tx = mc_katapult_data_id(s_node_byte);
+  s_data_rx = s_data_tx + 1;
+  rx_clear();
+  return true;
+}
+
 unsigned rx_copy(uint8_t *out, unsigned cap) {
   portENTER_CRITICAL(&s_lock);
   unsigned n = s_rx_len < cap ? s_rx_len : cap;
@@ -93,7 +106,7 @@ bool send_stream(const uint8_t *data, unsigned len) {
   do {
     ss_can_frame_t f;
     memset(&f, 0, sizeof(f));
-    f.id = kDataTxId;
+    f.id = s_data_tx;
     f.len = (uint8_t)((len - off) > 8 ? 8 : (len - off));
     if (f.len) memcpy(f.data, data + off, f.len);
     if (!send_frame_retry(f, 50)) return false;
@@ -209,7 +222,7 @@ void report(char *status, unsigned len, const char *text, uint8_t progress) {
 }  // namespace
 
 void katapult_on_frame(const ss_can_frame_t *frame) {
-  if (frame == nullptr || frame->id != kDataRxId) return;
+  if (frame == nullptr || frame->id != s_data_rx) return;
   portENTER_CRITICAL(&s_lock);
   unsigned room = kRxCap - s_rx_len;
   unsigned n = frame->len < room ? frame->len : room;
@@ -223,6 +236,10 @@ static bool katapult_flash_impl(int board_id, const uint8_t uuid[6],
                                 char *status, unsigned status_len) {
   if (board_id < 0 || board_id >= MC_BOARD_COUNT || uuid == nullptr) {
     set_status(status, status_len, "bad board or UUID");
+    return false;
+  }
+  if (!session_begin(board_id)) {
+    set_status(status, status_len, "no Katapult byte for this board");
     return false;
   }
   if (!image_ok(image, size)) {
@@ -252,7 +269,7 @@ static bool katapult_flash_impl(int board_id, const uint8_t uuid[6],
   uint8_t admin[8] = {0};
   admin[0] = 0x11;
   memcpy(admin + 1, uuid, 6);
-  admin[7] = kNodeByte;
+  admin[7] = s_node_byte;
   for (int i = 0; i < 3; ++i) {
     ss_can_frame_t a;
     memset(&a, 0, sizeof(a));

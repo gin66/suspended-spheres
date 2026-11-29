@@ -503,6 +503,7 @@ int mc_pack_home_ex(const mc_home_t *h, uint8_t buf[8]) {
     buf[2] = h->direction;
     put_u16le(buf + 3, h->max_turns);
     put_u16le(buf + 5, h->backoff_mm);
+    buf[7] = h->flags;
     return 0;
 }
 
@@ -520,6 +521,7 @@ int mc_unpack_home_ex(const uint8_t buf[8], int len, mc_home_t *h) {
     h->direction = buf[2];
     h->max_turns = get_u16le(buf + 3);
     h->backoff_mm = get_u16le(buf + 5);
+    h->flags = buf[7];
     return 0;
 }
 
@@ -771,6 +773,12 @@ int mc_assign_board(int *board_id, int field, const uint8_t payload[8],
 
 uint32_t mc_katapult_data_id(uint8_t node) {
     return ((uint32_t)node << 1) + 0x100u;
+}
+
+int mc_katapult_node_byte_for_board(int board_id) {
+    if (board_id < 0 || board_id >= MC_BOARD_COUNT)
+        return -1;
+    return (int)MC_KATAPULT_NODE_BYTE_BASE + board_id;
 }
 
 uintptr_t mc_katapult_signature_address(uint32_t reset_vector) {

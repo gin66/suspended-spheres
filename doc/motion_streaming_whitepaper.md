@@ -548,12 +548,15 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
 - **Home** (master → node, type 5, field = board ID). One 8-byte frame:
   `[0]` axis mask, `[1]` mode (0 = normal, 1 = double-home span measurement),
   `[2]` direction (0 = firmware default, 1 = +, 2 = −), `[3..4]` search cap in
-  spool turns (u16 LE, 0 = firmware default), `[5..7]` reserved zero. Homing
-  and calibration are on demand and are not part of the motion stream. A
-  legacy all-zero tail is a normal home with the default cap.
+  spool turns (u16 LE, 0 = firmware default), `[5..6]` backoff below the stop
+  in mm (u16 LE, 0 = firmware default), `[7]` flags (bit 0 = record the
+  `SG_RESULT` trace for the whole search; clear = calibration window only).
+  Homing and calibration are on demand and are not part of the motion stream.
+  A legacy all-zero tail is a normal home with the default cap.
 - **Span report** (node → master, type 1, field = answering board ID). One
   8-byte frame: `[0]` axis, `[1]` status (0 = ok), `[2..3]` endstop-to-endstop
-  turns × 100 (u16 LE), `[4..7]` accepted search travel in steps (i32 LE).
+  turns × 100 (u16 LE), `[4..7]` commanded position at the second accept in
+  steps (i32 LE), i.e. the full excursion `N`.
   The node sends it after a double-home measurement. The one-way stroke is
   `turns × C / 2`; the physical thread run is `turns × C`.
 - **E-stop**: the hardwired power removal remains the safety function
@@ -1097,9 +1100,11 @@ no encoder. The monitor is explicit because a UART read blocks the CPU for
 several milliseconds; it must not run implicitly on the motion loop.
 
 The four DIAG pins are also edge-triggered: a rising edge latches that driver in
-the GPIO ISR and the main loop then reads `DRV_STATUS` and `SG_RESULT` and
-prints a stall line. That catches a StallGuard pulse that has already ended by
-the time the loop polls, which the level-only `diag` snapshot cannot.
+the GPIO ISR. The runtime path consumes the latched mask with `takeDiagEvents()`
+(no UART) and the main loop then stops; it does not read `DRV_STATUS` or
+`SG_RESULT` implicitly. The bit-bang masks interrupts for 1.5–1.9 ms, so
+background UART telemetry would also delay the edge service. `refresh()`,
+`stats`, `read` and the `mon` monitor are explicit requests only.
 
 **The bit-bang must execute from RAM.** Both cores share the XIP flash and its
 cache. Core1 runs can2040; while the UART bit-bang was in flash, CAN activity
@@ -1277,17 +1282,20 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
 
 **Procedure**
 
-1. Pre-down 30 mm at the homing speed. The weight keeps the thread in tension
+1. Pre-down 50 mm at the homing speed. The weight keeps the thread in tension
    and the lower endpoint is free; this lowers the weight, it is not a slack
-   take-up.
+   take-up. 50 mm keeps the 30..40 mm calibration window clear of the stop
+   even when the ball starts at the top.
 2. Search up at the normal run current and 2000 step/s.
 3. Ignore DIAG for 40 mm (20 mm speed settle, 10 mm gap); measure `SG_RESULT`
    over 30..40 mm and write `SGTHRS = (free_min − 20 % of the span)/2`.
 4. Enable DIAG; a held edge (10 ms) stops the move. The driver fault bits are
    still checked throughout.
 5. Stop immediately, hold at the stop for 10 s so the pendulum settles,
-   restore SpreadCycle, retract by `backoff_mm` true millimetres at the
-   current microsteps, and mark the axis ready.
+   restore SpreadCycle, retract by `backoff_mm` true millimetres (default
+   60 mm) at the current microsteps, and mark the axis ready. The reversed
+   double-home pre-retracts toward the stop by the 50 mm pre-down, so keep
+   `backoff > pre-down`.
 
 The threshold is measured on every home; no per-axis `SGTHRS` is stored.
 
@@ -1308,18 +1316,22 @@ bench) in StealthChop at 2000 µstep/s with `TCOOLTHRS = 0xFFFFF`. The old
 this rig: **measured 2026-11-20**, 400 produced zero DIAG edges at the stop
 while `0xFFFFF` produced 69 in 3 s.
 
-The search self-calibrates. It moves 30 mm down (free path), then up; DIAG is
+The search self-calibrates. It moves 50 mm down (free path), then up; DIAG is
 ignored for 40 mm — 20 mm to reach speed, 10 mm gap, then a 10 mm
 measurement. `SG_RESULT` is read every 20 ms over 30..40 mm; the threshold is
 `2·SGTHRS = free_min − 20 % of (free_max − free_min)`, written while moving,
-with a ~20 ms blanking. After that a DIAG edge is the stop: the edge is
+with a ~20 ms blanking. With the HOME monitor flag clear (production), the SG
+reads stop at the end of that window, so the rest of the search and the stop
+are UART-free. With the flag set, `SG_RESULT` is read for the whole search and
+recorded in the ring that `home log` dumps; a live CAN stream would need a new
+report type. After calibration a DIAG edge is the stop: the edge is
 ISR-latched and polled every ~1 ms, and the hold is 10 ms (~20 steps at
 64 steps/mm). The search runs at the run current with no escalation, stops
 immediately, holds 10 s at the stop, restores SpreadCycle and retracts the
 requested true-mm backoff at the current microsteps. The pre-down, settle,
 calibration and backoff use `steps/mm = 200·microsteps/circ_mm`; the search
 cap uses `(span + 1)·200·microsteps`. There is no free-running/early-stall
-gate: the 30 mm pre-down and the 40 mm ignored window are the free-path
+gate: the 50 mm pre-down and the 40 mm ignored window are the free-path
 guarantee.
 
 **Measured 2026-11-20** (300 mA, 2000 step/s): AX0 cal 214..248 → thr 208,
@@ -1352,7 +1364,7 @@ Commanded travel comes from the trapezoid (`homing_core::travelAt`);
 Pico PIO RX FIFO and stalls the loop. On a valid stop
 `forceStopAndNewPosition(0)` stops the pulse generator immediately and sets
 the top; the normal current and SpreadCycle are restored and the axis backs
-off 30 mm. A CAN HOME mask is homed sequentially. The bench direction is
+off 60 mm. A CAN HOME mask is homed sequentially. The bench direction is
 `up_sign = -1` for AX0/AX2 and +1 for AX1. The bench procedure parks at the
 bottom before a flash: drive down, then disable.
 
@@ -1365,13 +1377,16 @@ about 7.7 s after play.  The rp2040 `playback::set_posmap()` call from
 `can_node::apply_posmap()` is the link.
 
 **Panel double-home.** A HOME frame with mode 1 runs the same measurement on
-one axis: home to the top, home again from the opposite winding direction,
-take the accepted travel of the second run as `N`, store it as the per-axis
-span, move down `N/2` turns to the bottom and send a type-1 span report. The
-direction of the first home does not matter because the doubled drive reaches
-the single top stop from either side. The panel stores the reported turns in
-NVS and passes `ceil(N)` back in the `max_turns` field of every later HOME,
-so a normal home keeps the cap that covers the full excursion.
+one axis: home to the top (position zeroed), home again from the opposite
+winding direction, and read the commanded position at the second accept
+before it is zeroed. Because the first home zeroed the stop, that position is
+one full excursion, i.e. `N` directly; the pre-down and backoff need no
+correction. Store it as the per-axis span, move down `N/2` turns to the bottom
+and send a type-1 span report. The direction of the first home does not matter
+because the doubled drive reaches the single top stop from either side. The
+panel stores the reported turns in NVS and passes `ceil(N)` back in the
+`max_turns` field of every later HOME, so a normal home keeps the cap that
+covers the full excursion.
 
 **Doubled-drive span and the bottom origin (measured 2026-11-22).** The upper
 stop is the only hard reference. From it, running in one direction lowers the

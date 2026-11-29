@@ -7,8 +7,18 @@ bench evidence, where it applies) pass.
 
 ## Motion safety and bootloader entry
 
-- [ ] Endstop hit (DIAG) must be an emergency stop, not a decelerated stop,
-      and must set the axis position to 0 (the mechanical top) when it trips.
+- [ ] DIAG handling differs by context. Homing is expected: accept, read the
+      commanded position before zeroing (the second accept of a double home is
+      the full excursion `N` because the first home zeroed the stop), stop
+      immediately and zero. A non-homing hit is an error even though the
+      per-axis DIAG pins identify the driver: the assertion is not proof the
+      axis reached the top, so emergency-stop (not decelerated), set FAULT,
+      keep the commanded position, and invalidate the home reference so a
+      re-home is required. Production motion reads no UART implicitly
+      (`poll` drives only the explicit `mon`); homing reads SG_RESULT only in
+      the 30..40 mm calibration window unless the HOME monitor flag (or the
+      bench `mon` argument) asks for the full trace. Bench evidence still
+      open.
 - [ ] Before any `jump` / `ENTER_BOOTLOADER` reset, bring every axis to a
       decelerated stop, wait until the axes are actually standstill, then
       disable the drivers, and only then request Katapult. Applies to the
@@ -24,9 +34,12 @@ bench evidence, where it applies) pass.
 - [ ] GUI for the all-board home: one view of all 30 boards with four small
       per-axis flags — green = done, red = failed, yellow = homing in
       progress, blue = not homed, gray = not assigned.
-- [ ] Home geometry: retract `r` before the search and pull back `b` from the
-      endstop; require `b > 2r` so a reversed (double-home) search cannot
-      press into the endstop during its pre-down. Today `r = b = 30 mm`.
+- [ ] Home geometry: retract `r = 50 mm` before the search and pull back
+      `b = 60 mm` from the endstop; require `b > r` so a reversed
+      (double-home) pre-retract cannot press into the stop. The old `b > 2r`
+      was over-conservative: the reversed pre-down moves toward the stop by
+      `r` only. `r` must also cover the 30..40 mm SG calibration window when
+      the ball starts at the top. Confirm the 10 mm margin on the bench.
 - [ ] Reduce the endstop hold from 10 s to 1 s: `HOME_SETTLE_MS` in
       `tools/bench_cosine_test.py`, the `settle_ms` argument the bench scripts
       pass to `home`, and the `homing::Config::settle_ms` default in
