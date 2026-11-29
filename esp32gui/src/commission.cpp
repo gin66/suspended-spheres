@@ -941,6 +941,7 @@ bool commission_home(const uint8_t uuid[8], uint8_t axis,
   home.direction = 0;
   home.max_turns = max_turns;
   home.backoff_mm = backoff_mm;
+  home.flags = MC_HOME_FLAG_MONITOR_SG;
 
   ss_can_frame_t f;
   std::memset(&f, 0, sizeof(f));
@@ -1008,6 +1009,7 @@ bool commission_measure_span(const uint8_t uuid[8], uint8_t axis,
   home.axis_mask = (uint8_t)(1u << axis);
   home.mode = MC_HOME_MODE_SPAN;
   home.direction = 0;
+  home.flags = MC_HOME_FLAG_MONITOR_SG;
   home.max_turns = max_turns == 0 ? 200 : max_turns;
 
   ss_can_frame_t f;

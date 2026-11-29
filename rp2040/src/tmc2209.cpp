@@ -122,6 +122,12 @@ uint32_t s_refresh_mask_us = 0;
 uint32_t s_irq = 0;
 bool s_irq_held = false;
 
+// Latched DIAG rising edges from the GPIO ISR. The RP2040 GPIO intr register
+// latches the edge even while the UART bit-bang masks the NVIC, so the ISR
+// services it as soon as interrupts are restored; no CPU-side sampling is
+// needed inside the bit-bang.
+volatile uint8_t s_diag_events = 0;
+
 // One counter set per UART address (the TMC2209 address is 0..3).
 constexpr uint8_t kAddressCount = 4;
 UartStats s_uart_stats[kAddressCount];
@@ -230,6 +236,7 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
+
     }
 
     // The last datagram bit is the stop bit, already high. Hold it for
@@ -237,6 +244,7 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
     gpio_put(board::kTmcUartPin, 1);
     bit_start += s_idle_bits * s_bit_cycles;
     wait_until_cycles16(bit_start);
+
 
     gpio_set_dir(board::kTmcUartPin, GPIO_IN);
 
@@ -252,6 +260,7 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
     const uint16_t t0 = cycles_now16();
     for (uint32_t i = 0; i < kCaptureSamplesMax; ++i) {
         wait_until_cycles16(t0 + (uint16_t)(i * s_sample_cycles));
+
         const bool level = gpio_get(board::kTmcUartPin);
         if (level) {
             s_samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
@@ -299,6 +308,7 @@ void __not_in_flash_func(bb_tx_only)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
+
     }
 
     bb_release_irq();
@@ -685,9 +695,9 @@ bool tx_pad_test(uint8_t value) {
 }
 
 // DIAG is active high and StallGuard only pulses it, so the level poll can
-// miss a stall. Latch the asserting edge in the GPIO IRQ and let the main loop
-// do the UART read; no register access happens in interrupt context.
-volatile uint8_t s_diag_events = 0;
+// miss a stall. The GPIO ISR latches the asserting edge; the RP2040 intr
+// register holds it while the UART bit-bang has interrupts masked, and the
+// main loop takes the latched mask.
 bool s_diag_irq_ready = false;
 
 void __not_in_flash_func(diagIrq)(uint gpio, uint32_t) {
