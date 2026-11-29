@@ -141,6 +141,30 @@ void __not_in_flash_func(pollDiagLatched)() {
     }
 }
 
+// The moving SG read arms exactly one axis. A DIAG edge or level then aborts
+// the datagram so the homing accepts the stop in the same poll. The init and
+// every non-moving read leave s_diag_watch at 0xFF, so the bit-bang stays
+// cycle-exact there.
+volatile uint8_t s_diag_watch = 0xFF;
+volatile bool s_diag_aborted = false;
+
+bool __not_in_flash_func(diagWatchTripped)() {
+    if (s_diag_watch >= kDriverCount) {
+        return false;
+    }
+    const uint gpio = board::kDrives[s_diag_watch].diag;
+    const uint32_t events = gpio_get_irq_event_mask(gpio);
+    if (events == 0 && !gpio_get(gpio)) {
+        return false;
+    }
+    if (events != 0) {
+        gpio_acknowledge_irq(gpio, events);
+    }
+    s_diag_events |= (uint8_t)(1u << s_diag_watch);
+    s_diag_aborted = true;
+    return true;
+}
+
 // One counter set per UART address (the TMC2209 address is 0..3).
 constexpr uint8_t kAddressCount = 4;
 UartStats s_uart_stats[kAddressCount];
@@ -221,6 +245,7 @@ size_t build_bits(const uint8_t* data, size_t len, uint8_t bits[8 * 10]) {
 void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
     uint8_t bits[8 * 10];
     const size_t nbits = build_bits(data, len, bits);
+    const bool watch = s_diag_watch < kDriverCount;
 
     // init the buffers outside IRQ disabling
     memset(s_samples, 0, sizeof(s_samples));
@@ -249,6 +274,14 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
+        if (watch && diagWatchTripped()) {
+            gpio_put(board::kTmcUartPin, 1);
+            gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
+            s_mask_us = (uint16_t)(us_raw16() - mask_start_us);
+            s_refresh_mask_us += s_mask_us;
+            bb_release_irq();
+            return;
+        }
     }
 
     // The last datagram bit is the stop bit, already high. Hold it for
@@ -276,6 +309,15 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         const bool level = gpio_get(board::kTmcUartPin);
         if (level) {
             s_samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
+        }
+        if (watch && diagWatchTripped()) {
+            gpio_put(board::kTmcUartPin, 1);
+            gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
+            s_capture_elapsed_us = (uint16_t)(us_raw16() - t0_us);
+            s_mask_us = (uint16_t)(us_raw16() - mask_start_us);
+            s_refresh_mask_us += s_mask_us;
+            bb_release_irq();
+            return;
         }
         if (tracker.feed(level)) {
             gpio_put(board::kTmcUartPin, 1);
@@ -388,6 +430,10 @@ bool __not_in_flash_func(readTransact)(uint8_t address, uint8_t reg,
     for (uint32_t attempt = 0; attempt < 3; ++attempt) {
         stats.read_attempts++;
         bb_tx_read(request, len);
+        if (s_diag_aborted) {
+            stats.read_failures++;
+            return false;
+        }
         if (bb_decode(reply) && reply[2] == reg) {
             stats.reads++;
             return true;
@@ -1071,8 +1117,21 @@ bool setSendDelay(uint8_t index, uint8_t delay) {
     return writeDriverReg(index, kSlaveconf, value);
 }
 
-bool readRegister(uint8_t index, uint8_t address, uint32_t* value) {
-    return readDriverReg(index, address, value);
+bool readRegister(uint8_t index, uint8_t address, uint32_t* value,
+                  bool stop_on_diag) {
+    if (stop_on_diag) {
+        s_diag_watch = index;
+        s_diag_aborted = false;
+    }
+    const bool ok = readDriverReg(index, address, value);
+    s_diag_watch = 0xFF;
+    return ok;
+}
+
+bool takeDiagAborted() {
+    const bool aborted = s_diag_aborted;
+    s_diag_aborted = false;
+    return aborted;
 }
 
 bool writeRegister(uint8_t index, uint8_t address, uint32_t value) {

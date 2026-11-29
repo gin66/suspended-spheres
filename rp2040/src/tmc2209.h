@@ -116,7 +116,13 @@ bool stallArmed(uint8_t index);
 // SLAVECONF SENDDELAY, 0..15 bit times. Written as 2 during bring-up.
 bool setSendDelay(uint8_t index, uint8_t delay);
 
-bool readRegister(uint8_t index, uint8_t address, uint32_t* value);
+// stop_on_diag arms only this axis: a DIAG edge during the datagram aborts
+// the transfer so a moving caller (homing) can accept the stop at once.
+// Init and every other read use the default false and stay cycle-exact.
+bool readRegister(uint8_t index, uint8_t address, uint32_t* value,
+                  bool stop_on_diag = false);
+// Read and clear the abort set by a stop_on_diag transfer.
+bool takeDiagAborted();
 bool writeRegister(uint8_t index, uint8_t address, uint32_t value);
 
 // Drive the explicit bench monitor. No UART work is done unless a `mon`

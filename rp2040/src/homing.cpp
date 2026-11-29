@@ -477,10 +477,15 @@ void pollSearch(uint32_t now_ms) {
         !s_cal_done && traveled >= s_cal_start_steps &&
         traveled <= s_cal_end_steps;
     const bool read_sg = s_config.monitor_sg || in_cal_window;
+    bool sg_aborted = false;
     if (read_sg && (uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
         s_last_sg_ms = now_ms;
         uint32_t sg = 0;
-        if (tmc2209::readRegister(s_axis, 0x41, &sg)) {  // SG_RESULT
+        const bool sg_ok = tmc2209::readRegister(s_axis, 0x41, &sg, true);
+        if (tmc2209::takeDiagAborted()) {
+            sg_aborted = true;
+        }
+        if (sg_ok) {  // SG_RESULT
             const uint16_t value = (uint16_t)(sg & 0x3FFu);
             s_sg_value = value;
             ++s_sg_reads;
@@ -548,8 +553,10 @@ void pollSearch(uint32_t now_ms) {
             Serial.println((uint16_t)(2u * s_config.sgthrs));
         }
     }
-    const bool diag = diag_pin || diag_latched;
-    const char* diag_source = diag_pin ? "pin" : (diag_latched ? "ev" : "none");
+    const bool diag = diag_pin || diag_latched || sg_aborted;
+    const char* diag_source =
+        diag_pin ? "pin"
+                 : (diag_latched ? "ev" : (sg_aborted ? "abort" : "none"));
 
     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
         printPrefix(s_axis);
