@@ -3751,20 +3751,25 @@ void ui_update(const ui_snapshot_t *snapshot) {
       }
       lv_obj_set_style_bg_color(tile, bg, 0);
       lv_obj_set_style_border_color(tile, border, 0);
-      char id[24];
-      if (n != nullptr && n->board_id >= 0) {
-        if (n->version_seen && n->sw_version[0])
-          std::snprintf(id, sizeof(id), "%02d %s", n->board_id,
-                        n->sw_version);
-        else
-          std::snprintf(id, sizeof(id), "%02d --", n->board_id);
-      } else {
+      char id[8];
+      if (n != nullptr && n->board_id >= 0)
+        std::snprintf(id, sizeof(id), "%02d", n->board_id);
+      else
         std::snprintf(id, sizeof(id), "--");
-      }
       lv_obj_t *idlabel = make_label(tile, id, &lv_font_montserrat_12, fg);
       lv_obj_set_pos(idlabel, 6, 3);
-      lv_obj_set_width(idlabel, 95);
+      lv_obj_set_width(idlabel, 18);
       lv_label_set_long_mode(idlabel, LV_LABEL_LONG_CLIP);
+      if (n != nullptr) {
+        const char *ver = (n->version_seen && n->sw_version[0])
+                              ? n->sw_version
+                              : "--";
+        lv_obj_t *verlabel = make_label(tile, ver, &lv_font_montserrat_12, fg);
+        lv_obj_set_pos(verlabel, 28, 3);
+        lv_obj_set_width(verlabel, 73);
+        lv_obj_set_style_text_align(verlabel, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_label_set_long_mode(verlabel, LV_LABEL_LONG_CLIP);
+      }
       char phase_txt[20];
       if (n != nullptr && n->upgrade_state == UI_UPG_WRITING &&
           n->upgrade_color == UI_UPG_COLOR_YELLOW) {
