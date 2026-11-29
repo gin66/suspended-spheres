@@ -249,7 +249,6 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
-        pollDiagLatched();
     }
 
     // The last datagram bit is the stop bit, already high. Hold it for
@@ -321,7 +320,6 @@ void __not_in_flash_func(bb_tx_only)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
-        pollDiagLatched();
     }
 
     bb_release_irq();
