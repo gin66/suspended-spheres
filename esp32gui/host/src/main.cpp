@@ -123,6 +123,11 @@ void add_node(ui_snapshot_t *s, int index, uint8_t tag, int board, bool online,
   n->current_build = 1794839000u;
   n->version_flags = 0;
   n->version_age_ms = 300u;
+  n->axis_assigned = 0x0F;
+  n->homed_mask = (board == 0) ? 0x0F : (board == 1 ? 0x07
+                                        : (board == 2 ? 0x01 : 0x00));
+  n->axis_failed = (board == 2) ? 0x02 : 0;
+  n->axis_active = (board == 3) ? 0x01 : 0xFF;
   n->upgrade_color = UI_UPG_COLOR_DIM;
   n->upgrade_state = UI_UPG_SKIPPED;
 }
@@ -497,7 +502,8 @@ int main(int argc, char **argv) {
 
   static const char *names[UI_SCREEN_COUNT] = {
       "show", "animations", "grid", "nodes", "motor", "config",
-      "log", "can", "upgrade", "settings", "wifi", "setup", "service"};
+      "log", "can", "upgrade", "settings", "wifi", "setup", "service",
+      "home_all"};
   ui_snapshot_t upgrade_snap = make_upgrade_snapshot(snap);
   for (int i = 0; i < UI_SCREEN_COUNT; ++i) {
     if (i == UI_SCREEN_ANIMATIONS) continue;  /* folded into SHOW */

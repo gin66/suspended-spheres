@@ -10,6 +10,7 @@
 #include "motion_core.h"
 #include "show_core/show_core.h"
 #include "show_player.h"
+#include "span_store.h"
 
 namespace {
 
@@ -56,6 +57,17 @@ int s_test_order[SS_MAX_POSITIONS];
 int s_test_count = 0;
 int s_test_index = 0;
 uint32_t s_test_next_ms = 0;
+
+/* Panel-orchestrated HOME ALL. One axis at a time, every assigned board in
+ * parallel; the node only ever receives a single-axis HOME. */
+bool s_ha_active = false;
+uint8_t s_ha_mode = 0;       /* 0 normal, 1 double-home span */
+uint8_t s_ha_axis = 0;
+bool s_ha_sent = false;
+bool s_ha_wait[SS_MAX_BOARDS] = {};
+bool s_ha_seen_homing[SS_MAX_BOARDS] = {};
+uint32_t s_ha_axis_ms = 0;
+uint32_t s_ha_deadline_ms = 0;
 volatile bool s_reidentify_pending = false;
 volatile int s_reidentify_board = -1;  /* -1 = broadcast */
 volatile uint32_t s_last_reidentify_ms = 0;
@@ -178,6 +190,22 @@ void send_version_req_to(int board_id) {
 
 void send_version_req(void) {
   send_version_req_to(-1);
+}
+
+/* Operational stop for one board, used to clear a FAULT after a failed
+ * per-axis home so the next axis can start. */
+void send_stop_board(int board_id) {
+  if (board_id < 0 || board_id >= MC_BOARD_COUNT) return;
+  mc_command_t cmd = {};
+  cmd.action = MC_CMD_STOP;
+  uint8_t payload[8];
+  if (mc_pack_command(&cmd, payload) != 0) return;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)mc_id_make(board_id, kTypeCommand);
+  f.len = 8;
+  std::memcpy(f.data, payload, 8);
+  if (!can_transport_send(&f)) s_stats.tx_errors++;
 }
 
 void send_assign(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
@@ -766,6 +794,7 @@ void commission_poll(void) {
   }
 
   commission_test_run_poll();
+  commission_home_all_poll();
   recompute_stats();
 }
 
@@ -1127,4 +1156,145 @@ int commission_test_run_remaining(void) {
   if (!s_test_active) return 0;
   const int left = s_test_count - s_test_index;
   return left > 0 ? left : 0;
+}
+
+/* --- Panel-orchestrated HOME ALL ----------------------------------------
+ * The node never homes a mask. For each axis 0..3 the panel sends one
+ * single-axis HOME to every assigned, online board, waits for each board to
+ * leave HOMING (done or fault), then moves to the next axis. Mode 1 uses the
+ * double-home span request (mode 1) and its SPAN_REPORT. */
+bool commission_home_all_start(uint8_t mode) {
+  if (s_ha_active) return false;
+  if (!can_transport_running()) return false;
+  if (show_player_running() || commission_test_run_active()) return false;
+
+  s_ha_mode = mode ? 1 : 0;
+  s_ha_axis = 0;
+  s_ha_sent = false;
+  for (int i = 0; i < SS_MAX_BOARDS; ++i) {
+    s_ha_wait[i] = false;
+    s_ha_seen_homing[i] = false;
+  }
+  portENTER_CRITICAL(&s_lock);
+  for (int i = 0; i < s_count; ++i) {
+    s_nodes[i].axis_failed = 0;
+    s_nodes[i].axis_active = 0xFF;
+  }
+  portEXIT_CRITICAL(&s_lock);
+  s_ha_active = true;
+  SS_LOGI("home", "ALL start mode %u", (unsigned)s_ha_mode);
+  return true;
+}
+
+void commission_home_all_stop(void) {
+  if (!s_ha_active) return;
+  for (int i = 0; i < s_count; ++i) {
+    if (!s_ha_wait[i]) continue;
+    ss_node_t n;
+    if (commission_get_node(i, &n) && n.board_id >= 0) send_stop_board(n.board_id);
+    s_ha_wait[i] = false;
+  }
+  portENTER_CRITICAL(&s_lock);
+  for (int i = 0; i < s_count; ++i) s_nodes[i].axis_active = 0xFF;
+  portEXIT_CRITICAL(&s_lock);
+  s_ha_active = false;
+  SS_LOGI("home", "ALL stopped");
+}
+
+bool commission_home_all_active(void) { return s_ha_active; }
+uint8_t commission_home_all_axis(void) { return s_ha_active ? s_ha_axis : 0xFF; }
+uint8_t commission_home_all_mode(void) { return s_ha_mode; }
+
+void commission_home_all_poll(void) {
+  if (!s_ha_active) return;
+  const uint32_t now = millis();
+  if (s_ha_axis >= 4) {
+    s_ha_active = false;
+    SS_LOGI("home", "ALL complete");
+    return;
+  }
+
+  if (!s_ha_sent) {
+    int sent = 0;
+    for (int i = 0; i < s_count; ++i) {
+      ss_node_t n;
+      if (!commission_get_node(i, &n) || !n.used || n.board_id < 0) continue;
+      uint8_t pos[4];
+      if (!commission_positions_for_board(n.board_id, pos) ||
+          pos[s_ha_axis] == MC_POS_UNASSIGNED) {
+        continue;
+      }
+      const bool online =
+          (uint32_t)(now - n.last_seen_ms) <= kOnlineWindowMs;
+      portENTER_CRITICAL(&s_lock);
+      if (online) {
+        s_nodes[i].axis_active = s_ha_axis;
+      } else {
+        s_nodes[i].axis_failed |= (uint8_t)(1u << s_ha_axis);
+        s_nodes[i].axis_active = 0xFF;
+      }
+      portEXIT_CRITICAL(&s_lock);
+      if (!online) {
+        SS_LOGW("home", "ALL board %d axis %u offline", n.board_id,
+                (unsigned)s_ha_axis);
+        continue;
+      }
+
+      const uint16_t span_x100 = span_store_get(n.board_id, s_ha_axis);
+      uint16_t max_turns = (uint16_t)((span_x100 + 99u) / 100u);
+      if (s_ha_mode) {
+        if (max_turns == 0) max_turns = 200;
+        commission_measure_span(n.uuid, s_ha_axis, max_turns);
+      } else {
+        commission_home(n.uuid, s_ha_axis, max_turns, 0);
+      }
+      s_ha_wait[i] = true;
+      s_ha_seen_homing[i] = false;
+      ++sent;
+    }
+    s_ha_sent = true;
+    s_ha_axis_ms = now;
+    s_ha_deadline_ms = now + (s_ha_mode ? 300000u : 120000u);
+    if (sent == 0) {
+      ++s_ha_axis;
+      s_ha_sent = false;
+    }
+    return;
+  }
+
+  int pending = 0;
+  const uint8_t bit = (uint8_t)(1u << s_ha_axis);
+  for (int i = 0; i < s_count; ++i) {
+    if (!s_ha_wait[i]) continue;
+    ss_node_t n;
+    if (!commission_get_node(i, &n)) {
+      s_ha_wait[i] = false;
+      continue;
+    }
+    const bool online =
+        (uint32_t)(now - n.last_seen_ms) <= kOnlineWindowMs;
+    if (n.state == MC_STATUS_HOMING) s_ha_seen_homing[i] = true;
+    const bool done = online && s_ha_seen_homing[i] &&
+                      n.state == MC_STATUS_IDLE && (n.homed_mask & bit);
+    const bool failed =
+        !online || n.state == MC_STATUS_FAULT ||
+        n.state == MC_STATUS_WAIT_DRIVER ||
+        (int32_t)(now - s_ha_deadline_ms) >= 0;
+    if (!done && !failed) {
+      ++pending;
+      continue;
+    }
+    s_ha_wait[i] = false;
+    portENTER_CRITICAL(&s_lock);
+    s_nodes[i].axis_active = 0xFF;
+    if (failed) s_nodes[i].axis_failed |= bit;
+    portEXIT_CRITICAL(&s_lock);
+    if (failed && n.board_id >= 0) send_stop_board(n.board_id);
+    SS_LOGI("home", "ALL board %d axis %u %s", n.board_id,
+            (unsigned)s_ha_axis, failed ? "failed" : "done");
+  }
+  if (pending == 0) {
+    ++s_ha_axis;
+    s_ha_sent = false;
+  }
 }

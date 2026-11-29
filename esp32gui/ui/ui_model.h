@@ -72,6 +72,9 @@ typedef struct {
   uint8_t health_valid;
   uint8_t health_seq;
   uint8_t homed_mask;   /* bits 0…3 */
+  uint8_t axis_assigned; /* bits 0…3: grid position assigned to this axis */
+  uint8_t axis_failed;   /* bits 0…3: last HOME ALL failed */
+  uint8_t axis_active;   /* 0xFF none, else 0…3 homing now */
   bool version_seen;
   char sw_version[24];
   uint8_t version_flags;   /* bit 0 dirty */
@@ -183,6 +186,11 @@ typedef struct {
   bool home_required;
   char home_required_text[72];
 
+  /* Panel-orchestrated HOME ALL */
+  bool home_all_active;
+  uint8_t home_all_axis;   /* 0…3, 0xFF idle */
+  uint8_t home_all_mode;   /* 0 normal, 1 double-home span */
+
   /* Node software upgrade */
   bool upgrade_active;
   uint8_t upgrade_progress;  /* 0…100 */
@@ -266,6 +274,8 @@ typedef struct {
   void (*animation_stop)(void);
   void (*animation_stop_immediate)(void);
   void (*animation_cycle)(bool on);
+  void (*home_all)(int mode);   /* 0 normal, 1 double-home span */
+  void (*home_all_stop)(void);
   void (*version_query_all)(void);
   void (*upgrade_selected)(void);
   void (*upgrade_all_outdated)(void);

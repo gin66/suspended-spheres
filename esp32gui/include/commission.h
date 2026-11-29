@@ -62,6 +62,10 @@ typedef struct {
   uint8_t health_valid;
   uint8_t health_seq;
   uint8_t homed_mask;   /* bits 0…3 */
+  /* Panel-orchestrated HOME ALL progress. The node is never asked to home a
+   * mask; the panel sends one axis at a time. */
+  uint8_t axis_failed;  /* bits 0…3: last HOME ALL attempt failed */
+  uint8_t axis_active;  /* 0xFF none, else the axis being homed */
   bool version_seen;
   char sw_version[24];
   uint8_t version_flags;   /* bit 0 dirty */
@@ -167,6 +171,16 @@ bool commission_send_posmap(int board_id);
 /* Grid positions for a board's local motors 0–3 (0xFF = unassigned). */
 bool commission_positions_for_board(int board_id, uint8_t position[4]);
 void commission_sync_posmaps(void);
+
+/* Panel-orchestrated HOME ALL: the panel sends one axis at a time to every
+ * assigned board (mode 0 normal, 1 double-home span). The node never homes a
+ * mask by itself. Call commission_home_all_poll() from the main loop. */
+bool commission_home_all_start(uint8_t mode);
+void commission_home_all_stop(void);
+void commission_home_all_poll(void);
+bool commission_home_all_active(void);
+uint8_t commission_home_all_axis(void);
+uint8_t commission_home_all_mode(void);
 
 /* True when an online board reports a fault state or fault bits.  The show
  * task uses it to stop the run instead of continuing a pattern with a dead

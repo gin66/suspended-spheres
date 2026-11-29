@@ -228,6 +228,15 @@ lv_obj_t *s_upgrade_summary;
 lv_obj_t *s_upgrade_status;
 lv_obj_t *s_upgrade_progress;
 lv_obj_t *s_upgrade_stop;
+
+/* Board overview / HOME ALL */
+lv_obj_t *s_home_tiles;
+lv_obj_t *s_home_status;
+lv_obj_t *s_home_summary;
+lv_obj_t *s_home_start;
+lv_obj_t *s_home_start_x2;
+lv_obj_t *s_home_stop;
+uint32_t s_home_shown_hash = 0;
 lv_obj_t *s_upg_github_check;
 lv_obj_t *s_upg_github_install;
 lv_obj_t *s_upg_github_status;
@@ -831,6 +840,21 @@ void on_version_query(lv_event_t *e) {
   if (s_actions.version_query_all != nullptr) s_actions.version_query_all();
 }
 
+void on_home_all(lv_event_t *e) {
+  (void)e;
+  if (s_actions.home_all != nullptr) s_actions.home_all(0);
+}
+
+void on_home_all_x2(lv_event_t *e) {
+  (void)e;
+  if (s_actions.home_all != nullptr) s_actions.home_all(1);
+}
+
+void on_home_all_stop(lv_event_t *e) {
+  (void)e;
+  if (s_actions.home_all_stop != nullptr) s_actions.home_all_stop();
+}
+
 void on_upgrade_start(lv_event_t *e) {
   (void)e;
   if (s_actions.upgrade_selected != nullptr) s_actions.upgrade_selected();
@@ -1232,6 +1256,7 @@ int section_for_screen(int screen) {
     case UI_SCREEN_NODES:
     case UI_SCREEN_MOTOR:
     case UI_SCREEN_CONFIG:
+    case UI_SCREEN_HOME_ALL:
       return 1;
     case UI_SCREEN_WIFI:
       return 2;
@@ -2362,6 +2387,46 @@ void build_upgrade(void) {
   s_upgrade_shown_hash = 0;
 }
 
+/* Board overview: 30 tiles, four per-axis flags. The panel drives HOME ALL
+ * one axis at a time; the Fly never homes a mask by itself. */
+void build_home_all(void) {
+  lv_obj_t *s = s_screens[UI_SCREEN_HOME_ALL];
+  lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
+  make_back_button(head, UI_SCREEN_SETUP);
+  lv_obj_t *title = make_label(head, "AXIS HOME", &lv_font_montserrat_20,
+                               C_TEXT);
+  lv_obj_set_pos(title, 44, 0);
+  s_home_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  lv_obj_align(s_home_summary, LV_ALIGN_RIGHT_MID, -12, 0);
+
+  lv_obj_t *controls = make_panel(s, 12, 62, 688, 76);
+  s_home_start = make_button(controls, "HOME ALL", 150, 40, on_home_all,
+                             nullptr);
+  lv_obj_set_pos(s_home_start, 8, 0);
+  s_home_start_x2 = make_button(controls, "HOME ALL x2", 170, 40,
+                                on_home_all_x2, nullptr);
+  lv_obj_set_pos(s_home_start_x2, 166, 0);
+  s_home_stop = make_button(controls, "STOP", 90, 40, on_home_all_stop,
+                            nullptr);
+  lv_obj_set_style_bg_color(s_home_stop, C_ERR, 0);
+  lv_obj_set_style_border_color(s_home_stop, C_ERR, 0);
+  lv_obj_set_pos(s_home_stop, 344, 0);
+  s_home_status = make_label(controls, "idle", &lv_font_montserrat_12,
+                             C_MUTED);
+  lv_obj_set_pos(s_home_status, 8, 46);
+  lv_obj_set_width(s_home_status, 640);
+  lv_label_set_long_mode(s_home_status, LV_LABEL_LONG_CLIP);
+
+  lv_obj_t *tiles = lv_obj_create(s);
+  lv_obj_remove_style_all(tiles);
+  lv_obj_set_pos(tiles, 12, 146);
+  lv_obj_set_size(tiles, 688, 306);
+  lv_obj_set_style_bg_opa(tiles, LV_OPA_TRANSP, 0);
+  lv_obj_clear_flag(tiles, LV_OBJ_FLAG_SCROLLABLE);
+  s_home_tiles = tiles;
+  s_home_shown_hash = 0;
+}
+
 void build_wifi(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_WIFI];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
@@ -2716,19 +2781,20 @@ void build_setup_hub(void) {
     const char *desc;
     int target;
   };
-  static const setup_item items[4] = {
+  static const setup_item items[5] = {
       {"GRID & LAYOUT", "Set columns and rows; inspect every position.",
        UI_SCREEN_GRID},
       {"BOARDS", "Discover boards, IDs and health.", UI_SCREEN_NODES},
       {"ALIGN MOTORS", "Jog an axis and assign it to a position.",
        UI_SCREEN_MOTOR},
+      {"AXIS HOME", "All boards; four per-axis home flags.", UI_SCREEN_HOME_ALL},
       {"TEST & CONFIG", "Drop, speed, gap; save or clear the map.",
        UI_SCREEN_CONFIG},
   };
   const int first_y = 64;
-  const int row_h = 64;
-  const int step = 72;
-  for (int i = 0; i < 4; ++i) {
+  const int row_h = 54;
+  const int step = 58;
+  for (int i = 0; i < 5; ++i) {
     lv_obj_t *row = lv_obj_create(s);
     lv_obj_remove_style_all(row);
     lv_obj_set_pos(row, 12, first_y + i * step);
@@ -2876,6 +2942,7 @@ void ui_init(const ui_actions_t *actions) {
   build_wifi();
   build_setup_hub();
   build_service_hub();
+  build_home_all();
   build_update_overlay();
   build_home_overlay();
 
@@ -3876,6 +3943,119 @@ void ui_update(const ui_snapshot_t *snapshot) {
       std::strstr(panel_text, "failed") != nullptr)
     panel_color = C_ERR;
   lv_obj_set_style_text_color(s_upg_panel_status, panel_color, 0);
+
+  }
+  if (s_screen == UI_SCREEN_HOME_ALL) {
+  /* Board overview: 30 tiles with four per-axis flags.  Green = homed,
+   * red = failed, yellow = homing, blue = assigned but not homed, gray =
+   * axis not assigned. */
+  uint32_t h = 2166136261u;
+  h = (h ^ (uint32_t)s_snap->home_all_active) * 16777619u;
+  h = (h ^ (uint32_t)s_snap->home_all_axis) * 16777619u;
+  h = (h ^ (uint32_t)s_snap->home_all_mode) * 16777619u;
+  for (int i = 0; i < s_snap->node_count; ++i) {
+    const ui_node_t *n = &s_snap->nodes[i];
+    h = (h ^ (uint32_t)n->board_id) * 16777619u;
+    h = (h ^ (uint32_t)n->online) * 16777619u;
+    h = (h ^ n->axis_assigned) * 16777619u;
+    h = (h ^ n->axis_failed) * 16777619u;
+    h = (h ^ n->axis_active) * 16777619u;
+    h = (h ^ n->homed_mask) * 16777619u;
+    h = (h ^ n->state) * 16777619u;
+  }
+  if (h != s_home_shown_hash) {
+    s_home_shown_hash = h;
+    lv_obj_clean(s_home_tiles);
+    const int cols = 6, tw = 107, th = 56, gap = 4;
+    const int x0 = (688 - (cols * tw + (cols - 1) * gap)) / 2;
+    for (int slot = 0; slot < 30; ++slot) {
+      const ui_node_t *n =
+          (slot < s_snap->node_count) ? &s_snap->nodes[slot] : nullptr;
+      const int col = slot % cols;
+      const int row = slot / cols;
+      lv_obj_t *tile = lv_obj_create(s_home_tiles);
+      lv_obj_remove_style_all(tile);
+      lv_obj_set_pos(tile, x0 + col * (tw + gap), row * (th + gap));
+      lv_obj_set_size(tile, tw, th);
+      lv_obj_set_style_radius(tile, 6, 0);
+      lv_obj_set_style_bg_color(tile, C_PANEL, 0);
+      lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
+      lv_obj_set_style_border_width(tile, 1, 0);
+      lv_obj_set_style_border_color(tile, C_LINE, 0);
+      lv_obj_set_style_pad_all(tile, 0, 0);
+      lv_obj_set_style_shadow_width(tile, 0, 0);
+      if (n == nullptr) {
+        lv_obj_t *l = make_label(tile, "--", &lv_font_montserrat_12, C_MUTED);
+        lv_obj_set_pos(l, 6, 2);
+        continue;
+      }
+      char id[8];
+      if (n->board_id >= 0)
+        std::snprintf(id, sizeof(id), "%02d", n->board_id);
+      else
+        std::snprintf(id, sizeof(id), "--");
+      lv_obj_t *idl = make_label(tile, id, &lv_font_montserrat_12,
+                                 n->online ? C_TEXT : C_MUTED);
+      lv_obj_set_pos(idl, 6, 2);
+      for (int a = 0; a < 4; ++a) {
+        const uint8_t bit = (uint8_t)(1u << a);
+        lv_color_t bg = C_OFF;
+        lv_color_t fg = C_MUTED;
+        if ((n->axis_assigned & bit) != 0) {
+          if ((n->axis_failed & bit) != 0) {
+            bg = C_ERR;
+            fg = lv_color_white();
+          } else if (n->axis_active == a) {
+            bg = C_WARN;
+            fg = C_BG;
+          } else if ((n->homed_mask & bit) != 0) {
+            bg = C_OK;
+            fg = C_BG;
+          } else {
+            bg = C_ACCENT;
+            fg = C_BG;
+          }
+        }
+        lv_obj_t *sq = lv_obj_create(tile);
+        lv_obj_remove_style_all(sq);
+        lv_obj_set_pos(sq, 6 + a * 25, 28);
+        lv_obj_set_size(sq, 22, 22);
+        lv_obj_set_style_radius(sq, 4, 0);
+        lv_obj_set_style_bg_color(sq, bg, 0);
+        lv_obj_set_style_bg_opa(sq, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(sq, 0, 0);
+        char ax[4];
+        std::snprintf(ax, sizeof(ax), "%d", a);
+        lv_obj_t *al = make_label(sq, ax, &lv_font_montserrat_12, fg);
+        lv_obj_center(al);
+      }
+    }
+  }
+  char st[64];
+  if (s_snap->home_all_active) {
+    std::snprintf(st, sizeof(st), "%s: axis %u/4",
+                  s_snap->home_all_mode ? "double" : "normal",
+                  (unsigned)(s_snap->home_all_axis + 1));
+  } else {
+    std::snprintf(st, sizeof(st), "idle");
+  }
+  set_label_text(s_home_status, st);
+  lv_obj_set_style_text_color(s_home_status,
+                              s_snap->home_all_active ? C_WARN : C_MUTED, 0);
+  char sum[48];
+  std::snprintf(sum, sizeof(sum), "%d boards", s_snap->node_count);
+  set_label_text(s_home_summary, sum);
+  if (s_home_start != nullptr) {
+    if (s_snap->home_all_active) {
+      lv_obj_add_state(s_home_start, LV_STATE_DISABLED);
+      lv_obj_add_state(s_home_start_x2, LV_STATE_DISABLED);
+      lv_obj_clear_state(s_home_stop, LV_STATE_DISABLED);
+    } else {
+      lv_obj_clear_state(s_home_start, LV_STATE_DISABLED);
+      lv_obj_clear_state(s_home_start_x2, LV_STATE_DISABLED);
+      lv_obj_add_state(s_home_stop, LV_STATE_DISABLED);
+    }
+  }
 
   }
   if (s_screen == UI_SCREEN_WIFI) {

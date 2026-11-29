@@ -549,6 +549,14 @@ void action_version_query_all(void) {
   upgrade_manager_refresh();
 }
 
+void action_home_all(int mode) {
+  if (!commission_home_all_start((uint8_t)mode)) {
+    SS_LOGW("home", "ALL start refused");
+  }
+}
+
+void action_home_all_stop(void) { commission_home_all_stop(); }
+
 void action_upgrade_selected(void) {
   if (!upgrade_manager_start_selected())
     SS_LOGW("upgrade", "UPGRADE SELECTED refused");
@@ -713,6 +721,9 @@ void build_snapshot(ui_snapshot_t *snap) {
 
   snap->node_count = commission_node_count();
   if (snap->node_count > UI_MAX_NODES) snap->node_count = UI_MAX_NODES;
+  snap->home_all_active = commission_home_all_active();
+  snap->home_all_axis = commission_home_all_axis();
+  snap->home_all_mode = commission_home_all_mode();
   for (int i = 0; i < snap->node_count; ++i) {
     ss_node_t n;
     if (!commission_get_node(i, &n)) continue;
@@ -737,6 +748,19 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->health_valid = n.health_valid;
     u->health_seq = n.health_seq;
     u->homed_mask = n.homed_mask;
+    u->axis_failed = n.axis_failed;
+    u->axis_active = n.axis_active;
+    u->axis_assigned = 0;
+    if (n.board_id >= 0) {
+      uint8_t pos[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
+                        MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
+      if (commission_positions_for_board(n.board_id, pos)) {
+        for (int a = 0; a < 4; ++a) {
+          if (pos[a] != MC_POS_UNASSIGNED)
+            u->axis_assigned |= (uint8_t)(1u << a);
+        }
+      }
+    }
     u->version_seen = n.version_seen;
     std::snprintf(u->sw_version, sizeof(u->sw_version), "%s", n.sw_version);
     u->version_flags = n.version_flags;
@@ -999,6 +1023,8 @@ void setup() {
   actions.animation_stop = action_animation_stop;
   actions.animation_stop_immediate = action_animation_stop_immediate;
   actions.animation_cycle = action_animation_cycle;
+  actions.home_all = action_home_all;
+  actions.home_all_stop = action_home_all_stop;
   actions.version_query_all = action_version_query_all;
   actions.upgrade_selected = action_upgrade_selected;
   actions.upgrade_all_outdated = action_upgrade_all_outdated;

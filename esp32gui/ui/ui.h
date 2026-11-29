@@ -21,6 +21,7 @@ typedef enum {
   UI_SCREEN_WIFI,
   UI_SCREEN_SETUP,
   UI_SCREEN_SERVICE,
+  UI_SCREEN_HOME_ALL,
   UI_SCREEN_COUNT
 } ui_screen_t;
 
