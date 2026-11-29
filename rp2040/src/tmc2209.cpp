@@ -275,7 +275,6 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         wait_until_cycles16(t0 + (uint16_t)(i * s_sample_cycles));
 
         const bool level = gpio_get(board::kTmcUartPin);
-        pollDiagLatched();
         if (level) {
             s_samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
         }
