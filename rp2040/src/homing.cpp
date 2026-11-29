@@ -498,8 +498,10 @@ void pollSearch(uint32_t now_ms) {
                     s_sg_ema_q8 +=
                         (((int32_t)value << 8) - s_sg_ema_q8) / 4;
                 }
-                s_sg_stall = (s_sg_ema_q8 >> 8) <
-                             (int32_t)(2u * s_config.sgthrs);
+                const int32_t thr = (int32_t)(2u * s_config.sgthrs);
+                // Telemetry only. The endstop accept is the DIAG pin/latched
+                // flag, not a sampled SG_RESULT.
+                s_sg_stall = (s_sg_ema_q8 >> 8) < thr;
             } else {
                 s_sg_stall = false;   // no trace, DIAG-only accept
             }
@@ -546,9 +548,8 @@ void pollSearch(uint32_t now_ms) {
             Serial.println((uint16_t)(2u * s_config.sgthrs));
         }
     }
-    const bool diag = diag_pin || diag_latched || s_sg_stall;
-    const char* diag_source =
-        diag_pin ? "pin" : (diag_latched ? "ev" : (s_sg_stall ? "sg" : "none"));
+    const bool diag = diag_pin || diag_latched;
+    const char* diag_source = diag_pin ? "pin" : (diag_latched ? "ev" : "none");
 
     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
         printPrefix(s_axis);

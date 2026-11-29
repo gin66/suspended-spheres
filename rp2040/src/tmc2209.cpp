@@ -122,11 +122,24 @@ uint32_t s_refresh_mask_us = 0;
 uint32_t s_irq = 0;
 bool s_irq_held = false;
 
-// Latched DIAG rising edges from the GPIO ISR. The RP2040 GPIO intr register
-// latches the edge even while the UART bit-bang masks the NVIC, so the ISR
-// services it as soon as interrupts are restored; no CPU-side sampling is
-// needed inside the bit-bang.
+// DIAG is active high and StallGuard only pulses it. The RP2040 IO_BANK0
+// intr register latches the edge even while the UART bit-bang masks the
+// NVIC. The edge is enabled, but no ISR is registered: the main loop and
+// the bit-bang poll the latched bits here and acknowledge them on read.
 volatile uint8_t s_diag_events = 0;
+
+void __not_in_flash_func(pollDiagLatched)() {
+    for (uint8_t i = 0; i < kDriverCount; ++i) {
+        const uint gpio = board::kDrives[i].diag;
+        const uint32_t events = gpio_get_irq_event_mask(gpio);
+        if (events != 0) {
+            gpio_acknowledge_irq(gpio, events);
+            if ((events & GPIO_IRQ_EDGE_RISE) != 0) {
+                s_diag_events |= (uint8_t)(1u << i);
+            }
+        }
+    }
+}
 
 // One counter set per UART address (the TMC2209 address is 0..3).
 constexpr uint8_t kAddressCount = 4;
@@ -236,7 +249,7 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
-
+        pollDiagLatched();
     }
 
     // The last datagram bit is the stop bit, already high. Hold it for
@@ -262,6 +275,7 @@ void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
         wait_until_cycles16(t0 + (uint16_t)(i * s_sample_cycles));
 
         const bool level = gpio_get(board::kTmcUartPin);
+        pollDiagLatched();
         if (level) {
             s_samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
         }
@@ -308,7 +322,7 @@ void __not_in_flash_func(bb_tx_only)(const uint8_t* data, size_t len) {
         gpio_put(board::kTmcUartPin, bits[k]);
         bit_start += s_bit_cycles;
         wait_until_cycles16(bit_start);
-
+        pollDiagLatched();
     }
 
     bb_release_irq();
@@ -694,28 +708,17 @@ bool tx_pad_test(uint8_t value) {
     return ok;
 }
 
-// DIAG is active high and StallGuard only pulses it, so the level poll can
-// miss a stall. The GPIO ISR latches the asserting edge; the RP2040 intr
-// register holds it while the UART bit-bang has interrupts masked, and the
-// main loop takes the latched mask.
+// The edge is enabled in IO_BANK0, but no callback is registered and the
+// NVIC is left alone: there is no ISR service. pollDiagLatched() reads the
+// raw intr bits; the main loop and the bit-bang call it.
 bool s_diag_irq_ready = false;
-
-void __not_in_flash_func(diagIrq)(uint gpio, uint32_t) {
-    for (uint8_t i = 0; i < kDriverCount; ++i) {
-        if (board::kDrives[i].diag == gpio) {
-            s_diag_events |= (uint8_t)(1u << i);
-            return;
-        }
-    }
-}
 
 void attachDiagInterrupts() {
     if (s_diag_irq_ready) {
         return;
     }
     for (uint8_t i = 0; i < kDriverCount; ++i) {
-        gpio_set_irq_enabled_with_callback(board::kDrives[i].diag,
-                                           GPIO_IRQ_EDGE_RISE, true, &diagIrq);
+        gpio_set_irq_enabled(board::kDrives[i].diag, GPIO_IRQ_EDGE_RISE, true);
     }
     s_diag_irq_ready = true;
 }
@@ -906,19 +909,17 @@ void printStats() {
 }
 
 void clearDiagEvents() {
-    const uint32_t save = save_and_disable_interrupts();
+    pollDiagLatched();
     s_diag_events = 0;
-    restore_interrupts(save);
     for (uint8_t i = 0; i < kDriverCount; ++i) {
         s_status[i].diag_event = false;
     }
 }
 
 uint8_t takeDiagEvents() {
-    const uint32_t save = save_and_disable_interrupts();
+    pollDiagLatched();
     const uint8_t events = s_diag_events;
     s_diag_events = 0;
-    restore_interrupts(save);
     for (uint8_t i = 0; i < kDriverCount; ++i) {
         if (events & (uint8_t)(1u << i)) {
             s_status[i].diag_event = true;
