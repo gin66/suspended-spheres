@@ -179,20 +179,21 @@ Done in this change:
 
 Remaining:
 
-- [ ] Put `lib/tmc_wire/src/tmc_wire.cpp` on the coverage gate and reach
-  100 % lines/branches: low stop, `wait_start` failure, reply-phase abort at
-  each byte, incomplete-request abort.
-- [ ] `tests/bsp_pc.cpp::pc_wait16` must mirror the RP2040 `rp_wait16`: a
-  deadline already passed returns false and does not advance virtual time.
-  Add the BSP contract test.
-- [ ] Add a build check that the `BSP_RAM` symbols (`read_reply`, `send`,
-  `wait_start`, `sample_at`, `wait_until_cycles16`, `cycles_now16`) land in
-  `.time_critical.*`, not `.text`, in the firmware ELF. A PC test cannot see
-  flash placement.
+- [x] Put `lib/tmc_wire/src/tmc_wire.cpp` on the coverage gate and reach
+  100 % lines/branches: low stop framing error added (`uart_sim` can drive one
+  stop bit low); `wait_start`/abort paths already covered.
+- [x] `tests/bsp_pc.cpp::pc_wait16` mirrors the RP2040 `rp_wait16`: a deadline
+  at or behind now returns false and does not advance virtual time. BSP1 pins
+  the contract.
+- [x] Build check `rp2040/check_bsp_ram.py`: the emitted tmc_wire RAM entry
+  points must not land in `.text`. The other four names are inline helpers that
+  may not be emitted; they are checked when present.
 - [ ] Re-measure on the bench with the per-bit reader: turnaround for
   `SENDDELAY` 2 with idle 4, abort/retry, and the slow reply ratio (0.95).
-- [ ] Close the `motion_core` / `show_core` coverage misses; the gate is still
-  red there.
+  Hardware task; no board in this session.
+- [ ] Close the remaining coverage misses: `show_hbp.cpp` (85/59),
+  `motion_core.cpp` (99.5/95.7), `tmc2209.cpp` (100/98.2). `show_node.cpp` and
+  `tmc_wire.cpp` are now 100 %.
 
 The baud stays 250 kBaud. Do not flash.
 
@@ -242,10 +243,9 @@ Remaining:
 - [x] `homing_core` absorbs the `beginAxis` config derivation.
 - [x] `homing_core` absorbs the `serviceSearchSg` SGTHRS write application
       (`homing_core::write_sgthrs` does the BSP write and DIAG clear).
-- [ ] Close the pre-existing `motion_core.cpp`, `show_hbp.cpp`,
-      `show_node.cpp` and `tmc_wire.cpp` gate misses; add `tmc_wire.cpp`
-      to the required list. Add `tmc2209.cpp` to the same exception work:
-      it is 100 % lines but 98.16 % branches.
+- [ ] Close the remaining gate misses: `motion_core.cpp`, `show_hbp.cpp`
+      and `tmc2209.cpp` (branches). `show_node.cpp` and `tmc_wire.cpp` are
+      now 100 % and on the required list.
 
 ### R10. Residual generic code in `hw_untested` (source audit)
 
@@ -807,7 +807,7 @@ Once `tests/fly_coverage.sh` exists, that script is the bar.
 - [x] Move the guard and the bootloader order onto the BSP.
 - [x] Delete the five DIAG pin reads in §0.3. The bit-bang polls the latch only. `diagWatchTripped` still accepts any event bit: that is R6.
 - [x] Add `tests/fly_coverage.sh` and `doc/host_test_coverage.md`.
-- [ ] Close every miss on the gated files, or record a line-level justification that survives review. The script fails closed (R5 done); the remaining misses are `motion_core.cpp`, `show_hbp.cpp`, `show_node.cpp`, and the new `tmc_wire.cpp` once it is added.
+- [ ] Close every miss on the gated files, or record a line-level justification that survives review. The script fails closed (R5 done); the remaining misses are `motion_core.cpp`, `show_hbp.cpp`, and `tmc2209.cpp` branches. `show_node.cpp` and `tmc_wire.cpp` are done.
 - [x] R1–R7 are done. The remaining work is the R8 list above plus the coverage misses; the evidence is the script’s exit code and `build/fly_coverage.txt`. Do not flash.
 
 ## 10. Review failures
