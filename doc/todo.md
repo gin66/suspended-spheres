@@ -233,14 +233,15 @@ Done in this change:
 Remaining:
 
 - [x] `lib/can_core`; `can_node.cpp` keeps the can2040/PIO/IRQ binding.
-- [ ] `fly_node` / `lib/fly_loop`; `main.cpp` keeps `setup`/`loop` only.
-      Status/health, heartbeat and the stop plan are moved; the frame
-      dispatch, jog/move-to plans and TMC retry wiring remain in `main.cpp`.
+- [x] `fly_node` / `lib/fly_loop`; the pure decisions (status/health,
+      heartbeat, stop plan, home-plan overrides, TMC retry gate) are in
+      `fly_node`. `main.cpp` keeps the hardware orchestration: frame decode,
+      apply to playback/sine/span/homing/steppers, and the TMC bring-up loop.
 - [x] `bench_core` command gating; `bench_console.cpp` keeps the effects.
 - [x] `stepper_axes` `timedChunk` retry over a BSP op.
 - [x] `homing_core` absorbs the `beginAxis` config derivation.
-- [ ] `homing_core` absorbs the `serviceSearchSg` SGTHRS write application
-      (the `tmc_regs::write_verified` + DIAG clear still run in `homing.cpp`).
+- [x] `homing_core` absorbs the `serviceSearchSg` SGTHRS write application
+      (`homing_core::write_sgthrs` does the BSP write and DIAG clear).
 - [ ] Close the pre-existing `motion_core.cpp`, `show_hbp.cpp`,
       `show_node.cpp` and `tmc_wire.cpp` gate misses; add `tmc_wire.cpp`
       to the required list. Add `tmc2209.cpp` to the same exception work:

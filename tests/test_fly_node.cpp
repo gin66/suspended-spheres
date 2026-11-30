@@ -475,3 +475,48 @@ static int reg_fn19 = add_test("FN19", test_derive_node_state);
 static int reg_fn20 = add_test("FN20", test_build_telemetry);
 static int reg_fn21 = add_test("FN21", test_heartbeat);
 static int reg_fn22 = add_test("FN22", test_plan_stop);
+/* FN23 — HOME plan overrides: only the set fields change the config. */
+static int test_apply_home_plan(void) {
+    homing_core::Config c;
+    c.use_span_cap = true;
+    c.max_travel_steps = 111;
+    c.backoff_steps = 222;
+    c.up_sign = -1;
+
+    fly_node::HomePlan p = {};
+    p.up_sign = 0;
+    fly_node::apply_home_plan(p, &c);
+    ASSERT(c.use_span_cap && c.max_travel_steps == 111);
+    ASSERT(c.backoff_steps == 222 && c.up_sign == -1);
+
+    p.set_max_travel = true;
+    p.max_travel_steps = 5000;
+    p.set_backoff = true;
+    p.backoff_steps = 7;
+    p.up_sign = 1;
+    fly_node::apply_home_plan(p, &c);
+    ASSERT(!c.use_span_cap);
+    ASSERT(c.max_travel_steps == 5000);
+    ASSERT(c.backoff_steps == 7);
+    ASSERT(c.up_sign == 1);
+
+    fly_node::apply_home_plan(p, nullptr);  // null guard
+    return 0;
+}
+static int reg_fn23 = add_test("FN23", test_apply_home_plan);
+
+/* FN24 — TMC idle retry gate: only when idle and the 1 s slot elapsed. */
+static int test_tmc_idle_retry(void) {
+    fly_node::TmcRetry r;
+    ASSERT(!fly_node::tmc_idle_retry_due(&r, 500, false));
+    ASSERT(r.next_ms == 0);
+    ASSERT(fly_node::tmc_idle_retry_due(&r, 0, true));
+    ASSERT(r.next_ms == fly_node::kTmcIdleRetryMs);
+    ASSERT(!fly_node::tmc_idle_retry_due(&r, 999, true));
+    ASSERT(fly_node::tmc_idle_retry_due(&r, 1000, true));
+    ASSERT(r.next_ms == 2000);
+    ASSERT(!fly_node::tmc_idle_retry_due(&r, 1999, true));
+    ASSERT(!fly_node::tmc_idle_retry_due(nullptr, 5000, true));
+    return 0;
+}
+static int reg_fn24 = add_test("FN24", test_tmc_idle_retry);

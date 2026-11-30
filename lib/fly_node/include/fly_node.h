@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "homing_core.h"
 #include "motion_core.h"
 
 // Fly-node command policy: frame routing, the node-state ladder, and the
@@ -92,6 +93,25 @@ struct HomePlan {
 HomePlan plan_home(const mc_home_t& home,
                    const uint16_t microsteps[MC_AXIS_COUNT],
                    const int32_t steps_per_mm_q16[MC_AXIS_COUNT]);
+
+// Apply the HOME frame's optional overrides to the search configuration. The
+// plan's span/reject kind is handled by the caller; only max-travel, backoff
+// and direction are applied here.
+void apply_home_plan(const HomePlan& plan, homing_core::Config* config);
+
+// TMC bring-up retry policy. Boot: up to kTmcBootRetries immediate retries,
+// kTmcBootRetryMs apart. Idle: at most one attempt per kTmcIdleRetryMs.
+constexpr uint8_t kTmcBootRetries = 3;
+constexpr uint32_t kTmcBootRetryMs = 50;
+constexpr uint32_t kTmcIdleRetryMs = 1000;
+
+struct TmcRetry {
+    uint32_t next_ms = 0;
+};
+
+// True when the idle retry slot has elapsed. `idle` is the full "nothing is
+// moving" condition; the schedule advances only when this returns true.
+bool tmc_idle_retry_due(TmcRetry* retry, uint32_t now_ms, bool idle);
 
 // Node-state ladder, in priority order. `current` is the previous state.
 uint8_t derive_node_state(bool span_busy, bool homing_busy, bool homing_faulted,

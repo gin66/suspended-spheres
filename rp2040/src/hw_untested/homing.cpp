@@ -8,7 +8,6 @@
 #include "homing_core.h"
 #include "homing_trace.h"
 #include "tmc2209.h"
-#include "tmc_regs.h"
 
 namespace homing {
 namespace {
@@ -351,29 +350,20 @@ void serviceSearchSg(uint32_t now_ms) {
     // Roll first, decide once per roll, then take this poll's sample. A sample
     // at a bucket boundary therefore starts the new bucket.
     const uint8_t closed = homing_core::sg_ring_roll(&s_ring, now_ms);
-    if (closed > 0) {
-        uint16_t delayed = 0;
-        if (homing_core::sg_ring_delayed(s_ring, &delayed)) {
-            const homing_core::SgthrsDecision decision =
-                homing_core::sgthrs_decision(s_written_sgthrs, delayed);
-            if (decision.action == homing_core::SgthrsAction::Write) {
-                if (tmc_regs::write_verified(bsp, s_axis, tmc_regs::kSgthrs,
-                                             decision.candidate)) {
-                    s_written_sgthrs = decision.candidate;
-                    s_config.sgthrs = decision.candidate;
-                    // Drop edges that latched against the old threshold.
-                    bsp.diag_clear(bsp.ctx, s_axis);
-                    printPrefix(s_axis);
-                    Serial.print("sgthrs write=");
-                    Serial.print(decision.candidate);
-                    Serial.print(" delayed=");
-                    Serial.print(delayed);
-                    Serial.print(" thr=");
-                    Serial.println((uint16_t)(2u * decision.candidate));
-                }
-            }
-        }
+    if (closed == 0) return;
+    uint16_t delayed = 0;
+    if (!homing_core::sg_ring_delayed(s_ring, &delayed)) return;
+    if (!homing_core::write_sgthrs(bsp, s_axis, delayed, &s_written_sgthrs)) {
+        return;
     }
+    s_config.sgthrs = s_written_sgthrs;
+    printPrefix(s_axis);
+    Serial.print("sgthrs write=");
+    Serial.print(s_written_sgthrs);
+    Serial.print(" delayed=");
+    Serial.print(delayed);
+    Serial.print(" thr=");
+    Serial.println((uint16_t)(2u * s_written_sgthrs));
 }
 
 }  // namespace

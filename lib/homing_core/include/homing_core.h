@@ -121,6 +121,12 @@ struct SgthrsDecision {
 // moves the SGTHRS byte by 4 or less.
 SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg);
 
+// Apply one roll's decision through the BSP. On Write, issue one verified
+// stall-guard write; on success clear the DIAG latch and store the candidate in
+// *written. Returns true only when a new threshold was written.
+bool write_sgthrs(const fly_bsp::Ops& ops, uint8_t axis, uint16_t delayed_sg,
+                  uint8_t* written);
+
 // Commanded travel of a trapezoidal FastAccelStepper move at `elapsed_ms`.
 // Used instead of getCurrentPosition() in the search loop: that read drains the
 // Pico PIO RX FIFO and can stall against the stepper task. The result is

@@ -327,4 +327,31 @@ StopPlan plan_stop(uint8_t axis_mask) {
     return plan;
 }
 
+void apply_home_plan(const HomePlan& plan, homing_core::Config* config) {
+    if (config == nullptr) {
+        return;
+    }
+    if (plan.set_max_travel) {
+        config->use_span_cap = false;
+        config->max_travel_steps = plan.max_travel_steps;
+    }
+    if (plan.set_backoff) {
+        config->backoff_steps = plan.backoff_steps;
+    }
+    if (plan.up_sign != 0) {
+        config->up_sign = plan.up_sign;
+    }
+}
+
+bool tmc_idle_retry_due(TmcRetry* retry, uint32_t now_ms, bool idle) {
+    if (retry == nullptr || !idle) {
+        return false;
+    }
+    if ((int32_t)(now_ms - retry->next_ms) < 0) {
+        return false;
+    }
+    retry->next_ms = now_ms + kTmcIdleRetryMs;
+    return true;
+}
+
 }  // namespace fly_node

@@ -186,3 +186,37 @@ static int test_r3_startphase_fault(void) {
 }
 static int reg_r3_8 = add_test("R3 startPhase fault", test_r3_startphase_fault);
 
+
+// R3b — the per-roll SGTHRS application over the BSP: Hold does nothing, a
+// Write performs one verified write and clears DIAG, a failed write keeps the
+// old threshold and leaves the latch, and a null target is rejected.
+static int test_r3_write_sgthrs(void) {
+    stub::reset();
+    OPS = stub::ops();
+    uint8_t written = 90;
+
+    ASSERT(!homing_core::write_sgthrs(OPS, 0, 358, &written));  // candidate 90
+    ASSERT(written == 90);
+    ASSERT(stub::set_stall_guard_calls() == 0);
+    ASSERT(!homing_core::write_sgthrs(OPS, 0, 3, &written));    // candidate 0
+    ASSERT(written == 90);
+
+    stub::diag_edge(0);
+    ASSERT(stub::diag_latch(0));
+    ASSERT(homing_core::write_sgthrs(OPS, 0, 220, &written));   // candidate 55
+    ASSERT(written == 55);
+    ASSERT(stub::reg(0, kSgthrs) == 55);
+    ASSERT(stub::set_stall_guard_calls() == 1);
+    ASSERT(!stub::diag_latch(0));
+
+    stub::diag_edge(0);
+    stub::set_stall_guard_fail(true);
+    ASSERT(!homing_core::write_sgthrs(OPS, 0, 200, &written));  // candidate 50
+    ASSERT(written == 55);
+    ASSERT(stub::diag_latch(0));
+    stub::set_stall_guard_fail(false);
+
+    ASSERT(!homing_core::write_sgthrs(OPS, 0, 220, nullptr));
+    return 0;
+}
+static int reg_r3b = add_test("R3b write_sgthrs", test_r3_write_sgthrs);

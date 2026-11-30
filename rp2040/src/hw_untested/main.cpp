@@ -41,7 +41,7 @@ void tmc_log_line(const char* text) { Serial.print(text); }
 uint8_t s_node_state = MC_STATUS_IDLE;
 uint8_t s_tmc_ready = 0;
 constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
-uint32_t s_next_tmc_retry_ms = 0;
+fly_node::TmcRetry s_tmc_retry;
 bool s_boot_done = false;
 bool s_bootloader_pending = false;
 uint32_t s_boot_start_ms = 0;
@@ -359,16 +359,7 @@ void handle_frame(const can_node::Frame& frame) {
             }
 
             homing::Config cfg = homing::defaults();
-            if (plan.set_max_travel) {
-                cfg.use_span_cap = false;
-                cfg.max_travel_steps = plan.max_travel_steps;
-            }
-            if (plan.set_backoff) {
-                cfg.backoff_steps = plan.backoff_steps;
-            }
-            if (plan.up_sign != 0) {
-                cfg.up_sign = plan.up_sign;
-            }
+            fly_node::apply_home_plan(plan, &cfg);
             if (!homing::start(home.axis_mask, &cfg)) {
                 if (bench_console::logs_enabled()) {
                     Serial.print("home: rejected (mask=0x");
@@ -411,12 +402,14 @@ void setup() {
     // The UART occasionally loses a write-verification frame at power-on.
     // Re-run the (idempotent, write-only) bring-up before declaring a
     // non-fault wait state. An unpowered TMC UART is retried from loop().
-    for (uint8_t attempt = 1; attempt <= 3 && tmc_ready != tmc_all; ++attempt) {
+    for (uint8_t attempt = 1;
+         attempt <= fly_node::kTmcBootRetries && tmc_ready != tmc_all;
+         ++attempt) {
         Serial.print("TMC init incomplete (ready=0x");
         Serial.print(tmc_ready, HEX);
         Serial.print("); retry ");
         Serial.println(attempt);
-        delay(50);
+        delay(fly_node::kTmcBootRetryMs);
         tmc_ready = tmc2209::begin();
     }
     s_tmc_ready = tmc_ready;
@@ -495,10 +488,11 @@ void loop() {
     // A TMC UART that is unpowered at boot is not a fault: retry the
     // idempotent bring-up while nothing is moving. The panel sees
     // MC_STATUS_WAIT_DRIVER until every driver answers.
-    if (s_tmc_ready != kTmcAll && !homing::busy() && !span_measure::busy() &&
-        !playback::active() && !sine::active() && !any_axis_running() &&
-        (int32_t)(now - s_next_tmc_retry_ms) >= 0) {
-        s_next_tmc_retry_ms = now + 1000u;
+    const bool tmc_idle = !homing::busy() && !span_measure::busy() &&
+                          !playback::active() && !sine::active() &&
+                          !any_axis_running();
+    if (s_tmc_ready != kTmcAll &&
+        fly_node::tmc_idle_retry_due(&s_tmc_retry, now, tmc_idle)) {
         const uint8_t ready = tmc2209::begin();
         s_tmc_ready = ready;
         if (ready == kTmcAll) {

@@ -125,7 +125,7 @@ add_library(fly_node STATIC
 target_include_directories(fly_node PUBLIC
     "${FLY_NODE_DIR}/include"
 )
-target_link_libraries(fly_node PUBLIC motion_core)
+target_link_libraries(fly_node PUBLIC motion_core homing_core)
 
 add_library(can_core STATIC
     "${CAN_CORE_DIR}/src/can_core.cpp"

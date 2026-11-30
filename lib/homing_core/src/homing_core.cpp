@@ -129,6 +129,24 @@ SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg) {
     return {SgthrsAction::Write, candidate};
 }
 
+bool write_sgthrs(const fly_bsp::Ops& ops, uint8_t axis, uint16_t delayed_sg,
+                  uint8_t* written) {
+    if (written == nullptr) {
+        return false;
+    }
+    const SgthrsDecision decision = sgthrs_decision(*written, delayed_sg);
+    if (decision.action != SgthrsAction::Write) {
+        return false;
+    }
+    if (!ops.set_stall_guard(ops.ctx, axis, decision.candidate)) {
+        return false;
+    }
+    *written = decision.candidate;
+    // Drop edges that latched against the old threshold.
+    ops.diag_clear(ops.ctx, axis);
+    return true;
+}
+
 int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
                  int32_t cap) {
     if (cap <= 0 || speed_hz == 0 || accel_hz2 == 0) {
