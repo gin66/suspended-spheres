@@ -25,6 +25,9 @@ set(TMC_REGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_regs")
 set(FLY_SAFETY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_safety")
 set(BENCH_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bench_core")
 set(FLY_NODE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_node")
+set(TMC_INIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_init")
+set(BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bsp")
+set(TMC_WIRE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_wire")
 
 add_library(motion_core STATIC
     "${MOTION_CORE_DIR}/src/motion_core.cpp"
@@ -101,6 +104,24 @@ target_include_directories(fly_node PUBLIC
 )
 target_link_libraries(fly_node PUBLIC motion_core)
 
+add_library(tmc_init STATIC
+    "${TMC_INIT_DIR}/src/tmc_init.cpp"
+)
+target_include_directories(tmc_init PUBLIC
+    "${TMC_INIT_DIR}/include"
+    "${FLY_BSP_DIR}/include"
+)
+target_link_libraries(tmc_init PUBLIC tmc_regs)
+
+add_library(tmc_wire STATIC
+    "${TMC_WIRE_DIR}/src/tmc_wire.cpp"
+)
+target_include_directories(tmc_wire PUBLIC
+    "${TMC_WIRE_DIR}/include"
+    "${BSP_DIR}/include"
+)
+target_link_libraries(tmc_wire PUBLIC tmc_uart_bits)
+
 add_library(release_core STATIC
     "${RELEASE_CORE_DIR}/src/release_core.cpp"
 )
@@ -155,8 +176,13 @@ add_executable(motion_core_tests
     test_sg_ring.cpp
     test_fly_safety.cpp
     test_fly_node.cpp
+    test_uart_sim.cpp
+    test_tmc_init.cpp
+    test_tmc_wire.cpp
     test_bench_core.cpp
     fly_bsp_stub.cpp
+    uart_sim.cpp
+    bsp_pc.cpp
     test_homing_core.cpp
     test_homing_phase.cpp
     test_homing_restore.cpp
@@ -175,7 +201,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core release_core fleet_core panel_core net_core
-    tmc_regs fly_safety fly_node bench_core)
+    tmc_regs fly_safety fly_node tmc_init tmc_wire bench_core)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

@@ -169,8 +169,8 @@ void bbProbeAll();
 
 // Release the shared line and observe it for `us` microseconds. Internal
 // pulls are disabled so the report shows what the TMC/external network does,
-// then the line is restored to output high. `us` is clamped to the capture
-// buffer (kCaptureSamplesMax samples, 4 per bit).
+// then the line is restored to output high. `us` is clamped to the local
+// 1 us sample buffer.
 void sampleLine(uint32_t us);
 
 // Idle high bits after the request stop bit, before the line is released.
@@ -186,5 +186,9 @@ void printDriver(uint8_t index);
 // Write-only registers (IHOLD_IRUN, SGTHRS, TCOOLTHRS, ...) are printed from the
 // configuration shadow because the TMC2209 cannot return them.
 void printRegisters(uint8_t index);
+
+// One DIAG rising-edge latch poll for the armed axis (the BSP diag_tripped
+// op). Returns false when no axis is armed or no edge is latched.
+bool diagTripPoll();
 
 }  // namespace tmc2209

@@ -1,0 +1,174 @@
+/* test_tmc_wire.cpp — the production wire engine (lib/tmc_wire) running on the
+ * PC BSP. Virtual time: wait_until16 advances the simulation and the TMC line
+ * events run in between; the code under test is frozen between deadlines. */
+
+#include "assert.h"
+#include "bsp_pc.h"
+#include "test_list.h"
+#include "tmc_uart_bits.h"
+#include "tmc_wire.h"
+#include "uart_sim.h"
+
+#include <string.h>
+
+namespace {
+
+constexpr uint32_t kBit = uart_sim::kBit250k;
+constexpr uint8_t kPreIdle = 12;
+constexpr uint8_t kIdle = 3;      // release after the TMC takeover, before start
+
+void make_reply(uint8_t reply[8]) {
+    const uint8_t head[7] = {0x05, 0xFF, 0x6C, 0x53, 0x00, 0x00, 0x10};
+    memcpy(reply, head, 7);
+    reply[7] = tmc_uart_bits::crc8(reply, 7);
+}
+
+// The engine drives high for pre_idle, then sends the 4-byte request
+// (40 bit times).
+uint32_t request_end() {
+    return (kPreIdle + 4u * 10u) * kBit;
+}
+
+uint32_t read_request(uint8_t req[4]) {
+    return tmc_uart_bits::encode(0, 0x6C, 0, false, req);
+}
+
+}  // namespace
+
+static int test_wire_read_reply(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8);
+
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    sim.advance_to_tmc_idle();
+    ASSERT(memcmp(out, reply, 8) == 0);
+    ASSERT(sim.line().collision_events() == 0);
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_diag_during_request(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    bsp_pc::bind(&sim);
+    bsp_pc::arm_diag((uint32_t)(kPreIdle + 20u) * kBit);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    (void)tmc_wire::read_reply(req, len, cfg, out);
+    sim.advance_to_tmc_idle();
+    ASSERT(sim.line().collision_cycles() == 0);
+    ASSERT(sim.read());
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_diag_during_reply(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    const uint32_t end = request_end();
+    sim.schedule_reply(end, reply, 8);
+
+    bsp_pc::bind(&sim);
+    bsp_pc::arm_diag(end + 6u * kBit);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    (void)tmc_wire::read_reply(req, len, cfg, out);
+    sim.advance_to_tmc_idle();
+    // DIAG is asynchronous; whether the read aborts is not the oracle. The
+    // only failure is both drivers active with different levels, which the
+    // line detects fatally, and the line must end idle high.
+    ASSERT(sim.line().collision_cycles() == 0);
+    ASSERT(sim.line().collision_events() == 0);
+    ASSERT(sim.read());
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_no_reply(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(!tmc_wire::read_reply(req, len, cfg, out));
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_send(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    tmc_wire::send(req, len, cfg);
+    sim.advance_to_tmc_idle();
+    ASSERT(sim.read());             // left driving high
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_diag_sweep(void) {
+    // Issue DIAG at every bit offset of the whole transaction: pre-idle,
+    // request, reply delay and all eight reply bytes. The bus invariant must
+    // hold wherever the asynchronous edge lands: no collision, and the line is
+    // restored to idle high. This is the randomised-phase case the fixed
+    // TW2/TW3 offsets do not cover.
+    uint8_t reply[8];
+    make_reply(reply);
+    const uint32_t end = request_end();
+
+    for (uint32_t bits = 0; bits < 160u; ++bits) {
+        uart_sim::Sim sim;
+        sim.reset();
+        sim.configure_tmc(true, 4);
+        // A request aborted before its last bit gets no reply. From the last
+        // bit onward the request is complete and the TMC will answer.
+        if (bits * kBit >= end) {
+            sim.schedule_reply(end, reply, 8);
+        }
+
+        bsp_pc::bind(&sim);
+        bsp_pc::arm_diag(bits * kBit);
+        uint8_t req[8];
+        const uint32_t len = read_request(req);
+        uint8_t out[8] = {};
+        const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+        (void)tmc_wire::read_reply(req, len, cfg, out);
+        sim.advance_to_tmc_idle();
+        ASSERT(sim.line().collision_cycles() == 0);
+        ASSERT(sim.line().collision_events() == 0);
+        ASSERT(sim.read());
+        bsp_pc::clear();
+    }
+    return 0;
+}
+
+static int reg_w1 = add_test("TW1", test_wire_read_reply);
+static int reg_w2 = add_test("TW2", test_wire_diag_during_request);
+static int reg_w3 = add_test("TW3", test_wire_diag_during_reply);
+static int reg_w4 = add_test("TW4", test_wire_no_reply);
+static int reg_w5 = add_test("TW5", test_wire_send);
+static int reg_w7 = add_test("TW7", test_wire_diag_sweep);

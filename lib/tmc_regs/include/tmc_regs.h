@@ -12,12 +12,16 @@ namespace tmc_regs {
 // Register addresses (doc/motion_streaming_whitepaper.md §5.6).
 constexpr uint8_t kGconf = 0x00;
 constexpr uint8_t kIfcnt = 0x02;
+constexpr uint8_t kSlaveconf = 0x03;
 constexpr uint8_t kIholdIrun = 0x10;
+constexpr uint8_t kTpowerdown = 0x11;
+constexpr uint8_t kTpwmthrs = 0x13;
 constexpr uint8_t kTcoolthrs = 0x14;
 constexpr uint8_t kSgthrs = 0x40;
 constexpr uint8_t kSgResult = 0x41;
 constexpr uint8_t kChopconf = 0x6C;
 constexpr uint8_t kDrvStatus = 0x6F;
+constexpr uint8_t kPwmconf = 0x70;
 
 // bit 6 = 1 pdn_disable, bit 7 = 1 mstep_reg_select, bit 8 = 1 multistep_filt,
 // bits 0/1 = 0 keep external current sensing and the digital current scale.

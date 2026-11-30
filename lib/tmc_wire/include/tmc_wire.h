@@ -1,0 +1,37 @@
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "bsp.h"
+#include "tmc_uart_bits.h"
+
+// The TMC2209 single-wire wire engine: build the request, drive the line,
+// wait for the start edge, sample one level per bit, poll DIAG and collect
+// the eight reply bytes.
+//
+// It reaches the hardware only through bsp::ops(), so this file compiles and
+// runs unchanged on the RP2040 and on the PC virtual-time BSP. On the RP2040
+// every function is placed in RAM (BSP_RAM): wait_until16 can hold the CPU for
+// a whole bit, so a flash fetch would slip the sample grid.
+
+namespace tmc_wire {
+
+struct Config {
+    uint16_t bit_cycles;      // one bit, in clk_sys cycles
+    uint8_t idle_bits = 4;    // driven high after the request stop bit
+    uint8_t pre_idle_bits = 12;
+};
+
+// Start/data/stop bits for `len` bytes, no trailing idle.
+size_t build_bits(const uint8_t* data, size_t len, uint8_t* out);
+
+// Send a request and read the 8-byte reply. Returns true when eight bytes were
+// read with high stops and no DIAG edge. `reply` is written on success only.
+bool read_reply(const uint8_t* request, size_t len, const Config& cfg,
+                uint8_t reply[tmc_uart_bits::kReplyBytes]);
+
+// Send a write-only datagram.
+void send(const uint8_t* data, size_t len, const Config& cfg);
+
+}  // namespace tmc_wire

@@ -9,8 +9,11 @@
 #include <string.h>
 
 #include "board_pins.h"
+#include "bsp_rp2040.h"
 #include "fly_bsp.h"
 #include "stepper_axes.h"
+#include "tmc_init.h"
+#include "tmc_wire.h"
 #include "tmc_regs.h"
 #include "tmc_uart_bits.h"
 
@@ -75,23 +78,15 @@ constexpr uint8_t kDefaultSendDelay = 2;
 // CHOPCONF reset value used by the TMC2208/2209: TOFF=3, HSTRT=5, HEND=0,
 // TBL=0, MRES=0, INTPOL=1. The bring-up then sets TOFF=4 and MRES=4.
 
-// The reply is decoded at exactly 4 samples per bit. The sample period is
-// the 1 MHz tick expressed in clk_sys cycles (clk_sys / 1 000 000, exact at
-// an integer-MHz clock) and one bit is exactly 4 samples, so every deadline
-// and the decoder's nominal period are integers of one grid — no rounding
-// at all. At 125 MHz: 1 sample = 125 cycles, 1 bit = 500 cycles = 4 us
-// (fixed 250 kBaud); the TMC auto-baud locks on at any other integer-MHz
-// clk_sys, so the exact 4-us figure is not load-bearing.
-constexpr uint32_t kSamplesPerBit = 4;
-constexpr uint32_t kCaptureBits = 128;
-constexpr uint32_t kCaptureSamplesMax = kCaptureBits * kSamplesPerBit;
-// Bit length in sample steps times 256: the decoder fits the reply period
-// against this nominal value.
-constexpr uint32_t kBitPeriodQ8 = kSamplesPerBit * 256u;
-// Idle high bits between the last stop bit and the reply capture. The TMC
-// starts its reply about 7 bit times after the stop bit. Holding 4 releases
-// the line early; the board pull-down then holds it low for a few bits,
-// which can disturb the TMC. The bench can sweep this with `idle`.
+// The reply is read one sample per bit at the bit centre. The bit period is
+// the 1 MHz tick in clk_sys cycles times four (clk_sys / 1 000 000, exact at
+// an integer-MHz clock), so a bit is 4 us and the rate is fixed 250 kBaud; the
+// TMC auto-baud locks on at any other integer-MHz clk_sys. `sample <cycles>`
+// keeps the historical 4x bench scale.
+// Idle high bits between the last stop bit and the reader. The TMC takes the
+// line high during SENDDELAY; keep driving until then so the board pull-down
+// does not mask the start edge. Released too late, the drive runs into the
+// start bit. The bench can sweep this with `idle`.
 uint32_t s_idle_bits = 4;
 
 // Datasheet failure recovery: the line must be idle high for at least 12 bit
@@ -100,19 +95,15 @@ uint32_t s_idle_bits = 4;
 // can be discarded. This wait runs with interrupts enabled.
 constexpr uint32_t kPreIdleBits = 12;
 
-// Sample-grid timing, computed once in begin() and then left alone.
-uint32_t s_sample_cycles = 0;  // one sample period, in clk_sys cycles
-uint16_t s_bit_cycles = 0;     // kSamplesPerBit * s_sample_cycles
+// Bit timing, computed once in begin() and then left alone.
+uint32_t s_sample_cycles = 0;  // bench sample period, in clk_sys cycles
+uint16_t s_bit_cycles = 0;     // 4 * s_sample_cycles
 
-uint8_t s_samples[(kCaptureSamplesMax + 7u) / 8u];
-tmc_uart_bits::CaptureReport s_capture = {};
+uint8_t s_reply[tmc_uart_bits::kReplyBytes];
+bool s_reply_ok = false;
 uint32_t s_capture_elapsed_us = 0;
-uint32_t s_capture_expected_us = 0;
 uint16_t s_mask_us = 0;
 uint32_t s_refresh_mask_us = 0;
-
-uint32_t s_irq = 0;
-bool s_irq_held = false;
 
 // DIAG is active high and StallGuard only pulses it. The RP2040 IO_BANK0
 // intr register latches the edge even while the UART bit-bang masks the
@@ -172,31 +163,6 @@ UartStats& statsFor(uint8_t address) {
 // target only one bit (or one sample) away — far inside the ±32,768-cycle
 // decode window of half the wrap period. Telemetry µs still come from the
 // 1 MHz timer in a separate 16-bit field (us_raw16).
-inline uint16_t __not_in_flash_func(cycles_now16)() {
-    return (uint16_t)(systick_hw->cvr ^ 0xFFFFu);
-}
-
-// Sleep until the up-count passes `target`. `target` must be less than
-// 32,768 cycles ahead of the current count, which every caller maintains by
-// advancing its deadline incrementally.
-inline void __not_in_flash_func(wait_until_cycles16)(uint16_t target) {
-    while ((int16_t)(cycles_now16() - target) < 0) {
-        tight_loop_contents();
-    }
-}
-
-// Telemetry only: the low half of the 1 MHz timer, in 16-bit µs.
-inline uint16_t __not_in_flash_func(us_raw16)() {
-    return (uint16_t)time_us_32();
-}
-
-void __not_in_flash_func(bb_release_irq)() {
-    if (s_irq_held) {
-        restore_interrupts(s_irq);
-        s_irq_held = false;
-    }
-}
-
 // The pin is an SIO output driving 1 at all times, except while the reply is
 // sampled. That keeps the line idle-high without injecting any extra bit and
 // removes the break-recovery wait between datagrams.
@@ -214,195 +180,31 @@ void pin_init() {
 }
 
 // Build the datagram bit stream (start/data/stop per byte, no trailing idle).
-size_t build_bits(const uint8_t* data, size_t len, uint8_t bits[8 * 10]) {
-    size_t nbits = 0;
-    for (size_t n = 0; n < len && n < 8; ++n) {
-        bits[nbits++] = 0;  // start
-        for (uint32_t i = 0; i < 8; ++i) {
-            bits[nbits++] = (data[n] >> i) & 1u;
-        }
-        bits[nbits++] = 1;  // stop
-    }
-    return nbits;
-}
-
-// Transmit a datagram, hold the line high for s_idle_bits, then release it and
-// sample the reply. Bit edges and the 1 us samples are scheduled on the CPU
-// cycle counter, so edges are placed to cycle resolution instead of the 1 us
-// system-timer tick. Interrupts stay masked through the hold and the capture;
-// the line is driven high again as soon as the read is done. The pin is
-// already an SIO output driving 1, so the first bit is the start bit.
 void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
-    uint8_t bits[8 * 10];
-    const size_t nbits = build_bits(data, len, bits);
-    const bool watch = s_diag_watch < kDriverCount;
-
-    // init the buffers outside IRQ disabling
-    memset(s_samples, 0, sizeof(s_samples));
-    memset(&s_capture, 0, sizeof(s_capture));
-
-    uart_line_high();
-    wait_until_cycles16(
-        cycles_now16() + (uint16_t)(kPreIdleBits * s_bit_cycles));
-    s_irq = save_and_disable_interrupts();
-    s_irq_held = true;
-    const uint16_t mask_start_us = us_raw16();
-    // One start instant, one absolute grid: bit k ends at
-    // start + (k+1)*bit_cycles. uint16_t sums are exact modulo 2^16 and the
-    // signed decode inside wait_until_cycles16 only ever looks one bit
-    // ahead, so a datagram spanning more than one 65,536-cycle wrap still
-    // sits on the same absolute grid. No tick alignment is needed: cycle
-    // deadlines place edges without shortening the start bit.
-    // One start instant, one absolute grid: bit k ends at
-    // bit_start + k*s_bit_cycles. uint16_t sums are exact modulo 2^16 and
-    // the signed decode inside wait_until_cycles16 only ever looks one bit
-    // ahead, so a datagram spanning more than one 65,536-cycle wrap still
-    // sits on the same absolute grid. No tick alignment is needed: cycle
-    // deadlines place edges without shortening the start bit.
-    uint16_t bit_start = cycles_now16();
-    for (size_t k = 0; k < nbits; ++k) {
-        gpio_put(board::kTmcUartPin, bits[k]);
-        bit_start += s_bit_cycles;
-        wait_until_cycles16(bit_start);
-        if (watch && diagWatchTripped()) {
-            gpio_put(board::kTmcUartPin, 1);
-            gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-            s_mask_us = (uint16_t)(us_raw16() - mask_start_us);
-            s_refresh_mask_us += s_mask_us;
-            bb_release_irq();
-            return;
-        }
-    }
-
-    // The last datagram bit is the stop bit, already high. Hold it for
-    // s_idle_bits so the master is off the line during the reply delay.
-    gpio_put(board::kTmcUartPin, 1);
-    bit_start += s_idle_bits * s_bit_cycles;
-    wait_until_cycles16(bit_start);
-
-
-    gpio_set_dir(board::kTmcUartPin, GPIO_IN);
-
-    // The reply-end analysis lives in tmc_uart_bits so it stays host-testable.
-    // Feed it one sample at a time; it returns true on the sample where the
-    // stop bit is in and the line is still high, so we can take the line back
-    // before the TMC releases it.
-    tmc_uart_bits::CaptureTracker tracker(kBitPeriodQ8);
-    // Telemetry stays on the 1 MHz timer: the capture can span more than
-    // one 16-bit cycle window, but the µs difference is far inside its own
-    // 65,536 µs half-window decode.
     const uint16_t t0_us = us_raw16();
-    const uint16_t t0 = cycles_now16();
-    for (uint32_t i = 0; i < kCaptureSamplesMax; ++i) {
-        wait_until_cycles16(t0 + (uint16_t)(i * s_sample_cycles));
-
-        const bool level = gpio_get(board::kTmcUartPin);
-        if (level) {
-            s_samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
-        }
-        if (watch && diagWatchTripped()) {
-            gpio_put(board::kTmcUartPin, 1);
-            gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-            s_capture_elapsed_us = (uint16_t)(us_raw16() - t0_us);
-            s_mask_us = (uint16_t)(us_raw16() - mask_start_us);
-            s_refresh_mask_us += s_mask_us;
-            bb_release_irq();
-            return;
-        }
-        if (tracker.feed(level)) {
-            gpio_put(board::kTmcUartPin, 1);
-            gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-            break;
-        }
-    }
-    tracker.finish();
-    s_capture = tracker.report();
-    // Expected µs scales with the sample period; the decoder works in
-    // sample-grid units and is unchanged.
-    s_capture_expected_us =
-        (uint32_t)(((uint64_t)(s_capture.end + 1u) * s_sample_cycles *
-                    1000000u) /
-                   clock_get_hz(clk_sys));
+    const tmc_wire::Config cfg = {s_bit_cycles, (uint8_t)s_idle_bits,
+                                  (uint8_t)kPreIdleBits};
+    s_reply_ok = tmc_wire::read_reply(data, len, cfg, s_reply);
     s_capture_elapsed_us = (uint16_t)(us_raw16() - t0_us);
-
-    // After the read, drive the line high again instead of leaving it released.
-    gpio_put(board::kTmcUartPin, 1);
-    gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-    s_mask_us = (uint16_t)(us_raw16() - mask_start_us);
+    s_mask_us = s_capture_elapsed_us;
     s_refresh_mask_us += s_mask_us;
-    bb_release_irq();
 }
 
-// Transmit a datagram write-only. Enable interrupts before the s_idle_bits high
-// hold (the stop bit already drives the line high), do not append those idle
-// bits to the buffer, and keep the output driving high afterwards.
 void __not_in_flash_func(bb_tx_only)(const uint8_t* data, size_t len) {
-    uint8_t bits[8 * 10];
-    const size_t nbits = build_bits(data, len, bits);
-
+    const tmc_wire::Config cfg = {s_bit_cycles, (uint8_t)s_idle_bits,
+                                  (uint8_t)kPreIdleBits};
+    tmc_wire::send(data, len, cfg);
     uart_line_high();
-    wait_until_cycles16(
-        cycles_now16() + (uint16_t)(kPreIdleBits * s_bit_cycles));
-    s_irq = save_and_disable_interrupts();
-    s_irq_held = true;
-    // The same incremental deadline as bb_tx_read: edges are placed on
-    // cycle deadlines, one bit at a time.
-    uint16_t bit_start = cycles_now16();
-    for (size_t k = 0; k < nbits; ++k) {
-        gpio_put(board::kTmcUartPin, bits[k]);
-        bit_start += s_bit_cycles;
-        wait_until_cycles16(bit_start);
-    }
-
-    bb_release_irq();
-    gpio_put(board::kTmcUartPin, 1);
-    bit_start += s_idle_bits * s_bit_cycles;
-    wait_until_cycles16(bit_start);
-    // Leave the pin as an output driving high.
 }
 
-uint32_t samplePeriodUsX100(uint32_t period_q8) {
-    return (uint32_t)(((uint64_t)period_q8 * s_sample_cycles * 100000000ull) /
-                      (256ull * clock_get_hz(clk_sys)));
-}
-
-bool __not_in_flash_func(bb_decode)(uint8_t reply[tmc_uart_bits::kReplyBytes],
-               tmc_uart_bits::Frame* out = nullptr) {
-    tmc_uart_bits::Frame frame;
-    if (!tmc_uart_bits::decode_reply(s_samples, kCaptureSamplesMax,
-                                     kBitPeriodQ8, &frame)) {
+bool __not_in_flash_func(bb_decode)(uint8_t reply[tmc_uart_bits::kReplyBytes]) {
+    if (!s_reply_ok || s_reply[0] != tmc_uart_bits::kSync ||
+        tmc_uart_bits::crc8(s_reply, tmc_uart_bits::kReplyBytes - 1u) !=
+            s_reply[tmc_uart_bits::kReplyBytes - 1u]) {
         return false;
     }
-    memcpy(reply, frame.bytes, tmc_uart_bits::kReplyBytes);
-    if (out != nullptr) {
-        *out = frame;
-    }
+    memcpy(reply, s_reply, tmc_uart_bits::kReplyBytes);
     return true;
-}
-
-void bb_dump_samples() {
-    constexpr uint32_t kLine = 128;
-    const uint32_t count =
-        (s_capture.end + 1u < kCaptureSamplesMax) ? s_capture.end + 1u
-                                                  : kCaptureSamplesMax;
-    Serial.print("bbprobe: oversample ");
-    Serial.print(kCaptureSamplesMax);
-    Serial.print(" samples, ");
-    Serial.print(kSamplesPerBit);
-    Serial.print("/bit, sample ");
-    Serial.print(s_sample_cycles);
-    Serial.print(" cyc, recorded ");
-    Serial.println(count);
-    for (uint32_t start = 0; start < count; start += kLine) {
-        const uint32_t stop = (start + kLine < count) ? start + kLine : count;
-        Serial.print("bbprobe: os ");
-        Serial.print(start);
-        Serial.print(": ");
-        for (uint32_t i = start; i < stop; ++i) {
-            Serial.print(tmc_uart_bits::level(s_samples, i) ? '1' : '0');
-        }
-        Serial.println();
-    }
 }
 
 uint8_t driverAddress(uint8_t index) {
@@ -498,13 +300,6 @@ bool __not_in_flash_func(writeDriverReg)(uint8_t index, uint8_t reg, uint32_t va
            writeAddressRegVerified(driverAddress(index), reg, value);
 }
 
-// SLAVECONF sets the reply delay, so the first write cannot be verified with
-// a read yet.
-bool __not_in_flash_func(writeDriverRegRaw)(uint8_t index, uint8_t reg, uint32_t value) {
-    return index < kDriverCount &&
-           writeAddressReg(driverAddress(index), reg, value);
-}
-
 Config s_config[kDriverCount];
 DriverStatus s_status[kDriverCount];
 uint16_t s_microsteps[kDriverCount] = {16, 16, 16, 16};
@@ -525,60 +320,52 @@ void initPrefix(uint8_t index) {
 }
 
 bool configureDriver(uint8_t index) {
-    // SENDDELAY first, so every reply already has the clean gap after our
-    // last stop bit. It is write-only; the log is the record.
+    tmc_init::Config cfg;
+    cfg.run_ma = kDefaultRunMa;
+    cfg.hold_ma = kDefaultHoldMa;
+    cfg.spread_cycle = kMotionSpreadCycle;
+    cfg.send_delay = kDefaultSendDelay;
+    cfg.pwmconf = kDefaultPwmconf;
+    cfg.tpowerdown = kDefaultTpowerdown;
+    cfg.tcoolthrs = kDefaultTcoolthrs;
+    cfg.sgthrs = kDefaultSgthrs;
+
+    // SENDDELAY first so every verified write has the clean reply gap, then
+    // GCONF disables IDLE (pdn_disable) and selects the mode. The sequence and
+    // its failure result live in tmc_init and are host-tested.
     uart_line_high();
-    const uint32_t slaveconf = (uint32_t)kDefaultSendDelay << 8;
-    writeDriverRegRaw(index, kSlaveconf, slaveconf);
+    const tmc_init::Result init =
+        tmc_init::begin_axis(regOps(), driverAddress(index), cfg);
     uart_line_high();
+    const bool ok = init.ready;
+
+    const uint32_t slaveconf = (uint32_t)cfg.send_delay << 8;
+    const uint32_t gconf = tmc_regs::initGconf(cfg.spread_cycle);
+    bool vsense = false;
+    uint32_t irun = 0;
+    tmc_regs::currentScale(cfg.run_ma, &vsense, &irun);
+    const uint32_t ihold = tmc_regs::iholdFor(irun, cfg.run_ma, cfg.hold_ma);
+    const uint32_t ihold_irun =
+        (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+    const uint32_t chopconf = init.chopconf;
+    if (ok) {
+        s_status[index].gconf = init.gconf;
+        s_chopconf[index] = chopconf;
+    }
+
     initPrefix(index);
     Serial.print("SENDDELAY=");
-    Serial.print(kDefaultSendDelay);
+    Serial.print(cfg.send_delay);
     Serial.print(" SLAVECONF=0x");
     Serial.print(slaveconf, HEX);
     Serial.println(" (UART line high)");
 
-    // The GCONF reset default is not trusted; write every bit we care about
-    // explicitly. Each write is verified through IFCNT, so a lost frame
-    // disables the axis instead of silently keeping the reset default.
-    // bit 0 = 0 I_scale_analog, bit 1 = 0 external sense resistors,
-    // bit 2 = 1 en_spreadcycle (motion; homing switches to StealthChop),
-    // bit 6 = 1 pdn_disable, bit 7 = 1 mstep_reg_select,
-    // bit 8 = 1 multistep_filt.
-    const uint32_t gconf = tmc_regs::initGconf(kMotionSpreadCycle);
-    uint32_t gconf_read = 0;
-    const bool gconf_ok =
-        tmc_regs::write_gconf(regOps(), driverAddress(index), gconf,
-                              &gconf_read) == tmc_regs::ConfigResult::Ok;
-    if (gconf_ok) {
-        s_status[index].gconf = gconf_read;
-    }
-    bool ok = gconf_ok;
     initPrefix(index);
     Serial.print("GCONF=0x");
     Serial.print(gconf, HEX);
     Serial.print(" external sense, pdn_disable=1, mstep_reg_select=1, ");
-    Serial.print(kMotionSpreadCycle ? "SpreadCycle" : "StealthChop");
+    Serial.print(cfg.spread_cycle ? "SpreadCycle" : "StealthChop");
     Serial.println(" written");
-
-    bool vsense = false;
-    uint32_t irun = 0;
-    tmc_regs::currentScale(kDefaultRunMa, &vsense, &irun);
-    const uint32_t ihold = tmc_regs::iholdFor(irun, kDefaultRunMa, kDefaultHoldMa);
-    const uint32_t ihold_irun =
-        (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
-    const uint32_t chopconf = tmc_regs::chopconfValue(vsense);
-
-    ok = writeDriverReg(index, kChopconf, chopconf) && ok;
-    if (ok) {
-        s_chopconf[index] = chopconf;
-    }
-    ok = writeDriverReg(index, kIholdIrun, ihold_irun) && ok;
-    ok = writeDriverReg(index, kPwmconf, kDefaultPwmconf) && ok;
-    ok = writeDriverReg(index, kTpowerdown, kDefaultTpowerdown) && ok;
-    ok = writeDriverReg(index, kTpwmthrs, 0) && ok;
-    ok = writeDriverReg(index, kTcoolthrs, kDefaultTcoolthrs) && ok;
-    ok = writeDriverReg(index, kSgthrs, kDefaultSgthrs) && ok;
 
     initPrefix(index);
     Serial.print("CHOPCONF=0x");
@@ -595,9 +382,9 @@ bool configureDriver(uint8_t index) {
     Serial.print("IHOLD_IRUN=0x");
     Serial.print(ihold_irun, HEX);
     Serial.print(" run=");
-    Serial.print(kDefaultRunMa);
+    Serial.print(cfg.run_ma);
     Serial.print("mA hold=");
-    Serial.print(kDefaultHoldMa);
+    Serial.print(cfg.hold_ma);
     Serial.print("mA IRUN=");
     Serial.print(irun);
     Serial.print(" IHOLD=");
@@ -605,22 +392,22 @@ bool configureDriver(uint8_t index) {
 
     initPrefix(index);
     Serial.print("PWMCONF=0x");
-    Serial.println(kDefaultPwmconf, HEX);
+    Serial.println(cfg.pwmconf, HEX);
 
     initPrefix(index);
     Serial.print("TPOWERDOWN=");
-    Serial.println(kDefaultTpowerdown);
+    Serial.println(cfg.tpowerdown);
 
     initPrefix(index);
     Serial.println("TPWMTHRS=0");
 
     initPrefix(index);
     Serial.print("TCOOLTHRS=0x");
-    Serial.println(kDefaultTcoolthrs, HEX);
+    Serial.println(cfg.tcoolthrs, HEX);
 
     initPrefix(index);
     Serial.print("SGTHRS=");
-    Serial.println(kDefaultSgthrs);
+    Serial.println(cfg.sgthrs);
 
     // DRV_STATUS is telemetry, not part of the enable safety check. A missing
     // motor supply can make this read fail; configuration is still valid and
@@ -733,7 +520,7 @@ bool setSampleCycles(uint32_t cycles) {
         return false;
     }
     s_sample_cycles = cycles;
-    s_bit_cycles = (uint16_t)(kSamplesPerBit * s_sample_cycles);
+    s_bit_cycles = (uint16_t)(4u * s_sample_cycles);
     return true;
 }
 
@@ -745,14 +532,17 @@ uint32_t uartBaud() {
     return s_bit_cycles == 0 ? 0 : clock_get_hz(clk_sys) / s_bit_cycles;
 }
 
+bool diagTripPoll() {
+    return diagWatchTripped();
+}
+
 uint8_t begin() {
-    // One-time sample-grid setup: one sample is the 1 MHz tick in clk_sys
-    // cycles (exact at an integer-MHz clock), one bit is 4 samples. All
-    // later deadlines are integers of this grid. No bit-time override: the
-    // old bench sweep of 2..10 us is gone because the decoder expects
-    // exactly 4 samples per bit.
+    // One-time timing setup: the bench sample is the 1 MHz tick in clk_sys
+    // cycles (exact at an integer-MHz clock) and the bit is four of them, so
+    // the default is 250 kBaud. The reader samples once per bit at the
+    // centres; `sample <cycles>` keeps the historical 4x bench scale.
     s_sample_cycles = clock_get_hz(clk_sys) / 1000000u;
-    s_bit_cycles = (uint16_t)(kSamplesPerBit * s_sample_cycles);
+    s_bit_cycles = (uint16_t)(4u * s_sample_cycles);
 
     // All outputs off before the first UART access.
     stepper_axes::setEnabled(false);
@@ -766,9 +556,7 @@ uint8_t begin() {
     Serial.print(board::kTmcUartPin);
     Serial.print(" SIO output high, sample ");
     Serial.print(s_sample_cycles);
-    Serial.print(" cyc (");
-    Serial.print(kSamplesPerBit);
-    Serial.print("/bit = ");
+    Serial.print(" cyc, bit = ");
     Serial.print(clock_get_hz(clk_sys) / s_bit_cycles);
     Serial.print(" Baud, ");
     Serial.print(kDriverCount);
@@ -1409,43 +1197,15 @@ void bbProbe(uint8_t address) {
     Serial.println();
 
     bb_tx_read(request, len);
-    bb_dump_samples();
 
-    if (s_capture.start != 0 || s_capture.switched) {
-        const uint32_t period_x100 = samplePeriodUsX100(s_capture.period_q8);
-        Serial.print("bbprobe: end start=");
-        Serial.print(s_capture.start);
-        Serial.print(" end=");
-        Serial.print(s_capture.end);
-        Serial.print(" period=");
-        Serial.print(period_x100 / 100u);
-        Serial.print('.');
-        if (period_x100 % 100u < 10u) {
-            Serial.print('0');
-        }
-        Serial.print(period_x100 % 100u);
-        Serial.print("us high_run=");
-        Serial.print(s_capture.ones_run);
-        Serial.print(" low_run=");
-        Serial.print(s_capture.zeros_run);
-        Serial.print(" ones=");
-        Serial.print(s_capture.total_ones);
-        Serial.print(" zeros=");
-        Serial.print(s_capture.total_zeros);
-        Serial.print(" switched=");
-        Serial.println(s_capture.switched ? 1 : 0);
-        Serial.print("bbprobe: capture ");
-        Serial.print(s_capture_elapsed_us);
-        Serial.print("us expected ");
-        Serial.print(s_capture_expected_us);
-        Serial.print("us delta ");
-        Serial.println((int32_t)(s_capture_elapsed_us -
-                                 s_capture_expected_us));
-    }
+    Serial.print("bbprobe: ok=");
+    Serial.print(s_reply_ok ? 1 : 0);
+    Serial.print(" capture=");
+    Serial.print(s_capture_elapsed_us);
+    Serial.println("us");
 
     uint8_t reply[tmc_uart_bits::kReplyBytes];
-    tmc_uart_bits::Frame frame;
-    const bool got = bb_decode(reply, &frame) && reply[2] == kGconf;
+    const bool got = bb_decode(reply) && reply[2] == kGconf;
     if (!got) {
         Serial.println("bbprobe: no reply");
         return;
@@ -1471,20 +1231,6 @@ void bbProbe(uint8_t address) {
     Serial.print(" got 0x");
     Serial.print(reply[tmc_uart_bits::kReplyBytes - 1], HEX);
     Serial.println(")");
-
-    const uint32_t period_x100 = samplePeriodUsX100(frame.period_q8);
-    Serial.print("bbprobe: frame start=");
-    Serial.print(frame.start);
-    Serial.print(" samples, period=");
-    Serial.print(period_x100 / 100u);
-    Serial.print('.');
-    if (period_x100 % 100u < 10u) {
-        Serial.print('0');
-    }
-    Serial.print(period_x100 % 100u);
-    Serial.print("us (Q8 ");
-    Serial.print(frame.period_q8);
-    Serial.println(")");
 }
 
 void bbProbeAll() {
@@ -1494,8 +1240,9 @@ void bbProbeAll() {
 }
 
 void sampleLine(uint32_t us) {
-    if (us == 0 || us > kCaptureSamplesMax) {
-        us = kCaptureSamplesMax;
+    constexpr uint32_t kLineMax = 512;   // 64 bytes of 1 us samples
+    if (us == 0 || us > kLineMax) {
+        us = kLineMax;
     }
 
     // Release the line with the internal pulls off, so the result reflects the
@@ -1503,12 +1250,12 @@ void sampleLine(uint32_t us) {
     const uint32_t save = save_and_disable_interrupts();
     gpio_set_dir(board::kTmcUartPin, GPIO_IN);
     gpio_disable_pulls(board::kTmcUartPin);
-    memset(s_samples, 0, sizeof(s_samples));
+    uint8_t samples[kLineMax / 8u] = {};
     const uint16_t t0 = cycles_now16();
     for (uint32_t i = 0; i < us; ++i) {
         wait_until_cycles16(t0 + (uint16_t)(i * s_sample_cycles));
         if (gpio_get(board::kTmcUartPin)) {
-            s_samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
+            samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
         }
     }
     gpio_put(board::kTmcUartPin, 1);
@@ -1518,9 +1265,9 @@ void sampleLine(uint32_t us) {
 
     uint32_t high = 0;
     uint32_t edges = 0;
-    bool prev = tmc_uart_bits::level(s_samples, 0);
+    bool prev = tmc_uart_bits::level(samples, 0);
     for (uint32_t i = 0; i < us; ++i) {
-        const bool current = tmc_uart_bits::level(s_samples, i);
+        const bool current = tmc_uart_bits::level(samples, i);
         if (current) {
             ++high;
         }
@@ -1533,9 +1280,9 @@ void sampleLine(uint32_t us) {
     Serial.print("line: ");
     Serial.print(us);
     Serial.print("us first=");
-    Serial.print(tmc_uart_bits::level(s_samples, 0) ? 1 : 0);
+    Serial.print(tmc_uart_bits::level(samples, 0) ? 1 : 0);
     Serial.print(" last=");
-    Serial.print(tmc_uart_bits::level(s_samples, us - 1) ? 1 : 0);
+    Serial.print(tmc_uart_bits::level(samples, us - 1) ? 1 : 0);
     Serial.print(" high=");
     Serial.print(high);
     Serial.print("/");
@@ -1543,7 +1290,7 @@ void sampleLine(uint32_t us) {
     Serial.print(" edges=");
     Serial.print(edges);
     Serial.print(" idle=");
-    Serial.println(tmc_uart_bits::level(s_samples, us - 1) ? "high" : "low");
+    Serial.println(tmc_uart_bits::level(samples, us - 1) ? "high" : "low");
 }
 
 void printHex32(uint32_t value) {

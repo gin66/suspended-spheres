@@ -41,6 +41,9 @@ uint32_t s_now_ms;
 uint32_t s_read_fault_every;
 uint32_t s_read_index;
 uint32_t s_write_fault_every;
+bool s_fail_write_reg_set;
+uint8_t s_fail_write_axis;
+uint8_t s_fail_write_reg;
 uint32_t s_write_index;
 bool s_drop_pending;
 bool s_corrupt_write_pending;
@@ -152,6 +155,10 @@ bool op_reg_write(void*, uint8_t axis, uint8_t reg, uint32_t value) {
         a.regs[reg] = value ^ s_corrupt_write_mask;
         a.regs[kIfcnt] = (a.regs[kIfcnt] + 1u) & 0xFFu;
         return true;
+    }
+    if (s_fail_write_reg_set && axis == s_fail_write_axis &&
+        reg == s_fail_write_reg) {
+        return false;
     }
     if (s_write_fault_every != 0 &&
         (s_write_index % s_write_fault_every) == 0) {
@@ -317,6 +324,9 @@ void reset() {
     s_read_fault_every = 0;
     s_read_index = 0;
     s_write_fault_every = 0;
+    s_fail_write_reg_set = false;
+    s_fail_write_axis = 0;
+    s_fail_write_reg = 0;
     s_write_index = 0;
     s_drop_pending = false;
     s_corrupt_write_pending = false;
@@ -409,6 +419,11 @@ void corrupt_next_read(uint8_t axis, uint8_t address, uint32_t value) {
 }
 
 void set_write_fault_every(uint32_t every) { s_write_fault_every = every; }
+void set_write_fail_register(uint8_t axis, uint8_t reg) {
+    s_fail_write_reg_set = true;
+    s_fail_write_axis = axis;
+    s_fail_write_reg = reg;
+}
 
 void drop_next_write() { s_drop_pending = true; }
 

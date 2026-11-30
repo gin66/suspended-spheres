@@ -1162,49 +1162,31 @@ the current scaling and SENDDELAY, so the serial log
 shows what was initialized on start and on `reinit`.
 
 `bbprobe` bit-bangs the reply at the selected bit time (default 250 kBaud,
-4 µs per bit) and samples it once per microsecond over 128 bit times (512
-samples at 250 kBaud, 640 at 200 kBaud), covering the reply delay, the maximum
-`SENDDELAY` and the 8-byte reply. The capture starts at the transmit release,
-so the decoder can treat the line-release 1→0 edge and the `0x05` sync edges
-as references. It prints the raw samples as `bbprobe: os <start>: …` lines,
-then `lib/tmc_uart_bits` scans the 1→0 edges for the reply start and fits the
-bit period: a candidate is accepted only when the frame starts with `0x05` and
-its CRC8 matches. This is why the earlier 3-bit period estimate failed — the
-TMC re-times the reply from our datagram and answers at roughly 0.95–0.98 of
-our bit time (4.75–4.90 µs at 5.00 µs, 3.8–3.9 µs at 4.00 µs), so a fixed
-grid walked off the CRC by the last byte. On a good reply `bbprobe` prints the
-fitted start and period, which shows how much margin the decoder had. The host
-tests replay recorded captures through the same production function.
+4 µs per bit). The firmware reads it one sample per bit: after a falling start
+edge it samples data bit k at `(k + 1.5)` bit periods and the stop bit at
+`9 + 10 %` bit periods, and shifts each level straight into the byte
+(`tmc_uart_bits::read_byte_8n1`). No 4x oversampling buffer and no period
+search remain. A low stop rejects the byte. After eight bytes the frame is
+checked for the `0x05` sync and the CRC8. Because each byte resynchronises on
+its own start edge, the TMC's slower reply (roughly 0.95–0.98 of our bit time,
+3.8–4.9 µs at 4–5 µs) cannot accumulate across the frame; the drift is bounded
+to one byte. `bbprobe` prints the read status, the eight bytes and the CRC. The
+host tests drive the same `read_byte_8n1` from the timing/TMC/line simulation
+in `tests/uart_sim.*`.
 
-The capture does not run to the fixed 128 bit times when a reply is present.
-While sampling, the firmware finds the `0x05` start bit, then times the reply
-from the `0xFF` master-address byte's 9-bit high run (the edges at 11 and 20
-reply bits). That is less sensitive to edge bias than the start-to-sync span,
-which underestimates the rate and makes the end overshoot. The frame is 80
-bits, so as soon as the stop bit is in and the line is still high, the firmware
-drives the pad high again and ends the capture — before the TMC releases the
-line and the 20 kΩ pull-down takes over. This analysis is
-`tmc_uart_bits::CaptureTracker`, a pure incremental state machine fed one
-sample at a time; the host tests replay the recorded captures through the same
-class. The datasheet switches the TMC output off four bit times after the last
-stop bit, so the floor is 82 bits (102.5 % of the 80-bit frame): two bit times
-after the stop, safely inside that driven postamble. The take-over also needs
-at least two high bits, which puts it on the stop bit plus postamble, never in
-the data. The measured end still governs a genuinely slower reply.
-`bbprobe` prints the analysis: start, end, fitted period, the high/low run at
-the cut, the 1/0 totals since the first 0, and the capture time versus the
-expected 1 µs grid.
+The reader also fixes the turn-around: after the last stop sample the firmware
+drives the pad high again while the TMC is still driving its postamble, so the
+20 kΩ pull-down never takes the line during the reply. DIAG is polled once
+after each stop sample, not on every UART sample.
 
 **Baud and interrupt budget.** The TMC2209 auto-detects the rate and is
 specified for up to roughly 500 kbit/s. The default is 250 kBaud (4 µs per
 bit); `bit <us>` switches it at runtime for A/B tests on the same address
-(5 µs = 200 kBaud, 8 µs = 125 kBaud). Interrupts are masked for one request
-plus the 4-bit idle hold and one capture: `(4·10 + 4) · T + 128 · T`, i.e.
-860 µs at 200 kBaud and 688 µs at 250 kBaud (4× oversampling on the same 1 µs
-grid). A present reply normally ends the capture early, so the mask is shorter
-than this worst case. The decoder searches around the nominal period, so it
-follows the
-runtime bit time automatically. Before the first edge the transmitter waits for
+(5 µs = 200 kBaud, 8 µs = 125 kBaud). `bit <us>` scales the sample period, so
+the reader always sees four samples per bit. Interrupts are masked for one
+request plus the 4-bit idle hold and up to eight reply bytes; a present reply
+ends the loop after the eighth stop sample, so the mask is shorter than the
+budget. Before the first edge the transmitter waits for
 the next 1 µs timer tick, so the start bit is not shortened by the fractional
 tick offset; without that alignment the first bit can be up to 1 µs short
 (25 % at 4 µs) and the TMC auto-baud can lock onto the wrong rate and reject

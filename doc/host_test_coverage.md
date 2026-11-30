@@ -15,10 +15,11 @@ tests/fly_coverage.sh
 |------|--------------------------|
 | `lib/motion_core/src/motion_core.cpp` | wire protocol, ids, steps and transition math |
 | `lib/homing_core/src/homing_core.cpp` | homing decision, SG ring, SGTHRS deadband |
-| `lib/tmc_uart_bits/src/tmc_uart_bits.cpp` | datagram CRC, encode and sample decode |
+| `lib/tmc_uart_bits/src/tmc_uart_bits.cpp` | datagram CRC/encode, packed samples, per-byte 8N1 `ReplyReader` |
 | `lib/tmc_regs/src/tmc_regs.cpp` | register formulas, `write_verified`, `write_gconf` |
 | `lib/fly_safety/src/fly_safety.cpp` | endstop guard and bootloader order |
 | `lib/fly_node/src/fly_node.cpp` | frame routing, jog/move/home plans, node-state ladder |
+| `lib/tmc_init/src/tmc_init.cpp` | per-motor bring-up: SENDDELAY, IDLE off, verified writes |
 | `lib/bench_core/src/bench_core.cpp` | bench line parser and field checks |
 | `lib/show_core/src/show_hbp.cpp` | HBP2 view |
 | `lib/show_core/src/show_miss.cpp` | miss handling |

@@ -43,6 +43,9 @@ void corrupt_next_read(uint8_t axis, uint8_t address, uint32_t value);
 void set_write_fault_every(uint32_t every);
 void drop_next_write();
 void corrupt_next_write(uint32_t xor_mask);
+// Every write to this axis/register fails until reset. Used to fail one step
+// of the per-motor init while earlier steps succeed.
+void set_write_fail_register(uint8_t axis, uint8_t reg);
 
 // Observation counters.
 uint32_t reg_read_calls(uint8_t axis);

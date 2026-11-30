@@ -50,6 +50,7 @@ required = [
     "lib/tmc_regs/src/tmc_regs.cpp",
     "lib/fly_safety/src/fly_safety.cpp",
     "lib/fly_node/src/fly_node.cpp",
+    "lib/tmc_init/src/tmc_init.cpp",
     "lib/bench_core/src/bench_core.cpp",
     "lib/show_core/src/show_hbp.cpp",
     "lib/show_core/src/show_miss.cpp",
