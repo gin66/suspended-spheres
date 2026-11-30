@@ -152,6 +152,50 @@ int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
     return d;
 }
 
+int32_t steps_for_mm(int32_t mm, int32_t steps_per_mm_q16) {
+    return (int32_t)(((int64_t)mm * steps_per_mm_q16 + 32768) >> 16);
+}
+
+int32_t derive_pre_down_steps(int32_t configured_steps, int32_t q16) {
+    if (configured_steps >= 0) {
+        return configured_steps;
+    }
+    return steps_for_mm(kPreDownMm, q16);
+}
+
+int32_t derive_backoff_steps(int32_t configured_steps, int32_t q16) {
+    if (configured_steps > 0) {
+        return configured_steps;
+    }
+    return steps_for_mm(kBackoffMm, q16);
+}
+
+int32_t derive_settle_steps(int32_t configured_steps, int32_t q16) {
+    if (configured_steps >= 0) {
+        return configured_steps;
+    }
+    return steps_for_mm(kSettleMm, q16);
+}
+
+int32_t settle_blank_steps(uint32_t speed_hz) {
+    return (int32_t)((uint64_t)speed_hz * kSettleBlankMs / 1000u);
+}
+
+bool set_span_turns(SpanStore* store, uint8_t axis, uint16_t turns) {
+    if (store == nullptr || axis >= kMaxAxes) {
+        return false;
+    }
+    store->turns[axis] = turns;
+    return true;
+}
+
+uint16_t span_turns(const SpanStore* store, uint8_t axis) {
+    if (store == nullptr || axis >= kMaxAxes) {
+        return 0;
+    }
+    return store->turns[axis];
+}
+
 // ---------------------------------------------------------------------------
 // Phase sequencing (pure).
 

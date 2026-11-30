@@ -98,4 +98,73 @@ uint8_t derive_node_state(bool span_busy, bool homing_busy, bool homing_faulted,
                           uint32_t playback_faults, bool tmc_ready_all,
                           bool playback_active, uint8_t current);
 
+// Periodic telemetry assembly. The wiring reads the hardware facts and sends;
+// the field selection and masking are here so they can be tested.
+struct StatusFacts {
+    uint8_t state;
+    uint8_t fault_flags;
+    uint8_t buffer_depth;
+    uint8_t last_seq;
+};
+
+struct HealthFacts {
+    int8_t mcu_temp_c;
+    uint8_t otpw_mask;          // per-driver over-temperature pre-warning
+    uint8_t ot_mask;            // per-driver over-temperature shutdown
+    bool driver_status_valid;   // every driver answered its status read
+    uint8_t diag_mask;          // latched DIAG per axis
+    uint8_t homed_mask;         // valid home reference per axis
+    uint8_t seq;
+};
+
+// Fill a status/health frame body. following_error and the NTC temperatures
+// are set to 0; the panel does not use them yet. Returns 0, or -1 on a null
+// output.
+int build_status(const StatusFacts& facts, mc_status_t* out);
+int build_health(const HealthFacts& facts, mc_health_t* out);
+
+// 1 Hz periodic telemetry cadence. Each board is phase-offset so 30 nodes do
+// not burst on the bus. The wiring calls these with millis() and sends when
+// true. There is one instance per frame kind (status, health).
+constexpr uint32_t kTelemetryPeriodMs = 1000;
+constexpr uint32_t kBoardPhaseMs = 33;      // spread 30 boards over ~1 s
+constexpr uint32_t kHealthPhaseMs = 500;    // halfway between status frames
+
+struct Heartbeat {
+    int board_id = -1;
+    uint32_t next_ms = 0;
+    uint8_t last_state = 0xFF;
+};
+
+void heartbeat_reset(Heartbeat* beat);
+
+// True when a status frame is due: on assignment, on every node-state change,
+// and once per period. Advances the schedule when it returns true.
+bool heartbeat_status(Heartbeat* beat, int board_id, uint8_t state,
+                      uint32_t now_ms);
+
+// True once per period, half a period after the status phase, or on the first
+// poll after assignment. Advances the schedule when it returns true.
+bool heartbeat_health(Heartbeat* beat, int board_id, uint32_t now_ms);
+
+// Ordered side effects of a STOP / REIDENTIFY. Polarity-free: the wiring
+// performs the actions in array order and then sets the node state. The mask
+// is resolved (0 means every axis).
+enum class StopAction : uint8_t {
+    CancelSpan,
+    CancelHoming,
+    StopPlayback,
+    StopSine,
+    StopAxes,
+};
+
+struct StopPlan {
+    StopAction actions[5];
+    uint8_t count;
+    uint8_t axis_mask;
+    uint8_t node_state;
+};
+
+StopPlan plan_stop(uint8_t axis_mask);
+
 }  // namespace fly_node

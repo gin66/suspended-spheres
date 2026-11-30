@@ -10,6 +10,7 @@
 #include <pico/unique_id.h>
 
 #include "board_pins.h"
+#include "can_core.h"
 #include "motion_core.h"
 #include "playback.h"
 
@@ -67,11 +68,11 @@ volatile bool s_drum_pending = false;
 volatile uint8_t s_drum_data[8];
 
 void parse_version(void) {
-    unsigned major = 0, minor = 0, patch = 0;
-    (void)sscanf(SS_FW_VERSION, "%u.%u.%u", &major, &minor, &patch);
-    own_version.major = (uint8_t)major;
-    own_version.minor = (uint8_t)minor;
-    own_version.patch = (uint8_t)patch;
+    if (mc_version_parse(SS_FW_VERSION, &own_version) != 0) {
+        own_version.major = 0;
+        own_version.minor = 0;
+        own_version.patch = 0;
+    }
     own_version.flags = 0;
 #ifdef SS_FW_DIRTY
     own_version.flags |= MC_VERSION_FLAG_DIRTY;
@@ -86,68 +87,60 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
     if (notify == CAN2040_NOTIFY_RX) {
         rx_count++;
         const uint16_t id = (uint16_t)msg->id;
-        const uint8_t frame_type = type(id);
 
-        if (frame_type == kAsk && field(id) == 0 && board_id < 0) {
-            /* The addressing document staggers advertisements by up to
-             * 9 ms so unidentified boards do not all answer at once. */
-            disc_due_us = time_us_32() + 1000u * (own_uuid[0] % 10u);
-            disc_pending = true;
-        } else if (frame_type == kAssign) {
-            int assigned = board_id;
-            if (mc_assign_board(&assigned, field(id), msg->data,
-                                own_uuid) == 0) {
-                board_id = assigned;
+        can_core::State st;
+        st.board_id = board_id;
+        for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
+            st.position_field[i] = s_position_field[i];
+        }
+        const can_core::Decision d =
+            can_core::classify(id, msg->dlc, msg->data, st, own_uuid);
+
+        switch (d.action) {
+            case can_core::Action::RequestDisc:
+                /* The addressing document staggers advertisements by up to
+                 * 9 ms so unidentified boards do not all answer at once. */
+                disc_due_us = time_us_32() + 1000u * d.stagger_ms;
+                disc_pending = true;
+                break;
+            case can_core::Action::Assigned:
+                board_id = d.board_id;
                 disc_pending = false;
-            }
-        } else if (frame_type == kVersionReq) {
-            /* One response per request.  A query to field 127 reaches every
-             * board; field 127 is not copied into the response field. */
-            int bid = board_id;
-            if (bid >= 0 &&
-                (field(id) == MC_BOARD_ALL || (int)field(id) == bid)) {
-                version_due_us = time_us_32() +
-                                 1000u * ((uint32_t)bid % 10u);
+                break;
+            case can_core::Action::ScheduleVersion: {
+                /* One response per request.  A query to field 127 reaches
+                 * every board; field 127 is not copied into the response. */
+                version_due_us = time_us_32() + 1000u * d.stagger_ms;
                 version_pending = true;
+                break;
             }
-        } else if (frame_type == kParameter && msg->dlc >= 8 &&
-                   msg->data[0] == MC_PARAM_POSMAP &&
-                   (field(id) == MC_BOARD_ALL ||
-                    (int)field(id) == board_id)) {
-            /* Copy only; tick() validates and applies it outside the IRQ. */
-            for (uint8_t i = 0; i < 8; i++)
-                s_posmap_data[i] = msg->data[i];
-            s_posmap_pending = true;
-        } else if (frame_type == kParameter && msg->dlc >= 8 &&
-                   msg->data[0] == MC_PARAM_DRUM &&
-                   (field(id) == MC_BOARD_ALL ||
-                    (int)field(id) == board_id)) {
-            for (uint8_t i = 0; i < 8; i++)
-                s_drum_data[i] = msg->data[i];
-            s_drum_pending = true;
-        } else if (frame_type == kCommand && msg->dlc >= 8 &&
-                   msg->data[0] == MC_CMD_REIDENTIFY &&
-                   (field(id) == MC_BOARD_ALL || (int)field(id) == board_id)) {
-            /* The master reboots into an empty node table, or has a board ID
-             * it cannot map. Dropping the RAM ID here, in the receive path,
-             * lets the ASK that follows re-discover this board. The main
-             * loop stops the axes. */
-            board_id = -1;
-            disc_pending = false;
-            reidentify_requested = true;
+            case can_core::Action::CopyPosmap:
+                /* Copy only; tick() validates and applies it outside the IRQ. */
+                for (uint8_t i = 0; i < 8; i++)
+                    s_posmap_data[i] = msg->data[i];
+                s_posmap_pending = true;
+                break;
+            case can_core::Action::CopyDrum:
+                for (uint8_t i = 0; i < 8; i++)
+                    s_drum_data[i] = msg->data[i];
+                s_drum_pending = true;
+                break;
+            case can_core::Action::Reidentify:
+                /* The master reboots into an empty node table, or has a board
+                 * ID it cannot map. Dropping the RAM ID here, in the receive
+                 * path, lets the ASK that follows re-discover this board. The
+                 * main loop stops the axes. */
+                board_id = -1;
+                disc_pending = false;
+                reidentify_requested = true;
+                break;
+            case can_core::Action::None:
+                break;
         }
 
-        /* Drop the type-0 traffic of the other 119 positions here, before the
-         * queue: the node hears every motion frame on the bus. */
-        if (frame_type == kParameter || frame_type == kMiss ||
-            frame_type == kSpanReport) return;
-        if (frame_type == kMotion) {
-            const int f = (int)field(id);
-            bool owned = false;
-            for (uint8_t i = 0; i < MC_AXES_PER_NODE; i++)
-                if (s_position_field[i] == f) owned = true;
-            if (!owned) return;
-        }
+        /* Drop the type-0 traffic of the other 119 positions and the
+         * parameter frames here, before the queue. */
+        if (!d.queue) return;
 
         uint8_t next = (uint8_t)((head + 1) % kQueueLength);
         if (next == tail) {
@@ -265,12 +258,11 @@ void apply_posmap(void) {
 
     mc_posmap_t map;
     if (mc_unpack_param_posmap(data, 8, &map) != 0) return;
+    int16_t field[MC_AXES_PER_NODE];
+    can_core::posmap_fields(map, field);
     for (uint8_t i = 0; i < MC_AXES_PER_NODE; i++) {
         s_position[i] = map.position[i];
-        s_position_field[i] =
-            map.position[i] == MC_POS_UNASSIGNED
-                ? -1
-                : (int16_t)mc_position_field(map.position[i]);
+        s_position_field[i] = field[i];
     }
     s_posmap_seq = map.seq;
     /* The show engine has its own copy; keep it in step with the RX filter. */
@@ -287,9 +279,8 @@ void apply_drum(void) {
     uint16_t circ[MC_AXES_PER_NODE];
     if (mc_unpack_param_drum(data, 8, circ) != 0) return;
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
-        int32_t q = mc_steps_per_mm_q16_from_circumference_0p1mm(circ[i]);
-        if (q == 0) q = MC_STEPS_PER_MM_Q16;   /* 0 / out of range */
-        mc_set_axis_steps_per_mm_q16(i, q);
+        mc_set_axis_steps_per_mm_q16(
+            i, can_core::drum_steps_per_mm_q16(circ[i]));
     }
 }
 
@@ -298,10 +289,10 @@ void tick() {
     apply_drum();
     if (version_pending) {
         int bid = board_id;
-        if ((int32_t)(time_us_32() - version_due_us) >= 0) {
+        if (can_core::due(time_us_32(), version_due_us)) {
             uint8_t payload[8];
             if (bid >= 0 && mc_pack_version_rsp(&own_version, payload) == 0) {
-                int id = mc_id_make(bid, kVersionRsp);
+                int id = mc_id_make(bid, MC_TYPE_VERSION_RSP);
                 if (id >= 0 &&
                     send((uint16_t)id, payload, 8)) {
                     version_pending = false;
@@ -315,13 +306,13 @@ void tick() {
     if (!disc_pending || board_id >= 0) {
         return;
     }
-    if ((int32_t)(time_us_32() - disc_due_us) < 0) {
+    if (!can_core::due(time_us_32(), disc_due_us)) {
         return;
     }
 
     uint8_t payload[8];
     mc_pack_uuid(own_uuid, payload);
-    if (send((uint16_t)mc_id_make(0, kDisc), payload, 8)) {
+    if (send((uint16_t)mc_id_make(0, MC_TYPE_DISC), payload, 8)) {
         disc_pending = false;
     } else {
         disc_due_us = time_us_32() + 1000u;

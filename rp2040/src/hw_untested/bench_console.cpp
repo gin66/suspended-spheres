@@ -13,14 +13,13 @@
 namespace bench_console {
 namespace {
 
-constexpr size_t kLineLength = 96;
+constexpr size_t kLineLength = bench_core::kLineLength;
 constexpr int32_t kBenchAccel = 2000;
 int32_t s_move_accel[tmc2209::kDriverCount] = {kBenchAccel, kBenchAccel,
                                                kBenchAccel, kBenchAccel};
 
 char s_line[kLineLength];
-size_t s_length = 0;
-bool s_discard = false;
+bench_core::LineReader s_reader(s_line, (uint32_t)kLineLength);
 bool s_quiet = false;
 bool s_reinit_requested = false;
 
@@ -269,18 +268,7 @@ void command_home(const bench_core::HomeArg& a) {
         Serial.println("home log: cleared");
         return;
     }
-    homing::Config config = homing::defaults();
-    if (a.set_start_ma) config.start_ma = a.start_ma;
-    if (a.set_speed) config.speed_hz = a.speed_hz;
-    if (a.set_sgthrs) config.sgthrs = a.sgthrs;
-    if (a.set_accel) config.accel_hz2 = a.accel_hz2;
-    if (a.set_settle) config.settle_ms = a.settle_ms;
-    if (a.set_sign) config.up_sign = a.up_sign;
-    if (a.set_geometry) {
-        config.backoff_steps = a.backoff_steps;
-        config.pre_down_steps = a.pre_down_steps;
-        config.settle_steps = a.settle_steps;
-    }
+    homing::Config config = bench_core::home_config(a, homing::defaults());
     config.microsteps = tmc2209::microsteps(a.axis);
     if (!homing::start((uint8_t)(1u << a.axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");
@@ -429,21 +417,6 @@ void command_bootsel() {
     reset_usb_boot(0, 0);
 }
 
-bool homing_locked(bench_core::Cmd cmd) {
-    return cmd == bench_core::Cmd::Cur || cmd == bench_core::Cmd::Sg ||
-           cmd == bench_core::Cmd::Mode || cmd == bench_core::Cmd::Tcool ||
-           cmd == bench_core::Cmd::Micro || cmd == bench_core::Cmd::Chop ||
-           cmd == bench_core::Cmd::Pwm || cmd == bench_core::Cmd::Move ||
-           cmd == bench_core::Cmd::Run || cmd == bench_core::Cmd::Enable;
-}
-
-bool sine_allows(bench_core::Cmd cmd) {
-    return cmd == bench_core::Cmd::Cosine || cmd == bench_core::Cmd::Status ||
-           cmd == bench_core::Cmd::Read || cmd == bench_core::Cmd::Stats ||
-           cmd == bench_core::Cmd::Diag || cmd == bench_core::Cmd::Quiet ||
-           cmd == bench_core::Cmd::Stop || cmd == bench_core::Cmd::Help;
-}
-
 void execute(char* line) {
     uint16_t microsteps[bench_core::kAxisCount];
     for (uint8_t i = 0; i < bench_core::kAxisCount; ++i) {
@@ -456,12 +429,12 @@ void execute(char* line) {
         return;
     }
     const bench_core::Cmd cmd = parsed.command.cmd;
-    if (homing::busy() && homing_locked(cmd)) {
+    if (homing::busy() && bench_core::blocked_by_homing(cmd)) {
         Serial.println("home in progress; use stop");
         return;
     }
     if (sine::active()) {
-        if (!sine_allows(cmd)) {
+        if (!bench_core::allowed_during_sine(cmd)) {
             Serial.println("sine active; use sine stop");
             return;
         }
@@ -584,8 +557,7 @@ void execute(char* line) {
 }  // namespace
 
 void begin() {
-    s_length = 0;
-    s_discard = false;
+    s_reader.reset();
     s_quiet = false;
     s_reinit_requested = false;
     Serial.println("bench console: type help");
@@ -607,23 +579,8 @@ void poll() {
         if (c < 0) {
             continue;
         }
-        if (c == '\r' || c == '\n') {
-            if (!s_discard && s_length > 0) {
-                s_line[s_length] = '\0';
-                execute(s_line);
-            }
-            s_length = 0;
-            s_discard = false;
-            continue;
-        }
-        if (s_discard) {
-            continue;
-        }
-        if (s_length + 1 < kLineLength) {
-            s_line[s_length++] = (char)c;
-        } else {
-            s_length = 0;
-            s_discard = true;
+        if (s_reader.feed(c)) {
+            execute(s_line);
         }
     }
 }

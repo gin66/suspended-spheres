@@ -641,6 +641,42 @@ int mc_unpack_version_rsp(const uint8_t buf[8], mc_version_t *v) {
     return 0;
 }
 
+int mc_version_parse(const char *text, mc_version_t *v) {
+    if (text == 0 || v == 0)
+        return -1;
+    if (*text == 'v')
+        ++text;
+    uint8_t parts[3];
+    for (int i = 0; i < 3; ++i) {
+        if (*text < '0' || *text > '9')
+            return -1;
+        /* No leading zero: "0" is legal, "00" and "01" are not. */
+        if (*text == '0' && text[1] >= '0' && text[1] <= '9')
+            return -1;
+        unsigned value = 0;
+        while (*text >= '0' && *text <= '9') {
+            value = value * 10u + (unsigned)(*text - '0');
+            if (value > 255u)
+                return -1;
+            ++text;
+        }
+        parts[i] = (uint8_t)value;
+        if (i < 2) {
+            if (*text != '.')
+                return -1;
+            ++text;
+        }
+    }
+    if (*text != '\0')
+        return -1;
+    v->major = parts[0];
+    v->minor = parts[1];
+    v->patch = parts[2];
+    v->flags = 0;
+    v->build = 0;
+    return 0;
+}
+
 int mc_pack_health(const mc_health_t *h, uint8_t buf[8]) {
     if (h == 0 || buf == 0)
         return -1;

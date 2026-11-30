@@ -341,6 +341,118 @@ static int test_derive_node_state(void) {
     return 0;
 }
 
+/* FN20 — status/health telemetry assembly: masks, the driver-status validity
+ * bit, zeroed following error / NTC fields, and the null guard. */
+static int test_build_telemetry(void) {
+    fly_node::StatusFacts sf;
+    sf.state = MC_STATUS_PLAYING;
+    sf.fault_flags = 0x21;
+    sf.buffer_depth = 5;
+    sf.last_seq = 0xAB;
+    mc_status_t st;
+    for (int i = 0; i < 4; ++i) st.following_error[i] = 99;
+    ASSERT(fly_node::build_status(sf, &st) == 0);
+    ASSERT(st.state == MC_STATUS_PLAYING);
+    ASSERT(st.fault_flags == 0x21);
+    ASSERT(st.buffer_depth == 5);
+    ASSERT(st.last_seq == 0xAB);
+    for (int i = 0; i < 4; ++i) ASSERT(st.following_error[i] == 0);
+    ASSERT(fly_node::build_status(sf, nullptr) == -1);
+
+    fly_node::HealthFacts hf;
+    hf.mcu_temp_c = -12;
+    hf.otpw_mask = 0xF3;   // high bits must be dropped
+    hf.ot_mask = 0x18;
+    hf.driver_status_valid = true;
+    hf.diag_mask = 0x02;
+    hf.homed_mask = 0x1F;  // high nibble dropped
+    hf.seq = 7;
+    mc_health_t h;
+    ASSERT(fly_node::build_health(hf, &h) == 0);
+    ASSERT(h.mcu_temp_c == -12);
+    ASSERT(h.otpw_mask == 0x03);
+    ASSERT(h.ot_mask == 0x08);
+    ASSERT(h.diag_mask == 0x02);
+    ASSERT(h.homed_mask == 0x0F);
+    ASSERT(h.seq == 7);
+    ASSERT(h.ntc_t0_c == 0 && h.ntc_bed_c == 0);
+    ASSERT(h.valid_mask == (MC_HEALTH_VALID_MCU | MC_HEALTH_VALID_DRV_STATUS));
+
+    hf.driver_status_valid = false;
+    ASSERT(fly_node::build_health(hf, &h) == 0);
+    ASSERT(h.valid_mask == MC_HEALTH_VALID_MCU);
+    ASSERT(fly_node::build_health(hf, nullptr) == -1);
+    return 0;
+}
+
+/* FN21 — telemetry heartbeat: assignment seeding, state-change send, 1 s
+ * period, drift catch-up, null guard and board-change reseed. */
+static int test_heartbeat(void) {
+    fly_node::Heartbeat b;
+    fly_node::heartbeat_reset(&b);
+    ASSERT(b.board_id == -1 && b.next_ms == 0 && b.last_state == 0xFF);
+
+    // Board 5 phase is 5*33 = 165. The first poll always sends.
+    ASSERT(fly_node::heartbeat_status(&b, 5, MC_STATUS_IDLE, 1000));
+    ASSERT(b.next_ms == 2165);
+    ASSERT(!fly_node::heartbeat_status(&b, 5, MC_STATUS_IDLE, 1001));
+    // A state change sends early and consumes the next periodic slot.
+    ASSERT(fly_node::heartbeat_status(&b, 5, MC_STATUS_PLAYING, 1100));
+    ASSERT(b.next_ms == 3165);
+    ASSERT(!fly_node::heartbeat_status(&b, 5, MC_STATUS_PLAYING, 1500));
+    ASSERT(!fly_node::heartbeat_status(&b, 5, MC_STATUS_PLAYING, 2165));
+    // A long jump catches up to now + period.
+    ASSERT(fly_node::heartbeat_status(&b, 5, MC_STATUS_PLAYING, 5000));
+    ASSERT(b.next_ms == 6000);
+    // A board change reseeds last_state, so the next poll sends.
+    ASSERT(fly_node::heartbeat_status(&b, 0, MC_STATUS_IDLE, 9000));
+    ASSERT(b.board_id == 0 && b.next_ms == 10000);
+    ASSERT(!fly_node::heartbeat_status(&b, 0, MC_STATUS_IDLE, 9001));
+    ASSERT(!fly_node::heartbeat_status(nullptr, 0, MC_STATUS_IDLE, 0));
+
+    fly_node::Heartbeat h;
+    fly_node::heartbeat_reset(&h);
+    ASSERT(!fly_node::heartbeat_health(&h, 3, 0));
+    ASSERT(h.next_ms == 599);
+    ASSERT(!fly_node::heartbeat_health(&h, 3, 598));
+    ASSERT(fly_node::heartbeat_health(&h, 3, 599));
+    ASSERT(h.next_ms == 1599);
+    ASSERT(fly_node::heartbeat_health(&h, 3, 1599));
+    ASSERT(h.next_ms == 2599);
+    // A board change moves to the new phase and does not send early.
+    ASSERT(!fly_node::heartbeat_health(&h, 0, 5000));
+    ASSERT(h.next_ms == 5500);
+    ASSERT(!fly_node::heartbeat_health(&h, 0, 5499));
+    ASSERT(fly_node::heartbeat_health(&h, 0, 5500));
+    ASSERT(h.next_ms == 6500);
+    // Catch-up branch.
+    ASSERT(fly_node::heartbeat_health(&h, 0, 9000));
+    ASSERT(h.next_ms == 10000);
+    ASSERT(!fly_node::heartbeat_health(nullptr, 0, 0));
+    fly_node::heartbeat_reset(nullptr);
+    return 0;
+}
+
+/* FN22 — STOP / REIDENTIFY plan: one fixed order, mask 0 resolved to all, and
+ * the IDLE target state. */
+static int test_plan_stop(void) {
+    fly_node::StopPlan p = fly_node::plan_stop(0);
+    ASSERT(p.count == 5);
+    ASSERT(p.axis_mask == MC_AXIS_MASK_ALL);
+    ASSERT(p.node_state == MC_STATUS_IDLE);
+    ASSERT(p.actions[0] == fly_node::StopAction::CancelSpan);
+    ASSERT(p.actions[1] == fly_node::StopAction::CancelHoming);
+    ASSERT(p.actions[2] == fly_node::StopAction::StopPlayback);
+    ASSERT(p.actions[3] == fly_node::StopAction::StopSine);
+    ASSERT(p.actions[4] == fly_node::StopAction::StopAxes);
+
+    p = fly_node::plan_stop(0x05);
+    ASSERT(p.axis_mask == 0x05);
+    p = fly_node::plan_stop(MC_AXIS_MASK_ALL);
+    ASSERT(p.axis_mask == MC_AXIS_MASK_ALL);
+    return 0;
+}
+
 static int reg_fn1 = add_test("FN1", test_classify_invalid);
 static int reg_fn2 = add_test("FN2", test_classify_motion);
 static int reg_fn3 = add_test("FN3", test_classify_sync);
@@ -360,3 +472,6 @@ static int reg_fn16 = add_test("FN16", test_plan_home_empty_mask);
 static int reg_fn17 = add_test("FN17", test_plan_home_cap_clamp_and_zero_micro);
 static int reg_fn18 = add_test("FN18", test_plan_home_backoff_edges);
 static int reg_fn19 = add_test("FN19", test_derive_node_state);
+static int reg_fn20 = add_test("FN20", test_build_telemetry);
+static int reg_fn21 = add_test("FN21", test_heartbeat);
+static int reg_fn22 = add_test("FN22", test_plan_stop);

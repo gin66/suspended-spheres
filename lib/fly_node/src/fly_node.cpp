@@ -229,4 +229,102 @@ uint8_t derive_node_state(bool span_busy, bool homing_busy, bool homing_faulted,
     return current;
 }
 
+int build_status(const StatusFacts& facts, mc_status_t* out) {
+    if (out == nullptr) {
+        return -1;
+    }
+    out->state = facts.state;
+    out->fault_flags = facts.fault_flags;
+    for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
+        out->following_error[i] = 0;
+    }
+    out->buffer_depth = facts.buffer_depth;
+    out->last_seq = facts.last_seq;
+    return 0;
+}
+
+int build_health(const HealthFacts& facts, mc_health_t* out) {
+    if (out == nullptr) {
+        return -1;
+    }
+    out->mcu_temp_c = facts.mcu_temp_c;
+    out->otpw_mask = (uint8_t)(facts.otpw_mask & 0x0Fu);
+    out->ot_mask = (uint8_t)(facts.ot_mask & 0x0Fu);
+    out->diag_mask = (uint8_t)(facts.diag_mask & 0x0Fu);
+    out->ntc_t0_c = 0;
+    out->ntc_bed_c = 0;
+    out->valid_mask = (uint8_t)(MC_HEALTH_VALID_MCU |
+                                (facts.driver_status_valid
+                                     ? MC_HEALTH_VALID_DRV_STATUS
+                                     : 0u));
+    out->seq = facts.seq;
+    out->homed_mask = (uint8_t)(facts.homed_mask & 0x0Fu);
+    return 0;
+}
+
+void heartbeat_reset(Heartbeat* beat) {
+    if (beat == nullptr) {
+        return;
+    }
+    beat->board_id = -1;
+    beat->next_ms = 0;
+    beat->last_state = 0xFF;
+}
+
+bool heartbeat_status(Heartbeat* beat, int board_id, uint8_t state,
+                      uint32_t now_ms) {
+    if (beat == nullptr) {
+        return false;
+    }
+    if (board_id != beat->board_id) {
+        beat->board_id = board_id;
+        beat->last_state = 0xFF;
+        beat->next_ms = now_ms + (uint32_t)board_id * kBoardPhaseMs;
+    }
+    const bool due =
+        state != beat->last_state ||
+        (int32_t)(now_ms - beat->next_ms) >= 0;
+    if (!due) {
+        return false;
+    }
+    beat->last_state = state;
+    beat->next_ms += kTelemetryPeriodMs;
+    if ((int32_t)(now_ms - beat->next_ms) >= 0) {
+        beat->next_ms = now_ms + kTelemetryPeriodMs;
+    }
+    return true;
+}
+
+bool heartbeat_health(Heartbeat* beat, int board_id, uint32_t now_ms) {
+    if (beat == nullptr) {
+        return false;
+    }
+    if (board_id != beat->board_id) {
+        beat->board_id = board_id;
+        beat->next_ms = now_ms + kHealthPhaseMs +
+                        (uint32_t)board_id * kBoardPhaseMs;
+    }
+    if ((int32_t)(now_ms - beat->next_ms) < 0) {
+        return false;
+    }
+    beat->next_ms += kTelemetryPeriodMs;
+    if ((int32_t)(now_ms - beat->next_ms) >= 0) {
+        beat->next_ms = now_ms + kTelemetryPeriodMs;
+    }
+    return true;
+}
+
+StopPlan plan_stop(uint8_t axis_mask) {
+    StopPlan plan;
+    plan.actions[0] = StopAction::CancelSpan;
+    plan.actions[1] = StopAction::CancelHoming;
+    plan.actions[2] = StopAction::StopPlayback;
+    plan.actions[3] = StopAction::StopSine;
+    plan.actions[4] = StopAction::StopAxes;
+    plan.count = 5;
+    plan.axis_mask = axis_mask == 0 ? (uint8_t)MC_AXIS_MASK_ALL : axis_mask;
+    plan.node_state = MC_STATUS_IDLE;
+    return plan;
+}
+
 }  // namespace fly_node

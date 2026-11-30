@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "homing_core.h"
+
 // StallGuard homing against the upper mechanical stop
 // (doc/motion_streaming_whitepaper.md §5.7).
 //
@@ -30,43 +32,11 @@ enum class State : uint8_t {
     Fault,
 };
 
-struct Config {
-    uint16_t start_ma = 300;      // lowest current with a usable top SG signal
-    uint16_t step_ma = 25;        // escalation step on an immediate assert
-    /* Fixed homing stall level, SGTHRS = 90 so DIAG and the software compare
-     * both trip at 180. Measured 2026-11-20 on AX0 (c50, 300 mA, 2000
-     * step/s): free lift SG 212-256, top stop oscillates 48-166 with dips to
-     * 0. Threshold 30 never saw a sustained stall; 180 sits 32 counts below
-     * the free floor and 14 above the top peak. Tune only from a logged
-     * `home` SG min/max. */
-    uint8_t  sgthrs = 90;
-    uint32_t speed_hz = 2000;     // 78 mm/s: SG amplitude and spot the top
-    uint32_t accel_hz2 = 2000;    // reach 2000 step/s in 1 s
-    uint16_t microsteps = 16;           // current driver setting for the cap
-    int32_t  max_travel_steps = 128000; // 40 turns at 16 ustep; span overrides
-    /* Backoff below the stop. 0 derives 60 mm from the per-axis calibration.
-     * For the double home the reversed pre-retract moves toward the stop by
-     * `pre_down_steps`, so keep backoff > pre-down. */
-    int32_t  backoff_steps = 0;
-    /* The 50 mm pre-down plus the 40 mm DIAG-free window replace the old
-     * free-running/early-stall gates: after the calibration the first usable
-     * DIAG edge is the stop. */
-    int8_t   up_sign = 0;               // 0 = per-axis bench default; else +/-1
-    /* Free path before the search: move this far down first. -1 derives
-     * 50 mm from the per-axis calibration; 0 disables. */
-    int32_t  pre_down_steps = -1;
-    /* Ignore DIAG until the up search has covered this distance, so the
-     * acceleration ramp cannot look like a stall. -1 derives 40 mm; 0 off.
-     * The firmware adds a 2 mm blanking. */
-    int32_t  settle_steps = -1;
-    uint32_t settle_ms = 10000;         // hold at the stop before retract
-    uint32_t timeout_ms = 90000;        // search timeout
-    /* When false, max_travel_steps is used verbatim and the per-axis span
-     * turns are ignored. The double-home measurement sets this so it can
-     * search the full endstop-to-endstop excursion even above the stored
-     * span. */
-    bool     use_span_cap = true;
-};
+// The bench/UI configuration is pure data; it lives in homing_core so the
+// host tests can move and clamp it. The fixed SGTHRS = 90 bootstrap is
+// calibrated on AX0 (c50, 300 mA, 2000 step/s): free lift SG 212-256, top stop
+// 48-166 with dips to 0. Tune only from a logged `home` SG min/max.
+using Config = homing_core::Config;
 
 const Config& defaults();
 void setDefaults(const Config& config);

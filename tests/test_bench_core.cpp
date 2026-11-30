@@ -362,6 +362,124 @@ static int test_bc14_quiet_diag_bbprobe(void) {
     return 0;
 }
 
+/* BC15 — busy-owner gating. Execute every command so each switch arm is
+ * taken, and spot-check the two membership sets. */
+static int test_bc15_gating(void) {
+    const bench_core::Cmd all[] = {
+        bench_core::Cmd::Help,     bench_core::Cmd::Status,
+        bench_core::Cmd::Pos,      bench_core::Cmd::Read,
+        bench_core::Cmd::Stats,    bench_core::Cmd::Cur,
+        bench_core::Cmd::Sg,       bench_core::Cmd::Mode,
+        bench_core::Cmd::Tcool,    bench_core::Cmd::Micro,
+        bench_core::Cmd::Chop,     bench_core::Cmd::Pwm,
+        bench_core::Cmd::SendDelay, bench_core::Cmd::Monitor,
+        bench_core::Cmd::TimeUart, bench_core::Cmd::Sample,
+        bench_core::Cmd::Line,     bench_core::Cmd::Idle,
+        bench_core::Cmd::Raw,      bench_core::Cmd::Span,
+        bench_core::Cmd::Home,     bench_core::Cmd::Accel,
+        bench_core::Cmd::Cosine,   bench_core::Cmd::Move,
+        bench_core::Cmd::Run,      bench_core::Cmd::Stop,
+        bench_core::Cmd::Enable,   bench_core::Cmd::Bootsel,
+        bench_core::Cmd::Quiet,    bench_core::Cmd::Reinit,
+        bench_core::Cmd::Selftest, bench_core::Cmd::Scan,
+        bench_core::Cmd::Bbprobe,  bench_core::Cmd::Diag,
+    };
+    for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); ++i) {
+        (void)bench_core::blocked_by_homing(all[i]);
+        (void)bench_core::allowed_during_sine(all[i]);
+    }
+    ASSERT(bench_core::blocked_by_homing(bench_core::Cmd::Cur));
+    ASSERT(bench_core::blocked_by_homing(bench_core::Cmd::Enable));
+    ASSERT(!bench_core::blocked_by_homing(bench_core::Cmd::Status));
+    ASSERT(!bench_core::blocked_by_homing(bench_core::Cmd::Cosine));
+    ASSERT(bench_core::allowed_during_sine(bench_core::Cmd::Cosine));
+    ASSERT(bench_core::allowed_during_sine(bench_core::Cmd::Stop));
+    ASSERT(!bench_core::allowed_during_sine(bench_core::Cmd::Move));
+    ASSERT(!bench_core::allowed_during_sine(bench_core::Cmd::Home));
+    return 0;
+}
+
+/* BC16 — serial line assembly: terminator handling, empty lines, CRLF,
+ * overlong discard, null/zero buffers and reset. */
+static int test_bc16_line_reader(void) {
+    char buf[4];
+    bench_core::LineReader r(buf, sizeof(buf));
+    ASSERT(!r.feed('a'));
+    ASSERT(!r.feed('b'));
+    ASSERT(!r.feed('c'));
+    ASSERT(r.feed('\n'));
+    ASSERT(strcmp(r.line(), "abc") == 0);
+
+    ASSERT(!r.feed('\r'));       // empty line is ignored
+    ASSERT(!r.feed('x'));
+    ASSERT(r.feed('\r'));        // CR terminates
+    ASSERT(strcmp(r.line(), "x") == 0);
+    ASSERT(!r.feed('\n'));       // the LF half of CRLF is an empty line
+
+    // A line one byte too long is discarded up to the terminator.
+    ASSERT(!r.feed('a'));
+    ASSERT(!r.feed('b'));
+    ASSERT(!r.feed('c'));
+    ASSERT(!r.feed('d'));
+    ASSERT(!r.feed('e'));
+    ASSERT(!r.feed('\n'));
+    ASSERT(!r.feed('z'));
+    ASSERT(r.feed('\n'));
+    ASSERT(strcmp(r.line(), "z") == 0);
+
+    r.reset();
+    ASSERT(!r.feed('\n'));
+    ASSERT(!r.feed('q'));
+    ASSERT(r.feed('\n'));
+    ASSERT(strcmp(r.line(), "q") == 0);
+
+    // Null buffer and zero capacity never report a line.
+    bench_core::LineReader null_reader(nullptr, 4);
+    ASSERT(!null_reader.feed('a'));
+    ASSERT(!null_reader.feed('\n'));
+    bench_core::LineReader zero_reader(buf, 0);
+    ASSERT(!zero_reader.feed('a'));
+    ASSERT(!zero_reader.feed('\n'));
+    return 0;
+}
+
+/* BC17 — `home` argument mapping: only the fields the command set override
+ * the base config; everything else is preserved. */
+static int test_bc17_home_config(void) {
+    homing_core::Config base;
+    base.start_ma = 111;
+    base.speed_hz = 222;
+    base.sgthrs = 33;
+    base.accel_hz2 = 444;
+    base.settle_ms = 555;
+    base.up_sign = -1;
+    base.backoff_steps = 1;
+    base.pre_down_steps = 2;
+    base.settle_steps = 3;
+
+    bench_core::HomeArg a = {};
+    homing_core::Config c = bench_core::home_config(a, base);
+    ASSERT(c.start_ma == 111 && c.speed_hz == 222 && c.sgthrs == 33);
+    ASSERT(c.accel_hz2 == 444 && c.settle_ms == 555 && c.up_sign == -1);
+    ASSERT(c.backoff_steps == 1 && c.pre_down_steps == 2 && c.settle_steps == 3);
+
+    a.set_start_ma = true; a.start_ma = 300;
+    a.set_speed = true; a.speed_hz = 2000;
+    a.set_sgthrs = true; a.sgthrs = 90;
+    a.set_accel = true; a.accel_hz2 = 2000;
+    a.set_settle = true; a.settle_ms = 10000;
+    a.set_sign = true; a.up_sign = 1;
+    a.set_geometry = true;
+    a.backoff_steps = 10;
+    a.pre_down_steps = 20;
+    a.settle_steps = 30;
+    c = bench_core::home_config(a, base);
+    ASSERT(c.start_ma == 300 && c.speed_hz == 2000 && c.sgthrs == 90);
+    ASSERT(c.accel_hz2 == 2000 && c.settle_ms == 10000 && c.up_sign == 1);
+    ASSERT(c.backoff_steps == 10 && c.pre_down_steps == 20 && c.settle_steps == 30);
+    return 0;
+}
+
 static int reg_bc1 = add_test("BC1", test_bc1_lexing);
 static int reg_bc2 = add_test("BC2", test_bc2_simple);
 static int reg_bc3 = add_test("BC3", test_bc3_status);
@@ -376,3 +494,6 @@ static int reg_bc11 = add_test("BC11", test_bc11_home);
 static int reg_bc12 = add_test("BC12", test_bc12_accel_cosine);
 static int reg_bc13 = add_test("BC13", test_bc13_move_run_stop_enable);
 static int reg_bc14 = add_test("BC14", test_bc14_quiet_diag_bbprobe);
+static int reg_bc15 = add_test("BC15", test_bc15_gating);
+static int reg_bc16 = add_test("BC16", test_bc16_line_reader);
+static int reg_bc17 = add_test("BC17", test_bc17_home_config);

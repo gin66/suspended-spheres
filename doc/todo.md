@@ -242,6 +242,59 @@ Remaining:
       `show_node.cpp` and `tmc_wire.cpp` gate misses; add `tmc_wire.cpp`
       to the required list.
 
+### R10. Residual generic code in `hw_untested` (source audit)
+
+Rule is the same as R9: `rp2040/src/hw_untested/` keeps only hardware binding
+(GPIO, PIO, SIO, systick, USB, watchdog, FastAccelStepper, can2040, boot ROM).
+Every branch below is a pure function of numbers and belongs in a gated lib
+with a host test. Process one item at a time; `./build/motion_core_tests` must
+exit 0 after each, and `pio run -d rp2040` must still link. Do not flash.
+
+Duplicates first (delete code, reuse the tested core):
+
+- [x] `can_node.h` `is_motion/field/type/window` and the `Type` enum duplicate
+      `mc_id_field/mc_id_type/mc_id_window/mc_id_make` and the wire type
+      constants. Add the missing `MC_TYPE_*` macros to `motion_core.h`, delete
+      the local helpers/enum, and update `can_node.cpp` and `main.cpp`.
+- [x] `main.cpp` `move_to` repeats the `target_mm == 0 || > 4000` reject that
+      `fly_node::plan_move_to` already enforces; delete the HW-side copy.
+- [x] `can_node.cpp` `parse_version` reimplements semver parsing already in
+      `release_core` (`rc_semver_parse`); build `mc_version_t` from the tested
+      parser and keep only the `SS_FW_VERSION`/`SS_BUILD_ID`/dirty inputs in HW.
+
+Pure policy to lift, each with a host test:
+
+- [x] `main.cpp` status/health builders (`send_status`/`send_health`): valid
+      and diag masks, seq wrap, `mc_status_t`/`mc_health_t` assembly. HW keeps
+      `analogReadTemp`, the TMC status getters and the send.
+- [x] `main.cpp` 1 Hz heartbeat scheduler: status/health phase offsets, drift
+      correction, "send on state change". HW supplies `now_ms` and the send.
+- [x] `main.cpp` shared STOP / REIDENTIFY ordering (cancel span, cancel home,
+      stop playback, stop sine, stop axes, set idle) as one `fly_node` result.
+- [x] `can_node.cpp` RX classification/filter (type routing, ASK/ASSIGN,
+      POSMAP/DRUM/REIDENTIFY match, motion ownership) as a pure classifier over
+      `(id, dlc, data, state)`; the IRQ only queues. Reuse `mc_board_accepts_id`
+      where the posmap does not override it.
+- [x] `can_node.cpp` `apply_posmap` and `apply_drum` position→field mapping and
+      circumference→Q16 as pure helpers; HW keeps `mc_set_axis_*`.
+- [x] `can_node.cpp` DISC/VERSION stagger and +1 ms retry as pure scheduling.
+- [x] `homing.cpp` `stepsForMm`, `defaultPreDownSteps`, `defaultBackoffSteps`,
+      and the `beginAxis` `PhaseConfig` derivation (the `-1` → 50/60/40 mm
+      rules and the 20 ms settle blanking) into `homing_core`.
+- [x] `homing.cpp` per-axis span store into a pure `homing_core` config store
+      (`homing_core::SpanStore`).
+- [x] `homing.cpp` SG trace ring (`pushSgLog`/`resetSgLog`/`logPrint`) as a
+      pure ring plus CSV formatter behind a sink (`lib/homing_trace`).
+- [x] `bench_console.cpp` `homing_locked`/`sine_allows` command gating into
+      `bench_core`.
+- [x] `bench_console.cpp` `HomeArg` → homing config mapping into `bench_core`
+      (`bench_core::home_config` over `homing_core::Config`).
+- [x] `bench_console.cpp` line framing/discard into a `bench_core::LineReader`.
+- [x] `span_measure_bsp.cpp` report formatting into a shared formatter; HW
+      keeps packing and send (`span_measure::format_report`).
+- [x] `stepper_axes.cpp` `timedChunk` retry loop over a BSP op; HW keeps the
+      FastAccelStepper calls (`stepper_core::run`).
+
 ## 0. Facts the code must keep
 
 ### 0.1 What 10 ms and 1 s are
@@ -436,6 +489,10 @@ from this list:
 - `lib/tmc_regs/src/tmc_regs.cpp`
 - `lib/fly_safety/src/fly_safety.cpp`
 - `lib/bench_core/src/bench_core.cpp`
+- `lib/fly_node/src/fly_node.cpp`
+- `lib/can_core/src/can_core.cpp`
+- `lib/homing_trace/src/homing_trace.cpp`
+- `lib/stepper_core/src/stepper_core.cpp`
 - `lib/show_core/src/show_hbp.cpp`
 - `lib/show_core/src/show_miss.cpp`
 - `lib/show_core/src/show_node.cpp`

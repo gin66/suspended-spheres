@@ -9,37 +9,8 @@ namespace can_node {
 // Standard 11-bit identifier layout from doc/Fly_Micro4_addressing.md:
 //   bit 10 = 1 motion:  [9:3] field  [2:0] window
 //   bit 10 = 0 control: [9:6] type   [5:1] board
-inline constexpr bool is_motion(uint16_t id) {
-    return (id & MC_MOTION_BIT) != 0;
-}
-inline constexpr uint8_t field(uint16_t id) {
-    return is_motion(id) ? (uint8_t)((id >> 3) & 0x7F)
-                         : (uint8_t)((id >> 1) & 0x1F);
-}
-inline constexpr uint8_t type(uint16_t id) {
-    return is_motion(id) ? 0 : (uint8_t)((id >> 6) & 0x0F);
-}
-inline constexpr uint8_t window(uint16_t id) {
-    return (uint8_t)(id & MC_WINDOW_MAX);
-}
-
-enum Type : uint8_t {
-    kMotion = 0,
-    kSpanReport = 1,
-    kSync = 2,
-    kStatus = 3,
-    kCommand = 4,
-    kHome = 5,
-    kParameter = 6,
-    kFault = 7,
-    kDisc = 8,
-    kMiss = 9,
-    kAssign = 10,
-    kAsk = 11,
-    kVersionReq = 12,
-    kVersionRsp = 13,
-    kHealth = 14,
-};
+// Decode and encode with motion_core (mc_id_field/mc_id_type/mc_id_window/
+// mc_id_make); the frame type constants are MC_TYPE_*.
 
 struct Frame {
     uint16_t id;

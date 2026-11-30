@@ -250,6 +250,25 @@ static int test_i10_unique_acceptor_property(void) {
     return 0;
 }
 
+/* I11 — the canonical MC_TYPE_* constants are the wire type field, so the node
+ * can decode with mc_id_type() and compare against them directly. */
+static int test_i11_type_constants(void) {
+    const int types[] = {
+        MC_TYPE_MOTION,      MC_TYPE_SPAN_REPORT, MC_TYPE_SYNC,
+        MC_TYPE_STATUS,      MC_TYPE_COMMAND,     MC_TYPE_HOME,
+        MC_TYPE_PARAM,       MC_TYPE_FAULT,       MC_TYPE_DISC,
+        MC_TYPE_MISS,        MC_TYPE_ASSIGN,      MC_TYPE_ASK,
+        MC_TYPE_VERSION_REQ, MC_TYPE_VERSION_RSP, MC_TYPE_HEALTH,
+    };
+    const int expected[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+    for (unsigned i = 0; i < sizeof(types) / sizeof(types[0]); ++i) {
+        ASSERT(types[i] == expected[i]);
+        const int id = mc_id_make(0, types[i]);
+        if (id >= 0) ASSERT(mc_id_type(id) == types[i]);
+    }
+    return 0;
+}
+
 static int reg_i1 = add_test("I1", test_i1_make_and_range);
 static int reg_i2 = add_test("I2", test_i2_motion_field_rules);
 static int reg_i3 = add_test("I3", test_i3_sync_field_zero);
@@ -260,3 +279,4 @@ static int reg_i7 = add_test("I7", test_i7_decoder_entities);
 static int reg_i8 = add_test("I8", test_i8_ownership_table);
 static int reg_i9 = add_test("I9", test_i9_acceptance);
 static int reg_i10 = add_test("I10", test_i10_unique_acceptor_property);
+static int reg_i11 = add_test("I11", test_i11_type_constants);

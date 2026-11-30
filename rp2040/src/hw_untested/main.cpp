@@ -45,50 +45,54 @@ uint32_t s_next_tmc_retry_ms = 0;
 bool s_boot_done = false;
 bool s_bootloader_pending = false;
 uint32_t s_boot_start_ms = 0;
-uint32_t s_next_status_ms = 0;
-int s_status_board_id = -1;
-uint32_t s_next_health_ms = 0;
-int s_health_board_id = -1;
+fly_node::Heartbeat s_status_beat;
+fly_node::Heartbeat s_health_beat;
 uint8_t s_health_seq = 0;
-uint8_t s_last_status_state = 0xFF;
 
 void send_status(int board_id) {
+    fly_node::StatusFacts facts;
+    facts.state = s_node_state;
+    facts.fault_flags = playback::fault_flags();
+    facts.buffer_depth = playback::buffer_depth();
+    facts.last_seq = playback::last_seq();
     mc_status_t st = {};
-    st.state = s_node_state;
-    st.fault_flags = playback::fault_flags();
-    st.buffer_depth = playback::buffer_depth();
-    st.last_seq = playback::last_seq();
+    if (fly_node::build_status(facts, &st) != 0) {
+        return;
+    }
 
     uint8_t payload[8];
     if (mc_pack_status(&st, payload) != 0) {
         return;
     }
-    int id = mc_id_make(board_id, can_node::kStatus);
+    int id = mc_id_make(board_id, MC_TYPE_STATUS);
     if (id >= 0) {
         can_node::send((uint16_t)id, payload, 8);
     }
 }
 
 void send_health(int board_id) {
-    mc_health_t h = {};
     float t = analogReadTemp();
     if (t < -128.0f) t = -128.0f;
     if (t > 127.0f) t = 127.0f;
-    h.mcu_temp_c = (int8_t)lroundf(t);
-    h.valid_mask = MC_HEALTH_VALID_MCU;
-    h.otpw_mask = tmc2209::otpwMask();
-    h.ot_mask = tmc2209::otMask();
-    if (tmc2209::statusValid()) {
-        h.valid_mask |= MC_HEALTH_VALID_DRV_STATUS;
-    }
 
+    fly_node::HealthFacts facts;
+    facts.mcu_temp_c = (int8_t)lroundf(t);
+    facts.otpw_mask = tmc2209::otpwMask();
+    facts.ot_mask = tmc2209::otMask();
+    facts.driver_status_valid = tmc2209::statusValid();
+    facts.diag_mask = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         if (tmc2209::diagSticky(i)) {
-            h.diag_mask |= (uint8_t)(1u << i);
+            facts.diag_mask |= (uint8_t)(1u << i);
         }
     }
-    h.seq = s_health_seq++;
-    h.homed_mask = homing::homedMask();
+    facts.homed_mask = homing::homedMask();
+    facts.seq = s_health_seq++;
+
+    mc_health_t h = {};
+    if (fly_node::build_health(facts, &h) != 0) {
+        return;
+    }
 
     uint8_t payload[8];
     if (mc_pack_health(&h, payload) != 0) {
@@ -100,15 +104,31 @@ void send_health(int board_id) {
     }
 }
 
-void stop_axes(uint8_t mask) {
-    if (mask == 0) {
-        mask = MC_AXIS_MASK_ALL;
-    }
-    for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if (mask & (uint8_t)(1u << i)) {
-            stepper_axes::stop(i);
+void apply_stop(const fly_node::StopPlan& plan) {
+    for (uint8_t k = 0; k < plan.count; ++k) {
+        switch (plan.actions[k]) {
+            case fly_node::StopAction::CancelSpan:
+                span_measure::cancel();
+                break;
+            case fly_node::StopAction::CancelHoming:
+                homing::cancel();
+                break;
+            case fly_node::StopAction::StopPlayback:
+                playback::stop();
+                break;
+            case fly_node::StopAction::StopSine:
+                sine::stop();
+                break;
+            case fly_node::StopAction::StopAxes:
+                for (uint8_t i = 0; i < board::kDriveCount; ++i) {
+                    if (plan.axis_mask & (uint8_t)(1u << i)) {
+                        stepper_axes::stop(i);
+                    }
+                }
+                break;
         }
     }
+    s_node_state = plan.node_state;
 }
 
 bool any_axis_running() {
@@ -202,7 +222,6 @@ void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
 
 void move_to(uint8_t mask, uint16_t target_mm, uint8_t seq) {
     (void)seq;
-    if (target_mm == 0 || target_mm > 4000) return;
     playback::stop();
     sine::stop();
 
@@ -257,7 +276,8 @@ void handle_frame(const can_node::Frame& frame) {
         case fly_node::Incoming::Motion: {
             mc_segment_t seg;
             if (mc_unpack_frame(frame.data, frame.dlc, 0, &seg) != 0) return;
-            playback::on_motion(field, can_node::window((uint16_t)id), seg);
+            const int window = mc_id_window(id);
+            playback::on_motion(field, (uint8_t)(window < 0 ? 0 : window), seg);
             return;
         }
 
@@ -277,12 +297,7 @@ void handle_frame(const can_node::Frame& frame) {
                 return;
             }
             if (cmd.action == MC_CMD_STOP) {
-                span_measure::cancel();
-                homing::cancel();
-                playback::stop();
-                sine::stop();
-                stop_axes(cmd.axis_mask);
-                s_node_state = MC_STATUS_IDLE;
+                apply_stop(fly_node::plan_stop(cmd.axis_mask));
                 if (bench_console::logs_enabled()) {
                     Serial.println("command: STOP");
                 }
@@ -448,12 +463,7 @@ void loop() {
     if (can_node::take_reidentify_request()) {
         /* can_node dropped the RAM ID in the receive path. Leave the
          * outputs enabled so a partly wound ball is held, not dropped. */
-        span_measure::cancel();
-        homing::cancel();
-        playback::stop();
-        sine::stop();
-        stepper_axes::stopAll();
-        s_node_state = MC_STATUS_IDLE;
+        apply_stop(fly_node::plan_stop(MC_AXIS_MASK_ALL));
         if (bench_console::logs_enabled()) {
             Serial.println("command: re-identify; axes stopped");
         }
@@ -529,38 +539,16 @@ void loop() {
 
     const int board_id = can_node::assigned_board_id();
     if (board_id >= 0) {
-        if (board_id != s_status_board_id) {
-            s_status_board_id = board_id;
-            s_last_status_state = 0xFF;
-            // 1 Hz heartbeat, phase-offset so 30 nodes do not burst.
-            s_next_status_ms = now + (uint32_t)(board_id * 33) % 1000u;
-        }
-        if (s_node_state != s_last_status_state ||
-            (int32_t)(now - s_next_status_ms) >= 0) {
+        if (fly_node::heartbeat_status(&s_status_beat, board_id, s_node_state,
+                                       now)) {
             send_status(board_id);
-            s_last_status_state = s_node_state;
-            s_next_status_ms += 1000u;
-            if ((int32_t)(now - s_next_status_ms) >= 0) {
-                s_next_status_ms = now + 1000u;
-            }
         }
-
-        if (board_id != s_health_board_id) {
-            s_health_board_id = board_id;
-            // Offset 500 ms from the status phase so the two 1 Hz frames do
-            // not collide on the bus.
-            s_next_health_ms = now + 500u + (uint32_t)board_id * 33u;
-        }
-        if ((int32_t)(now - s_next_health_ms) >= 0) {
+        if (fly_node::heartbeat_health(&s_health_beat, board_id, now)) {
             send_health(board_id);
-            s_next_health_ms += 1000u;
-            if ((int32_t)(now - s_next_health_ms) >= 0) {
-                s_next_health_ms = now + 1000u;
-            }
         }
     } else {
-        s_status_board_id = -1;
-        s_health_board_id = -1;
+        fly_node::heartbeat_reset(&s_status_beat);
+        fly_node::heartbeat_reset(&s_health_beat);
     }
 
     if (!s_boot_done && (int32_t)(now - s_boot_start_ms) >= 500) {

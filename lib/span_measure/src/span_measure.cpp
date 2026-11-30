@@ -41,6 +41,34 @@ int32_t travel_cap(uint32_t per_turn, uint16_t max_turns) {
     return steps;
 }
 
+uint32_t put_uint(char* out, uint32_t value) {
+    char tmp[10];
+    uint32_t n = 0;
+    do {
+        tmp[n++] = (char)('0' + (value % 10u));
+        value /= 10u;
+    } while (value != 0);
+    for (uint32_t i = 0; i < n; ++i) out[i] = tmp[n - 1u - i];
+    return n;
+}
+
+uint32_t put_i32(char* out, int32_t value) {
+    if (value < 0) {
+        out[0] = '-';
+        return 1u + put_uint(out + 1, (uint32_t)(-(int64_t)value));
+    }
+    return put_uint(out, (uint32_t)value);
+}
+
+uint32_t put_str(char* out, const char* text) {
+    uint32_t n = 0;
+    while (text[n] != '\0') {
+        out[n] = text[n];
+        ++n;
+    }
+    return n;
+}
+
 void finish(uint8_t status) {
     span_measure_bsp::ops().send_report(
         s_axis, status,
@@ -64,6 +92,32 @@ void start_home(int8_t up_sign) {
 }
 
 }  // namespace
+
+uint32_t format_report(uint8_t axis, uint8_t status, uint16_t turns_x100,
+                       int32_t accept_steps, char* out, uint32_t cap) {
+    if (out == nullptr || cap == 0) return 0;
+    char buf[64];
+    uint32_t n = 0;
+    n += put_str(buf + n, "span: axis ");
+    n += put_uint(buf + n, axis);
+    if (status == 0) {
+        n += put_str(buf + n, " turns=");
+        n += put_uint(buf + n, (uint32_t)(turns_x100 / 100u));
+        buf[n++] = '.';
+        n += put_uint(buf + n, (uint32_t)(turns_x100 % 100u));
+        n += put_str(buf + n, " accept=");
+        n += put_i32(buf + n, accept_steps);
+    } else {
+        n += put_str(buf + n, " failed");
+    }
+    if (n + 1u > cap) {
+        out[0] = '\0';
+        return 0;
+    }
+    for (uint32_t i = 0; i < n; ++i) out[i] = buf[i];
+    out[n] = '\0';
+    return n;
+}
 
 bool start(uint8_t axis, uint16_t max_turns) {
     if (s_state != State::Idle || axis >= 4 || max_turns == 0) return false;

@@ -203,3 +203,49 @@ static int test_hc13_travel_at(void) {
 }
 
 static int reg_hc13 = add_test("HC13", test_hc13_travel_at);
+
+/* HC14 — derived homing geometry. q16 = 65536 is 1 step/mm. */
+static int test_hc14_geometry(void) {
+    ASSERT(homing_core::steps_for_mm(50, 65536) == 50);
+    ASSERT(homing_core::steps_for_mm(1, 32768) == 1);   // rounds up
+    ASSERT(homing_core::steps_for_mm(1, 1) == 0);       // rounds down
+    ASSERT(homing_core::steps_for_mm(0, 65536) == 0);
+
+    ASSERT(homing_core::derive_pre_down_steps(-1, 65536) == 50);
+    ASSERT(homing_core::derive_pre_down_steps(0, 65536) == 0);
+    ASSERT(homing_core::derive_pre_down_steps(7, 65536) == 7);
+
+    ASSERT(homing_core::derive_backoff_steps(-1, 65536) == 60);
+    ASSERT(homing_core::derive_backoff_steps(0, 65536) == 60);
+    ASSERT(homing_core::derive_backoff_steps(9, 65536) == 9);
+
+    ASSERT(homing_core::derive_settle_steps(-1, 65536) == 40);
+    ASSERT(homing_core::derive_settle_steps(0, 65536) == 0);
+    ASSERT(homing_core::derive_settle_steps(3, 65536) == 3);
+
+    ASSERT(homing_core::settle_blank_steps(2000) == 40);
+    ASSERT(homing_core::settle_blank_steps(0) == 0);
+    return 0;
+}
+
+static int reg_hc14 = add_test("HC14", test_hc14_geometry);
+
+/* HC15 — per-axis span store bounds. */
+static int test_hc15_span_store(void) {
+    homing_core::SpanStore s;
+    for (uint8_t a = 0; a < homing_core::kMaxAxes; ++a) {
+        ASSERT(homing_core::span_turns(&s, a) == 0);
+    }
+    ASSERT(homing_core::set_span_turns(&s, 0, 12));
+    ASSERT(homing_core::set_span_turns(&s, 3, 400));
+    ASSERT(homing_core::span_turns(&s, 0) == 12);
+    ASSERT(homing_core::span_turns(&s, 3) == 400);
+    ASSERT(homing_core::span_turns(&s, 1) == 0);
+    ASSERT(!homing_core::set_span_turns(&s, homing_core::kMaxAxes, 1));
+    ASSERT(homing_core::span_turns(&s, homing_core::kMaxAxes) == 0);
+    ASSERT(!homing_core::set_span_turns(nullptr, 0, 1));
+    ASSERT(homing_core::span_turns(nullptr, 0) == 0);
+    return 0;
+}
+
+static int reg_hc15 = add_test("HC15", test_hc15_span_store);

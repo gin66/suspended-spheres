@@ -298,7 +298,43 @@ static int test_p14_home_payload(void) {
     return 0;
 }
 
+/* PV — mc_version_parse accepts the stamped "MAJOR.MINOR.PATCH" (optional
+ * leading 'v') and rejects every malformed shape the panel or a tag can
+ * produce.  Both the tag and SS_FW_VERSION must reach the same identity. */
+static int test_version_parse(void) {
+    mc_version_t v;
+
+    ASSERT(mc_version_parse("1.4.2", &v) == 0);
+    ASSERT(v.major == 1 && v.minor == 4 && v.patch == 2);
+    ASSERT(v.flags == 0 && v.build == 0);
+    ASSERT(mc_version_parse("v1.4.2", &v) == 0);
+    ASSERT(v.major == 1 && v.minor == 4 && v.patch == 2);
+    ASSERT(mc_version_parse("0.0.0", &v) == 0);
+    ASSERT(v.major == 0 && v.minor == 0 && v.patch == 0);
+    ASSERT(mc_version_parse("255.255.255", &v) == 0);
+    ASSERT(v.major == 255 && v.minor == 255 && v.patch == 255);
+
+    ASSERT(mc_version_parse(NULL, &v) == -1);
+    ASSERT(mc_version_parse("1.4.2", NULL) == -1);
+    ASSERT(mc_version_parse("", &v) == -1);
+    ASSERT(mc_version_parse("v", &v) == -1);
+    ASSERT(mc_version_parse("V1.2.3", &v) == -1);
+    ASSERT(mc_version_parse("1", &v) == -1);
+    ASSERT(mc_version_parse("1.2", &v) == -1);
+    ASSERT(mc_version_parse("1.2.3.4", &v) == -1);
+    ASSERT(mc_version_parse("1.2.3x", &v) == -1);
+    ASSERT(mc_version_parse("01.2.3", &v) == -1);
+    ASSERT(mc_version_parse("1.02.3", &v) == -1);
+    ASSERT(mc_version_parse("1.2.03", &v) == -1);
+    ASSERT(mc_version_parse("0:.1.2", &v) == -1);
+    ASSERT(mc_version_parse("1.2.256", &v) == -1);
+    ASSERT(mc_version_parse("1..3", &v) == -1);
+    ASSERT(mc_version_parse("a.b.c", &v) == -1);
+    return 0;
+}
+
 static int reg_p11 = add_test("P11", test_p11_version_payloads);
+static int reg_pv = add_test("PV", test_version_parse);
 static int reg_p12 = add_test("P12", test_p12_health_payload);
 static int reg_p13 = add_test("P13", test_p13_command_payloads);
 static int reg_p14 = add_test("P14", test_p14_home_payload);

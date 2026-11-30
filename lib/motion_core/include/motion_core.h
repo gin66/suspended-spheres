@@ -56,6 +56,20 @@ int mc_um_in_range(int32_t um);
 #define MC_NODE_COUNT   30     /* legacy alias for MC_BOARD_COUNT */
 #define MC_AXES_PER_NODE 4
 
+/* Control frame types (bit 10 = 0).  One canonical set for the node, the
+ * panel and the host tests.  SPAN_REPORT (1), PARAM (6), MISS (9),
+ * VERSION_REQ/RSP (12/13) and HEALTH (14) are defined with their payloads
+ * below; the rest have no payload struct in this core. */
+#define MC_TYPE_MOTION       0
+#define MC_TYPE_SYNC         2
+#define MC_TYPE_STATUS       3
+#define MC_TYPE_COMMAND      4
+#define MC_TYPE_HOME         5
+#define MC_TYPE_FAULT        7
+#define MC_TYPE_DISC         8
+#define MC_TYPE_ASSIGN      10
+#define MC_TYPE_ASK         11
+
 /* Motor fields skip 63 because (63 << 4) | 0 is Katapult's admin
  * identifier 0x3F0 (Fly_Micro4_addressing.md §2).  raw = board × 4 + axis
  * maps to 0…62 and 64…120.  Field 63 and fields 121…127 are never motors. */
@@ -361,6 +375,13 @@ typedef struct {
 int mc_pack_version_req(uint8_t buf[8]);
 int mc_pack_version_rsp(const mc_version_t *v, uint8_t buf[8]);
 int mc_unpack_version_rsp(const uint8_t buf[8], mc_version_t *v);
+
+/* Parse "MAJOR.MINOR.PATCH" into the version identity.  An optional leading
+ * 'v' is accepted (a tag and the stamped SS_FW_VERSION differ only there).
+ * Each component is decimal 0…255 with no leading zero; exactly three
+ * components are required.  flags and build are set to 0.  Returns 0 on
+ * success, -1 on any malformed input (including a null pointer). */
+int mc_version_parse(const char *text, mc_version_t *v);
 
 /* Health / temperature frame, type 14, exactly 8 bytes, little-endian:
  *   [0] mcu_temp_c (s8) [1] otpw_mask low nibble | ot_mask high nibble

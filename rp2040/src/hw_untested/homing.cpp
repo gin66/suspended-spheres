@@ -6,6 +6,7 @@
 #include "fly_bsp.h"
 #include "fly_bsp_hw.h"
 #include "homing_core.h"
+#include "homing_trace.h"
 #include "tmc2209.h"
 #include "tmc_regs.h"
 
@@ -37,7 +38,7 @@ const char* s_reason = "";
 /* Measured endstop-to-endstop span per axis, in spool rotations. 0 = use the
  * default cap. The panel sends it after the span test; the bench console can
  * set it directly. */
-uint16_t s_span_turns[tmc2209::kDriverCount] = {0};
+homing_core::SpanStore s_span_store;
 
 // The pure homing sequencer. hw only applies results through the BSP.
 homing_core::PhaseState s_phase;
@@ -62,26 +63,15 @@ uint8_t s_written_sgthrs = 90;
  * 10,000 x 8 B = 80,000 B, leaving ~146 KiB of the 256 KiB app RAM for
  * stack/heap (doc/memory_map.md §6). */
 constexpr uint32_t kSgLogSize = 10000;
-struct SgLogEntry {
-    int32_t traveled;
-    uint16_t sg;
-    uint16_t thr;
-};
-SgLogEntry s_sg_log[kSgLogSize];
-uint32_t s_sg_log_head = 0;   // next write
-uint32_t s_sg_log_count = 0;  // total samples ever written
+homing_trace::Entry s_sg_log_storage[kSgLogSize];
+homing_trace::Ring s_sg_log(s_sg_log_storage, kSgLogSize);
 
 void resetSgLog() {
-    s_sg_log_head = 0;
-    s_sg_log_count = 0;
+    s_sg_log.clear();
 }
 
 void pushSgLog(int32_t traveled, uint16_t sg, uint16_t thr) {
-    s_sg_log[s_sg_log_head].traveled = traveled;
-    s_sg_log[s_sg_log_head].sg = sg;
-    s_sg_log[s_sg_log_head].thr = thr;
-    s_sg_log_head = (s_sg_log_head + 1u) % kSgLogSize;
-    ++s_sg_log_count;
+    s_sg_log.push(homing_trace::Entry{traveled, sg, thr});
 }
 
 bool validAxis(uint8_t axis) {
@@ -133,10 +123,10 @@ void printSgStats(const char* tag) {
 }
 
 
-int32_t stepsForMm(uint8_t axis, int32_t mm) {
+int32_t stepsPerMmQ16(uint8_t axis) {
     int32_t q = mc_axis_steps_per_mm_q16(axis);
     if (q <= 0) q = mc_steps_per_mm_q16();
-    return (int32_t)(((int64_t)mm * q + 32768) >> 16);
+    return q;
 }
 
 void resetRing() {
@@ -282,24 +272,21 @@ void beginAxis(uint8_t axis) {
     pc.settle_ms = s_config.settle_ms;
     pc.step_ma = s_config.step_ma;
     pc.run_ma = s_phase.restore.run_ma;
-    pc.pre_down_steps = s_config.pre_down_steps >= 0
-                             ? s_config.pre_down_steps
-                             : stepsForMm(axis, 50);
+    pc.pre_down_steps = homing_core::derive_pre_down_steps(
+        s_config.pre_down_steps, stepsPerMmQ16(axis));
     // Keep the derived default per axis local: s_config is shared across the
     // queued axes and must not be overwritten by the first axis.
-    pc.backoff_steps = s_config.backoff_steps > 0
-                           ? s_config.backoff_steps
-                           : stepsForMm(axis, 60);
+    pc.backoff_steps = homing_core::derive_backoff_steps(
+        s_config.backoff_steps, stepsPerMmQ16(axis));
     if (pc.backoff_steps < 1) {
         pc.backoff_steps = 1;
     }
-    pc.settle_steps = s_config.settle_steps >= 0
-                          ? s_config.settle_steps
-                          : stepsForMm(axis, 40);
+    pc.settle_steps = homing_core::derive_settle_steps(
+        s_config.settle_steps, stepsPerMmQ16(axis));
     // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
-    pc.settle_steps += (int32_t)((uint64_t)s_config.speed_hz * 20u / 1000u);
+    pc.settle_steps += homing_core::settle_blank_steps(s_config.speed_hz);
     pc.use_span_cap = s_config.use_span_cap;
-    pc.span_turns = (axis < tmc2209::kDriverCount) ? s_span_turns[axis] : 0;
+    pc.span_turns = homing_core::span_turns(&s_span_store, axis);
     pc.sgthrs = s_config.sgthrs;
 
     // The pure sequencer decides; apply its effects through the BSP.
@@ -400,32 +387,21 @@ void setDefaults(const Config& config) {
 }
 
 int32_t defaultPreDownSteps(uint8_t axis) {
-    if (s_defaults.pre_down_steps > 0) {
-        return s_defaults.pre_down_steps;
-    }
-    if (s_defaults.pre_down_steps == 0) {
-        return 0;
-    }
-    return stepsForMm(axis, 50);
+    return homing_core::derive_pre_down_steps(s_defaults.pre_down_steps,
+                                              stepsPerMmQ16(axis));
 }
 
 int32_t defaultBackoffSteps(uint8_t axis) {
-    if (s_defaults.backoff_steps > 0) {
-        return s_defaults.backoff_steps;
-    }
-    return stepsForMm(axis, 60);
+    return homing_core::derive_backoff_steps(s_defaults.backoff_steps,
+                                             stepsPerMmQ16(axis));
 }
 
 bool setSpanTurns(uint8_t axis, uint16_t turns) {
-    if (axis >= tmc2209::kDriverCount) {
-        return false;
-    }
-    s_span_turns[axis] = turns;
-    return true;
+    return homing_core::set_span_turns(&s_span_store, axis, turns);
 }
 
 uint16_t spanTurns(uint8_t axis) {
-    return axis < tmc2209::kDriverCount ? s_span_turns[axis] : 0;
+    return homing_core::span_turns(&s_span_store, axis);
 }
 
 bool start(uint8_t axis_mask, const Config* override_config) {
@@ -764,22 +740,17 @@ void logClear() {
 }
 
 void logPrint() {
-    const uint32_t kept =
-        s_sg_log_count < kSgLogSize ? s_sg_log_count : kSgLogSize;
     Serial.print("home log: samples=");
-    Serial.print(s_sg_log_count);
+    Serial.print(s_sg_log.total());
     Serial.print(" kept=");
-    Serial.print(kept);
+    Serial.print(s_sg_log.kept());
     Serial.println();
     Serial.println("traveled,sg,thr");
-    uint32_t idx = (s_sg_log_head + kSgLogSize - kept) % kSgLogSize;
-    for (uint32_t i = 0; i < kept; ++i) {
-        Serial.print(s_sg_log[idx].traveled);
-        Serial.print(',');
-        Serial.print(s_sg_log[idx].sg);
-        Serial.print(',');
-        Serial.println(s_sg_log[idx].thr);
-        idx = (idx + 1u) % kSgLogSize;
+    char row[32];
+    for (uint32_t i = 0; i < s_sg_log.kept(); ++i) {
+        if (homing_trace::format_row(s_sg_log.at(i), row, sizeof(row)) > 0) {
+            Serial.println(row);
+        }
     }
     Serial.println("home log: end");
 }

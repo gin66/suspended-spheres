@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "homing_core.h"
+
 // Bench-console line parser. Pure: no Serial, no GPIO, no boot ROM. The
 // hardware executor performs the parsed command.
 
@@ -151,6 +153,11 @@ struct HomeArg {
     int32_t settle_steps;
 };
 
+// Apply only the fields the `home` command actually set onto `base`. Pure:
+// the executor sets microsteps from the driver and calls homing::start.
+homing_core::Config home_config(const HomeArg& arg,
+                                const homing_core::Config& base);
+
 struct AccelArg {
     uint8_t axis;
     uint32_t steps_s2;
@@ -243,5 +250,32 @@ struct ParseResult {
 // needed for the `home ... backoff_mm circ_mm` step arithmetic. The line is
 // copied, so the caller's buffer is not modified.
 ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]);
+
+// Busy-owner gating for the hardware executor. Homing owns the axis, so a
+// register or motion command is rejected while a search runs. A bench cosine
+// permits only read-only and stop/help commands.
+bool blocked_by_homing(Cmd cmd);
+bool allowed_during_sine(Cmd cmd);
+
+// Line assembly for the serial console. `feed` returns true once per complete
+// non-empty line (CR or LF terminates); a line longer than the buffer is
+// discarded up to the next terminator. The buffer is caller-owned.
+class LineReader {
+  public:
+    LineReader(char* buffer, uint32_t capacity);
+
+    void reset();
+
+    // Feed one byte. Returns true when a complete line is ready in buffer().
+    bool feed(int byte);
+
+    const char* line() const { return buffer_; }
+
+  private:
+    char* buffer_;
+    uint32_t capacity_;
+    uint32_t length_;
+    bool discard_;
+};
 
 }  // namespace bench_core

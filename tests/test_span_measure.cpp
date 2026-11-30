@@ -1,5 +1,7 @@
 /* test_span_measure.cpp — lib/span_measure over the host BSP. */
 
+#include <string.h>
+
 #include "assert.h"
 #include "span_measure.h"
 #include "span_measure_bsp_pc.h"
@@ -235,3 +237,30 @@ static int reg_sm10 = add_test("SM10", test_home_b_short_excursion);
 static int reg_sm11 = add_test("SM11", test_home_b_move_failure);
 static int reg_sm12 = add_test("SM12", test_home_b_turn_clamp);
 static int reg_sm13 = add_test("SM13", test_cancel);
+
+/* SM14 — report line formatting. */
+static int test_format_report(void) {
+    char out[64];
+    uint32_t n = span_measure::format_report(2, 0, 1234, 5678, out, sizeof(out));
+    ASSERT(strcmp(out, "span: axis 2 turns=12.34 accept=5678") == 0);
+    ASSERT(n == strlen(out));
+
+    // Fractional part is not zero-padded (existing bench output).
+    span_measure::format_report(0, 0, 1205, -42, out, sizeof(out));
+    ASSERT(strcmp(out, "span: axis 0 turns=12.5 accept=-42") == 0);
+
+    span_measure::format_report(3, 0, 5, 0, out, sizeof(out));
+    ASSERT(strcmp(out, "span: axis 3 turns=0.5 accept=0") == 0);
+
+    span_measure::format_report(1, 1, 9999, 0, out, sizeof(out));
+    ASSERT(strcmp(out, "span: axis 1 failed") == 0);
+
+    // cap must hold the text plus the terminator.
+    ASSERT(span_measure::format_report(2, 0, 1234, 5678, out, 10) == 0);
+    ASSERT(out[0] == '\0');
+    ASSERT(span_measure::format_report(2, 0, 1234, 5678, nullptr, 64) == 0);
+    ASSERT(span_measure::format_report(2, 0, 1234, 5678, out, 0) == 0);
+    return 0;
+}
+
+static int reg_sm14 = add_test("SM14", test_format_report);

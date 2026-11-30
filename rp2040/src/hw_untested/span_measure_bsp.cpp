@@ -5,6 +5,7 @@
 #include "can_node.h"
 #include "homing.h"
 #include "motion_core.h"
+#include "span_measure.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
 
@@ -58,19 +59,10 @@ bool op_set_span(uint8_t axis, uint16_t turns) {
 
 void op_send_report(uint8_t axis, uint8_t status, uint16_t turns_x100,
                     int32_t accept_steps) {
-    if (status == 0) {
-        Serial.print("span: axis ");
-        Serial.print(axis);
-        Serial.print(" turns=");
-        Serial.print((unsigned long)turns_x100 / 100ul);
-        Serial.print(".");
-        Serial.print((unsigned long)turns_x100 % 100ul);
-        Serial.print(" accept=");
-        Serial.println(accept_steps);
-    } else {
-        Serial.print("span: axis ");
-        Serial.print(axis);
-        Serial.println(" failed");
+    char line[64];
+    if (span_measure::format_report(axis, status, turns_x100, accept_steps,
+                                    line, sizeof(line)) > 0) {
+        Serial.println(line);
     }
 
     const int board = can_node::assigned_board_id();

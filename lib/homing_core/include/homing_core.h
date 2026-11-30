@@ -129,6 +129,57 @@ int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
                  int32_t cap);
 
 // ---------------------------------------------------------------------------
+// Homing geometry derived in steps. Pure: the caller resolves the per-axis
+// steps/mm (Q16.16) so this module needs no motion_core dependency.
+
+constexpr int32_t kPreDownMm = 50;
+constexpr int32_t kBackoffMm = 60;
+constexpr int32_t kSettleMm = 40;
+constexpr uint32_t kSettleBlankMs = 20;
+
+int32_t steps_for_mm(int32_t mm, int32_t steps_per_mm_q16);
+
+// -1 derives the default distance; 0 disables the pre-down; >0 is used as is.
+int32_t derive_pre_down_steps(int32_t configured_steps, int32_t q16);
+// 0 or -1 derive the default backoff; >0 is used as is.
+int32_t derive_backoff_steps(int32_t configured_steps, int32_t q16);
+// -1 derives the default settle distance; >=0 is used as is.
+int32_t derive_settle_steps(int32_t configured_steps, int32_t q16);
+// DIAG blanking after the threshold write, at the search speed.
+int32_t settle_blank_steps(uint32_t speed_hz);
+
+// Per-axis measured endstop-to-endstop span, in spool rotations. 0 means the
+// default cap applies. A plain store so the host can test the bounds.
+constexpr uint8_t kMaxAxes = 4;
+
+struct SpanStore {
+    uint16_t turns[kMaxAxes] = {};
+};
+
+bool set_span_turns(SpanStore* store, uint8_t axis, uint16_t turns);
+uint16_t span_turns(const SpanStore* store, uint8_t axis);
+
+// Bench/UI search configuration. Pure data with the bench defaults; the
+// firmware owns the mutable instance. Derivation into a PhaseConfig happens at
+// start time (see the geometry helpers above).
+struct Config {
+    uint16_t start_ma = 300;      // lowest current with a usable top SG signal
+    uint16_t step_ma = 25;        // escalation step on an immediate assert
+    uint8_t  sgthrs = 90;         // bootstrap stall threshold
+    uint32_t speed_hz = 2000;
+    uint32_t accel_hz2 = 2000;
+    uint16_t microsteps = 16;
+    int32_t  max_travel_steps = 128000;
+    int32_t  backoff_steps = 0;   // 0 derives 60 mm from the calibration
+    int8_t   up_sign = 0;         // 0 = per-axis bench default; else +/-1
+    int32_t  pre_down_steps = -1; // -1 derives 50 mm; 0 disables
+    int32_t  settle_steps = -1;   // -1 derives 40 mm; 0 disables
+    uint32_t settle_ms = 10000;   // hold at the stop before retract
+    uint32_t timeout_ms = 90000;  // search timeout
+    bool     use_span_cap = true; // false uses max_travel_steps verbatim
+};
+
+// ---------------------------------------------------------------------------
 // Phase sequencing (pure). The wiring feeds observations in and applies the
 // returned effects through the BSP; no phase decision lives in the wiring.
 

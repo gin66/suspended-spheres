@@ -5,6 +5,7 @@
 #include <hardware/pio.h>
 
 #include "board_pins.h"
+#include "stepper_core.h"
 
 static_assert(board::kDriveCount == NUM_PIO_STATE_MACHINES,
               "FastAccelStepper needs one PIO state machine per Fly-Micro4 drive");
@@ -15,6 +16,32 @@ namespace {
 FastAccelStepperEngine engine;
 FastAccelStepper* axes[board::kDriveCount] = {};
 bool s_enabled[board::kDriveCount] = {};
+
+struct TimedChunkCtx {
+    FastAccelStepper* stepper;
+    int16_t steps;
+    uint16_t ticks;
+    uint32_t actual;
+};
+
+int timed_attempt(void* p) {
+    TimedChunkCtx* ctx = static_cast<TimedChunkCtx*>(p);
+    return (int)ctx->stepper->moveTimed(ctx->steps, (uint32_t)ctx->ticks,
+                                        &ctx->actual, true);
+}
+
+stepper_core::AttemptKind classify_timed(int code) {
+    switch ((MoveTimedResultCode)code) {
+        case MoveTimedResultCode::OK:
+        case MoveTimedResultCode::MoveEmpty:
+            return stepper_core::AttemptKind::Done;
+        case MoveTimedResultCode::DirChangePauseInjected:
+        case MoveTimedResultCode::DirPin2msPauseAdded:
+            return stepper_core::AttemptKind::Retry;
+        default:
+            return stepper_core::AttemptKind::Fail;
+    }
+}
 
 }  // namespace
 
@@ -149,21 +176,8 @@ int timedChunk(uint8_t index, int16_t steps, uint16_t ticks) {
     if (stepper == nullptr || ticks == 0) {
         return -1;
     }
-    uint32_t actual = 0;
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        const MoveTimedResultCode rc =
-            stepper->moveTimed(steps, (uint32_t)ticks, &actual, true);
-        if (rc == MoveTimedResultCode::OK ||
-            rc == MoveTimedResultCode::MoveEmpty) {
-            return 0;
-        }
-        if (rc == MoveTimedResultCode::DirChangePauseInjected ||
-            rc == MoveTimedResultCode::DirPin2msPauseAdded) {
-            continue;
-        }
-        return (int)rc;
-    }
-    return -100;
+    TimedChunkCtx ctx{stepper, steps, ticks, 0};
+    return stepper_core::run(timed_attempt, &ctx, classify_timed, 4);
 }
 
 int32_t currentPosition(uint8_t index) {

@@ -666,4 +666,84 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
     return result;
 }
 
+homing_core::Config home_config(const HomeArg& arg,
+                                const homing_core::Config& base) {
+    homing_core::Config c = base;
+    if (arg.set_start_ma) c.start_ma = arg.start_ma;
+    if (arg.set_speed) c.speed_hz = arg.speed_hz;
+    if (arg.set_sgthrs) c.sgthrs = arg.sgthrs;
+    if (arg.set_accel) c.accel_hz2 = arg.accel_hz2;
+    if (arg.set_settle) c.settle_ms = arg.settle_ms;
+    if (arg.set_sign) c.up_sign = arg.up_sign;
+    if (arg.set_geometry) {
+        c.backoff_steps = arg.backoff_steps;
+        c.pre_down_steps = arg.pre_down_steps;
+        c.settle_steps = arg.settle_steps;
+    }
+    return c;
+}
+
+bool blocked_by_homing(Cmd cmd) {
+    switch (cmd) {
+        case Cmd::Cur:
+        case Cmd::Sg:
+        case Cmd::Mode:
+        case Cmd::Tcool:
+        case Cmd::Micro:
+        case Cmd::Chop:
+        case Cmd::Pwm:
+        case Cmd::Move:
+        case Cmd::Run:
+        case Cmd::Enable:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool allowed_during_sine(Cmd cmd) {
+    switch (cmd) {
+        case Cmd::Cosine:
+        case Cmd::Status:
+        case Cmd::Read:
+        case Cmd::Stats:
+        case Cmd::Diag:
+        case Cmd::Quiet:
+        case Cmd::Stop:
+        case Cmd::Help:
+            return true;
+        default:
+            return false;
+    }
+}
+
+LineReader::LineReader(char* buffer, uint32_t capacity)
+    : buffer_(buffer), capacity_(capacity), length_(0), discard_(false) {}
+
+void LineReader::reset() {
+    length_ = 0;
+    discard_ = false;
+}
+
+bool LineReader::feed(int byte) {
+    if (byte == '\r' || byte == '\n') {
+        const bool ready = !discard_ && length_ > 0;
+        if (ready) {
+            buffer_[length_] = '\0';
+        }
+        reset();
+        return ready;
+    }
+    if (discard_ || buffer_ == nullptr) {
+        return false;
+    }
+    if (length_ + 1u < capacity_) {
+        buffer_[length_++] = (char)byte;
+    } else {
+        length_ = 0;
+        discard_ = true;
+    }
+    return false;
+}
+
 }  // namespace bench_core

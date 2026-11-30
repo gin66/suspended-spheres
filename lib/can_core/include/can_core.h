@@ -1,0 +1,55 @@
+#pragma once
+
+#include <stdint.h>
+
+#include "motion_core.h"
+
+// Node-side CAN receive policy. Pure over the decoded 11-bit identifier and
+// payload: no can2040, no PIO, no clock. The hardware IRQ calls classify(),
+// applies the returned action, and queues the frame when `queue` is set.
+
+namespace can_core {
+
+enum class Action : uint8_t {
+    None,
+    RequestDisc,      // ASK to an unidentified board: schedule DISC
+    Assigned,         // ASSIGN matched this board's UUID
+    ScheduleVersion,  // VERSION_REQ for this board: send the response later
+    CopyPosmap,       // PARAM/POSMAP for this board: copy the payload
+    CopyDrum,         // PARAM/DRUM for this board: copy the payload
+    Reidentify,       // COMMAND/REIDENTIFY: drop the RAM id and stop the axes
+};
+
+// State the classifier reads and updates. `position_field[i]` is the motion
+// field for local axis i under the current POSMAP (-1 when unassigned).
+struct State {
+    int board_id;                              // -1 until ASSIGN matches
+    int16_t position_field[MC_AXES_PER_NODE];
+};
+
+struct Decision {
+    Action action;
+    bool queue;          // pass the frame to the main-loop dispatch
+    int board_id;        // Assigned: new id; Reidentify: -1; else unchanged
+    uint32_t stagger_ms; // RequestDisc/ScheduleVersion: delay before send
+};
+
+// The 6-byte Katapult/Klipper UUID. A null pointer never matches an ASSIGN.
+Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
+                  const State& state, const uint8_t* own_uuid);
+
+// True when the current POSMAP owns a motion field.
+bool owns_field(const State& state, int field);
+
+// Map a decoded POSMAP to the per-axis motion field (-1 for unassigned).
+void posmap_fields(const mc_posmap_t& map,
+                   int16_t field[MC_AXES_PER_NODE]);
+
+// Drum circumference (0.1 mm) to Q16.16 steps/mm, with the firmware default
+// when the value is 0 or out of range.
+int32_t drum_steps_per_mm_q16(uint16_t circumference_0p1mm);
+
+// Wrap-safe "now is at or past at_us" for a 32-bit microsecond clock.
+bool due(uint32_t now_us, uint32_t at_us);
+
+}  // namespace can_core
