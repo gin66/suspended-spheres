@@ -15,13 +15,15 @@ the register-file stub, `guard_on_diag`, and `bootloader_step`. The host suite
 passes. The coverage gate is not green for the Fly image, and the code that
 starts motion, writes `SGTHRS` at the start of a search, and restores the
 driver afterwards is still in `hw_untested`. Sections 0–8 are the contract.
-Section "Remaining work" is what is left. Do not treat a passing
-`motion_core_tests` as the end of this file.
+Section "Remaining work" is what is left. R8 is specified and not started:
+host tests of how a bit-bang read fails. It is not part of the coverage gate.
+Do not treat a passing `motion_core_tests` as the end of this file.
 
 ## Remaining work
 
-Do these in order. Each item ends with `./build/motion_core_tests` exiting 0.
-After item 5, `tests/fly_coverage.sh` must exit 0 as well. Do not flash.
+Do R1–R7 in order. R8 does not wait on them and can land first. Each item
+ends with `./build/motion_core_tests` exiting 0. After item 5,
+`tests/fly_coverage.sh` must exit 0 as well. Do not flash.
 
 ### R1. Homing phase moves into `homing_core`
 
@@ -59,13 +61,15 @@ asserts `evaluate` does not Accept on that poll.
 
 `setStallGuardRetry`, `setTcoolthrsRetry`, `setCurrentsRetry`,
 `setSpreadCycleRetry`, and `restoreNormal` live in
-`hw_untested/homing.cpp`. Each retry loops three times around
-`tmc2209::setStallGuard`, `setTcoolthrs`, `setCurrents`, or `setSpreadCycle`.
-`restoreNormal` calls all four, in that order, and clears `s_saved` only when
-every one succeeded. A failed `GCONF` readback must leave `s_saved` set so
-the next poll can retry. Those functions are why a search can start and why
-a finished home returns to SpreadCycle. No host test calls them, because
-`tmc2209::` is the wire engine.
+`hw_untested/homing.cpp`. Stall-guard, tcoolthrs, and spread-cycle each try
+the matching `tmc2209::` call three times. Current tries ten times. Keep
+those counts. `restoreNormal` calls currents, stall guard, tcoolthrs, then
+spread-cycle on, and clears `s_saved` only when every one succeeded. A
+failed `GCONF` readback must leave `s_saved` set so the next poll can retry.
+`startSearch` calls them in a different order: spread-cycle off, currents,
+stall guard, then `TCOOLTHRS = 0xFFFFF`. Any of those four failing faults
+the search (`mode`, `current`, `sgthrs`, `tcoolthrs`). No host test calls
+them, because `tmc2209::` is the wire engine.
 
 The BSP grows one TMC2209 device stub, not a second register file. It is the
 same `tests/fly_bsp_stub.cpp` chip, with these operations on `fly_bsp::Ops`
@@ -88,13 +92,15 @@ call the BSP operations above, not `tmc2209::`. Tests:
 
 1. First two `set_stall_guard` calls fail, the third stores `sgthrs`. The retry returns true. Call count is 3.
 2. All three `set_tcoolthrs` calls fail. The retry returns false. The shadow is unchanged. `0xFFFFF` is the value the search writes; a test uses that value.
-3. `restoreNormal` with all four succeeding calls them in order: currents, stall guard, tcoolthrs, spread-cycle on. It returns true and clears the saved flag.
-4. Spread-cycle fails on every attempt. The first three succeed. `restoreNormal` returns false, the saved flag stays set, and a second call tries all four again.
-5. Calling restore when nothing was saved returns false and issues no BSP call.
+3. The first nine `set_currents` calls fail, the tenth stores the scale. The retry returns true. Call count is 10. An eleventh is not issued.
+4. `restoreNormal` with all four succeeding calls them in order: currents, stall guard, tcoolthrs, spread-cycle on. It returns true and clears the saved flag.
+5. Spread-cycle fails on every attempt. The first three succeed. `restoreNormal` returns false, the saved flag stays set, and a second call tries all four again.
+6. Calling restore when nothing was saved returns false and issues no BSP call.
+7. `startSearch` order is spread-cycle off, currents, stall guard, `TCOOLTHRS = 0xFFFFF`. A failure at each step faults with `mode`, `current`, `sgthrs`, or `tcoolthrs` and does not call the later operations.
 
-`startSearch` and the stop/fault/cancel paths call these lib functions. A
-failed stall-guard or tcoolthrs retry still faults the search. A failed
-restore still waits until `kRestoreGiveUpMs` and then faults without spinning.
+`startSearch` and the stop, fault, and cancel paths call these lib functions.
+A failed restore still waits until `kRestoreGiveUpMs` (5000 ms) and then
+faults without spinning. Outputs stay enabled during that wait.
 
 ### R4. One copy of the register formulas
 
@@ -144,6 +150,137 @@ exist so the 30–40 mm calibration window stays clear of the stop.
 over that window. The window is gone. SG is sampled for the whole search.
 Rewrite those comments. Keep the c30/c80 note next to `kBucketMs`. Do not
 put 78 mm/s into a new comment.
+
+### R8. Bit-bang read errors, as host tests
+
+Independent of R1–R7. The homing stub stays a register file. It keeps
+`fail_read_every` and `corrupt_next_read`, and it still does not call
+`tmc_uart_bits`. A dropped write stays the rare test in §0.4. R8 does not
+edit `bb_tx_read`, `kSamplesPerBit`, `s_sample_cycles`, or `CaptureTracker`,
+and it does not build a timed TMC2209 behind `reg_read`. The wire engine
+stays §7. Each step is one new host test. Do not flash.
+
+The read errors belong to a test-local painter of 8N1 samples. That painter
+is the timing model. It is not a second chip and not a BSP operation.
+
+#### What is already measured
+
+The bench logs count misses. They do not say which miss.
+
+`readTransact` counts one `read_failures` when three attempts all fail. A
+failure is `decode_reply` returning false, a frame whose register byte is
+not the requested one, or a DIAG abort. One counter covers all three.
+`bbprobe` can print `crc BAD`. No file under `doc/bench/tmc2209/` contains
+that string.
+
+| Record | What it actually is |
+|--------|---------------------|
+| `2026-11-10-M0-uart-02` | 133 cycles/sample, 250 kBaud, 4 samples/bit: 1.18 attempts per read. 100 cycles/sample is 4 samples/bit at 332.5 kBaud and 17 % of reads fail. 80 cycles/sample slips the grid. |
+| `2026-11-10-M0-uart-06` | At 90 cycles the probe buffer is 512 zeros and `no reply`. At 80 cycles the capture is 15 µs long and the CRC still matches. |
+| `2026-11-10-M0-uart-08`, `-09` | Failed probes are zeros and `no reply`. |
+| `2026-11-10-M0-valid-01` | Last line `rd_ok=18170 rd_att=27421 rd_fail=1931`. |
+| `2026-11-10-M0-SC-300-16-04` | `rd_ok=88952 rd_att=112164 rd_fail=3578`. |
+| Whitepaper, `CHOPCONF` ~7 of 8 | A rate. No failed capture is filed with it. |
+
+Do not read a CRC rate, a silence rate, or a wrong-register rate out of
+these counters. The tests below build the capture they classify.
+
+#### The vote, as a concept
+
+The image samples at 1 µs, 4 samples per bit, 250 kBaud. A 1 µs sample at
+500 kBaud is 2 samples per bit. That rate is an integer on both clocks and
+uses the same 133-cycle sample budget as today. It has not been run. Two
+samples cannot vote.
+
+Three samples at the centres of a 3× grid fall near 16 %, 50 %, and 86 % of
+the bit. Those percentages are the picture. They are not constants in the
+first test.
+
+| Three levels | Class |
+|--------------|-------|
+| 16 % equals 50 %, and 86 % differs | Slow. The late sample has entered the next bit. |
+| 16 % differs, and 50 % equals 86 % | Fast. The early sample is still in the previous bit. |
+| All three equal | That level is the bit. |
+| The centre differs from both ends | A glitch. Not a bit and not a timing class. |
+
+The other picture leaves the wait alone. Five even samples, one fixed rate,
+majority of the five. Nothing in the sample loop retimes the next deadline.
+
+The reply does not have to sit on the request's bit grid. The TMC answers
+at about 0.95–0.98 of the request bit, and that ratio holds for the whole
+frame. Apply it once, as a constant. The vote takes the residual. This is
+the normal reply, not a fault.
+
+The small form of the vote is a shift register fed at that fixed rate. A
+run of 3, 4, or 5 equal samples is one UART bit. A run of 3 is the fast
+case, a run of 5 the slow case. That is the host stand-in for
+`CaptureTracker`. Deleting `CaptureTracker` is not this item.
+
+#### Which rates are integers
+
+`f_cpu` is 133 MHz. The TMC clock is 12 MHz. The datasheet cap is
+`fCLK/16` = 750 kBaud, and it recommends up to about 500 kBaud on the
+internal clock. The capture loop's measured floor is about 85 cycles per
+sample; at 80 cycles the grid slips (`uart-02`, and the +15 µs line in
+`uart-06`).
+
+| Baud | Samples | Sample | Cycles/sample | TMC clocks/bit | Note |
+|-----:|--------:|-------:|--------------:|---------------:|------|
+| 250 k | 4 | 1.00 µs | 133 | 48 | The image. 1.18 attempts/read. |
+| 200 k | 5 | 1.00 µs | 133 | 60 | Integer. Five even samples on today's sample budget. |
+| 333.333 k | 3 | 1.00 µs | 133 | 36 | Integer. Three centres. This is not the 100-cycle 4× point that failed 17 %. |
+| 500 k | 2 | 1.00 µs | 133 | 24 | Integer. The 1 µs / 500 k case. Untested. No three-point vote. |
+| 500 k | 3 | 0.667 µs | 88.67 | 24 only at exactly 500 k | 266 cycles/bit is not divisible by 3. Sits on the 85-cycle floor. |
+| 500 k | 5 | 0.400 µs | 53.2 | 24 only at exactly 500 k | Below the slip. |
+
+0.667 µs is not a deadline for this loop. The two votes that land on an
+integer grid are 333.333 kBaud at 3 × 1 µs, and 200 kBaud at 5 × 1 µs. R8
+does not switch the firmware to either.
+
+#### `CaptureTracker` is built too late
+
+`bb_tx_read` masks interrupts, transmits, releases GPIO9, and only then
+constructs `tmc_uart_bits::CaptureTracker`. `feed()` is the large method
+in `tmc_uart_bits.h`. Two suspects, neither proved:
+
+1. The object is born after the pad is an input. `prev_` starts true, so
+   the tracker invents an idle-high it never saw. Sample 0 already low,
+   from the board pull-down, is taken as the start bit.
+2. If the compiler leaves `feed()` in flash, the first call while
+   interrupts are masked is an XIP fetch. The whitepaper already records
+   that class of slip for a bit-bang that ran from flash.
+
+Moving the constructor would edit the wire engine. Do not. The shift
+register in step 3 is the test of the simpler reader. A later item can
+place that function in the RAM loop after these tests are green.
+
+#### Steps
+
+1. **Three levels.** One pure function. `1,1,0` is slow. `0,1,1` is fast.
+   `1,1,1` and `0,0,0` are that bit. `1,0,1` and `0,1,0` are neither.
+   No 16, 50, or 86 in the source. The table above is why there are three
+   inputs.
+
+2. **Five levels, fixed rate.** Three or more of one level are the bit.
+   A split that has no majority is not a bit. Paint a reply at 5
+   samples/bit, scale the bit by 0.96, and take the majority of each five.
+   The bytes come back unchanged. The 0.96 is the normal reply ratio.
+
+3. **Run-length shifter.** One sample in, one bit out when the current run
+   reaches 3, 4, or 5. A run of 6 is a fault for this test: the drift has
+   left the window, and the shifter does not emit two bits from it. Feed a
+   painted `05 FF …` frame whose bits alternate runs of 4 and 5. The bytes
+   come back. `CaptureTracker` stays.
+
+4. **Paint the miss.** The painter writes 8N1 into a sample buffer. Four
+   assertions:
+   - 4 samples/bit, samples on the bit centres: `decode_reply` returns the painted bytes.
+   - Start edge removed, buffer otherwise idle-low: `decode_reply` is false. This is the all-zero probe.
+   - One sample inside the CRC byte flipped: `decode_reply` is false, and it does not return a different value.
+   - The same frame shifted by one sample: false, or the same bytes. A CRC match on any other bytes fails the test. That result is a decoder bug. Do not widen the period search to hide it.
+
+5. **Stop.** Baud, `bb_tx_read`, and the stub are unchanged. The coverage
+   script is unchanged. R1–R7 remain the gate.
 
 ## 0. Facts the code must keep
 
@@ -672,7 +809,7 @@ is the bar.
 3. Add the SG ring and `sgthrs_decision` plus the tests in §5. No firmware change yet.
 4. Move the homing phase, the guard, and the bootloader order onto the BSP. Delete the five DIAG pin reads in §0.3. `hw_untested` holds the current bit-bang, now polling the latch only. The guard and the bootloader step landed. The homing phase did not: that is R1. The DIAG pin reads are gone.
 5. Add `tests/fly_coverage.sh` and `doc/host_test_coverage.md`. Close every miss on the gated files, or record a line-level justification that survives review. The script exists and does not yet fail closed: that is R5.
-6. Stop only when R1–R7 are done. The evidence is the script’s exit code and `build/fly_coverage.txt`.
+6. Stop only when R1–R7 are done. The evidence is the script’s exit code and `build/fly_coverage.txt`. R8 is not one of these steps. It can land before them. It does not turn the gate green.
 
 ## 10. Review failures
 
@@ -706,6 +843,7 @@ A review rejects the change when any of these are true:
 - A board was flashed
 - The ring comment or a test uses 78 mm/s or a 125.7 mm circumference
 - A PWM UART, or a UART transmitter on GPIO9, was added
+- R8 changed the baud, edited `bb_tx_read`, or taught the stub to paint samples
 
 ## 11. Not this change
 
