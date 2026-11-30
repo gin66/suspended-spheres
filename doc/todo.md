@@ -14,7 +14,9 @@ Do R1–R7 in order. R8 does not wait on them and can land first. Each item
 ends with `./build/motion_core_tests` exiting 0. After item 5,
 `tests/fly_coverage.sh` must exit 0 as well. Do not flash.
 
-- [ ] **R1. Homing phase moves into `homing_core`**
+A heading is a section. A `- [ ]` line is an item. A section is not an item.
+
+### R1. Homing phase moves into `homing_core`
 
 `rp2040/src/hw_untested/homing.cpp` still owns `Phase` and `poll` (PreDown,
 Search, RaiseWait, StopWait, Backoff, FaultWait, CancelWait). `startSearch`
@@ -34,7 +36,7 @@ stop saying the phase decisions already live in `homing_core`.
 - [ ] Travel, timeout, and no-progress faults do not start a backoff.
 - [ ] Backoff runs only after restore succeeds.
 
-- [ ] **R2. A stale DIAG edge must not accept after an `SGTHRS` write**
+### R2. A stale DIAG edge must not accept after an `SGTHRS` write
 
 `pollSearch` calls `diag_take` before the roll. On a successful
 `SGTHRS` write it then `diag_clear`. The clear does not undo the bool already
@@ -47,7 +49,7 @@ edge that arrives during the following `sg_read` is still `DiagAbort`.
 
 - [ ] Host test: the latch is set, a bucket roll writes a new `SGTHRS`, and `evaluate` does not Accept on that poll.
 
-- [ ] **R3. TMC2209 stub on the BSP, and the retry helpers become tested**
+### R3. TMC2209 stub on the BSP, and the retry helpers become tested
 
 `setStallGuardRetry`, `setTcoolthrsRetry`, `setCurrentsRetry`,
 `setSpreadCycleRetry`, and `restoreNormal` live in
@@ -92,7 +94,9 @@ call the BSP operations above, not `tmc2209::`. Tests:
 A failed restore still waits until `kRestoreGiveUpMs` (5000 ms) and then
 faults without spinning. Outputs stay enabled during that wait.
 
-- [ ] **R4. One copy of the register formulas**
+### R4. One copy of the register formulas
+
+- [ ] Delete the local formulas. The chip is programmed with `tmc_regs`.
 
 `rp2040/src/hw_untested/tmc2209.cpp` still has its own `csFor`,
 `currentScale`, `iholdFor`, `chopconfValue`, `mresFor`, `initGconfValue`,
@@ -105,7 +109,9 @@ Delete the local formulas. `setCurrents`, `setMicrosteps`, `configureDriver`,
 call `tmc_regs` as well. After this, a change to the tested formula is the
 value that is written.
 
-- [ ] **R5. The coverage gate fails closed**
+### R5. The coverage gate fails closed
+
+- [ ] The script exits non-zero when a required file is missing or under 100.0. There is no advisory list.
 
 `tests/fly_coverage.sh` treats `motion_core.cpp`, `tmc_uart_bits.cpp`, and
 the three `show_core` units as advisory, and a required file with no
@@ -123,16 +129,19 @@ is not a reason. `hw_untested` stays off the gate. `sine.cpp` and
 Run the script. Commit nothing. Leave `build/fly_coverage.txt` as the
 evidence of the run; do not hand-write the percentages into the doc.
 
-- [ ] **R6. DIAG abort checks the rising edge only**
+### R6. DIAG abort checks the rising edge only
+
+- [ ] `diagWatchTripped` masks `GPIO_IRQ_EDGE_RISE` only, and the level sentence is deleted.
 
 `diagWatchTripped` treats any bit in `gpio_get_irq_event_mask` as a stall.
 `pollDiagLatched` accepts only `GPIO_IRQ_EDGE_RISE`. The comment above the
 watch still says a pin level aborts the datagram. Only the rise event is
-enabled today, so a steady high pin does not abort. Mask
-`GPIO_IRQ_EDGE_RISE` in `diagWatchTripped` the same way, and delete the
-level sentence.
+enabled today, so a steady high pin does not abort. The one call is after
+the stop bit, not on every UART sample. That call site is an R8 item.
 
-- [ ] **R7. Comments that still describe the calibration window**
+### R7. Comments that still describe the calibration window
+
+- [ ] Rewrite the calibration-window comments in `homing.h` and `homing_core.h`.
 
 `homing.h` still says the 50 mm pre-down and the 40 mm DIAG-free distance
 exist so the 30–40 mm calibration window stays clear of the stop.
@@ -141,14 +150,15 @@ over that window. The window is gone. SG is sampled for the whole search.
 Rewrite those comments. Keep the c30/c80 note next to `kBucketMs`. Do not
 put 78 mm/s into a new comment.
 
-- [ ] **R8. Bit-bang read errors, as host tests**
+### R8. Bit-bang read errors, as host tests
 
 Independent of R1–R7. The homing stub stays a register file. It keeps
 `fail_read_every` and `corrupt_next_read`, and it still does not call
 `tmc_uart_bits`. A dropped write stays the rare test in §0.4. R8 does not
-edit `bb_tx_read`, `kSamplesPerBit`, `s_sample_cycles`, or `CaptureTracker`,
-and it does not build a timed TMC2209 behind `reg_read`. The wire engine
-stays §7. Each step is one new host test. Do not flash.
+change `kSamplesPerBit`, `s_sample_cycles`, or `CaptureTracker`, and it
+does not build a timed TMC2209 behind `reg_read`. Two firmware edits are
+items below: `wait_until_cycles16`, and one DIAG sample after the stop
+bit. Each host step is one new test. Do not flash.
 
 The read errors belong to a test-local painter of 8N1 samples. That painter
 is the timing model. It is not a second chip and not a BSP operation.
@@ -203,8 +213,23 @@ the normal reply, not a fault.
 
 The small form of the vote is a shift register fed at that fixed rate. A
 run of 3, 4, or 5 equal samples is one UART bit. A run of 3 is the fast
-case, a run of 5 the slow case. That is the host stand-in for
-`CaptureTracker`. Deleting `CaptureTracker` is not this item.
+case, a run of 5 the slow case. Deleting `CaptureTracker` is not this item.
+
+#### 8N1, one byte at a time
+
+The reply is 8N1: a low start bit, eight data bits, no parity, a high stop
+bit. The reader takes one byte, then waits. It does not keep a bit count
+across the gap before the next byte.
+
+1. Wait until the line falls. That edge is the start bit. Idle high before it is not a bit.
+2. From that edge, take `9 * samples_per_bit` samples at the fixed rate. That window is the start bit and the eight data bits. The first group must vote low.
+3. Take one more sample. That sample is the stop bit, and it must be high. It is one sample, not another group. The rest of the stop bit is free.
+4. Sample DIAG once in that free time. Not on every UART sample. The rise-only mask is R6.
+5. Vote the eight data groups in the same free time. Then wait for the next falling edge.
+
+The next byte does not have to start on the next bit time. A pause between bytes is idle high, and the same wait absorbs it. The datasheet resets a frame when more than 63 bit times pass between start bits, so a short pause is legal. Drift stops at the byte. It does not walk on into the next one.
+
+`samples_per_bit` is 3, 4, or 5 on the integer grids above. The vote inside one group is the three-level or five-level vote. The run-length shifter stays its own test. This byte loop is the reader that resyncs.
 
 #### Which rates are integers
 
@@ -240,22 +265,42 @@ in `tmc_uart_bits.h`. Two suspects, neither proved:
    interrupts are masked is an XIP fetch. The whitepaper already records
    that class of slip for a bit-bang that ran from flash.
 
-Moving the constructor would edit the wire engine. Do not. The shift
-register in step 3 is the test of the simpler reader. A later item can
-place that function in the RAM loop after these tests are green.
+Moving the constructor would edit the wire engine. Do not. The 8N1 byte
+loop is the test of the simpler reader. A later item can place that
+function in the RAM loop after these tests are green.
 
 #### Steps
 
-- [ ] **Three levels.** One pure function. `1,1,0` is slow. `0,1,1` is fast. `1,1,1` and `0,0,0` are that bit. `1,0,1` and `0,1,0` are neither. No 16, 50, or 86 in the source. The table above is why there are three inputs.
-- [ ] **Five levels, fixed rate.** Three or more of one level are the bit. A split that has no majority is not a bit. Paint a reply at 5 samples/bit, scale the bit by 0.96, and take the majority of each five. The bytes come back unchanged. The 0.96 is the normal reply ratio.
-- [ ] **Run-length shifter.** One sample in, one bit out when the current run reaches 3, 4, or 5. A run of 6 is a fault for this test: the drift has left the window, and the shifter does not emit two bits from it. Feed a painted `05 FF …` frame whose bits alternate runs of 4 and 5. The bytes come back. `CaptureTracker` stays.
-- [ ] **Paint the miss.** The painter writes 8N1 into a sample buffer.
-  - [ ] 4 samples/bit, samples on the bit centres: `decode_reply` returns the painted bytes.
-  - [ ] Start edge removed, buffer otherwise idle-low: `decode_reply` is false. This is the all-zero probe.
-  - [ ] One sample inside the CRC byte flipped: `decode_reply` is false, and it does not return a different value.
-  - [ ] The same frame shifted by one sample: false, or the same bytes. A CRC match on any other bytes fails the test. That result is a decoder bug. Do not widen the period search to hide it.
+- [ ] Three levels. One pure function. `1,1,0` is slow. `0,1,1` is fast. `1,1,1` and `0,0,0` are that bit. `1,0,1` and `0,1,0` are neither. No 16, 50, or 86 in the source. The table above is why there are three inputs.
+- [ ] Five levels, fixed rate. Three or more of one level are the bit. A split that has no majority is not a bit. Paint a reply at 5 samples/bit, scale the bit by 0.96, and take the majority of each five. The bytes come back unchanged. The 0.96 is the normal reply ratio.
+- [ ] Run-length shifter. One sample in, one bit out when the current run reaches 3, 4, or 5. A run of 6 is a fault for this test: the drift has left the window, and the shifter does not emit two bits from it. Feed a painted `05 FF …` frame whose bits alternate runs of 4 and 5. The bytes come back. `CaptureTracker` stays.
 
-Baud, `bb_tx_read`, and the stub stay unchanged. The coverage script stays unchanged. R1–R7 remain the gate.
+#### One byte, then wait
+
+A pure function. `samples_per_bit` is an argument. From the start edge it takes `9 * samples_per_bit` samples, then one stop sample. DIAG is one observation after that stop sample, not one observation per UART sample.
+
+- [ ] A painted 8N1 byte with no gap returns that byte. The first group votes low. The stop sample is high.
+- [ ] Eight reply bytes with an idle-high gap of several bit times between them return the same bytes. The gap is not shifted in. The gap stays under 63 bit times.
+- [ ] A low stop sample rejects that byte. The following byte, after a new start edge, is still returned.
+- [ ] A line that never falls returns no byte.
+- [ ] DIAG is sampled once after the stop sample. A latch set during the data groups is still unseen until that one sample. A latch set after it waits for the next byte's stop sample.
+
+#### Paint the miss
+
+The painter writes 8N1 into a sample buffer.
+
+- [ ] 4 samples/bit, samples on the bit centres: `decode_reply` returns the painted bytes.
+- [ ] Start edge removed, buffer otherwise idle-low: `decode_reply` is false. This is the all-zero probe.
+- [ ] One sample inside the CRC byte flipped: `decode_reply` is false, and it does not return a different value.
+- [ ] The same frame shifted by one sample: false, or the same bytes. A CRC match on any other bytes fails the test. That result is a decoder bug. Do not widen the period search to hide it.
+
+#### `wait_until_cycles16`
+
+`wait_until_cycles16` spins while `(int16_t)(cycles_now16() - target) < 0`. A deadline that has already passed makes the condition false, so the function returns and records nothing. The sample loop then keeps going on a grid it has already missed.
+
+- [ ] Check the signed difference before the loop. When it is `< 0` the deadline is still ahead: enter the while. Otherwise set one global late flag and return. Do not spin. A host test of the comparison covers a deadline ahead, a deadline already passed, and a wrap of the 16-bit count. The firmware edit is this function only.
+
+The baud and the stub stay unchanged. The coverage script stays unchanged. R1–R7 remain the gate.
 
 ## 0. Facts the code must keep
 
