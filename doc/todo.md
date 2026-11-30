@@ -232,15 +232,19 @@ Done in this change:
 
 Remaining:
 
-- [ ] `lib/can_core`; `can_node.cpp` keeps the can2040/PIO/IRQ binding.
+- [x] `lib/can_core`; `can_node.cpp` keeps the can2040/PIO/IRQ binding.
 - [ ] `fly_node` / `lib/fly_loop`; `main.cpp` keeps `setup`/`loop` only.
-- [ ] `bench_core` command gating; `bench_console.cpp` keeps the effects.
-- [ ] `stepper_axes` `timedChunk` retry over a BSP op.
-- [ ] `homing_core` absorbs `beginAxis` config derivation and the
-      SGTHRS write application.
+      Status/health, heartbeat and the stop plan are moved; the frame
+      dispatch, jog/move-to plans and TMC retry wiring remain in `main.cpp`.
+- [x] `bench_core` command gating; `bench_console.cpp` keeps the effects.
+- [x] `stepper_axes` `timedChunk` retry over a BSP op.
+- [x] `homing_core` absorbs the `beginAxis` config derivation.
+- [ ] `homing_core` absorbs the `serviceSearchSg` SGTHRS write application
+      (the `tmc_regs::write_verified` + DIAG clear still run in `homing.cpp`).
 - [ ] Close the pre-existing `motion_core.cpp`, `show_hbp.cpp`,
       `show_node.cpp` and `tmc_wire.cpp` gate misses; add `tmc_wire.cpp`
-      to the required list.
+      to the required list. Add `tmc2209.cpp` to the same exception work:
+      it is 100 % lines but 98.16 % branches.
 
 ### R10. Residual generic code in `hw_untested` (source audit)
 
