@@ -8,24 +8,13 @@ The panel (`esp32gui/`), the web viewer, `lib/panel_core`, `lib/net_core`,
 `lib/fleet_core`, `lib/pattern_core`, `lib/release_core`, `tools/`, and `wasm/`
 are other programs. Leave them untouched.
 
-## Status
-
-Not done. The first pass landed the SG ring, `write_verified`, `write_gconf`,
-the register-file stub, `guard_on_diag`, and `bootloader_step`. The host suite
-passes. The coverage gate is not green for the Fly image, and the code that
-starts motion, writes `SGTHRS` at the start of a search, and restores the
-driver afterwards is still in `hw_untested`. Sections 0–8 are the contract.
-Section "Remaining work" is what is left. R8 is specified and not started:
-host tests of how a bit-bang read fails. It is not part of the coverage gate.
-Do not treat a passing `motion_core_tests` as the end of this file.
-
 ## Remaining work
 
 Do R1–R7 in order. R8 does not wait on them and can land first. Each item
 ends with `./build/motion_core_tests` exiting 0. After item 5,
 `tests/fly_coverage.sh` must exit 0 as well. Do not flash.
 
-### R1. Homing phase moves into `homing_core`
+- [ ] **R1. Homing phase moves into `homing_core`**
 
 `rp2040/src/hw_untested/homing.cpp` still owns `Phase` and `poll` (PreDown,
 Search, RaiseWait, StopWait, Backoff, FaultWait, CancelWait). `startSearch`
@@ -39,12 +28,13 @@ drive. `hw_untested/homing.cpp` only applies those results through the BSP:
 start, stop, abort, set position, enable. `doc/host_test_coverage.md` must
 stop saying the phase decisions already live in `homing_core`.
 
-Tests, at least: pre-down then search; accept aborts and zeroes once;
-RaiseCurrent stops, raises current, resets the ring, and starts one more
-search; travel, timeout, and no-progress faults do not start a backoff;
-backoff runs only after restore succeeds.
+- [ ] Pre-down, then search.
+- [ ] Accept aborts the axis and zeroes the position once.
+- [ ] RaiseCurrent stops, raises current, resets the ring, and starts one more search.
+- [ ] Travel, timeout, and no-progress faults do not start a backoff.
+- [ ] Backoff runs only after restore succeeds.
 
-### R2. A stale DIAG edge must not accept after an `SGTHRS` write
+- [ ] **R2. A stale DIAG edge must not accept after an `SGTHRS` write**
 
 `pollSearch` calls `diag_take` before the roll. On a successful
 `SGTHRS` write it then `diag_clear`. The clear does not undo the bool already
@@ -53,11 +43,11 @@ latched under the old threshold.
 
 Sample the latch after the roll, the decision, and the write. On a successful
 write, clear the latch and do not pass the pre-write edge to `evaluate`. An
-edge that arrives during the following `sg_read` is still `DiagAbort`. Add a
-host test that sets the latch, rolls a bucket that writes a new `SGTHRS`, and
-asserts `evaluate` does not Accept on that poll.
+edge that arrives during the following `sg_read` is still `DiagAbort`.
 
-### R3. TMC2209 stub on the BSP, and the retry helpers become tested
+- [ ] Host test: the latch is set, a bucket roll writes a new `SGTHRS`, and `evaluate` does not Accept on that poll.
+
+- [ ] **R3. TMC2209 stub on the BSP, and the retry helpers become tested**
 
 `setStallGuardRetry`, `setTcoolthrsRetry`, `setCurrentsRetry`,
 `setSpreadCycleRetry`, and `restoreNormal` live in
@@ -90,19 +80,19 @@ pin-level setter and no call into `tmc_uart_bits`.
 Move the four retry loops and `restoreNormal` into `lib/homing_core`. They
 call the BSP operations above, not `tmc2209::`. Tests:
 
-1. First two `set_stall_guard` calls fail, the third stores `sgthrs`. The retry returns true. Call count is 3.
-2. All three `set_tcoolthrs` calls fail. The retry returns false. The shadow is unchanged. `0xFFFFF` is the value the search writes; a test uses that value.
-3. The first nine `set_currents` calls fail, the tenth stores the scale. The retry returns true. Call count is 10. An eleventh is not issued.
-4. `restoreNormal` with all four succeeding calls them in order: currents, stall guard, tcoolthrs, spread-cycle on. It returns true and clears the saved flag.
-5. Spread-cycle fails on every attempt. The first three succeed. `restoreNormal` returns false, the saved flag stays set, and a second call tries all four again.
-6. Calling restore when nothing was saved returns false and issues no BSP call.
-7. `startSearch` order is spread-cycle off, currents, stall guard, `TCOOLTHRS = 0xFFFFF`. A failure at each step faults with `mode`, `current`, `sgthrs`, or `tcoolthrs` and does not call the later operations.
+- [ ] First two `set_stall_guard` calls fail, the third stores `sgthrs`. The retry returns true. Call count is 3.
+- [ ] All three `set_tcoolthrs` calls fail. The retry returns false. The shadow is unchanged. `0xFFFFF` is the value the search writes; a test uses that value.
+- [ ] The first nine `set_currents` calls fail, the tenth stores the scale. The retry returns true. Call count is 10. An eleventh is not issued.
+- [ ] `restoreNormal` with all four succeeding calls them in order: currents, stall guard, tcoolthrs, spread-cycle on. It returns true and clears the saved flag.
+- [ ] Spread-cycle fails on every attempt. The first three succeed. `restoreNormal` returns false, the saved flag stays set, and a second call tries all four again.
+- [ ] Calling restore when nothing was saved returns false and issues no BSP call.
+- [ ] `startSearch` order is spread-cycle off, currents, stall guard, `TCOOLTHRS = 0xFFFFF`. A failure at each step faults with `mode`, `current`, `sgthrs`, or `tcoolthrs` and does not call the later operations.
 
 `startSearch` and the stop, fault, and cancel paths call these lib functions.
 A failed restore still waits until `kRestoreGiveUpMs` (5000 ms) and then
 faults without spinning. Outputs stay enabled during that wait.
 
-### R4. One copy of the register formulas
+- [ ] **R4. One copy of the register formulas**
 
 `rp2040/src/hw_untested/tmc2209.cpp` still has its own `csFor`,
 `currentScale`, `iholdFor`, `chopconfValue`, `mresFor`, `initGconfValue`,
@@ -115,7 +105,7 @@ Delete the local formulas. `setCurrents`, `setMicrosteps`, `configureDriver`,
 call `tmc_regs` as well. After this, a change to the tested formula is the
 value that is written.
 
-### R5. The coverage gate fails closed
+- [ ] **R5. The coverage gate fails closed**
 
 `tests/fly_coverage.sh` treats `motion_core.cpp`, `tmc_uart_bits.cpp`, and
 the three `show_core` units as advisory, and a required file with no
@@ -133,7 +123,7 @@ is not a reason. `hw_untested` stays off the gate. `sine.cpp` and
 Run the script. Commit nothing. Leave `build/fly_coverage.txt` as the
 evidence of the run; do not hand-write the percentages into the doc.
 
-### R6. DIAG abort checks the rising edge only
+- [ ] **R6. DIAG abort checks the rising edge only**
 
 `diagWatchTripped` treats any bit in `gpio_get_irq_event_mask` as a stall.
 `pollDiagLatched` accepts only `GPIO_IRQ_EDGE_RISE`. The comment above the
@@ -142,7 +132,7 @@ enabled today, so a steady high pin does not abort. Mask
 `GPIO_IRQ_EDGE_RISE` in `diagWatchTripped` the same way, and delete the
 level sentence.
 
-### R7. Comments that still describe the calibration window
+- [ ] **R7. Comments that still describe the calibration window**
 
 `homing.h` still says the 50 mm pre-down and the 40 mm DIAG-free distance
 exist so the 30–40 mm calibration window stays clear of the stop.
@@ -151,7 +141,7 @@ over that window. The window is gone. SG is sampled for the whole search.
 Rewrite those comments. Keep the c30/c80 note next to `kBucketMs`. Do not
 put 78 mm/s into a new comment.
 
-### R8. Bit-bang read errors, as host tests
+- [ ] **R8. Bit-bang read errors, as host tests**
 
 Independent of R1–R7. The homing stub stays a register file. It keeps
 `fail_read_every` and `corrupt_next_read`, and it still does not call
@@ -256,31 +246,16 @@ place that function in the RAM loop after these tests are green.
 
 #### Steps
 
-1. **Three levels.** One pure function. `1,1,0` is slow. `0,1,1` is fast.
-   `1,1,1` and `0,0,0` are that bit. `1,0,1` and `0,1,0` are neither.
-   No 16, 50, or 86 in the source. The table above is why there are three
-   inputs.
+- [ ] **Three levels.** One pure function. `1,1,0` is slow. `0,1,1` is fast. `1,1,1` and `0,0,0` are that bit. `1,0,1` and `0,1,0` are neither. No 16, 50, or 86 in the source. The table above is why there are three inputs.
+- [ ] **Five levels, fixed rate.** Three or more of one level are the bit. A split that has no majority is not a bit. Paint a reply at 5 samples/bit, scale the bit by 0.96, and take the majority of each five. The bytes come back unchanged. The 0.96 is the normal reply ratio.
+- [ ] **Run-length shifter.** One sample in, one bit out when the current run reaches 3, 4, or 5. A run of 6 is a fault for this test: the drift has left the window, and the shifter does not emit two bits from it. Feed a painted `05 FF …` frame whose bits alternate runs of 4 and 5. The bytes come back. `CaptureTracker` stays.
+- [ ] **Paint the miss.** The painter writes 8N1 into a sample buffer.
+  - [ ] 4 samples/bit, samples on the bit centres: `decode_reply` returns the painted bytes.
+  - [ ] Start edge removed, buffer otherwise idle-low: `decode_reply` is false. This is the all-zero probe.
+  - [ ] One sample inside the CRC byte flipped: `decode_reply` is false, and it does not return a different value.
+  - [ ] The same frame shifted by one sample: false, or the same bytes. A CRC match on any other bytes fails the test. That result is a decoder bug. Do not widen the period search to hide it.
 
-2. **Five levels, fixed rate.** Three or more of one level are the bit.
-   A split that has no majority is not a bit. Paint a reply at 5
-   samples/bit, scale the bit by 0.96, and take the majority of each five.
-   The bytes come back unchanged. The 0.96 is the normal reply ratio.
-
-3. **Run-length shifter.** One sample in, one bit out when the current run
-   reaches 3, 4, or 5. A run of 6 is a fault for this test: the drift has
-   left the window, and the shifter does not emit two bits from it. Feed a
-   painted `05 FF …` frame whose bits alternate runs of 4 and 5. The bytes
-   come back. `CaptureTracker` stays.
-
-4. **Paint the miss.** The painter writes 8N1 into a sample buffer. Four
-   assertions:
-   - 4 samples/bit, samples on the bit centres: `decode_reply` returns the painted bytes.
-   - Start edge removed, buffer otherwise idle-low: `decode_reply` is false. This is the all-zero probe.
-   - One sample inside the CRC byte flipped: `decode_reply` is false, and it does not return a different value.
-   - The same frame shifted by one sample: false, or the same bytes. A CRC match on any other bytes fails the test. That result is a decoder bug. Do not widen the period search to hide it.
-
-5. **Stop.** Baud, `bb_tx_read`, and the stub are unchanged. The coverage
-   script is unchanged. R1–R7 remain the gate.
+Baud, `bb_tx_read`, and the stub stay unchanged. The coverage script stays unchanged. R1–R7 remain the gate.
 
 ## 0. Facts the code must keep
 
@@ -315,12 +290,12 @@ A 10 ms bucket does not smooth the 8 ms full-step ripple. The deadband in
 
 `10 × 100 = 1000`. One hundred buckets of 10 ms are one second.
 
-- `kBucketMs = 10`
-- `kRingBuckets = 100`
-- A static assert checks `kBucketMs * kRingBuckets == 1000`
-- The open bucket collects samples for 10 ms, stores one average, then advances
-- The threshold reads the completed bucket that is 1 s old
-- The open bucket and the newest completed buckets are not the threshold
+- [x] `kBucketMs = 10`
+- [x] `kRingBuckets = 100`
+- [x] A static assert checks `kBucketMs * kRingBuckets == 1000`
+- [x] The open bucket collects samples for 10 ms, stores one average, then advances
+- [x] The threshold reads the completed bucket that is 1 s old
+- [x] The open bucket and the newest completed buckets are not the threshold
 
 ### 0.3 DIAG is the latched rising edge
 
@@ -333,15 +308,11 @@ firmware stores when it accepts that latch. `gpio_get` and `digitalRead` of a
 DIAG pin are forbidden in every file, including logs, the health frame, the
 bench `diag` command, and `printDriver`.
 
-Today these calls break that rule and must disappear:
-
-| File | What it does |
-|------|----------------|
-| `rp2040/src/tmc2209.cpp` `diagWatchTripped` | Aborts the UART read on a latched edge **or** on `gpio_get` high |
-| `rp2040/src/homing.cpp` `pollSearch` | ORs `digitalRead(diag)` into the accept decision |
-| `rp2040/src/main.cpp` `send_health` | Fills `diag_mask` from `digitalRead` |
-| `rp2040/src/bench_console.cpp` `command_diag` | Prints `digitalRead` |
-| `rp2040/src/tmc2209.cpp` `printDriver` | Prints `digitalRead` |
+- [x] `hw_untested/homing.cpp` `pollSearch` takes the latch. It does not `digitalRead` the DIAG pin.
+- [x] `hw_untested/main.cpp` `send_health` fills `diag_mask` from the sticky bit.
+- [x] `hw_untested/bench_console.cpp` `command_diag` prints the sticky bit.
+- [x] `hw_untested/tmc2209.cpp` `printDriver` prints the sticky bit.
+- [ ] `hw_untested/tmc2209.cpp` `diagWatchTripped` masks `GPIO_IRQ_EDGE_RISE` only. Any bit in the event mask still aborts, and the comment still says a pin level aborts. That is R6.
 
 `takeDiagEvents()` already takes the rising-edge latch and sets the sticky
 `diag_event` bit. Homing and the runtime endstop guard are the consumers.
@@ -362,28 +333,16 @@ is the uncommon one.
 
 Consequences, all tested:
 
-- A failed read is not `SG_RESULT = 0`, not a stall, and not a reason to write the register again
-- A read that fails does not enter the SG bucket
-- `SGTHRS` is not rewritten because its readback failed
-- The stub’s normal fault tests drop or corrupt reads. A dropped write is a separate, rare test. Do not make a 50 % write-failure rate the world the homing tests run in
+- [x] A failed read is not `SG_RESULT = 0`, not a stall, and not a reason to write the register again
+- [x] A read that fails does not enter the SG bucket
+- [x] `SGTHRS` is not rewritten because its readback failed
+- [x] The stub’s normal fault tests drop or corrupt reads. A dropped write is a separate, rare test. Do not make a 50 % write-failure rate the world the homing tests run in
 
-### 0.5 The tree does not compile
+### 0.5 `evaluate` is the 8-parameter function
 
-`lib/homing_core/include/homing_core.h` declares `evaluate` with 8 parameters.
-`lib/homing_core/src/homing_core.cpp` defines it with 10 (`sg`, `sg_valid`).
-Every caller (`tests/test_homing_core.cpp`, `tests/test_homing_repeatability.cpp`,
-`rp2040/src/homing.cpp`) uses the 8-parameter declaration. Building
-`homing_core.cpp` fails: the out-of-line definition matches no declaration.
-That is a compile error, not a link error.
-
-The 10-parameter body compares one older SG sample through `sgThreshold`.
-That is not the ring in §5. Delete those two parameters and that comparison.
-Do not “fix” the header by adding `sg` and `sg_valid`.
-
-`homing_core::step` occurs only as prose in
-`doc/motion_streaming_whitepaper.md` (the sentence that names the decision
-function). The function in code is `evaluate`. Change that one sentence to
-`evaluate`. There is nothing to rename in `.cpp` or `.h`.
+- [x] `homing_core.h` and `homing_core.cpp` declare and define `evaluate` with the same 8 parameters. Callers in `tests/test_homing_core.cpp`, `tests/test_homing_repeatability.cpp`, and `hw_untested/homing.cpp` use that declaration.
+- [x] `sg` and `sg_valid` are not parameters. `SgState`, `sgReset`, `sgPush`, `sgThreshold`, `State::sg`, and `Params::sg_ref_delay_steps` / `sg_factor_q8` are gone. Do not add `sg` or `sg_valid` to the header.
+- [x] The whitepaper names `evaluate`. It does not name `homing_core::step`.
 
 ### 0.6 Behaviour that already exists — do not write it again
 
@@ -395,13 +354,8 @@ function). The function in code is `evaluate`. Change that one sentence to
   Homing already selects StealthChop for the search and SpreadCycle afterwards.
 - `writeAddressRegVerified` tries 3 times. Each try reads `IFCNT`, writes,
   reads `IFCNT`, and succeeds only when the unsigned 8-bit delta is 1.
-- `applyConfig` in `homing_core` is unused by the firmware and by the tests.
-  Delete it, or make it call the one verify function in §4. Do not leave two
-  verify paths.
-- The moving SG read already aborts when DIAG trips (`stop_on_diag`,
-  `takeDiagAborted`). Keep that contract. Remove the pin-level half of it (§0.3).
-  Init and every read that is not the moving SG read pass `stop_on_diag = false`
-  and run to completion.
+- [x] `applyConfig` is deleted. `tmc_regs::write_verified` is the one verify path. Do not add a second one.
+- [x] The moving SG read aborts when DIAG trips (`stop_on_diag`). The pin-level half is gone (§0.3). Init and every read that is not the moving SG read pass `stop_on_diag = false` and run to completion.
 - Bootstrap `SGTHRS` is 90, from `homing.h`, until the ring has a 1 s sample
   and §5 writes a replacement. 90 stays as that initial value. It is not
   rewritten at the start of the search.
@@ -422,11 +376,11 @@ rp2040/src/hw_untested/           every remaining Fly source, absent from the ga
     main.cpp                      thin wiring only: construct the hardware BSP and call lib
 ```
 
-There is no `rp2040/src/app_tested/`. After this work, no `.cpp` under
-`rp2040/src/` sits outside `hw_untested/`. The thin `main` lives inside
-`hw_untested/` and is listed in `doc/host_test_coverage.md`. §2 is the rule
-that decides this. A branch that decides motion, current, a register value,
-or a phase stays in a lib.
+There is no `rp2040/src/app_tested/`.
+
+- [x] No `.cpp` under `rp2040/src/` sits outside `hw_untested/`. The thin `main` lives inside `hw_untested/` and is listed in `doc/host_test_coverage.md`.
+
+§2 is the rule that decides this. A branch that decides motion, current, a register value, or a phase stays in a lib.
 
 `tmc_uart_bits` stays the datagram codec (CRC, encode, sample decode). Do not
 add register formulas to it. Those formulas move to a new gated lib,
@@ -463,23 +417,21 @@ Add an operation only when a moved branch needs it. Do not copy
 
 ### Where each current file ends
 
-| Source | Destination |
-|--------|-------------|
-| `homing.cpp` phase, blanking, current escalation, travel cap, SG ring, accept | `lib/homing_core`. Already partly there (`evaluate`). Extend that, do not start a second state machine. |
-| `homing.cpp` `digitalRead`, `stepper_axes::*`, `tmc2209::*` | Calls through `fly_bsp`. |
-| `tmc2209.cpp` `mresFor`, current scale, `stallArmed`, `GCONF` mask and bit checks | `lib/tmc_regs`. Covered. |
-| `tmc2209.cpp` 3-attempt `IFCNT` loop and delta check | `lib/tmc_regs` `write_verified`. Covered. Calls `reg_write` / `reg_read`. |
-| `tmc2209.cpp` post-write `GCONF` readback, mask `0x1C7` | `tmc_regs::write_gconf`. Calls `write_verified`, then one `reg_read`. |
-| `tmc2209.cpp` SIO bit loop, systick, pad setup, IRQ-mask programming, one raw datagram | `hw_untested/fly_bsp_hw.cpp`. |
-| `main.cpp` `guard_endstop`, bootloader order | `lib/fly_safety` (`guard_on_diag`, `bootloader_step`). Covered. |
-| `main.cpp` `setup` / `loop` wiring | `hw_untested/main.cpp`. Listed in the coverage doc. |
-| `bench_console.cpp` line parse and the checks on the parsed fields | `lib/bench_core`. Covered. Returns a command struct. No `Serial`, no GPIO, no boot ROM. |
-| `bench_console.cpp` USB read, prints, `reset_usb_boot`, and the code that performs a parsed command | `hw_untested/bench_console.cpp`. |
-| `katapult_enter.cpp` “stop, wait until stopped, disable, then reset” | `lib/fly_safety` `bootloader_step`. The watchdog register write is `hw_untested`. |
-| `can_node.cpp`, `stepper_axes.cpp`, `status_led.cpp` | `hw_untested`. Frame encode/decode stays in `motion_core` / `show_core`. |
-| `sine.cpp`, `span_measure.cpp` | Deferred. Move the files under `hw_untested/` and list both in `doc/host_test_coverage.md` as deferred policy, not as pads. Do not create `lib/motion_plan`. Do not convert the sine `float` math to integer. Do not fold the span sequencer into `homing_core`. This change may edit them only so they still compile. |
-| `playback.cpp` | `hw_untested`. Show decisions already live in `show_core`. This file is the stepper and CAN binding. |
-| `board_pins.h` | Pin numbers. No functions, so it has no coverage line. It may be included from `hw_untested` only. |
+- [ ] `homing.cpp` phase, blanking, current escalation, travel cap, and accept move into `lib/homing_core`. `evaluate` and the SG ring are there. Do not start a second state machine. That is R1.
+- [ ] `homing.cpp` calls `stepper_axes` and `tmc2209` through `fly_bsp`. `digitalRead` of DIAG is gone. The retry helpers still call `tmc2209::`. That is R3.
+- [ ] `mresFor`, current scale, `stallArmed`, and the `GCONF` bit checks live only in `lib/tmc_regs`. The local copies in `tmc2209.cpp` are still what the chip is programmed with. That is R4.
+- [x] The 3-attempt `IFCNT` loop and delta check are `tmc_regs::write_verified`. `writeAddressRegVerified` calls it. It calls `reg_write` / `reg_read`.
+- [x] The post-write `GCONF` readback, mask `0x1C7`, is `tmc_regs::write_gconf`. It calls `write_verified`, then one `reg_read`.
+- [ ] The SIO bit loop, systick, pad setup, IRQ-mask programming, and one raw datagram stay in `hw_untested`. They are still in `tmc2209.cpp`, not in `fly_bsp_hw.cpp`.
+- [x] `guard_endstop` and the bootloader order are `lib/fly_safety` (`guard_on_diag`, `bootloader_step`). `hw_untested/main.cpp` calls them.
+- [x] `setup` / `loop` wiring is `hw_untested/main.cpp`, listed in the coverage doc.
+- [x] The bench line parse and the checks on the parsed fields are `lib/bench_core`. It returns a command struct. No `Serial`, no GPIO, no boot ROM.
+- [x] USB read, prints, `reset_usb_boot`, and the code that performs a parsed command are `hw_untested/bench_console.cpp`.
+- [x] “Stop, wait until stopped, disable, then reset” is `bootloader_step`. The watchdog register write is `hw_untested`.
+- [x] `can_node.cpp`, `stepper_axes.cpp`, and `status_led.cpp` are under `hw_untested`. Frame encode/decode stays in `motion_core` / `show_core`.
+- [x] `sine.cpp` and `span_measure.cpp` are under `hw_untested/` and listed in `doc/host_test_coverage.md` as deferred policy. Do not create `lib/motion_plan`. Do not convert the sine `float` math to integer. Do not fold the span sequencer into `homing_core`.
+- [x] `playback.cpp` is under `hw_untested`. Show decisions live in `show_core`. This file is the stepper and CAN binding.
+- [x] `board_pins.h` is pin numbers, with no functions and no coverage line. It is included from `hw_untested` only.
 
 `hw_untested/` is allowed to contain the wire engine, the register writes
 that touch the chip, the thin wiring, and the two deferred files
@@ -644,9 +596,9 @@ and does not advance" means only this not-yet-started state.
 
 The search poll orders the calls like this:
 
-1. `closed = sg_ring_roll(now_ms)`
-2. If `closed > 0` and `sg_ring_delayed` returns a value, call `sgthrs_decision` once. A roll that closes several buckets still makes one decision, against the delayed value after the roll.
-3. If this poll has an `SgRead::Ok` sample, `sg_ring_sample`.
+- [x] `closed = sg_ring_roll(now_ms)`
+- [x] If `closed > 0` and `sg_ring_delayed` returns a value, call `sgthrs_decision` once. A roll that closes several buckets still makes one decision, against the delayed value after the roll.
+- [x] If this poll has an `SgRead::Ok` sample, `sg_ring_sample`.
 
 `sg_ring_delayed` staying true across the polls inside one bucket is not a reason to decide again. A Write candidate therefore cannot fire on every pass. Test 2 depends on roll-before-sample: the sample at t = 10 is rolled into bucket 1, not averaged into bucket 0.
 
@@ -659,10 +611,10 @@ It does not return the open bucket.
 
 `sgthrs_decision(written, delayed_sg)`:
 
-1. `candidate = adaptive_sgthrs_free_mean(delayed_sg)`
-2. If `candidate == 0`, return Hold (the existing function’s “mean too small” result). Do not write 0 over the bootstrap.
-3. If `abs(candidate - written) <= 4`, return Hold.
-4. Otherwise return Write(candidate).
+- [x] `candidate = adaptive_sgthrs_free_mean(delayed_sg)`
+- [x] If `candidate == 0`, return Hold (the existing function’s “mean too small” result). Do not write 0 over the bootstrap.
+- [x] If `abs(candidate - written) <= 4`, return Hold.
+- [x] Otherwise return Write(candidate).
 
 `<= 4` covers a change of 1, 2, or 4. A change of 5 writes. The comparison is
 on the `SGTHRS` byte, not on the raw `SG_RESULT`. Because the byte is
@@ -682,9 +634,7 @@ buckets, then one write when the candidate first differs from 90 by more than
 That is the “ideally once”. A second write is legal only for a move larger
 than 4 and must have a test that shows the move.
 
-The 30…40 mm one-shot calibration window is removed. Delete
-`cal_start_steps`, `cal_end_steps`, and `monitor_sg` from `homing::Config`.
-Delete the bench `home` `[mon]` argument. Do not keep those knobs as no-ops.
+- [x] `cal_start_steps`, `cal_end_steps`, and `monitor_sg` are gone from `homing::Config`. The bench `home` `[mon]` argument is gone. Do not put those knobs back.
 
 `SG_RESULT` is read for the whole search so the ring stays full. Every
 successful sample also goes into the existing diagnostic trace (`pushSgLog`,
@@ -706,19 +656,19 @@ Time is the stub’s `now_ms`. Speed and spool do not appear inside the ring;
 §0.1 is why the constants are 10 and 100, and a comment next to the constants
 cites the c30 and c80 rows.
 
-1. `kBucketMs * kRingBuckets == 1000`.
-2. Samples at t = 0 (SG 220) and t = 9 (SG 200) average to 210 in bucket 0. A sample at t = 10 starts bucket 1.
-3. One hundred completed buckets of 220. `sg_ring_delayed` returns 220. `adaptive_sgthrs_free_mean(220)` is 55. `written` is 90. Decision is Write(55). One verified write. The next fifty buckets of 220 produce Hold. Write count stays 1.
-4. From written 55, candidates 57, 59, and 51 are Hold. Candidate 50 is Write(50).
-5. After the ring is full of 220, the open bucket receives SG 2. `sg_ring_delayed` stays 220. No write.
-6. A `ReadFail` between two samples does not change the sum or the count.
-7. A `DiagAbort` does not change the sum or the count. `diag_take` on that axis still returns the edge. The phase accepts, subject to the blanking `evaluate` already implements.
-8. An empty 10 ms bucket copies the previous average. It does not store 0.
-9. At 99 completed buckets, `sg_ring_delayed` is false and the write count is 0. `written` is still 90.
-10. A scripted read fault on every second SG read still fills the ring from the successful reads. It does not write `SGTHRS` early and does not write it twice.
-11. Three direct `sgthrs_decision` calls, not three consecutive 10 ms buckets. The delayed value does not change on the next bucket; it changes when the test supplies a new `delayed_sg`. Start with `written = 90`. First call, `delayed_sg = 220`, candidate `(220+2)/4 = 55`, Write. The stub drops every `reg_write` (`IFCNT` unchanged), `write_verified` returns false after 3 attempts, `written` stays 90. Second call, `delayed_sg = 358`, candidate `(358+2)/4 = 90`, `abs(90-90) = 0`, Hold, and the `reg_write` count stays 3. Third call, `delayed_sg = 200`, candidate `(200+2)/4 = 50`, `abs(50-90) = 40`, Write, and one more 3-attempt sequence runs.
-12. `stop_on_diag == false` with the latch set completes the read and does not return `DiagAbort`.
-13. `stop_on_diag == true` with the latch set returns `DiagAbort` and does not report a numeric SG.
+- [x] `kBucketMs * kRingBuckets == 1000`.
+- [x] Samples at t = 0 (SG 220) and t = 9 (SG 200) average to 210 in bucket 0. A sample at t = 10 starts bucket 1.
+- [x] One hundred completed buckets of 220. `sg_ring_delayed` returns 220. `adaptive_sgthrs_free_mean(220)` is 55. `written` is 90. Decision is Write(55). One verified write. The next fifty buckets of 220 produce Hold. Write count stays 1.
+- [x] From written 55, candidates 57, 59, and 51 are Hold. Candidate 50 is Write(50).
+- [x] After the ring is full of 220, the open bucket receives SG 2. `sg_ring_delayed` stays 220. No write.
+- [x] A `ReadFail` between two samples does not change the sum or the count.
+- [x] A `DiagAbort` does not change the sum or the count. `diag_take` on that axis still returns the edge. The phase accepts, subject to the blanking `evaluate` already implements.
+- [x] An empty 10 ms bucket copies the previous average. It does not store 0.
+- [x] At 99 completed buckets, `sg_ring_delayed` is false and the write count is 0. `written` is still 90.
+- [x] A scripted read fault on every second SG read still fills the ring from the successful reads. It does not write `SGTHRS` early and does not write it twice.
+- [x] Three direct `sgthrs_decision` calls, not three consecutive 10 ms buckets. The delayed value does not change on the next bucket; it changes when the test supplies a new `delayed_sg`. Start with `written = 90`. First call, `delayed_sg = 220`, candidate `(220+2)/4 = 55`, Write. The stub drops every `reg_write` (`IFCNT` unchanged), `write_verified` returns false after 3 attempts, `written` stays 90. Second call, `delayed_sg = 358`, candidate `(358+2)/4 = 90`, `abs(90-90) = 0`, Hold, and the `reg_write` count stays 3. Third call, `delayed_sg = 200`, candidate `(200+2)/4 = 50`, `abs(50-90) = 40`, Write, and one more 3-attempt sequence runs.
+- [x] `stop_on_diag == false` with the latch set completes the read and does not return `DiagAbort`.
+- [x] `stop_on_diag == true` with the latch set returns `DiagAbort` and does not report a numeric SG.
 
 `test_homing_repeatability.cpp` keeps calling the 8-parameter `evaluate`.
 Do not thread the ring through those trace replays in this change; the ring
@@ -783,8 +733,8 @@ applies the struct is the straight-line code in `hw_untested/main.cpp`.
 `stepper_stop`, `stepper_stopped`, `drivers_enable`, and
 `request_bootloader_reset`. One poll:
 
-1. If any axis is not stopped, call `stepper_stop` for those still moving. Do not call `drivers_enable` or `request_bootloader_reset`.
-2. If every axis reports stopped, call `drivers_enable(false)` and then `request_bootloader_reset()` in that same poll. Hardware does not come back from the reset, so the two calls cannot be split across polls. The stub returns from both, and the test checks that enable was recorded before the reset.
+- [x] If any axis is not stopped, call `stepper_stop` for those still moving. Do not call `drivers_enable` or `request_bootloader_reset`.
+- [x] If every axis reports stopped, call `drivers_enable(false)` and then `request_bootloader_reset()` in that same poll. Hardware does not come back from the reset, so the two calls cannot be split across polls. The stub returns from both, and the test checks that enable was recorded before the reset.
 
 The test feeds `stepper_stopped == false` for several polls and sees no
 disable and no reset. The watchdog write stays inside the hardware
@@ -801,15 +751,17 @@ is a compile check of the firmware link, including `homing_core`. It is not
 evidence of coverage.
 
 Each step builds `./build/motion_core_tests` to exit 0 before the next step.
-Step 5 is the first step that adds the coverage script; from then on the script
-is the bar.
+Once `tests/fly_coverage.sh` exists, that script is the bar.
 
-1. Make `evaluate`’s declaration and definition the same 8-parameter function. Delete `SgState`, `sgReset`, `sgPush`, `sgThreshold`, `State::sg`, and `Params::sg_ref_delay_steps` / `sg_factor_q8`. No test calls them. Fix the whitepaper sentence. Do not change homing behaviour.
-2. Add `lib/fly_bsp/include/fly_bsp.h` and `tests/fly_bsp_stub.cpp` with the fault model. Tests §3 and the write/read cases. No firmware change yet.
-3. Add the SG ring and `sgthrs_decision` plus the tests in §5. No firmware change yet.
-4. Move the homing phase, the guard, and the bootloader order onto the BSP. Delete the five DIAG pin reads in §0.3. `hw_untested` holds the current bit-bang, now polling the latch only. The guard and the bootloader step landed. The homing phase did not: that is R1. The DIAG pin reads are gone.
-5. Add `tests/fly_coverage.sh` and `doc/host_test_coverage.md`. Close every miss on the gated files, or record a line-level justification that survives review. The script exists and does not yet fail closed: that is R5.
-6. Stop only when R1–R7 are done. The evidence is the script’s exit code and `build/fly_coverage.txt`. R8 is not one of these steps. It can land before them. It does not turn the gate green.
+- [x] Make `evaluate`’s declaration and definition the same 8-parameter function. Delete `SgState`, `sgReset`, `sgPush`, `sgThreshold`, `State::sg`, and `Params::sg_ref_delay_steps` / `sg_factor_q8`. No test calls them. Fix the whitepaper sentence. Do not change homing behaviour.
+- [x] Add `lib/fly_bsp/include/fly_bsp.h` and `tests/fly_bsp_stub.cpp` with the fault model. Tests §3 and the write/read cases. No firmware change yet.
+- [x] Add the SG ring and `sgthrs_decision` plus the tests in §5. No firmware change yet.
+- [ ] Move the homing phase onto the BSP. That is R1. `hw_untested` holds the current bit-bang.
+- [x] Move the guard and the bootloader order onto the BSP.
+- [x] Delete the five DIAG pin reads in §0.3. The bit-bang polls the latch only. `diagWatchTripped` still accepts any event bit: that is R6.
+- [x] Add `tests/fly_coverage.sh` and `doc/host_test_coverage.md`.
+- [ ] Close every miss on the gated files, or record a line-level justification that survives review. The script does not yet fail closed: that is R5.
+- [ ] Stop only when R1–R7 are done. The evidence is the script’s exit code and `build/fly_coverage.txt`. R8 is not one of these steps. It can land before them. It does not turn the gate green.
 
 ## 10. Review failures
 
