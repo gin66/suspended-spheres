@@ -207,10 +207,10 @@ Inventory of `rp2040/src/hw_untested/`:
 
 | File | What is testable | State |
 |------|------------------|-------|
-| `status_led.cpp` | pattern table and segment state machine | moved to `lib/status_led_core` |
+| `status_led.cpp` | pattern table and segment state machine | module in `lib/status_led`; `status_led_bsp.cpp` in hw |
 | `span_measure.cpp` | double-home sequencer, turn derivation, timeout | moved to `lib/span_core` |
 | `sine.cpp` | argument checks, chunk timing, start/travel validation, waveform | moved to `lib/sine_core` (float math stays float) |
-| `playback.cpp` | group/miss bookkeeping, depth, fault mapping | moved to `lib/playback_core` |
+| `playback.cpp` | group/miss bookkeeping, depth, fault mapping | module in `lib/playback`; `playback_bsp.cpp` in hw |
 | `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
 | `main.cpp` | status/health cadence, TMC retry, guard application, boot LED | **to move** to `fly_node`/`lib/fly_loop`; keep `setup`/`loop` wiring |
 | `bench_console.cpp` | busy/sine command gating, per-command preconditions | **to move** to `bench_core`; keep `Serial` and the command effects |
@@ -224,11 +224,11 @@ Inventory of `rp2040/src/hw_untested/`:
 
 Done in this change:
 
-- [x] `lib/status_led_core` (pattern table + tick) on the gate at 100 %.
+- [x] `lib/status_led` module (public API + state) on the gate at 100 %.
 - [x] `lib/span_core` (double-home sequencer) on the gate at 100 %.
 - [x] `lib/sine_core` (bench cosine) on the gate at 100 %.
-- [x] `lib/playback_core` (chunk pump, miss report) on the gate at 100 %.
-- [x] `status_led.cpp` / `span_measure.cpp` / `sine.cpp` / `playback.cpp` reduced to Ops bindings.
+- [x] `lib/playback` module (public API + state) on the gate at 100 %.
+- [x] `status_led_bsp.cpp` and `playback_bsp.cpp` are the only hw files for those modules.
 
 Remaining:
 

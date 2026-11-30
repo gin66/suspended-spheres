@@ -1,0 +1,261 @@
+/* test_playback_module.cpp — lib/playback public API over the host BSP. */
+
+#include "assert.h"
+#include "motion_core.h"
+#include "playback.h"
+#include "playback_bsp_pc.h"
+#include "show_core/show_core.h"
+#include "test_list.h"
+
+namespace {
+
+mc_segment_t zero_seg() {
+    mc_segment_t s = {};
+    return s;
+}
+
+mc_sync_t sync_at(uint32_t t_us, uint16_t dt_us) {
+    mc_sync_t s = {};
+    s.t_us_low = t_us;
+    s.dt_us = dt_us;
+    s.n = 1;
+    s.seq = 0;
+    return s;
+}
+
+// Feed one full one-window scene: sync at T-20 ms and four tag-0 frames.
+void feed_window(int64_t t_start) {
+    mc_sync_t sync = sync_at((uint32_t)t_start, 2000);
+    playback_fake::now_us = t_start - SHOW_SYNC_LEAD_US;
+    playback::on_sync(sync);
+    for (int axis = 0; axis < 4; ++axis) {
+        const mc_segment_t s = zero_seg();
+        playback::on_motion(axis, 0, s);
+    }
+}
+
+void set_full_posmap() {
+    mc_posmap_t map = {};
+    for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
+    map.seq = 1;
+    playback::set_posmap(map);
+}
+
+}  // namespace
+
+static int test_begin_and_stop(void) {
+    playback_fake::reset();
+    playback::begin();
+    ASSERT(!playback::active());
+    ASSERT(playback::fault_flags() == 0);
+    ASSERT(playback::buffer_depth() == 0);
+    ASSERT(playback::last_seq() == 0);
+
+    playback::on_motion(0, 3, zero_seg());  // buffer one frame
+    playback_fake::now_us = 0;
+    playback::poll();                        // not synced: just refresh depth
+    ASSERT(playback::buffer_depth() == 1);
+
+    playback::stop();
+    ASSERT(playback_fake::abort_calls == 1);
+    ASSERT(playback::buffer_depth() == 0);
+    ASSERT(playback::fault_flags() == 0);
+    return 0;
+}
+
+static int test_on_motion_unowned_field(void) {
+    playback_fake::reset();
+    playback::begin();
+    playback::on_motion(9, 3, zero_seg());  // field 9 -> no motor
+    ASSERT(playback_fake::sine_stops == 1);
+    ASSERT(playback_fake::enable_calls == 0);
+    ASSERT(playback::buffer_depth() == 0);
+    return 0;
+}
+
+static int test_on_motion_group_and_enable(void) {
+    playback_fake::reset();
+    playback::begin();
+    playback::on_motion(1, 3, zero_seg());  // enables axis 1, no group yet
+    ASSERT(playback_fake::enabled[1]);
+    ASSERT(playback_fake::enable_calls == 1);
+
+    // Tag 0 starts the group; tag 0 again finalizes and sends one MISS.
+    playback::on_motion(1, 0, zero_seg());
+    ASSERT(playback_fake::send_calls == 0);
+    playback::on_motion(1, 0, zero_seg());
+    ASSERT(playback_fake::send_calls == 1);
+    ASSERT(playback_fake::enable_calls == 1);  // already enabled
+    return 0;
+}
+
+static int test_send_miss_failure(void) {
+    playback_fake::reset();
+    playback_fake::send_ok = false;
+    playback::begin();
+    playback::on_motion(0, 0, zero_seg());  // start group
+    playback::on_motion(0, 0, zero_seg());  // finalize -> send fails
+    ASSERT(playback_fake::send_calls == 1);
+    ASSERT(!playback::active());
+    return 0;
+}
+
+static int test_poll_before_sync(void) {
+    playback_fake::reset();
+    playback::begin();
+    playback::on_motion(0, 3, zero_seg());
+    playback_fake::now_us = 0;
+    playback::poll();
+    ASSERT(!playback::active());
+    ASSERT(playback::buffer_depth() == 1);
+    return 0;
+}
+
+static int test_poll_emits_chunks(void) {
+    playback_fake::reset();
+    playback::begin();
+    set_full_posmap();
+    feed_window(100000);
+    playback_fake::enable_calls = 0;  // enabled during feed, not during poll
+
+    playback_fake::now_us = 100000;
+    playback::poll();
+    ASSERT(playback::active());
+    ASSERT(playback_fake::timed_calls == 4);  // one chunk, four active axes
+    ASSERT(playback_fake::enable_calls == 0); // already enabled
+    ASSERT(playback::last_seq() == 0);
+    return 0;
+}
+
+static int test_poll_timed_chunk_failure(void) {
+    playback_fake::reset();
+    playback::begin();
+    set_full_posmap();
+    feed_window(100000);
+    playback_fake::timed_rc = -1;
+
+    playback_fake::now_us = 100000;
+    playback::poll();
+    ASSERT(!playback::active());
+    ASSERT(playback::fault_flags() == MC_STATUS_FAULT_UNDERRUN);
+    ASSERT(playback_fake::abort_calls == 1);
+    return 0;
+}
+
+static int test_poll_sync_lost(void) {
+    playback_fake::reset();
+    playback::begin();
+    set_full_posmap();
+    feed_window(100000);
+    playback_fake::now_us = 100000;
+    playback::poll();
+    ASSERT(playback::active());
+
+    // Keep a pending frame so the engine still "has motion" while the master
+    // goes silent.
+    playback::on_motion(0, 3, zero_seg());
+    playback_fake::now_us = 100000 + SHOW_SYNC_TIMEOUT_US + 1;
+    playback::poll();
+    ASSERT(!playback::active());
+    ASSERT(playback::fault_flags() == MC_STATUS_FAULT_SYNC_LOST);
+    return 0;
+}
+
+static int test_faulted_ignores_input(void) {
+    playback_fake::reset();
+    playback::begin();
+    set_full_posmap();
+    feed_window(100000);
+    playback_fake::now_us = 100000;
+    playback::poll();
+    playback::on_motion(0, 3, zero_seg());
+    playback_fake::now_us = 100000 + SHOW_SYNC_TIMEOUT_US + 1;
+    playback::poll();
+    ASSERT(playback::fault_flags() != 0);
+
+    const int syncs_before = playback_fake::sine_stops;
+    playback::on_sync(sync_at(200000, 2000));
+    playback::on_motion(0, 0, zero_seg());
+    ASSERT(playback_fake::sine_stops == syncs_before);  // early return
+    return 0;
+}
+
+static int reg_pm1 = add_test("PM1", test_begin_and_stop);
+static int reg_pm2 = add_test("PM2", test_on_motion_unowned_field);
+static int reg_pm3 = add_test("PM3", test_on_motion_group_and_enable);
+static int reg_pm4 = add_test("PM4", test_send_miss_failure);
+static int reg_pm5 = add_test("PM5", test_poll_before_sync);
+static int reg_pm6 = add_test("PM6", test_poll_emits_chunks);
+static int reg_pm7 = add_test("PM7", test_poll_timed_chunk_failure);
+static int reg_pm8 = add_test("PM8", test_poll_sync_lost);
+static int test_invalid_sync_faults(void) {
+    playback_fake::reset();
+    playback::begin();
+    mc_sync_t bad = {};
+    bad.dt_us = 0;  // show_node_sync rejects this
+    playback::on_sync(bad);
+    ASSERT(playback::fault_flags() == MC_STATUS_FAULT_UNDERRUN);
+    ASSERT(playback_fake::abort_calls == 1);
+    return 0;
+}
+
+static int test_motion_overflow_faults_and_poll_noop(void) {
+    playback_fake::reset();
+    playback::begin();
+    for (int i = 0; i < SHOW_PENDING_RING; ++i) {
+        playback::on_motion(0, 3, zero_seg());
+    }
+    ASSERT(playback::fault_flags() == 0);
+    playback::on_motion(0, 3, zero_seg());  // one past the ring
+    ASSERT(playback::fault_flags() == MC_STATUS_FAULT_UNDERRUN);
+
+    playback_fake::abort_calls = 0;
+    playback::poll();  // faulted: early return, no abort
+    ASSERT(playback_fake::abort_calls == 0);
+    return 0;
+}
+
+static int test_depth_clamp(void) {
+    playback_fake::reset();
+    playback::begin();
+    for (int i = 0; i < 200; ++i) playback::on_motion(0, 3, zero_seg());
+    for (int i = 0; i < 100; ++i) playback::on_motion(1, 3, zero_seg());
+    ASSERT(playback::fault_flags() == 0);
+    playback_fake::now_us = 0;
+    playback::poll();  // not synced; only refreshes depth
+    ASSERT(playback::buffer_depth() == 255);
+    return 0;
+}
+
+static int test_one_axis_chunk_enables(void) {
+    playback_fake::reset();
+    playback::begin();
+    mc_posmap_t map = {};
+    map.position[0] = 0;
+    map.position[1] = MC_POS_UNASSIGNED;
+    map.position[2] = MC_POS_UNASSIGNED;
+    map.position[3] = MC_POS_UNASSIGNED;
+    map.seq = 1;
+    playback::set_posmap(map);
+
+    mc_sync_t sync = sync_at(100000, 2000);
+    playback_fake::now_us = 100000 - SHOW_SYNC_LEAD_US;
+    playback::on_sync(sync);
+    playback::on_motion(0, 0, zero_seg());
+
+    playback_fake::enabled[0] = false;  // force the poll-time enable
+    playback_fake::enable_calls = 0;
+    playback_fake::now_us = 100000;
+    playback::poll();
+    ASSERT(playback::active());
+    ASSERT(playback_fake::enable_calls == 1);
+    ASSERT(playback_fake::enabled[0]);
+    ASSERT(playback_fake::timed_calls == 1);  // only axis 0 in the mask
+    return 0;
+}
+
+static int reg_pm9 = add_test("PM9", test_faulted_ignores_input);
+static int reg_pm10 = add_test("PM10", test_invalid_sync_faults);
+static int reg_pm11 = add_test("PM11", test_motion_overflow_faults_and_poll_noop);
+static int reg_pm12 = add_test("PM12", test_depth_clamp);
+static int reg_pm13 = add_test("PM13", test_one_axis_chunk_enables);

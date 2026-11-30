@@ -1,0 +1,165 @@
+#include "playback.h"
+
+#include "playback_bsp.h"
+#include "show_core/show_core.h"
+
+namespace playback {
+
+namespace {
+
+show_node_t s_node;
+bool s_active = false;
+bool s_faulted = false;
+bool s_group_started = false;
+uint8_t s_fault = 0;
+uint8_t s_depth = 0;
+uint8_t s_seq = 0;
+uint8_t s_rx[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+uint8_t s_position[MC_AXES_PER_NODE] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
+                                        MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
+/* Rolling-tag group report. A new tag 0 starts a group; the next tag 0
+ * finalizes it. The group counter resets on STOP. */
+show_miss_t s_miss;
+
+void reset_miss() {
+    show_miss_init(&s_miss, 0);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+    s_group_started = false;
+}
+
+void fail() {
+    playback_bsp::ops().abort_all();
+    s_fault = s_node.fault != 0 ? (uint8_t)s_node.fault
+                                : MC_STATUS_FAULT_UNDERRUN;
+    s_faulted = true;
+    s_active = false;
+}
+
+void send_miss() {
+    show_miss_t tmp = s_miss;
+    uint8_t out[8];
+    // finalize_group adds all SHOW_MISS_TAGS, so this pack cannot fail.
+    show_miss_pack(&tmp, out);
+    if (playback_bsp::ops().send_miss(out)) {
+        s_miss = tmp;  // commit only when the frame left the node
+    }
+}
+
+void finalize_group() {
+    show_miss_finalize(&s_miss, s_rx, s_position);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+    send_miss();
+}
+
+void refresh_depth() {
+    int n = 0;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) n += s_node.pending_count[i];
+    s_depth = (uint8_t)(n > 255 ? 255 : n);
+    s_seq = s_node.sync_seq;
+}
+
+}  // namespace
+
+void begin() {
+    show_node_init(&s_node);
+    s_active = false;
+    s_faulted = false;
+    s_fault = 0;
+    s_depth = 0;
+    s_seq = 0;
+    reset_miss();
+}
+
+void stop() {
+    playback_bsp::ops().abort_all();
+    show_node_reset(&s_node);
+    s_active = false;
+    s_faulted = false;
+    s_fault = 0;
+    s_depth = 0;
+    reset_miss();
+}
+
+void on_sync(const mc_sync_t& sync) {
+    if (s_faulted) return;
+    if (show_node_sync(&s_node, &sync, playback_bsp::ops().now_us()) != 0) {
+        fail();
+    }
+}
+
+void set_posmap(const mc_posmap_t& map) {
+    show_node_set_posmap(&s_node, &map);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_position[i] = map.position[i];
+}
+
+void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
+    if (s_faulted) return;
+    playback_bsp::ops().sine_stop();  // the show owns the axes
+    const int motor = playback_bsp::ops().motor_for_field(field);
+    if (motor < 0) return;
+    if (!playback_bsp::ops().axis_enabled((uint8_t)motor)) {
+        playback_bsp::ops().set_axis_enabled((uint8_t)motor, true);
+    }
+    if (tag == 0) {
+        if (s_group_started) {
+            finalize_group();
+        } else {
+            s_group_started = true;  // mid-take join: drop the partial group
+            for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+        }
+    }
+    s_rx[motor] |= (uint8_t)(1u << (tag & 7));
+    if (show_node_motion_motor(&s_node, motor, tag, &seg,
+                               playback_bsp::ops().now_us()) != 0) {
+        fail();
+    }
+}
+
+void poll() {
+    if (s_faulted) return;
+    // The queue is filled to SHOW_LOOKAHEAD_US; each call emits one chunk, so
+    // a late loop iteration catches up without a gap.
+    for (;;) {
+        show_chunk_t chunk;
+        const int rc = show_node_tick(&s_node, playback_bsp::ops().now_us(),
+                                      &chunk);
+        if (rc < 0) {
+            fail();
+            return;
+        }
+        if (rc == 0) break;
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+            if ((chunk.mask & (uint8_t)(1u << i)) == 0) continue;
+            if (!playback_bsp::ops().axis_enabled((uint8_t)i)) {
+                playback_bsp::ops().set_axis_enabled((uint8_t)i, true);
+            }
+            if (playback_bsp::ops().timed_chunk((uint8_t)i, chunk.steps[i],
+                                                chunk.ticks) != 0) {
+                fail();
+                return;
+            }
+        }
+        s_active = true;
+        refresh_depth();
+    }
+    refresh_depth();
+}
+
+bool active() {
+    // fail() clears s_active, so a faulted engine is never active.
+    return s_active;
+}
+
+uint8_t fault_flags() {
+    return s_faulted ? s_fault : 0;
+}
+
+uint8_t buffer_depth() {
+    return s_depth;
+}
+
+uint8_t last_seq() {
+    return s_seq;
+}
+
+}  // namespace playback
