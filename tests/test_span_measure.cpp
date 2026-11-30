@@ -1,0 +1,237 @@
+/* test_span_measure.cpp — lib/span_measure over the host BSP. */
+
+#include "assert.h"
+#include "span_measure.h"
+#include "span_measure_bsp_pc.h"
+#include "test_list.h"
+
+namespace {
+
+constexpr uint32_t kPerTurn = 3200;  // 200 * 16 microsteps
+
+void reset() {
+    span_measure::cancel();  // return the module to Idle
+    span_fake::reset();
+}
+
+// Start and advance through HomeA so the module is in the HomeB branch.
+int reach_home_b() {
+    if (!span_measure::start(0, 10)) return 1;
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // HomeA -> HomeB
+    if (span_fake::starts != 2) return 1;
+    if (span_fake::start_up != 1) return 1;
+    return 0;
+}
+
+}  // namespace
+
+static int test_start_rejections(void) {
+    reset();
+    ASSERT(!span_measure::start(4, 10));  // axis out of range
+    ASSERT(!span_measure::start(0, 0));   // zero turns
+
+    ASSERT(span_measure::start(0, 10));
+    ASSERT(!span_measure::start(0, 10));  // not idle
+    span_measure::cancel();
+
+    reset();
+    span_fake::homing_busy = true;
+    ASSERT(!span_measure::start(0, 10));
+    span_fake::homing_busy = false;
+
+    span_fake::ready[0] = false;
+    ASSERT(!span_measure::start(0, 10));
+    span_fake::ready[0] = true;
+
+    span_fake::valid[0] = false;
+    ASSERT(!span_measure::start(0, 10));
+    span_fake::valid[0] = true;
+
+    span_fake::running[0] = true;
+    ASSERT(!span_measure::start(0, 10));
+    span_fake::running[0] = false;
+
+    span_fake::backoff = span_fake::predown;
+    ASSERT(!span_measure::start(0, 10));
+    ASSERT(span_fake::reports == 0);
+    return 0;
+}
+
+static int test_start_clears_a_prior_fault(void) {
+    reset();
+    span_fake::faulted = true;
+    ASSERT(span_measure::start(1, 10));
+    ASSERT(span_fake::cancels == 1);
+    ASSERT(span_fake::starts == 1);
+    ASSERT(span_fake::start_axis == 1);
+    ASSERT(span_fake::start_up == -1);
+    ASSERT(span_fake::start_cap == (int32_t)(10 * kPerTurn));
+    ASSERT(span_measure::busy());
+    return 0;
+}
+
+static int test_start_failure_reports(void) {
+    reset();
+    span_fake::start_ok = false;
+    ASSERT(!span_measure::start(2, 5));
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::reports == 1);
+    ASSERT(span_fake::rep_status == 1);
+    ASSERT(span_fake::rep_axis == 2);
+    return 0;
+}
+
+static int test_cap_floor_and_clamp(void) {
+    reset();
+    span_fake::micro[0] = 0;
+    ASSERT(span_measure::start(0, 1));
+    ASSERT(span_fake::start_cap == 400);
+    span_measure::cancel();
+
+    reset();
+    span_fake::micro[0] = 65535;
+    ASSERT(span_measure::start(0, 65535));
+    ASSERT(span_fake::start_cap == 2000000000);
+    return 0;
+}
+
+static int test_poll_idle_and_busy(void) {
+    reset();
+    span_measure::poll();  // idle
+    ASSERT(span_fake::reports == 0);
+
+    ASSERT(span_measure::start(0, 10));
+    span_fake::homing_busy = true;
+    span_fake::now_ms = 100;
+    span_measure::poll();
+    ASSERT(span_measure::busy());
+    ASSERT(span_fake::reports == 0);
+    return 0;
+}
+
+static int test_poll_faulted_finishes(void) {
+    reset();
+    ASSERT(span_measure::start(0, 10));
+    span_fake::faulted = true;
+    span_measure::poll();
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::rep_status == 1);
+    return 0;
+}
+
+static int test_poll_timeout_cancels(void) {
+    reset();
+    ASSERT(span_measure::start(0, 10));
+    span_fake::now_ms = 50000;  // cap 32000 -> timeout 46000
+    span_measure::poll();
+    ASSERT(span_fake::cancels == 1);
+    ASSERT(span_fake::stops == 1);
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::rep_status == 1);
+    return 0;
+}
+
+static int test_home_b_full_excursion(void) {
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = -(int32_t)(10 * kPerTurn);
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // HomeB branch
+    ASSERT(span_fake::span_sets == 1);
+    ASSERT(span_fake::span_axis == 0);
+    ASSERT(span_fake::span_turns == 10);
+    ASSERT(span_fake::moves == 1);
+    ASSERT(span_fake::move_steps == -15900);
+    ASSERT(span_fake::set_hz == 2000);
+    ASSERT(span_fake::set_hz2 == 3000);
+    ASSERT(span_measure::busy());
+
+    span_fake::running[0] = true;
+    span_measure::poll();
+    ASSERT(span_measure::busy());
+    span_fake::running[0] = false;
+    span_measure::poll();
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::rep_status == 0);
+    ASSERT(span_fake::rep_turns == 1000);
+    ASSERT(span_fake::rep_accept == (int32_t)(10 * kPerTurn));
+    return 0;
+}
+
+static int test_home_b_zero_excursion(void) {
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = 0;
+    span_fake::now_ms = 1000;
+    span_measure::poll();
+    ASSERT(span_fake::rep_status == 1);
+    ASSERT(!span_measure::busy());
+    return 0;
+}
+
+static int test_home_b_short_excursion(void) {
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = 100;
+    span_fake::now_ms = 1000;
+    span_measure::poll();
+    ASSERT(span_fake::moves == 0);
+    ASSERT(span_fake::rep_status == 0);
+    ASSERT(span_fake::rep_turns == 3);
+    return 0;
+}
+
+static int test_home_b_move_failure(void) {
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = (int32_t)(10 * kPerTurn);
+    span_fake::move_ok = false;
+    span_fake::now_ms = 1000;
+    span_measure::poll();
+    ASSERT(span_fake::moves == 1);
+    ASSERT(span_fake::rep_status == 1);
+    return 0;
+}
+
+static int test_home_b_turn_clamp(void) {
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::micro[0] = 0;         // per_turn = 200
+    span_fake::last_accept = 200000000;
+    span_fake::backoff = 200000000;  // half <= backoff: finish
+    span_fake::now_ms = 1000;
+    span_measure::poll();
+    ASSERT(span_fake::span_turns == 0xFFFF);
+    ASSERT(span_fake::rep_turns == 0xFFFF);
+    ASSERT(span_fake::rep_status == 0);
+    return 0;
+}
+
+static int test_cancel(void) {
+    reset();
+    span_measure::cancel();  // idle: no report
+    ASSERT(span_fake::reports == 0);
+
+    ASSERT(span_measure::start(0, 10));
+    span_measure::cancel();
+    ASSERT(span_fake::cancels == 1);
+    ASSERT(span_fake::stops == 1);
+    ASSERT(span_fake::rep_status == 2);
+    ASSERT(!span_measure::busy());
+    return 0;
+}
+
+static int reg_sm1 = add_test("SM1", test_start_rejections);
+static int reg_sm2 = add_test("SM2", test_start_clears_a_prior_fault);
+static int reg_sm3 = add_test("SM3", test_start_failure_reports);
+static int reg_sm4 = add_test("SM4", test_cap_floor_and_clamp);
+static int reg_sm5 = add_test("SM5", test_poll_idle_and_busy);
+static int reg_sm6 = add_test("SM6", test_poll_faulted_finishes);
+static int reg_sm7 = add_test("SM7", test_poll_timeout_cancels);
+static int reg_sm8 = add_test("SM8", test_home_b_full_excursion);
+static int reg_sm9 = add_test("SM9", test_home_b_zero_excursion);
+static int reg_sm10 = add_test("SM10", test_home_b_short_excursion);
+static int reg_sm11 = add_test("SM11", test_home_b_move_failure);
+static int reg_sm12 = add_test("SM12", test_home_b_turn_clamp);
+static int reg_sm13 = add_test("SM13", test_cancel);

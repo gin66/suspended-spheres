@@ -208,7 +208,7 @@ Inventory of `rp2040/src/hw_untested/`:
 | File | What is testable | State |
 |------|------------------|-------|
 | `status_led.cpp` | pattern table and segment state machine | module in `lib/status_led`; `status_led_bsp.cpp` in hw |
-| `span_measure.cpp` | double-home sequencer, turn derivation, timeout | moved to `lib/span_core` |
+| `span_measure.cpp` | double-home sequencer, turn derivation, timeout | module in `lib/span_measure`; `span_measure_bsp.cpp` in hw |
 | `sine.cpp` | argument checks, chunk timing, start/travel validation, waveform | moved to `lib/sine_core` (float math stays float) |
 | `playback.cpp` | group/miss bookkeeping, depth, fault mapping | module in `lib/playback`; `playback_bsp.cpp` in hw |
 | `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
@@ -225,7 +225,7 @@ Inventory of `rp2040/src/hw_untested/`:
 Done in this change:
 
 - [x] `lib/status_led` module (public API + state) on the gate at 100 %.
-- [x] `lib/span_core` (double-home sequencer) on the gate at 100 %.
+- [x] `lib/span_measure` module (public API + state) on the gate at 100 %.
 - [x] `lib/sine_core` (bench cosine) on the gate at 100 %.
 - [x] `lib/playback` module (public API + state) on the gate at 100 %.
 - [x] `status_led_bsp.cpp` and `playback_bsp.cpp` are the only hw files for those modules.
