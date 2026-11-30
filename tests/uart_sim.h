@@ -99,6 +99,9 @@ public:
     // last stop bit and returns the cycle the TMC first drives high.
     uint32_t schedule_reply(uint32_t request_end, const uint8_t* bytes,
                             size_t nbytes);
+    // Drive the stop bit of `byte_index` low in the next schedule_reply, to
+    // exercise a framing error. Cleared after that one reply.
+    void corrupt_reply_stop(uint8_t byte_index);
     uint32_t reply_period_cycles() const;
 
     // First config: disable IDLE (pdn) and set SENDDELAY before any reply is
@@ -170,6 +173,7 @@ private:
     uint32_t force_value_[128] = {};
     bool fail_read_[128] = {};
     bool corrupt_reply_ = false;
+    int bad_stop_byte_ = -1;
     bool force_reply_reg_ = false;
     uint8_t reply_reg_ = 0;
     bool force_reply_sync_ = false;

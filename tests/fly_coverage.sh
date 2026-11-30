@@ -57,6 +57,7 @@ required = [
     "lib/can_core/src/can_core.cpp",
     "lib/homing_trace/src/homing_trace.cpp",
     "lib/stepper_core/src/stepper_core.cpp",
+    "lib/tmc_wire/src/tmc_wire.cpp",
     "lib/tmc_init/src/tmc_init.cpp",
     "lib/tmc2209/src/tmc2209.cpp",
     "lib/bench_core/src/bench_core.cpp",

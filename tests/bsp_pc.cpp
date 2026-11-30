@@ -25,6 +25,11 @@ bool pc_wait16(void*, uint16_t target) {
         return false;
     }
     const uint16_t now = (uint16_t)g_sim->now();
+    // Mirror rp_wait16: spin only when the deadline is still ahead. A
+    // deadline at or behind now returns false and does not advance time.
+    if ((int16_t)(now - target) >= 0) {
+        return false;
+    }
     const uint16_t delta = (uint16_t)(target - now);
     g_sim->advance_to(g_sim->now() + delta);
     return true;

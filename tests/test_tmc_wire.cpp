@@ -166,9 +166,31 @@ static int test_wire_diag_sweep(void) {
     return 0;
 }
 
+static int test_wire_reply_stop_low(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.corrupt_reply_stop(2);  // framing error on the third reply byte
+    sim.schedule_reply(request_end(), reply, 8);
+
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(!tmc_wire::read_reply(req, len, cfg, out));
+    sim.advance_to_tmc_idle();
+    ASSERT(sim.line().collision_events() == 0);
+    bsp_pc::clear();
+    return 0;
+}
+
 static int reg_w1 = add_test("TW1", test_wire_read_reply);
 static int reg_w2 = add_test("TW2", test_wire_diag_during_request);
 static int reg_w3 = add_test("TW3", test_wire_diag_during_reply);
 static int reg_w4 = add_test("TW4", test_wire_no_reply);
 static int reg_w5 = add_test("TW5", test_wire_send);
+static int reg_w6 = add_test("TW6", test_wire_reply_stop_low);
 static int reg_w7 = add_test("TW7", test_wire_diag_sweep);

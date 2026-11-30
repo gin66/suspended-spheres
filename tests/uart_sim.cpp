@@ -114,6 +114,7 @@ void Sim::reset(const TmcConfig& cfg) {
     silent_ = false;
     responder_ = false;
     corrupt_reply_ = false;
+    bad_stop_byte_ = -1;
     force_reply_reg_ = false;
     reply_reg_ = 0;
     force_reply_sync_ = false;
@@ -319,6 +320,10 @@ uint32_t Sim::reply_period_cycles() const {
                       cfg_.reply_den);
 }
 
+void Sim::corrupt_reply_stop(uint8_t byte_index) {
+    bad_stop_byte_ = byte_index;
+}
+
 uint32_t Sim::schedule_reply(uint32_t request_end, const uint8_t* bytes,
                              size_t nbytes) {
     const uint32_t start =
@@ -345,10 +350,12 @@ uint32_t Sim::schedule_reply(uint32_t request_end, const uint8_t* bytes,
         push_event(t, true, bit_at(bytes, i));
         t += period;
         if ((i & 7u) == 7u) {
-            push_event(t, true, true);         // stop bit
+            const bool stop = (int)(i >> 3) != bad_stop_byte_;
+            push_event(t, true, stop);         // stop bit
             t += period;
         }
     }
+    bad_stop_byte_ = -1;
     const uint32_t release =
         t + (uint32_t)cfg_.postamble_bits * period;
     push_event(release, false, true);
