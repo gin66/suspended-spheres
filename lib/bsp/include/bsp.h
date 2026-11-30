@@ -47,6 +47,30 @@ struct Ops {
 
     uint8_t tmc_uart_pin;    // GPIO9 on the Fly-Micro4
 
+    // Pin configuration and readback (mode only, no policy).
+    void (*gpio_init)(void* ctx, uint8_t pin);
+    void (*gpio_set_sio)(void* ctx, uint8_t pin);
+    void (*gpio_set_input_enabled)(void* ctx, uint8_t pin, bool enabled);
+    void (*gpio_pull_up)(void* ctx, uint8_t pin);
+    void (*gpio_pull_none)(void* ctx, uint8_t pin);
+    bool (*gpio_is_pulled_up)(void* ctx, uint8_t pin);
+    bool (*gpio_is_pulled_down)(void* ctx, uint8_t pin);
+    bool (*gpio_dir_out)(void* ctx, uint8_t pin);
+    int (*gpio_function)(void* ctx, uint8_t pin);
+    uint32_t (*gpio_irq_events)(void* ctx, uint8_t pin);
+    void (*gpio_irq_ack)(void* ctx, uint8_t pin, uint32_t events);
+    void (*gpio_irq_enable_rise)(void* ctx, uint8_t pin, bool enable);
+
+    // Clock and the 1 MHz microsecond counter.
+    uint32_t (*clock_hz)(void* ctx);
+    uint16_t (*us_now16)(void* ctx);
+    uint32_t (*us_now32)(void* ctx);
+    uint32_t (*now_ms)(void* ctx);
+
+    // Board map used by the TMC driver.
+    uint8_t (*diag_pin)(void* ctx, uint8_t axis);
+    uint8_t (*uart_address)(void* ctx, uint8_t axis);
+
     // CAN and stepper ops are added here when they move onto the BSP.
 };
 

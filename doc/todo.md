@@ -214,7 +214,7 @@ Inventory of `rp2040/src/hw_untested/`:
 | `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
 | `main.cpp` | status/health cadence, TMC retry, guard application, boot LED | **to move** to `fly_node`/`lib/fly_loop`; keep `setup`/`loop` wiring |
 | `bench_console.cpp` | busy/sine command gating, per-command preconditions | **to move** to `bench_core`; keep `Serial` and the command effects |
-| `tmc2209.cpp` | device driver: SIO/systick/GPIO/IRQ, state shadow, bench tools | finished policy: wire/formulas/init are already in `tmc_wire`, `tmc_regs`, `tmc_init`; only the driver + bench remain |
+| `tmc2209` | device driver: SIO transactions, state shadow, bench tools | moved to `lib/tmc2209`; `rp2040` has no TMC file; policy stays in `tmc_wire`/`tmc_regs`/`tmc_init` |
 | `stepper_axes.cpp` | `timedChunk` retry loop | **to move** over a BSP op; keep the FastAccelStepper calls |
 | `homing.cpp` | `beginAxis` config derivation, `serviceSearchSg` | **to move** to `homing_core`; keep the BSP effects and prints |
 | `katapult_enter.cpp` | — | hardware: flash vector read, watchdog |

@@ -1,0 +1,8 @@
+{
+  "name": "tmc_init",
+  "version": "0.0.0",
+  "dependencies": {
+    "tmc_regs": "*",
+    "fly_bsp": "*"
+  }
+}

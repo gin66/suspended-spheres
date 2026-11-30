@@ -38,6 +38,30 @@ uint32_t pc_irq_save(void*) {
 void pc_irq_restore(void*, uint32_t) {}
 
 void pc_diag_watch(void*, int8_t) {}
+void pc_gpio_init(void*, uint8_t) {}
+void pc_gpio_set_sio(void*, uint8_t) {}
+void pc_gpio_set_input_enabled(void*, uint8_t, bool) {}
+void pc_gpio_pull_up(void*, uint8_t) {}
+void pc_gpio_pull_none(void*, uint8_t) {}
+bool pc_gpio_is_pulled_up(void*, uint8_t) { return true; }
+bool pc_gpio_is_pulled_down(void*, uint8_t) { return false; }
+bool pc_gpio_dir_out(void*, uint8_t) { return true; }
+int pc_gpio_function(void*, uint8_t) { return 5; }
+uint32_t pc_gpio_irq_events(void*, uint8_t) { return 0; }
+void pc_gpio_irq_ack(void*, uint8_t, uint32_t) {}
+void pc_gpio_irq_enable_rise(void*, uint8_t, bool) {}
+uint32_t pc_clock_hz(void*) { return 125000000u; }
+uint32_t pc_now_ms(void*) {
+    return g_sim == nullptr ? 0 : (uint32_t)(g_sim->now() / 1000u);
+}
+uint16_t pc_us_now16(void*) {
+    return g_sim == nullptr ? 0 : (uint16_t)g_sim->now();
+}
+uint32_t pc_us_now32(void*) {
+    return g_sim == nullptr ? 0 : (uint32_t)g_sim->now();
+}
+uint8_t pc_diag_pin(void*, uint8_t) { return 0; }
+uint8_t pc_uart_address(void*, uint8_t axis) { return axis; }
 
 bool pc_diag_trip_taken(void*) { return false; }
 
@@ -67,6 +91,24 @@ const bsp::Ops& bsp::ops() {
         pc_diag_watch,
         pc_diag_trip_taken,
         0,
+        pc_gpio_init,
+        pc_gpio_set_sio,
+        pc_gpio_set_input_enabled,
+        pc_gpio_pull_up,
+        pc_gpio_pull_none,
+        pc_gpio_is_pulled_up,
+        pc_gpio_is_pulled_down,
+        pc_gpio_dir_out,
+        pc_gpio_function,
+        pc_gpio_irq_events,
+        pc_gpio_irq_ack,
+        pc_gpio_irq_enable_rise,
+        pc_clock_hz,
+        pc_us_now16,
+        pc_us_now32,
+        pc_now_ms,
+        pc_diag_pin,
+        pc_uart_address,
     };
     return ops;
 }

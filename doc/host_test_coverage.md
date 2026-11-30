@@ -31,8 +31,13 @@ tests/fly_coverage.sh
 | `lib/fly_bsp/src/fly_bsp.cpp` | header-only BSP (no instrumented regions) |
 | `tests/fly_bsp_stub.cpp` | the host register file and DIAG-latch stub |
 
-There are no coverage exceptions for these units. Both lines and branches are
-100.00.
+`lib/tmc2209/src/tmc2209.cpp` is the TMC2209 device driver: SIO transactions
+over `lib/bsp`, the register shadow, DIAG routing and the bench surface. It is
+not on the gate; the decisions it uses are in the gated `tmc_regs`, `tmc_init`
+and `tmc_wire`. `rp2040/src/hw_untested/` no longer contains a TMC file.
+
+There are no coverage exceptions for the gated units. Both lines and branches
+are 100.00.
 
 ## Files absent from the gate: `rp2040/src/hw_untested/`
 
@@ -42,7 +47,6 @@ to test” is not acceptable.
 | File | Reason |
 |------|--------|
 | `fly_bsp_hw.cpp` | GPIO/SIO bit-bang, PIO stepper, systick, watchdog/Katapult reset |
-| `tmc2209.cpp` | GPIO9 SIO driver, systick, IRQ latch, device-state shadow, bench prints (wire/registers/init are in `tmc_wire`/`tmc_regs`/`tmc_init`) |
 | `stepper_axes.cpp` | PIO step generators through FastAccelStepper |
 | `can_node.cpp` | CAN PIO block, interrupt handler and USB-side identity |
 | `status_led.cpp` | status LED GPIO/PIO |

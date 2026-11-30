@@ -1,28 +1,31 @@
 #include "tmc2209.h"
 
-#include <Arduino.h>
-#include <hardware/clocks.h>
-#include <hardware/gpio.h>
-#include <hardware/structs/systick.h>
-#include <hardware/sync.h>
-#include <pico/stdlib.h>
 #include <string.h>
 
-#include "board_pins.h"
 #include "bsp.h"
-#include "bsp_rp2040.h"
 #include "fly_bsp.h"
-#include "stepper_axes.h"
 #include "tmc_init.h"
-#include "tmc_wire.h"
+#include "tmc_log.h"
 #include "tmc_regs.h"
 #include "tmc_uart_bits.h"
+#include "tmc_wire.h"
+
+#define Serial tmc2209::tmc_serial
+#define HEX 16
 
 namespace tmc2209 {
 namespace {
 
-static_assert(kDriverCount == board::kDriveCount,
-              "the TMC2209 table must follow the drive table");
+constexpr uint32_t kEdgeRise = 1u << 3;  // RP2040 GPIO_IRQ_EDGE_RISE
+
+inline const bsp::Ops& bo() { return bsp::ops(); }
+inline uint8_t uart_pin() { return bo().tmc_uart_pin; }
+inline uint8_t diag_pin(uint8_t index) {
+    return bo().diag_pin(bo().ctx, index);
+}
+inline uint8_t uart_addr(uint8_t index) {
+    return bo().uart_address(bo().ctx, index);
+}
 
 // The four PDN_UART pins share GPIO9. GPIO9 is UART1 RX but not a UART1 TX
 // pin, and both PIO blocks are fully allocated (can2040 and four
@@ -112,13 +115,13 @@ uint32_t s_refresh_mask_us = 0;
 // the bit-bang poll the latched bits here and acknowledge them on read.
 volatile uint8_t s_diag_events = 0;
 
-void __not_in_flash_func(pollDiagLatched)() {
+void BSP_RAM(pollDiagLatched)() {
     for (uint8_t i = 0; i < kDriverCount; ++i) {
-        const uint gpio = board::kDrives[i].diag;
-        const uint32_t events = gpio_get_irq_event_mask(gpio);
+        const uint8_t gpio = diag_pin((uint8_t)i);
+        const uint32_t events = bo().gpio_irq_events(bo().ctx, gpio);
         if (events != 0) {
-            gpio_acknowledge_irq(gpio, events);
-            if ((events & GPIO_IRQ_EDGE_RISE) != 0) {
+            bo().gpio_irq_ack(bo().ctx, gpio, events);
+            if ((events & kEdgeRise) != 0) {
                 s_diag_events |= (uint8_t)(1u << i);
             }
         }
@@ -149,38 +152,37 @@ UartStats& statsFor(uint8_t address) {
 // The pin is an SIO output driving 1 at all times, except while the reply is
 // sampled. That keeps the line idle-high without injecting any extra bit and
 // removes the break-recovery wait between datagrams.
-void __not_in_flash_func(uart_line_high)() {
-    gpio_put(board::kTmcUartPin, 1);
-    gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
+void BSP_RAM(uart_line_high)() {
+    bo().gpio_drive(bo().ctx, uart_pin(), true, true);
 }
 
 void pin_init() {
-    gpio_init(board::kTmcUartPin);
-    gpio_set_function(board::kTmcUartPin, GPIO_FUNC_SIO);
-    gpio_set_input_enabled(board::kTmcUartPin, true);
-    gpio_pull_up(board::kTmcUartPin);
+    bo().gpio_init(bo().ctx, uart_pin());
+    bo().gpio_set_sio(bo().ctx, uart_pin());
+    bo().gpio_set_input_enabled(bo().ctx, uart_pin(), true);
+    bo().gpio_pull_up(bo().ctx, uart_pin());
     uart_line_high();
 }
 
 // Build the datagram bit stream (start/data/stop per byte, no trailing idle).
-void __not_in_flash_func(bb_tx_read)(const uint8_t* data, size_t len) {
-    const uint16_t t0_us = us_raw16();
+void BSP_RAM(bb_tx_read)(const uint8_t* data, size_t len) {
+    const uint16_t t0_us = bo().us_now16(bo().ctx);
     const tmc_wire::Config cfg = {s_bit_cycles, (uint8_t)s_idle_bits,
                                   (uint8_t)kPreIdleBits};
     s_reply_ok = tmc_wire::read_reply(data, len, cfg, s_reply);
-    s_capture_elapsed_us = (uint16_t)(us_raw16() - t0_us);
+    s_capture_elapsed_us = (uint16_t)(bo().us_now16(bo().ctx) - t0_us);
     s_mask_us = s_capture_elapsed_us;
     s_refresh_mask_us += s_mask_us;
 }
 
-void __not_in_flash_func(bb_tx_only)(const uint8_t* data, size_t len) {
+void BSP_RAM(bb_tx_only)(const uint8_t* data, size_t len) {
     const tmc_wire::Config cfg = {s_bit_cycles, (uint8_t)s_idle_bits,
                                   (uint8_t)kPreIdleBits};
     tmc_wire::send(data, len, cfg);
     uart_line_high();
 }
 
-bool __not_in_flash_func(bb_decode)(uint8_t reply[tmc_uart_bits::kReplyBytes]) {
+bool BSP_RAM(bb_decode)(uint8_t reply[tmc_uart_bits::kReplyBytes]) {
     if (!s_reply_ok || s_reply[0] != tmc_uart_bits::kSync ||
         tmc_uart_bits::crc8(s_reply, tmc_uart_bits::kReplyBytes - 1u) !=
             s_reply[tmc_uart_bits::kReplyBytes - 1u]) {
@@ -191,13 +193,13 @@ bool __not_in_flash_func(bb_decode)(uint8_t reply[tmc_uart_bits::kReplyBytes]) {
 }
 
 uint8_t driverAddress(uint8_t index) {
-    return board::kDrives[index].uart_address;
+    return uart_addr(index);
 }
 
 // Send a read request and decode the 8-byte reply. A decode miss is a lost
 // frame (framing/CRC/echo), not a bad value, so retry the read a few times
 // before reporting failure. Every attempt is counted per address.
-bool __not_in_flash_func(readTransact)(uint8_t address, uint8_t reg,
+bool BSP_RAM(readTransact)(uint8_t address, uint8_t reg,
                   uint8_t reply[tmc_uart_bits::kReplyBytes]) {
     UartStats& stats = statsFor(address);
     uint8_t request[tmc_uart_bits::kReplyBytes];
@@ -218,7 +220,7 @@ bool __not_in_flash_func(readTransact)(uint8_t address, uint8_t reg,
     return false;
 }
 
-bool __not_in_flash_func(readAddressReg)(uint8_t address, uint8_t reg, uint32_t* value) {
+bool BSP_RAM(readAddressReg)(uint8_t address, uint8_t reg, uint32_t* value) {
     uint8_t reply[tmc_uart_bits::kReplyBytes];
     if (!readTransact(address, reg, reply)) {
         return false;
@@ -229,7 +231,7 @@ bool __not_in_flash_func(readAddressReg)(uint8_t address, uint8_t reg, uint32_t*
     return true;
 }
 
-bool __not_in_flash_func(writeAddressReg)(uint8_t address, uint8_t reg, uint32_t value) {
+bool BSP_RAM(writeAddressReg)(uint8_t address, uint8_t reg, uint32_t value) {
     UartStats& stats = statsFor(address);
     stats.writes++;
     uint8_t request[tmc_uart_bits::kReplyBytes];
@@ -261,7 +263,7 @@ const fly_bsp::Ops& regOps() {
 
 // A write has no reply, so a lost frame is invisible. IFCNT is the driver's
 // count of accepted writes; the 3-attempt loop lives in tmc_regs.
-bool __not_in_flash_func(writeAddressRegVerified)(uint8_t address, uint8_t reg, uint32_t value) {
+bool BSP_RAM(writeAddressRegVerified)(uint8_t address, uint8_t reg, uint32_t value) {
     UartStats& stats = statsFor(address);
     const bool ok = tmc_regs::write_verified(regOps(), address, reg, value);
     if (ok) {
@@ -273,12 +275,12 @@ bool __not_in_flash_func(writeAddressRegVerified)(uint8_t address, uint8_t reg, 
     return ok;
 }
 
-bool __not_in_flash_func(readDriverReg)(uint8_t index, uint8_t reg, uint32_t* value) {
+bool BSP_RAM(readDriverReg)(uint8_t index, uint8_t reg, uint32_t* value) {
     return index < kDriverCount &&
            readAddressReg(driverAddress(index), reg, value);
 }
 
-bool __not_in_flash_func(writeDriverReg)(uint8_t index, uint8_t reg, uint32_t value) {
+bool BSP_RAM(writeDriverReg)(uint8_t index, uint8_t reg, uint32_t value) {
     return index < kDriverCount &&
            writeAddressRegVerified(driverAddress(index), reg, value);
 }
@@ -431,36 +433,33 @@ bool configureDriver(uint8_t index) {
 // Drive one byte through SIO and sample the pad at every bit centre. This
 // proves the pin function, output-enable and pad path, not the external wiring.
 bool tx_pad_test(uint8_t value) {
-    gpio_set_function(board::kTmcUartPin, GPIO_FUNC_SIO);
-    gpio_put(board::kTmcUartPin, 1);
-    gpio_set_dir(board::kTmcUartPin, GPIO_IN);
+    bo().gpio_set_sio(bo().ctx, uart_pin());
+    bo().gpio_drive(bo().ctx, uart_pin(), false, true);
 
-    const uint32_t save = save_and_disable_interrupts();
-    gpio_put(board::kTmcUartPin, 0);
-    gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-    const uint16_t t0 = cycles_now16();
+    const uint32_t save = bo().irq_save(bo().ctx);
+    bo().gpio_drive(bo().ctx, uart_pin(), true, false);
+    const uint16_t t0 = bo().cycles_now16(bo().ctx);
     bool ok = true;
     for (uint32_t bit = 0; bit < 10; ++bit) {
-        wait_until_cycles16(
+        bo().wait_until16(bo().ctx, 
             t0 + (uint16_t)((2u * bit + 1u) * s_bit_cycles / 2u));
         const int expected = (bit == 0) ? 0
                              : (bit == 9) ? 1
                                           : ((value >> (bit - 1u)) & 1u);
-        if ((gpio_get(board::kTmcUartPin) ? 1 : 0) != expected) {
+        if ((bo().gpio_read(bo().ctx, uart_pin()) ? 1 : 0) != expected) {
             ok = false;
         }
         if (bit < 9) {
-            wait_until_cycles16(
+            bo().wait_until16(bo().ctx, 
                 t0 + (uint16_t)((bit + 1u) * s_bit_cycles));
             const int next =
                 (bit + 1u == 9u) ? 1 : ((value >> bit) & 1u);
-            gpio_put(board::kTmcUartPin, next);
+            bo().gpio_drive(bo().ctx, uart_pin(), true, next != 0);
         }
     }
-    wait_until_cycles16(t0 + (uint16_t)(10u * s_bit_cycles));
-    gpio_put(board::kTmcUartPin, 1);
-    gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-    restore_interrupts(save);
+    bo().wait_until16(bo().ctx, t0 + (uint16_t)(10u * s_bit_cycles));
+    bo().gpio_drive(bo().ctx, uart_pin(), true, true);
+    bo().irq_restore(bo().ctx, save);
     return ok;
 }
 
@@ -474,7 +473,7 @@ void attachDiagInterrupts() {
         return;
     }
     for (uint8_t i = 0; i < kDriverCount; ++i) {
-        gpio_set_irq_enabled(board::kDrives[i].diag, GPIO_IRQ_EDGE_RISE, true);
+        bo().gpio_irq_enable_rise(bo().ctx, diag_pin((uint8_t)i), true);
     }
     s_diag_irq_ready = true;
 }
@@ -511,7 +510,7 @@ uint32_t sampleCycles() {
 }
 
 uint32_t uartBaud() {
-    return s_bit_cycles == 0 ? 0 : clock_get_hz(clk_sys) / s_bit_cycles;
+    return s_bit_cycles == 0 ? 0 : bo().clock_hz(bo().ctx) / s_bit_cycles;
 }
 
 uint8_t begin() {
@@ -519,11 +518,9 @@ uint8_t begin() {
     // cycles (exact at an integer-MHz clock) and the bit is four of them, so
     // the default is 250 kBaud. The reader samples once per bit at the
     // centres; `sample <cycles>` keeps the historical 4x bench scale.
-    s_sample_cycles = clock_get_hz(clk_sys) / 1000000u;
+    s_sample_cycles = bo().clock_hz(bo().ctx) / 1000000u;
     s_bit_cycles = (uint16_t)(4u * s_sample_cycles);
 
-    // All outputs off before the first UART access.
-    stepper_axes::setEnabled(false);
     pin_init();
     attachDiagInterrupts();
 
@@ -531,11 +528,11 @@ uint8_t begin() {
     s_seen_mask = 0;
 
     Serial.print("tmc: init GPIO");
-    Serial.print(board::kTmcUartPin);
+    Serial.print(uart_pin());
     Serial.print(" SIO output high, sample ");
     Serial.print(s_sample_cycles);
     Serial.print(" cyc, bit = ");
-    Serial.print(clock_get_hz(clk_sys) / s_bit_cycles);
+    Serial.print(bo().clock_hz(bo().ctx) / s_bit_cycles);
     Serial.print(" Baud, ");
     Serial.print(kDriverCount);
     Serial.println(" drivers");
@@ -996,8 +993,8 @@ bool startMonitor(uint8_t index, uint32_t duration_ms, uint32_t interval_ms) {
     }
     s_monitor_index = index;
     s_monitor_interval_ms = interval_ms;
-    s_monitor_until_ms = millis() + duration_ms;
-    s_monitor_next_ms = millis();
+    s_monitor_until_ms = bo().now_ms(bo().ctx) + duration_ms;
+    s_monitor_next_ms = bo().now_ms(bo().ctx);
     Serial.print("monitor: tmc");
     Serial.print(index);
     Serial.print(" for ");
@@ -1136,15 +1133,15 @@ void selftest() {
     Serial.print("selftest: tx pad readback ");
     Serial.println(tx_ok ? "ok" : "FAILED");
     Serial.print("selftest: pin func=");
-    Serial.print((int)gpio_get_function(board::kTmcUartPin));
+    Serial.print(bo().gpio_function(bo().ctx, uart_pin()));
     Serial.print(" dir=");
-    Serial.print(gpio_get_dir(board::kTmcUartPin) ? "out" : "in");
+    Serial.print(bo().gpio_dir_out(bo().ctx, uart_pin()) ? "out" : "in");
     Serial.print(" pue=");
-    Serial.print(gpio_is_pulled_up(board::kTmcUartPin) ? 1 : 0);
+    Serial.print(bo().gpio_is_pulled_up(bo().ctx, uart_pin()) ? 1 : 0);
     Serial.print(" pde=");
-    Serial.print(gpio_is_pulled_down(board::kTmcUartPin) ? 1 : 0);
+    Serial.print(bo().gpio_is_pulled_down(bo().ctx, uart_pin()) ? 1 : 0);
     Serial.print(" idle=");
-    Serial.println(gpio_get(board::kTmcUartPin) ? 1 : 0);
+    Serial.println(bo().gpio_read(bo().ctx, uart_pin()) ? 1 : 0);
     if (tx_ok) {
         Serial.println("selftest: SIO TX path drives GPIO9; a remaining "
                        "reply failure is external (TMC/power/PDN)");
@@ -1234,21 +1231,20 @@ void sampleLine(uint32_t us) {
 
     // Release the line with the internal pulls off, so the result reflects the
     // TMC and the external network rather than our own drive.
-    const uint32_t save = save_and_disable_interrupts();
-    gpio_set_dir(board::kTmcUartPin, GPIO_IN);
-    gpio_disable_pulls(board::kTmcUartPin);
+    const uint32_t save = bo().irq_save(bo().ctx);
+    bo().gpio_drive(bo().ctx, uart_pin(), false, true);
+    bo().gpio_pull_none(bo().ctx, uart_pin());
     uint8_t samples[kLineMax / 8u] = {};
-    const uint16_t t0 = cycles_now16();
+    const uint16_t t0 = bo().cycles_now16(bo().ctx);
     for (uint32_t i = 0; i < us; ++i) {
-        wait_until_cycles16(t0 + (uint16_t)(i * s_sample_cycles));
-        if (gpio_get(board::kTmcUartPin)) {
+        bo().wait_until16(bo().ctx, t0 + (uint16_t)(i * s_sample_cycles));
+        if (bo().gpio_read(bo().ctx, uart_pin())) {
             samples[i >> 3] |= (uint8_t)(1u << (i & 7u));
         }
     }
-    gpio_put(board::kTmcUartPin, 1);
-    gpio_set_dir(board::kTmcUartPin, GPIO_OUT);
-    gpio_pull_up(board::kTmcUartPin);
-    restore_interrupts(save);
+    bo().gpio_drive(bo().ctx, uart_pin(), true, true);
+    bo().gpio_pull_up(bo().ctx, uart_pin());
+    bo().irq_restore(bo().ctx, save);
 
     uint32_t high = 0;
     uint32_t edges = 0;
@@ -1350,9 +1346,9 @@ void timeUart(uint8_t index, uint16_t n) {
     uint16_t sg_ok = 0;
     for (uint16_t i = 0; i < n; ++i) {
         uint32_t value = 0;
-        const uint32_t start = micros();
+        const uint32_t start = bo().us_now32(bo().ctx);
         const bool ok = readDriverReg(index, kSgResult, &value);
-        const uint32_t dt = micros() - start;
+        const uint32_t dt = bo().us_now32(bo().ctx) - start;
         const uint16_t mask = lastMaskUs();
         if (dt < sg_min) {
             sg_min = dt;
@@ -1379,9 +1375,9 @@ void timeUart(uint8_t index, uint16_t n) {
     uint32_t rm_max = 0;
     uint32_t rm_sum = 0;
     for (uint16_t i = 0; i < n; ++i) {
-        const uint32_t start = micros();
+        const uint32_t start = bo().us_now32(bo().ctx);
         refresh(index);
-        const uint32_t dt = micros() - start;
+        const uint32_t dt = bo().us_now32(bo().ctx) - start;
         const uint16_t mask = lastRefreshMaskUs();
         if (dt < rf_min) {
             rf_min = dt;

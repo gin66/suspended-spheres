@@ -32,8 +32,11 @@
 #include "status_led.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
+#include "tmc_log.h"
 
 namespace {
+
+void tmc_log_line(const char* text) { Serial.print(text); }
 
 uint8_t s_node_state = MC_STATUS_IDLE;
 uint8_t s_tmc_ready = 0;
@@ -387,6 +390,7 @@ void setup() {
     stepper_axes::begin();
     playback::begin();
 
+    tmc2209::set_log_sink(tmc_log_line);
     const uint8_t tmc_all = kTmcAll;
     uint8_t tmc_ready = tmc2209::begin();
     // The UART occasionally loses a write-verification frame at power-on.
