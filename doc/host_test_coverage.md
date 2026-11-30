@@ -21,7 +21,7 @@ tests/fly_coverage.sh
 | `lib/fly_node/src/fly_node.cpp` | frame routing, jog/move/home plans, node-state ladder |
 | `lib/status_led/src/status_led.cpp` | status-LED pattern state machine |
 | `lib/span_measure/src/span_measure.cpp` | double-home span measurement sequencer |
-| `lib/sine_core/src/sine_core.cpp` | bench cosine validation, chunk timing and waveform |
+| `lib/sine/src/sine.cpp` | bench cosine validation, chunk timing and waveform |
 | `lib/playback/src/playback.cpp` | show motion/sync policy, chunk pump, miss report, fault latch |
 | `lib/tmc_init/src/tmc_init.cpp` | per-motor bring-up: SENDDELAY, IDLE off, verified writes |
 | `lib/bench_core/src/bench_core.cpp` | bench line parser and field checks |
@@ -51,7 +51,7 @@ to test” is not acceptable.
 | `main.cpp` | constructs the hardware BSP, applies `fly_node` plans, wires the CAN/USB loop |
 | `homing.cpp` | applies `homing_core::PhaseResult` through the BSP (start, stop, abort, set position, enable); hardware pins/PIO/UART, TMC register writes, restore, prints |
 | `playback_bsp.cpp` | FastAccelStepper, CAN send, `time_us_64()` only |
-| `sine.cpp` | stepper and homing/playback binding for `sine_core`; only Ops and logs |
+| `sine_bsp.cpp` | FastAccelStepper, tmc2209, homing/playback state and the log only |
 | `status_led_bsp.cpp` | LED GPIO and `millis()` only |
 | `span_measure_bsp.cpp` | homing, FastAccelStepper and the CAN span report only |
 

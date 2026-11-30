@@ -303,7 +303,29 @@ void command_cosine(const bench_core::CosineArg& a) {
         return;
     }
     if (a.sub == bench_core::CosineArg::Sub::Status) {
-        sine::printState();
+        sine::Snapshot st = {};
+        sine::snapshot(&st);
+        Serial.print("sine: state=");
+        Serial.print(st.faulted ? "fault" : (st.active ? "running" : "idle"));
+        if (st.axis < tmc2209::kDriverCount) {
+            Serial.print(" ax=");
+            Serial.print(st.axis);
+            Serial.print(" amp=");
+            Serial.print(st.amp_mm);
+            Serial.print(" mm period=");
+            Serial.print(st.period_ms);
+            Serial.print(" ms chunk=");
+            Serial.print(st.chunk_us);
+            Serial.print(" us v_peak=");
+            Serial.print(st.v_peak_mm_s);
+            Serial.print(" mm/s a_peak=");
+            Serial.print(st.a_peak_mm_s2);
+            Serial.print(" mm/s2 chunk=");
+            Serial.print(st.chunk_index);
+            Serial.print("/");
+            Serial.print(st.chunk_total);
+        }
+        Serial.println();
         return;
     }
     if (!sine::start(a.axis, a.amp_mm, a.period_ms, a.circ_mm, a.up_sign,

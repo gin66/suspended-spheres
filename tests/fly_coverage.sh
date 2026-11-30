@@ -51,7 +51,7 @@ required = [
     "lib/fly_safety/src/fly_safety.cpp",
     "lib/status_led/src/status_led.cpp",
     "lib/span_measure/src/span_measure.cpp",
-    "lib/sine_core/src/sine_core.cpp",
+    "lib/sine/src/sine.cpp",
     "lib/playback/src/playback.cpp",
     "lib/fly_node/src/fly_node.cpp",
     "lib/tmc_init/src/tmc_init.cpp",

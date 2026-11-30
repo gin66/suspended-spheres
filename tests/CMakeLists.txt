@@ -30,7 +30,7 @@ set(BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bsp")
 set(TMC_WIRE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_wire")
 set(STATUS_LED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/status_led")
 set(SPAN_MEASURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/span_measure")
-set(SINE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/sine_core")
+set(SINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/sine")
 set(PLAYBACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/playback")
 
 add_library(motion_core STATIC
@@ -141,13 +141,13 @@ target_include_directories(span_measure PUBLIC
     "${SPAN_MEASURE_DIR}/include"
 )
 
-add_library(sine_core STATIC
-    "${SINE_CORE_DIR}/src/sine_core.cpp"
+add_library(sine STATIC
+    "${SINE_DIR}/src/sine.cpp"
 )
-target_include_directories(sine_core PUBLIC
-    "${SINE_CORE_DIR}/include"
+target_include_directories(sine PUBLIC
+    "${SINE_DIR}/include"
 )
-target_link_libraries(sine_core PUBLIC m)
+target_link_libraries(sine PUBLIC m)
 
 add_library(playback STATIC
     "${PLAYBACK_DIR}/src/playback.cpp"
@@ -219,7 +219,8 @@ add_executable(motion_core_tests
     status_led_bsp_pc.cpp
     test_span_measure.cpp
     span_measure_bsp_pc.cpp
-    test_sine_core.cpp
+    test_sine.cpp
+    sine_bsp_pc.cpp
     test_playback_module.cpp
     playback_bsp_pc.cpp
     test_bench_core.cpp
@@ -244,7 +245,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core release_core fleet_core panel_core net_core
-    tmc_regs fly_safety fly_node tmc_init tmc_wire status_led span_measure sine_core playback bench_core)
+    tmc_regs fly_safety fly_node tmc_init tmc_wire status_led span_measure sine playback bench_core)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

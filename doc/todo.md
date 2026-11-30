@@ -209,7 +209,7 @@ Inventory of `rp2040/src/hw_untested/`:
 |------|------------------|-------|
 | `status_led.cpp` | pattern table and segment state machine | module in `lib/status_led`; `status_led_bsp.cpp` in hw |
 | `span_measure.cpp` | double-home sequencer, turn derivation, timeout | module in `lib/span_measure`; `span_measure_bsp.cpp` in hw |
-| `sine.cpp` | argument checks, chunk timing, start/travel validation, waveform | moved to `lib/sine_core` (float math stays float) |
+| `sine.cpp` | argument checks, chunk timing, start/travel validation, waveform | module in `lib/sine`; `sine_bsp.cpp` in hw |
 | `playback.cpp` | group/miss bookkeeping, depth, fault mapping | module in `lib/playback`; `playback_bsp.cpp` in hw |
 | `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
 | `main.cpp` | status/health cadence, TMC retry, guard application, boot LED | **to move** to `fly_node`/`lib/fly_loop`; keep `setup`/`loop` wiring |
