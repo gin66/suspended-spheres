@@ -345,8 +345,7 @@ bool configureDriver(uint8_t index) {
     uint32_t irun = 0;
     tmc_regs::currentScale(cfg.run_ma, &vsense, &irun);
     const uint32_t ihold = tmc_regs::iholdFor(irun, cfg.run_ma, cfg.hold_ma);
-    const uint32_t ihold_irun =
-        (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+    const uint32_t ihold_irun = tmc_regs::iholdIrunValue(irun, ihold);
     const uint32_t chopconf = init.chopconf;
     if (ok) {
         s_status[index].gconf = init.gconf;
@@ -753,8 +752,7 @@ bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma) {
     uint32_t irun = 0;
     tmc_regs::currentScale(run_ma, &vsense, &irun);
     const uint32_t ihold = tmc_regs::iholdFor(irun, run_ma, hold_ma);
-    const uint32_t ihold_irun =
-        (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+    const uint32_t ihold_irun = tmc_regs::iholdIrunValue(irun, ihold);
 
     uint32_t chopconf = s_chopconf[index];
     if (chopconf == 0 && !readDriverReg(index, kChopconf, &chopconf)) {
@@ -1309,7 +1307,7 @@ uint32_t expectedIholdIrun(uint8_t index) {
     uint32_t irun = 0;
     tmc_regs::currentScale(c.run_ma, &vsense, &irun);
     const uint32_t ihold = tmc_regs::iholdFor(irun, c.run_ma, c.hold_ma);
-    return (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+    return tmc_regs::iholdIrunValue(irun, ihold);
 }
 
 void printRegisterLine(const char* name, bool have, uint32_t value,

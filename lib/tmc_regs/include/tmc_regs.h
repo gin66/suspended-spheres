@@ -39,6 +39,8 @@ constexpr uint32_t kChopconfIntpol = 1;
 uint32_t csFor(uint32_t ma, bool vsense);
 void currentScale(uint16_t run_ma, bool* vsense, uint32_t* irun);
 uint32_t iholdFor(uint32_t irun, uint16_t run_ma, uint16_t hold_ma);
+// IHOLD_IRUN register value: IHOLD, IRUN and IHOLDDELAY=1.
+uint32_t iholdIrunValue(uint32_t irun, uint32_t ihold);
 uint32_t chopconfValue(bool vsense);
 uint8_t mresFor(uint16_t microsteps);
 

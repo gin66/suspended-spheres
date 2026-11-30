@@ -31,6 +31,10 @@ uint32_t iholdFor(uint32_t irun, uint16_t run_ma, uint16_t hold_ma) {
     return ihold > 31 ? 31 : ihold;
 }
 
+uint32_t iholdIrunValue(uint32_t irun, uint32_t ihold) {
+    return (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+}
+
 uint32_t chopconfValue(bool vsense) {
     uint32_t value = kChopconfBase;
     value = (value & ~0xFu) | kChopconfToff;

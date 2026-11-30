@@ -214,7 +214,7 @@ Inventory of `rp2040/src/hw_untested/`:
 | `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
 | `main.cpp` | status/health cadence, TMC retry, guard application, boot LED | **to move** to `fly_node`/`lib/fly_loop`; keep `setup`/`loop` wiring |
 | `bench_console.cpp` | busy/sine command gating, per-command preconditions | **to move** to `bench_core`; keep `Serial` and the command effects |
-| `tmc2209.cpp` | `configureDriver`, `checkIfcnt`, `updateMotionFlags`, `expectedIholdIrun` | **to move** to `tmc_init`/`tmc_regs`; keep the wire/SIO/IRQ |
+| `tmc2209.cpp` | device driver: SIO/systick/GPIO/IRQ, state shadow, bench tools | finished policy: wire/formulas/init are already in `tmc_wire`, `tmc_regs`, `tmc_init`; only the driver + bench remain |
 | `stepper_axes.cpp` | `timedChunk` retry loop | **to move** over a BSP op; keep the FastAccelStepper calls |
 | `homing.cpp` | `beginAxis` config derivation, `serviceSearchSg` | **to move** to `homing_core`; keep the BSP effects and prints |
 | `katapult_enter.cpp` | — | hardware: flash vector read, watchdog |
@@ -235,7 +235,6 @@ Remaining:
 - [ ] `lib/can_core`; `can_node.cpp` keeps the can2040/PIO/IRQ binding.
 - [ ] `fly_node` / `lib/fly_loop`; `main.cpp` keeps `setup`/`loop` only.
 - [ ] `bench_core` command gating; `bench_console.cpp` keeps the effects.
-- [ ] `tmc_init`/`tmc_regs` absorb the remaining `tmc2209.cpp` decisions.
 - [ ] `stepper_axes` `timedChunk` retry over a BSP op.
 - [ ] `homing_core` absorbs `beginAxis` config derivation and the
       SGTHRS write application.

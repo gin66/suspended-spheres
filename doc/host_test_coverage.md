@@ -42,7 +42,7 @@ to test” is not acceptable.
 | File | Reason |
 |------|--------|
 | `fly_bsp_hw.cpp` | GPIO/SIO bit-bang, PIO stepper, systick, watchdog/Katapult reset |
-| `tmc2209.cpp` | GPIO9 SIO datagram and oversampled reply, systick, IRQ mask |
+| `tmc2209.cpp` | GPIO9 SIO driver, systick, IRQ latch, device-state shadow, bench prints (wire/registers/init are in `tmc_wire`/`tmc_regs`/`tmc_init`) |
 | `stepper_axes.cpp` | PIO step generators through FastAccelStepper |
 | `can_node.cpp` | CAN PIO block, interrupt handler and USB-side identity |
 | `status_led.cpp` | status LED GPIO/PIO |

@@ -38,8 +38,7 @@ Result begin_axis(const fly_bsp::Ops& ops, uint8_t axis, const Config& cfg) {
 
     // 4. IHOLD_IRUN.
     const uint32_t ihold = tmc_regs::iholdFor(irun, cfg.run_ma, cfg.hold_ma);
-    const uint32_t ihold_irun =
-        (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+    const uint32_t ihold_irun = tmc_regs::iholdIrunValue(irun, ihold);
     if (!tmc_regs::write_verified(ops, axis, tmc_regs::kIholdIrun,
                                   ihold_irun)) {
         r.status = Status::IholdFailed;

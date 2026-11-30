@@ -21,6 +21,9 @@ static int test_formulas(void) {
     ASSERT(tmc_regs::iholdFor(8, 300, 300) == 8);
     ASSERT(tmc_regs::iholdFor(31, 300, 800) == 31);
     ASSERT(tmc_regs::iholdFor(9, 0, 300) == 0);
+    ASSERT(tmc_regs::iholdIrunValue(8, 8) == ((8u << 8) | 8u | (1u << 16)));
+    ASSERT(tmc_regs::iholdIrunValue(0x3F, 0x3F) ==
+           (0x1Fu | (0x1Fu << 8) | (1u << 16)));
     ASSERT(tmc_regs::mresFor(256) == 0);
     ASSERT(tmc_regs::mresFor(128) == 1);
     ASSERT(tmc_regs::mresFor(64) == 2);
