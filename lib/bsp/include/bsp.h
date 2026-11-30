@@ -40,6 +40,10 @@ struct Ops {
 
     // One DIAG rising-edge latch poll for the armed axis; false when no edge.
     bool (*diag_tripped)(void* ctx, uint8_t axis);
+    // Arm the axis the wire engine watches (-1 disarms).
+    void (*diag_watch)(void* ctx, int8_t axis);
+    // Read/clear the abort flag set by diag_tripped.
+    bool (*diag_trip_taken)(void* ctx);
 
     uint8_t tmc_uart_pin;    // GPIO9 on the Fly-Micro4
 

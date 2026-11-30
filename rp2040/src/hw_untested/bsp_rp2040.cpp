@@ -4,7 +4,6 @@
 #include "board_pins.h"
 #include "bsp.h"
 #include "bsp_rp2040.h"
-#include "tmc2209.h"
 
 // RP2040 implementation of the shared BSP. The timing primitives live in
 // bsp_rp2040.h so the rest of hw_untested uses the same code. Everything here
@@ -41,8 +40,32 @@ void rp_irq_restore(void*, uint32_t state) {
     restore_interrupts(state);
 }
 
+int8_t s_diag_watch = -1;
+bool s_diag_trip = false;
+
+void rp_diag_watch(void*, int8_t axis) {
+    s_diag_watch = axis;
+    if (axis >= 0) s_diag_trip = false;
+}
+
 bool rp_diag(void*, uint8_t) {
-    return tmc2209::diagTripPoll();
+    if (s_diag_watch < 0 || s_diag_watch >= (int8_t)board::kDriveCount) {
+        return false;
+    }
+    const uint gpio = board::kDrives[s_diag_watch].diag;
+    const uint32_t events = gpio_get_irq_event_mask(gpio);
+    if ((events & GPIO_IRQ_EDGE_RISE) == 0) {
+        return false;
+    }
+    gpio_acknowledge_irq(gpio, events);
+    s_diag_trip = true;
+    return true;
+}
+
+bool rp_diag_trip_taken(void*) {
+    const bool tripped = s_diag_trip;
+    s_diag_trip = false;
+    return tripped;
 }
 
 }  // namespace
@@ -57,6 +80,8 @@ const bsp::Ops& bsp::ops() {
         rp_irq_save,
         rp_irq_restore,
         rp_diag,
+        rp_diag_watch,
+        rp_diag_trip_taken,
         board::kTmcUartPin,
     };
     return ops;

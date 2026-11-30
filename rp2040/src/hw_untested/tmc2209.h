@@ -187,8 +187,4 @@ void printDriver(uint8_t index);
 // configuration shadow because the TMC2209 cannot return them.
 void printRegisters(uint8_t index);
 
-// One DIAG rising-edge latch poll for the armed axis (the BSP diag_tripped
-// op). Returns false when no axis is armed or no edge is latched.
-bool diagTripPoll();
-
 }  // namespace tmc2209

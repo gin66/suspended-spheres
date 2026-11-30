@@ -37,6 +37,10 @@ uint32_t pc_irq_save(void*) {
 
 void pc_irq_restore(void*, uint32_t) {}
 
+void pc_diag_watch(void*, int8_t) {}
+
+bool pc_diag_trip_taken(void*) { return false; }
+
 bool pc_diag(void*, uint8_t) {
     if (g_sim == nullptr || !g_diag_armed || g_diag_fired) {
         return false;
@@ -60,6 +64,8 @@ const bsp::Ops& bsp::ops() {
         pc_irq_save,
         pc_irq_restore,
         pc_diag,
+        pc_diag_watch,
+        pc_diag_trip_taken,
         0,
     };
     return ops;

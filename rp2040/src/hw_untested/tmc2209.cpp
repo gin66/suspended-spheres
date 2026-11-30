@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "board_pins.h"
+#include "bsp.h"
 #include "bsp_rp2040.h"
 #include "fly_bsp.h"
 #include "stepper_axes.h"
@@ -124,27 +125,9 @@ void __not_in_flash_func(pollDiagLatched)() {
     }
 }
 
-// The moving SG read arms exactly one axis. A rising DIAG edge then aborts
-// the datagram so the homing accepts the stop in the same poll. The init and
-// every non-moving read leave s_diag_watch at 0xFF, so the bit-bang stays
-// cycle-exact there.
-volatile uint8_t s_diag_watch = 0xFF;
+// The moving SG read arms exactly one axis. The BSP owns the armed edge and
+// the abort flag; init and every non-moving read leave it disarmed.
 volatile bool s_diag_aborted = false;
-
-bool __not_in_flash_func(diagWatchTripped)() {
-    if (s_diag_watch >= kDriverCount) {
-        return false;
-    }
-    const uint gpio = board::kDrives[s_diag_watch].diag;
-    const uint32_t events = gpio_get_irq_event_mask(gpio);
-    if ((events & GPIO_IRQ_EDGE_RISE) == 0) {
-        return false;
-    }
-    gpio_acknowledge_irq(gpio, events);
-    s_diag_events |= (uint8_t)(1u << s_diag_watch);
-    s_diag_aborted = true;
-    return true;
-}
 
 // One counter set per UART address (the TMC2209 address is 0..3).
 constexpr uint8_t kAddressCount = 4;
@@ -531,10 +514,6 @@ uint32_t uartBaud() {
     return s_bit_cycles == 0 ? 0 : clock_get_hz(clk_sys) / s_bit_cycles;
 }
 
-bool diagTripPoll() {
-    return diagWatchTripped();
-}
-
 uint8_t begin() {
     // One-time timing setup: the bench sample is the 1 MHz tick in clk_sys
     // cycles (exact at an integer-MHz clock) and the bit is four of them, so
@@ -895,12 +874,22 @@ bool readRaw(uint8_t index, uint8_t reg, uint32_t* value) {
 
 bool readRegister(uint8_t index, uint8_t address, uint32_t* value,
                   bool stop_on_diag) {
+    if (index >= kDriverCount) {
+        return false;
+    }
+    const bsp::Ops& bo = bsp::ops();
     if (stop_on_diag) {
-        s_diag_watch = index;
         s_diag_aborted = false;
+        bo.diag_watch(bo.ctx, (int8_t)index);
     }
     const bool ok = readDriverReg(index, address, value);
-    s_diag_watch = 0xFF;
+    if (stop_on_diag) {
+        bo.diag_watch(bo.ctx, -1);
+        if (bo.diag_trip_taken(bo.ctx)) {
+            s_diag_events |= (uint8_t)(1u << index);
+            s_diag_aborted = true;
+        }
+    }
     return ok;
 }
 
