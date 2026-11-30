@@ -171,7 +171,7 @@ static int test_repeatability(void) {
         for (const Row& r : rows) {
             if (r.traveled >= c.accept) break;
             const uint32_t t = (uint32_t)(r.traveled / 2);
-            const homing_core::Action a = homing_core::step(
+            const homing_core::Action a = homing_core::evaluate(
                 p, &s, t, t, r.traveled, false, ma, ma);
             if (a != homing_core::Action::Continue) {
                 printf("  %s: early action %d at travel=%d\n",
@@ -182,7 +182,7 @@ static int test_repeatability(void) {
 
         /* Injected DIAG at the recorded accept travel. */
         const uint32_t t_accept = (uint32_t)(c.accept / 2);
-        homing_core::Action a = homing_core::step(
+        homing_core::Action a = homing_core::evaluate(
             p, &s, t_accept, t_accept, c.accept, true, ma, ma);
         if (a != homing_core::Action::Accept) {
             printf("  %s: injected DIAG action %d (expected Accept)\n",
@@ -218,21 +218,21 @@ static int test_repeatability(void) {
         /* A DIAG inside the settle window, the acceleration blank, or the
          * deceleration zone is ignored. */
         homing_core::reset(&s, 0);
-        a = homing_core::step(p, &s, t_accept, t_accept, p.settle_steps - 1,
+        a = homing_core::evaluate(p, &s, t_accept, t_accept, p.settle_steps - 1,
                               true, ma, ma);
         if (a != homing_core::Action::Continue) {
             printf("  %s: DIAG inside settle accepted\n", c.name.c_str());
             ASSERT(false);
         }
         homing_core::reset(&s, 0);
-        a = homing_core::step(p, &s, 0, 0, c.accept, true, ma, ma);
+        a = homing_core::evaluate(p, &s, 0, 0, c.accept, true, ma, ma);
         if (a != homing_core::Action::Continue) {
             printf("  %s: DIAG inside accel blank accepted\n",
                    c.name.c_str());
             ASSERT(false);
         }
         homing_core::reset(&s, 0);
-        a = homing_core::step(
+        a = homing_core::evaluate(
             p, &s, t_accept, t_accept,
             p.max_travel_steps - p.decel_zone_steps + 1, true, ma, ma);
         if (a != homing_core::Action::Continue) {

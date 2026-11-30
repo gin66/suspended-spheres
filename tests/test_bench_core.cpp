@@ -1,0 +1,378 @@
+/* test_bench_core.cpp — bench line parser. */
+
+#include <string.h>
+
+#include "assert.h"
+#include "bench_core.h"
+#include "test_list.h"
+
+using bench_core::Cmd;
+
+static bench_core::ParseResult p(const char* line) {
+    const uint16_t microsteps[bench_core::kAxisCount] = {16, 16, 16, 16};
+    return bench_core::parse(line, microsteps);
+}
+
+static bool is(const char* line, Cmd cmd) {
+    const bench_core::ParseResult r = p(line);
+    return r.ok && r.command.cmd == cmd;
+}
+
+static bool bad(const char* line) {
+    const bench_core::ParseResult r = p(line);
+    return !r.ok;
+}
+
+static int test_bc1_lexing(void) {
+    ASSERT(bad(nullptr));
+    ASSERT(bad(""));
+    ASSERT(bad("   "));
+    ASSERT(bad("nope"));
+    char long_line[200];
+    for (int i = 0; i < 199; ++i) long_line[i] = 'a';
+    long_line[199] = '\0';
+    ASSERT(bad(long_line));
+    ASSERT(is("help 1 2 3 4 5 6 7 8 9 10 11 12", Cmd::Help));
+    ASSERT(is("  help   ", Cmd::Help));
+    return 0;
+}
+
+static int test_bc2_simple(void) {
+    ASSERT(is("help", Cmd::Help));
+    ASSERT(is("?", Cmd::Help));
+    ASSERT(is("bootsel", Cmd::Bootsel));
+    ASSERT(is("reinit", Cmd::Reinit));
+    ASSERT(is("selftest", Cmd::Selftest));
+    ASSERT(is("scan", Cmd::Scan));
+    ASSERT(is("help extra", Cmd::Help));
+    return 0;
+}
+
+static int test_bc3_status(void) {
+    ASSERT(is("status", Cmd::Status));
+    ASSERT(is("pos", Cmd::Pos));
+    ASSERT(is("stats", Cmd::Stats));
+    ASSERT(is("status 3", Cmd::Status));
+    ASSERT(is("pos 1", Cmd::Pos));
+    ASSERT(is("stats 2", Cmd::Stats));
+    ASSERT(bad("status 4"));
+    ASSERT(bad("status x"));
+    ASSERT(bad("read"));
+    ASSERT(is("read 3", Cmd::Read));
+    ASSERT(bad("read 9"));
+    return 0;
+}
+
+static int test_bc4_cur(void) {
+    ASSERT(bad("cur"));
+    ASSERT(bad("cur 0"));
+    ASSERT(bad("cur 4 300"));
+    ASSERT(bad("cur 0 x"));
+    bench_core::ParseResult r = p("cur 0 300");
+    ASSERT(r.ok && r.command.body.cur.run_ma == 300 &&
+           r.command.body.cur.hold_ma == 300);
+    r = p("cur 0 300 200");
+    ASSERT(r.ok && r.command.body.cur.hold_ma == 200);
+    ASSERT(bad("cur 0 300 x"));
+    ASSERT(bad("cur 0 -1"));
+    ASSERT(bad("cur 0 1x"));
+    return 0;
+}
+
+static int test_bc5_sg(void) {
+    ASSERT(bad("sg"));
+    ASSERT(bad("sg 0"));
+    ASSERT(bad("sg 4 5"));
+    bench_core::ParseResult r = p("sg 0 off");
+    ASSERT(r.ok && r.command.body.sg.off);
+    r = p("sg 0 90");
+    ASSERT(r.ok && !r.command.body.sg.off && r.command.body.sg.value == 90);
+    ASSERT(bad("sg 0 256"));
+    ASSERT(bad("sg 0 x"));
+    return 0;
+}
+
+static int test_bc6_mode_tcool(void) {
+    ASSERT(bad("mode"));
+    ASSERT(bad("mode 0"));
+    ASSERT(bad("mode 4 spread"));
+    bench_core::ParseResult r = p("mode 0 spread");
+    ASSERT(r.ok && r.command.body.mode.spread);
+    r = p("mode 0 stealth");
+    ASSERT(r.ok && !r.command.body.mode.spread);
+    ASSERT(bad("mode 0 fast"));
+    ASSERT(bad("tcool"));
+    ASSERT(bad("tcool 0"));
+    ASSERT(bad("tcool 4 1"));
+    r = p("tcool 0 400");
+    ASSERT(r.ok && r.command.body.tcool.value == 400);
+    ASSERT(bad("tcool 0 x"));
+    ASSERT(bad("tcool 0 0x100000"));
+    return 0;
+}
+
+static int test_bc7_micro_hex(void) {
+    ASSERT(bad("micro"));
+    ASSERT(bad("micro 0"));
+    ASSERT(bad("micro 4 16"));
+    ASSERT(bad("micro 0 1"));
+    ASSERT(bad("micro 0 257"));
+    bench_core::ParseResult r = p("micro 0 16");
+    ASSERT(r.ok && r.command.body.micro.intpol);
+    r = p("micro 0 16 0");
+    ASSERT(r.ok && !r.command.body.micro.intpol);
+    ASSERT(bad("micro 0 16 x"));
+
+    ASSERT(bad("chop"));
+    ASSERT(bad("chop 0"));
+    ASSERT(bad("chop 4 0x1"));
+    ASSERT(bad("chop 0 zz"));
+    ASSERT(bad("chop 0 0x1z"));
+    ASSERT(bad("chop 0 -1"));
+    ASSERT(is("chop 0 0x1", Cmd::Chop));
+    ASSERT(bad("pwm"));
+    ASSERT(is("pwm 0 0xC10D0024", Cmd::Pwm));
+    ASSERT(bad("pwm 0 zz"));
+
+    ASSERT(bad("senddelay"));
+    ASSERT(bad("senddelay 0"));
+    ASSERT(bad("senddelay 4 1"));
+    ASSERT(bad("senddelay 0 16"));
+    ASSERT(is("senddelay 0 15", Cmd::SendDelay));
+    return 0;
+}
+
+static int test_bc8_monitor(void) {
+    ASSERT(bad("monitor"));
+    ASSERT(bad("monitor 0"));
+    ASSERT(bad("monitor 4 1"));
+    ASSERT(bad("monitor 0 x"));
+    bench_core::ParseResult r = p("monitor 0 3700");
+    ASSERT(r.ok && r.command.body.monitor.seconds == 3600);
+    r = p("monitor 0 1 50");
+    ASSERT(r.ok && r.command.body.monitor.interval_ms == 50);
+    ASSERT(bad("monitor 0 1 x"));
+
+    ASSERT(bad("timeuart"));
+    ASSERT(bad("timeuart 4"));
+    r = p("timeuart 0");
+    ASSERT(r.ok && r.command.body.time_uart.n == 20);
+    ASSERT(is("timeuart 0 1000", Cmd::TimeUart));
+    ASSERT(bad("timeuart 0 0"));
+    ASSERT(bad("timeuart 0 1001"));
+    ASSERT(bad("timeuart 0 x"));
+
+    r = p("sample");
+    ASSERT(r.ok && r.command.body.sample.query);
+    r = p("sample 60");
+    ASSERT(r.ok && !r.command.body.sample.query);
+    ASSERT(bad("sample 59"));
+    ASSERT(bad("sample 251"));
+    ASSERT(bad("sample x"));
+
+    r = p("line");
+    ASSERT(r.ok && r.command.body.line.us == 0);
+    r = p("line 5");
+    ASSERT(r.ok && r.command.body.line.us == 5);
+    ASSERT(bad("line x"));
+
+    r = p("idle");
+    ASSERT(r.ok && r.command.body.idle.query);
+    r = p("idle 12");
+    ASSERT(r.ok && !r.command.body.idle.query);
+    ASSERT(bad("idle 13"));
+    ASSERT(bad("idle x"));
+    return 0;
+}
+
+static int test_bc9_raw(void) {
+    ASSERT(bad("raw"));
+    ASSERT(bad("raw 0"));
+    ASSERT(bad("raw 4 0x00"));
+    ASSERT(bad("raw 0 zz"));
+    ASSERT(bad("raw 0 0x80"));
+    bench_core::ParseResult r = p("raw 0 0x00");
+    ASSERT(r.ok && !r.command.body.raw.write);
+    r = p("raw 0 0x00 0x1");
+    ASSERT(r.ok && r.command.body.raw.write);
+    ASSERT(bad("raw 0 0x00 zz"));
+    ASSERT(bad("raw 0 0x04 0x1"));
+    return 0;
+}
+
+static int test_bc10_span(void) {
+    bench_core::ParseResult r = p("span");
+    ASSERT(r.ok && r.command.body.span.list);
+    ASSERT(bad("span 0"));
+    ASSERT(bad("span 4 1"));
+    ASSERT(bad("span 0 4096"));
+    ASSERT(bad("span 0 x"));
+    r = p("span 0 4095");
+    ASSERT(r.ok && !r.command.body.span.list &&
+           r.command.body.span.turns == 4095);
+    return 0;
+}
+
+static int test_bc11_home(void) {
+    bench_core::ParseResult r = p("home");
+    ASSERT(r.ok && r.command.body.home.sub == bench_core::HomeArg::Sub::Status);
+    r = p("home stop");
+    ASSERT(r.ok && r.command.body.home.sub == bench_core::HomeArg::Sub::Stop);
+    r = p("home status");
+    ASSERT(r.ok && r.command.body.home.sub == bench_core::HomeArg::Sub::Status);
+    r = p("home log");
+    ASSERT(r.ok && r.command.body.home.sub == bench_core::HomeArg::Sub::Log);
+    r = p("home log other");
+    ASSERT(r.ok && r.command.body.home.sub == bench_core::HomeArg::Sub::Log);
+    r = p("home log clear");
+    ASSERT(r.ok && r.command.body.home.sub ==
+                      bench_core::HomeArg::Sub::LogClear);
+    ASSERT(bad("home 4"));
+    r = p("home 0");
+    ASSERT(r.ok && r.command.body.home.sub == bench_core::HomeArg::Sub::Start);
+    ASSERT(bad("home 0 801"));
+    r = p("home 0 800");
+    ASSERT(r.ok && r.command.body.home.set_start_ma);
+    ASSERT(bad("home 0 300 31"));
+    ASSERT(bad("home 0 300 2000 256"));
+    r = p("home 0 300 2000 255");
+    ASSERT(r.ok && r.command.body.home.set_sgthrs);
+    ASSERT(bad("home 0 300 2000 90 31"));
+    ASSERT(bad("home 0 300 2000 90 1000001"));
+    r = p("home 0 300 2000 90 5000");
+    ASSERT(r.ok && r.command.body.home.set_accel);
+    ASSERT(bad("home 0 300 2000 90 5000 60001"));
+    r = p("home 0 300 2000 90 5000 60000");
+    ASSERT(r.ok && r.command.body.home.set_settle);
+    ASSERT(bad("home 0 300 2000 90 5000 1000 2"));
+    ASSERT(bad("home 0 300 2000 90 5000 1000 x"));
+    r = p("home 0 300 2000 90 5000 1000 -1");
+    ASSERT(r.ok && r.command.body.home.set_sign);
+    ASSERT(bad("home 0 300 2000 90 5000 1000 1 1001 80"));
+    ASSERT(bad("home 0 300 2000 90 5000 1000 1 60 0"));
+    ASSERT(bad("home 0 300 2000 90 5000 1000 1 60 x"));
+    ASSERT(bad("home 0 300 2000 90 5000 1000 1 x 80"));
+    r = p("home 0 300 2000 90 5000 1000 1 60 80");
+    ASSERT(r.ok && r.command.body.home.set_geometry);
+    ASSERT(r.command.body.home.backoff_steps > 0);
+    r = p("home 0 300 2000 90 5000 1000 1 0 80");
+    ASSERT(r.ok && r.command.body.home.backoff_steps == 1);
+    return 0;
+}
+
+static int test_bc12_accel_cosine(void) {
+    ASSERT(bad("accel"));
+    ASSERT(bad("accel 0"));
+    ASSERT(bad("accel 4 100"));
+    ASSERT(bad("accel 0 0"));
+    ASSERT(bad("accel 0 1000001"));
+    ASSERT(is("accel 0 100", Cmd::Accel));
+
+    bench_core::ParseResult r = p("cosine");
+    ASSERT(r.ok && r.command.body.cosine.sub ==
+                      bench_core::CosineArg::Sub::Status);
+    r = p("cosine stop");
+    ASSERT(r.ok && r.command.body.cosine.sub ==
+                      bench_core::CosineArg::Sub::Stop);
+    r = p("cosine status");
+    ASSERT(r.ok && r.command.body.cosine.sub ==
+                      bench_core::CosineArg::Sub::Status);
+    ASSERT(bad("cosine 0"));
+    ASSERT(bad("cosine 4 1 1 1"));
+    ASSERT(bad("cosine 0 x 1 1"));
+    ASSERT(bad("cosine 0 1 x 1"));
+    ASSERT(bad("cosine 0 1 1 x"));
+    r = p("cosine 0 5 1000 80");
+    ASSERT(r.ok && !r.command.body.cosine.set_sign &&
+           r.command.body.cosine.cycles == 1);
+    ASSERT(bad("cosine 0 5 1000 80 x"));
+    r = p("cosine 0 5 1000 80 -1");
+    ASSERT(r.ok && r.command.body.cosine.set_sign);
+    ASSERT(bad("cosine 0 5 1000 80 -1 x"));
+    r = p("cosine 0 5 1000 80 -1 2");
+    ASSERT(r.ok && r.command.body.cosine.set_cycles &&
+           r.command.body.cosine.cycles == 2);
+    return 0;
+}
+
+static int test_bc13_move_run_stop_enable(void) {
+    ASSERT(bad("move"));
+    ASSERT(bad("move 0"));
+    ASSERT(bad("move 0 10"));
+    ASSERT(bad("move 4 10 100"));
+    ASSERT(bad("move 0 x 100"));
+    ASSERT(bad("move 0 1x 100"));
+    ASSERT(bad("move 0 10 0"));
+    ASSERT(bad("move 0 10 x"));
+    ASSERT(is("move 0 -10 100", Cmd::Move));
+
+    ASSERT(bad("run"));
+    ASSERT(bad("run 0"));
+    ASSERT(bad("run 4 100"));
+    ASSERT(bad("run 0 0"));
+    ASSERT(bad("run 0 100 x"));
+    bench_core::ParseResult r = p("run 0 100");
+    ASSERT(r.ok && r.command.body.run.forward);
+    r = p("run 0 100 0");
+    ASSERT(r.ok && !r.command.body.run.forward);
+
+    r = p("stop");
+    ASSERT(r.ok && r.command.body.stop.all);
+    ASSERT(bad("stop 4"));
+    r = p("stop 2");
+    ASSERT(r.ok && !r.command.body.stop.all);
+
+    ASSERT(bad("enable"));
+    ASSERT(bad("enable 0"));
+    ASSERT(bad("enable 4 1"));
+    ASSERT(bad("enable 0 x"));
+    r = p("enable 0 1");
+    ASSERT(r.ok && r.command.body.enable.enable);
+    r = p("enable 0 0");
+    ASSERT(r.ok && !r.command.body.enable.enable);
+    return 0;
+}
+
+static int test_bc14_quiet_diag_bbprobe(void) {
+    bench_core::ParseResult r = p("quiet");
+    ASSERT(r.ok && !r.command.body.quiet.set);
+    r = p("quiet on");
+    ASSERT(r.ok && r.command.body.quiet.set && r.command.body.quiet.value);
+    r = p("quiet 1");
+    ASSERT(r.ok && r.command.body.quiet.value);
+    r = p("quiet off");
+    ASSERT(r.ok && r.command.body.quiet.set && !r.command.body.quiet.value);
+    r = p("quiet 0");
+    ASSERT(r.ok && !r.command.body.quiet.value);
+    ASSERT(bad("quiet maybe"));
+
+    r = p("diag");
+    ASSERT(r.ok && !r.command.body.quiet.set);
+    r = p("diag other");
+    ASSERT(r.ok && !r.command.body.quiet.set);
+    r = p("diag clear");
+    ASSERT(r.ok && r.command.body.quiet.set);
+
+    r = p("bbprobe");
+    ASSERT(r.ok && r.command.body.bbprobe.all);
+    r = p("bbprobe 3");
+    ASSERT(r.ok && !r.command.body.bbprobe.all);
+    ASSERT(bad("bbprobe 4"));
+    ASSERT(bad("bbprobe x"));
+    return 0;
+}
+
+static int reg_bc1 = add_test("BC1", test_bc1_lexing);
+static int reg_bc2 = add_test("BC2", test_bc2_simple);
+static int reg_bc3 = add_test("BC3", test_bc3_status);
+static int reg_bc4 = add_test("BC4", test_bc4_cur);
+static int reg_bc5 = add_test("BC5", test_bc5_sg);
+static int reg_bc6 = add_test("BC6", test_bc6_mode_tcool);
+static int reg_bc7 = add_test("BC7", test_bc7_micro_hex);
+static int reg_bc8 = add_test("BC8", test_bc8_monitor);
+static int reg_bc9 = add_test("BC9", test_bc9_raw);
+static int reg_bc10 = add_test("BC10", test_bc10_span);
+static int reg_bc11 = add_test("BC11", test_bc11_home);
+static int reg_bc12 = add_test("BC12", test_bc12_accel_cosine);
+static int reg_bc13 = add_test("BC13", test_bc13_move_run_stop_enable);
+static int reg_bc14 = add_test("BC14", test_bc14_quiet_diag_bbprobe);

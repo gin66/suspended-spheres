@@ -21,8 +21,9 @@
 #include "bench_console.h"
 #include "board_pins.h"
 #include "can_node.h"
+#include "fly_bsp_hw.h"
+#include "fly_safety.h"
 #include "homing.h"
-#include "katapult_enter.h"
 #include "motion_core.h"
 #include "playback.h"
 #include "sine.h"
@@ -38,6 +39,7 @@ uint8_t s_tmc_ready = 0;
 constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
 uint32_t s_next_tmc_retry_ms = 0;
 bool s_boot_done = false;
+bool s_bootloader_pending = false;
 uint32_t s_boot_start_ms = 0;
 uint32_t s_next_status_ms = 0;
 int s_status_board_id = -1;
@@ -77,7 +79,7 @@ void send_health(int board_id) {
     }
 
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if (digitalRead(board::kDrives[i].diag)) {
+        if (tmc2209::diagSticky(i)) {
             h.diag_mask |= (uint8_t)(1u << i);
         }
     }
@@ -132,37 +134,42 @@ bool any_axis_running() {
  * deceleration ramp), keep the commanded position, and drop the home reference
  * so the axis must be homed again. Homing is excluded: it owns the DIAG edges,
  * treats the hit as expected, and re-references the axis itself. */
-void guard_endstop(uint8_t events) {
-    if (events == 0) {
-        return;
-    }
-
-    uint8_t tripped = 0;
+void guard_endstop(uint8_t latch_mask) {
+    uint8_t running = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if ((events & (uint8_t)(1u << i)) != 0 && stepper_axes::isRunning(i)) {
-            tripped |= (uint8_t)(1u << i);
+        if (stepper_axes::isRunning(i)) {
+            running |= (uint8_t)(1u << i);
         }
     }
-    if (tripped == 0) {
+    const fly_safety::GuardAction action =
+        fly_safety::guard_on_diag(latch_mask, running);
+    if (action.abort_mask == 0) {
         return;
     }
 
     int32_t position = 0;
+    const fly_bsp::Ops& bsp = fly_hw_bsp();
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if (tripped & (uint8_t)(1u << i)) {
-            position = stepper_axes::currentPosition(i);
-            break;
+        if (action.abort_mask & (uint8_t)(1u << i)) {
+            if (position == 0) {
+                position = bsp.stepper_position(bsp.ctx, i);
+            }
+            bsp.stepper_abort(bsp.ctx, i);
         }
     }
-    playback::stop();
-    sine::stop();
-    span_measure::cancel();
-    homing::invalidate(tripped);
-    s_node_state = MC_STATUS_FAULT;
+    if (action.stop_generators) {
+        playback::stop();
+        sine::stop();
+        span_measure::cancel();
+    }
+    homing::invalidate(action.invalidate_mask);
+    if (action.fault) {
+        s_node_state = MC_STATUS_FAULT;
+    }
 
     if (bench_console::logs_enabled()) {
         Serial.print("endstop: emergency stop mask=0x");
-        Serial.print((unsigned)tripped, HEX);
+        Serial.print((unsigned)action.abort_mask, HEX);
         Serial.print("; home invalidated; position=");
         Serial.println(position);
     }
@@ -328,14 +335,10 @@ void handle_frame(const can_node::Frame& frame) {
             homing::cancel();
             playback::stop();
             sine::stop();
-            stepper_axes::stopAll();
-            stepper_axes::setEnabled(false);
-            if (katapult_enter::request()) {
-                return;   /* resets into Katapult */
-            }
-            if (bench_console::logs_enabled()) {
-                Serial.println("enter bootloader: request refused");
-            }
+            /* The loop drives the stop/wait/disable/reset order through
+             * fly_safety::bootloader_step. */
+            s_bootloader_pending = true;
+            return;
         }
     } else if (type == can_node::kHome) {
         mc_home_t home = {};
@@ -402,7 +405,6 @@ void handle_frame(const can_node::Frame& frame) {
         } else if (home.direction == 2) {
             cfg.up_sign = -1;
         }
-        cfg.monitor_sg = (home.flags & MC_HOME_FLAG_MONITOR_SG) != 0;
         if (!homing::start(home.axis_mask, &cfg)) {
             if (bench_console::logs_enabled()) {
                 Serial.print("home: rejected (mask=0x");
@@ -483,6 +485,12 @@ void loop() {
     can_node::Frame frame;
     while (can_node::poll(&frame)) {
         handle_frame(frame);
+    }
+
+    if (s_bootloader_pending) {
+        if (fly_safety::bootloader_step(fly_hw_bsp())) {
+            return;   /* the hardware reset follows in the same poll */
+        }
     }
 
     if (can_node::take_reidentify_request()) {

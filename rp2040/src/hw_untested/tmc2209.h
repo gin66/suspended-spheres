@@ -93,11 +93,22 @@ void printStats();
 // is not changed; a new rising edge latches again.
 void clearDiagEvents();
 
+// Per-axis DIAG rising-edge latch. There is no pin-level API.
+bool diagPending(uint8_t index);
+bool takeDiag(uint8_t index);
+bool diagSticky(uint8_t index);
+void clearDiag(uint8_t index);
+
 // Return and clear the pending ISR-latched DIAG rising edges (bit per driver)
 // and set each driver's diag_event flag. StallGuard pulses DIAG, so a level
 // sample in the main loop misses it. The homing search and the runtime endstop
 // guard use this instead of relying on the pin level alone.
 uint8_t takeDiagEvents();
+
+// One raw datagram (write) or one read transaction, no IFCNT retry. Used by
+// the BSP; policy code must use tmc_regs::write_verified instead.
+bool writeRaw(uint8_t index, uint8_t reg, uint32_t value);
+bool readRaw(uint8_t index, uint8_t reg, uint32_t* value);
 
 bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma);
 bool setStallGuard(uint8_t index, uint8_t sgthrs);

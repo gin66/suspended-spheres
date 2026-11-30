@@ -3,8 +3,8 @@
 #include <stdint.h>
 
 // Pure decision logic for the StallGuard homing search. No Arduino, no
-// FastAccelStepper: the firmware feeds it the commanded travel, the DIAG
-// level and the timers; the host tests drive it directly.
+// FastAccelStepper: the firmware feeds it the commanded travel, the latched
+// DIAG edge and the timers; the host tests drive it directly.
 //
 // There is deliberately no `isRunning()` input. FastAccelStepper can report
 // not-running for a just-queued move, and treating that as "the move ended"
@@ -47,9 +47,9 @@ struct State {
 void reset(State* state, uint32_t now_ms);
 
 // Evaluate the search once. `elapsed_ms` is now_ms minus the search start;
-// `traveled` is the commanded travel from the start; `diag` is the active-high
-// DIAG level (the caller ORs the ISR-latched edge into it).
-Action step(const Params& params, State* state, uint32_t now_ms,
+// `traveled` is the commanded travel from the start; `diag` is true for a
+// latched DIAG rising edge (or a DIAG abort of the SG read).
+Action evaluate(const Params& params, State* state, uint32_t now_ms,
             uint32_t elapsed_ms, int32_t traveled, bool diag,
             uint16_t current_ma, uint16_t run_ma);
 
@@ -60,6 +60,57 @@ Action step(const Params& params, State* state, uint32_t now_ms,
 // minimum, the mean is stable), while the stop falls below. 0 means the mean is
 // unusable.
 uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean);
+
+// ---------------------------------------------------------------------------
+// SG ring: 100 buckets of 10 ms. The constants are sized from the spool
+// table in doc/todo.md §0.1: a 10 ms bucket moves 0.1875 mm on the c30 spool
+// and 0.50 mm on the c80 target spool, while one full step (8 ms) moves
+// 0.15 mm and 0.40 mm. A bucket cannot smooth the 8 ms full-step ripple;
+// the SGTHRS deadband does that.
+constexpr uint32_t kBucketMs = 10;
+constexpr uint8_t kRingBuckets = 100;
+constexpr int32_t kSgthrsDeadband = 4;
+static_assert(kBucketMs * kRingBuckets == 1000,
+              "the SG ring must span one second");
+
+struct SgRing {
+    uint16_t buckets[kRingBuckets];
+    uint32_t sum;
+    uint16_t count;
+    uint32_t bucket_start_ms;
+    uint8_t head;      // next bucket to write
+    uint8_t completed; // saturates at kRingBuckets
+    bool started;      // false until the first sample
+};
+
+void sg_ring_reset(SgRing* ring);
+
+// Record one successful SG_RESULT read into the open bucket. Do not call on a
+// failed read or a DIAG abort.
+void sg_ring_sample(SgRing* ring, uint16_t sg, uint32_t now_ms);
+
+// Close every bucket whose 10 ms window has ended. Returns the number stored.
+// An empty bucket copies the previous average once a bucket exists.
+uint8_t sg_ring_roll(SgRing* ring, uint32_t now_ms);
+
+// False until 100 buckets are complete. Then returns the oldest completed
+// bucket: (head - kRingBuckets) mod kRingBuckets. It never returns the open
+// bucket.
+bool sg_ring_delayed(const SgRing& ring, uint16_t* sg);
+
+enum class SgthrsAction : uint8_t {
+    Hold,
+    Write,
+};
+
+struct SgthrsDecision {
+    SgthrsAction action;
+    uint8_t candidate;
+};
+
+// One decision per roll. Hold while the free mean is unusable or the candidate
+// moves the SGTHRS byte by 4 or less.
+SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg);
 
 // Commanded travel of a trapezoidal FastAccelStepper move at `elapsed_ms`.
 // Used instead of getCurrentPosition() in the search loop: that read drains the

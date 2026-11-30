@@ -40,7 +40,6 @@ homing::Config measureConfig(uint8_t axis, uint16_t max_turns,
     homing::Config c = homing::defaults();
     c.use_span_cap = false;
     c.up_sign = up_sign;
-    c.monitor_sg = true;
     const uint32_t per_turn = stepsPerTurn(axis);
     uint64_t cap = (uint64_t)max_turns * per_turn;
     if (cap > 2000000000ull) cap = 2000000000ull;   /* int32 search cap */

@@ -9,7 +9,9 @@
 #include <string.h>
 
 #include "board_pins.h"
+#include "fly_bsp.h"
 #include "stepper_axes.h"
+#include "tmc_regs.h"
 #include "tmc_uart_bits.h"
 
 namespace tmc2209 {
@@ -154,12 +156,10 @@ bool __not_in_flash_func(diagWatchTripped)() {
     }
     const uint gpio = board::kDrives[s_diag_watch].diag;
     const uint32_t events = gpio_get_irq_event_mask(gpio);
-    if (events == 0 && !gpio_get(gpio)) {
+    if (events == 0) {
         return false;
     }
-    if (events != 0) {
-        gpio_acknowledge_irq(gpio, events);
-    }
+    gpio_acknowledge_irq(gpio, events);
     s_diag_events |= (uint8_t)(1u << s_diag_watch);
     s_diag_aborted = true;
     return true;
@@ -464,27 +464,38 @@ bool __not_in_flash_func(writeAddressReg)(uint8_t address, uint8_t reg, uint32_t
     return true;
 }
 
+/* This BSP is internal to tmc2209: the "axis" argument is the UART address,
+ * because writeAddressRegVerified already works in addresses. */
+bool regWriteOp(void*, uint8_t address, uint8_t reg, uint32_t value) {
+    return writeAddressReg(address, reg, value);
+}
+
+bool regReadOp(void*, uint8_t address, uint8_t reg, uint32_t* value) {
+    return readAddressReg(address, reg, value);
+}
+
+const fly_bsp::Ops& regOps() {
+    static const fly_bsp::Ops ops = [] {
+        fly_bsp::Ops o = {};
+        o.reg_write = regWriteOp;
+        o.reg_read = regReadOp;
+        return o;
+    }();
+    return ops;
+}
+
 // A write has no reply, so a lost frame is invisible. IFCNT is the driver's
-// count of accepted writes: read it before and after, and repeat the write
-// when the count did not advance by one. The surrounding reads also give the
-// driver a clean gap between datagrams.
+// count of accepted writes; the 3-attempt loop lives in tmc_regs.
 bool __not_in_flash_func(writeAddressRegVerified)(uint8_t address, uint8_t reg, uint32_t value) {
     UartStats& stats = statsFor(address);
-    constexpr uint8_t kAttempts = 3;
-    for (uint8_t attempt = 0; attempt < kAttempts; ++attempt) {
-        uint32_t before = 0;
-        const bool have_before = readAddressReg(address, kIfcnt, &before);
-        writeAddressReg(address, reg, value);
-        uint32_t after = 0;
-        if (have_before && readAddressReg(address, kIfcnt, &after) &&
-            (uint8_t)(after - before) == 1u) {
-            stats.write_verified++;
-            stats.writes_since_check++;
-            return true;
-        }
+    const bool ok = tmc_regs::write_verified(regOps(), address, reg, value);
+    if (ok) {
+        stats.write_verified++;
+        stats.writes_since_check++;
+    } else {
+        stats.write_failures++;
     }
-    stats.write_failures++;
-    return false;
+    return ok;
 }
 
 bool __not_in_flash_func(readDriverReg)(uint8_t index, uint8_t reg, uint32_t* value) {
@@ -601,15 +612,14 @@ bool configureDriver(uint8_t index) {
     // bit 6 = 1 pdn_disable, bit 7 = 1 mstep_reg_select,
     // bit 8 = 1 multistep_filt.
     const uint32_t gconf = initGconfValue();
-    bool ok = true;
-    ok = writeDriverReg(index, kGconf, gconf) && ok;
     uint32_t gconf_read = 0;
-    if (readDriverReg(index, kGconf, &gconf_read) &&
-        (gconf_read & 0x1C7u) == (gconf & 0x1C7u)) {
+    const bool gconf_ok =
+        tmc_regs::write_gconf(regOps(), driverAddress(index), gconf,
+                              &gconf_read) == tmc_regs::ConfigResult::Ok;
+    if (gconf_ok) {
         s_status[index].gconf = gconf_read;
-    } else {
-        ok = false;
     }
+    bool ok = gconf_ok;
     initPrefix(index);
     Serial.print("GCONF=0x");
     Serial.print(gconf, HEX);
@@ -959,6 +969,41 @@ void clearDiagEvents() {
     }
 }
 
+void clearDiag(uint8_t index) {
+    if (index >= kDriverCount) {
+        return;
+    }
+    pollDiagLatched();
+    s_diag_events &= (uint8_t)~(1u << index);
+    s_status[index].diag_event = false;
+}
+
+bool diagPending(uint8_t index) {
+    if (index >= kDriverCount) {
+        return false;
+    }
+    pollDiagLatched();
+    return (s_diag_events & (uint8_t)(1u << index)) != 0;
+}
+
+bool takeDiag(uint8_t index) {
+    if (index >= kDriverCount) {
+        return false;
+    }
+    pollDiagLatched();
+    const uint8_t bit = (uint8_t)(1u << index);
+    if ((s_diag_events & bit) == 0) {
+        return false;
+    }
+    s_diag_events &= (uint8_t)~bit;
+    s_status[index].diag_event = true;
+    return true;
+}
+
+bool diagSticky(uint8_t index) {
+    return index < kDriverCount && s_status[index].diag_event;
+}
+
 uint8_t takeDiagEvents() {
     pollDiagLatched();
     const uint8_t events = s_diag_events;
@@ -1093,16 +1138,13 @@ bool setSpreadCycle(uint8_t index, bool enable) {
     if (!ready(index)) {
         return false;
     }
-    const uint32_t gconf = kInitGconf | (enable ? (1u << 2) : 0u);
-    if (!writeDriverReg(index, kGconf, gconf)) {
-        return false;
-    }
+    const uint32_t gconf = tmc_regs::initGconf(enable);
     // GCONF is readable. IFCNT only proves that a frame landed; confirm the
     // chopper mode and the safety bits actually took, because a homing fault
     // that leaves the axis in StealthChop is not visible from IFCNT.
     uint32_t readback = 0;
-    if (!readDriverReg(index, kGconf, &readback) ||
-        (readback & 0x1C7u) != (gconf & 0x1C7u)) {
+    if (tmc_regs::write_gconf(regOps(), driverAddress(index), gconf,
+                              &readback) != tmc_regs::ConfigResult::Ok) {
         return false;
     }
     s_status[index].gconf = readback;
@@ -1115,6 +1157,20 @@ bool setSendDelay(uint8_t index, uint8_t delay) {
     }
     const uint32_t value = (uint32_t)delay << 8;
     return writeDriverReg(index, kSlaveconf, value);
+}
+
+bool writeRaw(uint8_t index, uint8_t reg, uint32_t value) {
+    if (index >= kDriverCount) {
+        return false;
+    }
+    return writeAddressReg(driverAddress(index), reg, value);
+}
+
+bool readRaw(uint8_t index, uint8_t reg, uint32_t* value) {
+    if (index >= kDriverCount) {
+        return false;
+    }
+    return readAddressReg(driverAddress(index), reg, value);
 }
 
 bool readRegister(uint8_t index, uint8_t address, uint32_t* value,
@@ -1890,8 +1946,7 @@ void printDriver(uint8_t index) {
         Serial.print(" DIAG_EVENT");
     }
     Serial.print(" diag=");
-    Serial.print(digitalRead(board::kDrives[index].diag) ? 1 : 0);
-    Serial.println();
+    Serial.println(s.diag_event ? 1 : 0);
 }
 
 }  // namespace tmc2209

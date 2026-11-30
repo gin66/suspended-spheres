@@ -20,6 +20,10 @@ set(FLEET_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fleet_core")
 set(PANEL_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/panel_core")
 set(NET_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/net_core")
 set(SHOW_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/show_core")
+set(FLY_BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_bsp")
+set(TMC_REGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_regs")
+set(FLY_SAFETY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_safety")
+set(BENCH_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bench_core")
 
 add_library(motion_core STATIC
     "${MOTION_CORE_DIR}/src/motion_core.cpp"
@@ -62,6 +66,29 @@ add_library(homing_core STATIC
 )
 target_include_directories(homing_core PUBLIC
     "${HOMING_CORE_DIR}/include"
+)
+
+add_library(tmc_regs STATIC
+    "${TMC_REGS_DIR}/src/tmc_regs.cpp"
+)
+target_include_directories(tmc_regs PUBLIC
+    "${TMC_REGS_DIR}/include"
+    "${FLY_BSP_DIR}/include"
+)
+
+add_library(bench_core STATIC
+    "${BENCH_CORE_DIR}/src/bench_core.cpp"
+)
+target_include_directories(bench_core PUBLIC
+    "${BENCH_CORE_DIR}/include"
+)
+
+add_library(fly_safety STATIC
+    "${FLY_SAFETY_DIR}/src/fly_safety.cpp"
+)
+target_include_directories(fly_safety PUBLIC
+    "${FLY_SAFETY_DIR}/include"
+    "${FLY_BSP_DIR}/include"
 )
 
 add_library(release_core STATIC
@@ -114,6 +141,11 @@ add_executable(motion_core_tests
     test_pattern.cpp
     test_live.cpp
     test_tmc_uart_bits.cpp
+    test_tmc_regs.cpp
+    test_sg_ring.cpp
+    test_fly_safety.cpp
+    test_bench_core.cpp
+    fly_bsp_stub.cpp
     test_homing_core.cpp
     test_homing_trace.cpp
     test_homing_repeatability.cpp
@@ -129,7 +161,8 @@ add_executable(motion_core_tests
 )
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
-    tmc_uart_bits homing_core release_core fleet_core panel_core net_core)
+    tmc_uart_bits homing_core release_core fleet_core panel_core net_core
+    tmc_regs fly_safety bench_core)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

@@ -27,7 +27,7 @@ static homing_core::Params params() {
 
 static Action step(homing_core::State* s, uint32_t t, int32_t traveled,
                    bool diag, uint16_t ma = 100, uint16_t run_ma = 300) {
-    return homing_core::step(params(), s, t, t, traveled, diag, ma, run_ma);
+    return homing_core::evaluate(params(), s, t, t, traveled, diag, ma, run_ma);
 }
 
 static int test_hc1_free_run_continues(void) {
@@ -75,7 +75,7 @@ static int test_hc5_timeout(void) {
     homing_core::State s;
     homing_core::reset(&s, 0);
     homing_core::Params p = params();
-    ASSERT(homing_core::step(p, &s, 90001, 90001, 1000, false, 100, 300) ==
+    ASSERT(homing_core::evaluate(p, &s, 90001, 90001, 1000, false, 100, 300) ==
            Action::FaultTimeout);
     return 0;
 }
@@ -126,10 +126,10 @@ static int test_hc10_accel_blank_ignores_diag(void) {
     homing_core::State s;
     homing_core::reset(&s, 0);
     for (uint32_t t = 1; t <= 999; ++t) {
-        ASSERT(homing_core::step(p, &s, t, t, 5000, true, 300, 300) ==
+        ASSERT(homing_core::evaluate(p, &s, t, t, 5000, true, 300, 300) ==
                Action::Continue);
     }
-    ASSERT(homing_core::step(p, &s, 1000, 1000, 5000, true, 300, 300) ==
+    ASSERT(homing_core::evaluate(p, &s, 1000, 1000, 5000, true, 300, 300) ==
            Action::Accept);
     return 0;
 }
@@ -141,10 +141,10 @@ static int test_hc11_settle_ignores_diag(void) {
     homing_core::State s;
     homing_core::reset(&s, 0);
     for (uint32_t t = 1; t <= 1900; ++t) {
-        ASSERT(homing_core::step(p, &s, t, t, (int32_t)t, true, 300, 300) ==
+        ASSERT(homing_core::evaluate(p, &s, t, t, (int32_t)t, true, 300, 300) ==
                Action::Continue);
     }
-    ASSERT(homing_core::step(p, &s, 2000, 2000, 2000, true, 300, 300) ==
+    ASSERT(homing_core::evaluate(p, &s, 2000, 2000, 2000, true, 300, 300) ==
            Action::Accept);
     return 0;
 }
@@ -170,6 +170,7 @@ static int test_hc22_adaptive_sgthrs(void) {
     ASSERT(homing_core::adaptive_sgthrs_free_mean(4) == 1);
     ASSERT(homing_core::adaptive_sgthrs_free_mean(3) == 0);
     ASSERT(homing_core::adaptive_sgthrs_free_mean(0) == 0);
+    ASSERT(homing_core::adaptive_sgthrs_free_mean(2000) == 255);
     return 0;
 }
 
@@ -196,6 +197,8 @@ static int test_hc13_travel_at(void) {
     ASSERT(homing_core::travelAt(600000, 1000, 500, 59200) == 59200);
     ASSERT(homing_core::travelAt(1000, 1000, 500, 100) == 100);
     ASSERT(homing_core::travelAt(1000, 0, 500, 59200) == 0);
+    ASSERT(homing_core::travelAt(1000, 1000, 0, 59200) == 0);
+    ASSERT(homing_core::travelAt(1000, 1000, 500, 0) == 0);
     return 0;
 }
 

@@ -1522,7 +1522,7 @@ rows stay classified as run-on. It also injects a DIAG inside the settle,
 acceleration blank and deceleration zone and expects `Continue`.
 `tests/test_homing_trace.cpp` keeps the N-only fixture check.
 
-The trigger is not in the rows. Replaying `homing_core::step` with the sampled
+The trigger is not in the rows. Replaying `homing_core::evaluate` with the sampled
 SG (instantaneous or EMA) against `thr` accepted in only 5 of 30 traces (3 with
 strict `<`); in the other 25 the sampled SG never reaches `thr`. The accept
 follows the last sample by 0–116 steps (median 22; up to 58 ms), and in 25

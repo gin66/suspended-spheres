@@ -1,0 +1,69 @@
+#pragma once
+
+#include <stdint.h>
+
+// Board support for the Fly-Micro4 policy code. A plain struct of function
+// pointers plus one context pointer: no virtual classes, no templates. The
+// hardware file and the host stub each fill one instance.
+//
+// The BSP moves one register transaction at a time. It does not encode UART
+// bytes and it does not implement the IFCNT retry loop; tmc_regs owns that.
+//
+// DIAG exists only as a rising-edge latch. There is no pin level and no
+// function that sets one.
+
+namespace fly_bsp {
+
+constexpr uint8_t kAxisCount = 4;
+
+enum class SgRead : uint8_t {
+    Ok,
+    ReadFail,
+    DiagAbort,
+};
+
+struct Ops {
+    void* ctx;
+
+    // Rising-edge latch for one axis. diag_pending does not clear it.
+    bool (*diag_pending)(void* ctx, uint8_t axis);
+    // Returns and clears the latch into the sticky bit.
+    bool (*diag_take)(void* ctx, uint8_t axis);
+    // The sticky bit only; raises no edge and clears nothing.
+    bool (*diag_sticky)(void* ctx, uint8_t axis);
+    // Drops both the latch and the sticky bit.
+    void (*diag_clear)(void* ctx, uint8_t axis);
+
+    SgRead (*sg_read)(void* ctx, uint8_t axis, bool stop_on_diag,
+                      uint16_t* sg);
+
+    // One register transaction. No IFCNT read, no retry, no byte buffer.
+    bool (*reg_write)(void* ctx, uint8_t axis, uint8_t reg, uint32_t value);
+    // Leaves *value unchanged when it returns false.
+    bool (*reg_read)(void* ctx, uint8_t axis, uint8_t reg, uint32_t* value);
+
+    // One finite move of `steps` in the configured speed/acceleration.
+    bool (*stepper_start)(void* ctx, uint8_t axis, int32_t steps);
+    // Decelerated stop.
+    void (*stepper_stop)(void* ctx, uint8_t axis);
+    // Emergency stop with no deceleration; keeps the commanded position.
+    void (*stepper_abort)(void* ctx, uint8_t axis);
+    // Replace the commanded position without moving.
+    void (*stepper_set_position)(void* ctx, uint8_t axis, int32_t position);
+    bool (*stepper_stopped)(void* ctx, uint8_t axis);
+    bool (*stepper_enable)(void* ctx, uint8_t axis, bool enable);
+    int32_t (*stepper_position)(void* ctx, uint8_t axis);
+    bool (*stepper_configure)(void* ctx, uint8_t axis, uint32_t speed_hz,
+                              uint32_t accel_hz2);
+
+    bool (*driver_ready)(void* ctx, uint8_t axis);
+
+    // One bank call for all four drivers.
+    void (*drivers_enable)(void* ctx, bool enable);
+    // Hardware performs the watchdog/Katapult reset and does not return.
+    void (*request_bootloader_reset)(void* ctx);
+
+    uint32_t (*now_ms)(void* ctx);
+};
+
+}  // namespace fly_bsp

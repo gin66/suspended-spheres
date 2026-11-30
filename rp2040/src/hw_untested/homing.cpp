@@ -2,12 +2,12 @@
 #include "motion_core.h"
 
 #include <Arduino.h>
-#include <FastAccelStepper.h>
 
-#include "board_pins.h"
+#include "fly_bsp.h"
+#include "fly_bsp_hw.h"
 #include "homing_core.h"
-#include "stepper_axes.h"
 #include "tmc2209.h"
+#include "tmc_regs.h"
 
 namespace homing {
 namespace {
@@ -62,13 +62,6 @@ uint32_t s_search_timeout_ms = 0;
 int32_t s_pre_down_steps = 0;
 int32_t s_backoff_steps = 0;
 int32_t s_settle_steps = 0;
-int32_t s_cal_start_steps = 0;
-int32_t s_cal_end_steps = 0;
-uint16_t s_cal_min = 0;
-uint16_t s_cal_max = 0;
-uint32_t s_cal_sum = 0;
-uint32_t s_cal_reads = 0;
-bool s_cal_done = false;
 /* Measured endstop-to-endstop span per axis, in spool rotations. 0 = use the
  * default cap. The panel sends it after the span test; the bench console can
  * set it directly. */
@@ -82,21 +75,17 @@ bool s_stop_timed = false;
 uint32_t s_next_log_ms = 0;
 uint32_t s_restore_start_ms = 0;
 uint32_t s_last_sg_ms = 0;
-bool s_sg_stall = false;
 uint16_t s_sg_value = 0;
 uint16_t s_sg_min = 0;
 uint16_t s_sg_max = 0;
 uint32_t s_sg_reads = 0;
 uint32_t s_sg_fails = 0;
-// Low-passed SG in Q8. The slipping stop swings between 2 and 322 between
-// reads, so an instantaneous compare chatters; the EMA's ~80 ms lag is inside
-// the 150 ms hold. -1 = no sample yet.
-int32_t s_sg_ema_q8 = -1;
 uint32_t s_detect_ms = 0;
 int32_t s_detect_travel = 0;
-bool s_detect_pin = false;
 bool s_detected = false;
 homing_core::State s_core;
+homing_core::SgRing s_ring;
+uint8_t s_written_sgthrs = 90;
 
 /* Position-stamped SG_RESULT trace of the last search. One sample per
  * successful 20 ms SG read (~50/s). 10,000 entries cover 200 s, longer than
@@ -131,8 +120,8 @@ bool validAxis(uint8_t axis) {
 }
 
 bool stopped(uint8_t axis) {
-    FastAccelStepper* stepper = stepper_axes::axis(axis);
-    return stepper != nullptr && !stepper->isRunning();
+    const fly_bsp::Ops& bsp = fly_hw_bsp();
+    return bsp.stepper_stopped(bsp.ctx, axis);
 }
 
 void printPrefix(uint8_t axis) {
@@ -149,8 +138,6 @@ void resetSgStats() {
     s_sg_max = 0;
     s_sg_reads = 0;
     s_sg_fails = 0;
-    s_sg_stall = false;
-    s_sg_ema_q8 = -1;
 }
 
 void printSgStats(const char* tag) {
@@ -236,7 +223,8 @@ void fault(const char* reason) {
     s_pending_mask = 0;
     s_restore_start_ms = millis();
     if (validAxis(s_axis)) {
-        stepper_axes::stop(s_axis);
+        const fly_bsp::Ops& bsp = fly_hw_bsp();
+        bsp.stepper_stop(bsp.ctx, s_axis);
         s_phase = Phase::FaultWait;
     } else {
         s_phase = Phase::Fault;
@@ -276,6 +264,8 @@ void startSearch() {
     s_detect_travel = 0;
     s_accept_position = 0;
     homing_core::reset(&s_core, s_start_ms);
+    homing_core::sg_ring_reset(&s_ring);
+    s_written_sgthrs = s_config.sgthrs;
     s_phase = Phase::Search;
 
     printPrefix(axis);
@@ -289,10 +279,6 @@ void startSearch() {
     Serial.print((uint16_t)(2u * s_config.sgthrs));
     Serial.print(" settle=");
     Serial.print(s_settle_steps);
-    Serial.print(" cal=");
-    Serial.print(s_cal_start_steps);
-    Serial.print("..");
-    Serial.print(s_cal_end_steps);
     Serial.print(" cap=");
     Serial.print(s_search_cap);
     Serial.print(" timeout=");
@@ -300,7 +286,8 @@ void startSearch() {
 
     // A finite move, not a continuous run: the PIO stops at the travel cap
     // even if the CPU wedges. Detection normally stops it much earlier.
-    if (!stepper_axes::move(axis, s_config.up_sign * s_search_cap)) {
+    const fly_bsp::Ops& bsp = fly_hw_bsp();
+    if (!bsp.stepper_start(bsp.ctx, axis, s_config.up_sign * s_search_cap)) {
         fault("search start");
     }
 }
@@ -324,8 +311,9 @@ void beginAxis(uint8_t axis) {
     s_reason = "";
     s_current_ma = 0;
     resetSgLog();
-    if (!tmc2209::ready(axis) || stepper_axes::axis(axis) == nullptr ||
-        stepper_axes::isRunning(axis)) {
+    const fly_bsp::Ops& bsp = fly_hw_bsp();
+    if (!bsp.driver_ready(bsp.ctx, axis) ||
+        !bsp.stepper_stopped(bsp.ctx, axis)) {
         fault("axis not ready or running");
         return;
     }
@@ -365,14 +353,15 @@ void beginAxis(uint8_t axis) {
         return;
     }
 
-    stepper_axes::setAxisEnabled(axis, true);
-    stepper_axes::setSpeed(axis, s_config.speed_hz);
-    stepper_axes::setAcceleration(axis, s_config.accel_hz2);
+    bsp.stepper_enable(bsp.ctx, axis, true);
+    bsp.stepper_configure(bsp.ctx, axis, s_config.speed_hz,
+                          s_config.accel_hz2);
 
-    // One refresh with the axis stopped, to clear a stale stall state. No
-    // UART reads are performed once the finite search move starts.
+    // One refresh with the axis stopped, to clear a stale stall state.
     tmc2209::refresh(axis);
-    tmc2209::clearDiagEvents();
+    for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+        bsp.diag_clear(bsp.ctx, i);
+    }
 
     s_pre_down_steps = s_config.pre_down_steps >= 0
                            ? s_config.pre_down_steps
@@ -390,29 +379,15 @@ void beginAxis(uint8_t axis) {
                          : stepsForMm(axis, 40);
     // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
     s_settle_steps += (int32_t)((uint64_t)s_config.speed_hz * 20u / 1000u);
-    s_cal_start_steps = s_config.cal_start_steps >= 0
-                            ? s_config.cal_start_steps
-                            : stepsForMm(axis, 30);
-    s_cal_end_steps = s_config.cal_end_steps >= 0
-                          ? s_config.cal_end_steps
-                          : stepsForMm(axis, 40);
-    s_cal_min = 0;
-    s_cal_max = 0;
-    s_cal_sum = 0;
-    s_cal_reads = 0;
-    s_cal_done = s_cal_end_steps <= s_cal_start_steps;
     if (s_pre_down_steps > 0) {
         printPrefix(axis);
         Serial.print("pre_down steps=");
         Serial.print(s_pre_down_steps);
         Serial.print(" settle=");
-        Serial.print(s_settle_steps);
-        Serial.print(" cal=");
-        Serial.print(s_cal_start_steps);
-        Serial.print("..");
-        Serial.println(s_cal_end_steps);
-        if (!stepper_axes::move(axis,
-                                -s_config.up_sign * s_pre_down_steps)) {
+        Serial.println(s_settle_steps);
+        const fly_bsp::Ops& bsp = fly_hw_bsp();
+        if (!bsp.stepper_start(bsp.ctx, axis,
+                               -s_config.up_sign * s_pre_down_steps)) {
             fault("pre-down start");
             return;
         }
@@ -458,35 +433,52 @@ homing_core::Params params() {
 }
 
 void pollSearch(uint32_t now_ms) {
+    const fly_bsp::Ops& bsp = fly_hw_bsp();
     const uint32_t elapsed_ms =
         (now_ms >= s_start_ms) ? (uint32_t)(now_ms - s_start_ms) : 0;
     const int32_t traveled =
         homing_core::travelAt(elapsed_ms, s_config.speed_hz,
                               s_config.accel_hz2, s_search_cap);
-    const bool diag_pin = digitalRead(board::kDrives[s_axis].diag) != 0;
-    // A StallGuard pulse is gone before this loop samples the pin. Take the
-    // GPIO-ISR latch, which turns each pulse into a visible event.
-    const uint8_t diag_events = tmc2209::takeDiagEvents();
-    const bool diag_latched =
-        (diag_events & (uint8_t)(1u << s_axis)) != 0;
-    // Monitor ON reads SG_RESULT for the whole search (trace to the ring and
-    // serial). Monitor OFF reads only the free calibration window that sets
-    // the per-axis SGTHRS; after it, the search and the stop are UART-free, so
-    // the bit-bang mask cannot delay the DIAG accept.
-    const bool in_cal_window =
-        !s_cal_done && traveled >= s_cal_start_steps &&
-        traveled <= s_cal_end_steps;
-    const bool read_sg = s_config.monitor_sg || in_cal_window;
-    bool sg_aborted = false;
-    if (read_sg && (uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
-        s_last_sg_ms = now_ms;
-        uint32_t sg = 0;
-        const bool sg_ok = tmc2209::readRegister(s_axis, 0x41, &sg, true);
-        if (tmc2209::takeDiagAborted()) {
-            sg_aborted = true;
+    // A StallGuard pulse is gone before this loop samples it. Take the
+    // rising-edge latch; there is no pin level.
+    const bool diag_latched = bsp.diag_take(bsp.ctx, s_axis);
+
+    // Roll first, decide once per roll, then take this poll's sample. A sample
+    // at a bucket boundary therefore starts the new bucket.
+    const uint8_t closed = homing_core::sg_ring_roll(&s_ring, now_ms);
+    if (closed > 0) {
+        uint16_t delayed = 0;
+        if (homing_core::sg_ring_delayed(s_ring, &delayed)) {
+            const homing_core::SgthrsDecision decision =
+                homing_core::sgthrs_decision(s_written_sgthrs, delayed);
+            if (decision.action == homing_core::SgthrsAction::Write) {
+                if (tmc_regs::write_verified(bsp, s_axis, tmc_regs::kSgthrs,
+                                             decision.candidate)) {
+                    s_written_sgthrs = decision.candidate;
+                    s_config.sgthrs = decision.candidate;
+                    // Drop edges that latched against the old threshold.
+                    bsp.diag_clear(bsp.ctx, s_axis);
+                    printPrefix(s_axis);
+                    Serial.print("sgthrs write=");
+                    Serial.print(decision.candidate);
+                    Serial.print(" delayed=");
+                    Serial.print(delayed);
+                    Serial.print(" thr=");
+                    Serial.println((uint16_t)(2u * decision.candidate));
+                }
+            }
         }
-        if (sg_ok) {  // SG_RESULT
-            const uint16_t value = (uint16_t)(sg & 0x3FFu);
+    }
+
+    bool sg_aborted = false;
+    if ((uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
+        s_last_sg_ms = now_ms;
+        uint16_t value = 0;
+        const fly_bsp::SgRead read =
+            bsp.sg_read(bsp.ctx, s_axis, true, &value);
+        if (read == fly_bsp::SgRead::DiagAbort) {
+            sg_aborted = true;
+        } else if (read == fly_bsp::SgRead::Ok) {
             s_sg_value = value;
             ++s_sg_reads;
             if (s_sg_reads == 1 || value < s_sg_min) {
@@ -495,68 +487,13 @@ void pollSearch(uint32_t now_ms) {
             if (s_sg_reads == 1 || value > s_sg_max) {
                 s_sg_max = value;
             }
-            if (s_config.monitor_sg) {
-                pushSgLog(traveled, value, (uint16_t)(2u * s_config.sgthrs));
-                if (s_sg_ema_q8 < 0) {
-                    s_sg_ema_q8 = (int32_t)value << 8;
-                } else {
-                    s_sg_ema_q8 +=
-                        (((int32_t)value << 8) - s_sg_ema_q8) / 4;
-                }
-                const int32_t thr = (int32_t)(2u * s_config.sgthrs);
-                // Telemetry only. The endstop accept is the DIAG pin/latched
-                // flag, not a sampled SG_RESULT.
-                s_sg_stall = (s_sg_ema_q8 >> 8) < thr;
-            } else {
-                s_sg_stall = false;   // no trace, DIAG-only accept
-            }
-            if (in_cal_window) {
-                if (s_cal_reads == 0 || value < s_cal_min) s_cal_min = value;
-                if (s_cal_reads == 0 || value > s_cal_max) s_cal_max = value;
-                s_cal_sum += value;
-                ++s_cal_reads;
-            }
+            homing_core::sg_ring_sample(&s_ring, value, now_ms);
+            pushSgLog(traveled, value, (uint16_t)(2u * s_config.sgthrs));
         } else {
-            // ~44 % of reads fail while stepping on this rig. Hold the last
-            // smoothed state: resetting it broke the sustained-stall
-            // continuity and delayed accept by several seconds at the stop.
             ++s_sg_fails;
         }
     }
-    if (!s_cal_done && traveled > s_cal_end_steps) {
-        s_cal_done = true;
-        const uint16_t free_mean =
-            s_cal_reads > 0 ? (uint16_t)(s_cal_sum / s_cal_reads) : 0;
-        const uint8_t sgthrs =
-            homing_core::adaptive_sgthrs_free_mean(free_mean);
-        printPrefix(s_axis);
-        Serial.print("cal sg=");
-        Serial.print(s_cal_min);
-        Serial.print("..");
-        Serial.print(s_cal_max);
-        Serial.print(" mean=");
-        Serial.print(free_mean);
-        Serial.print(" n=");
-        Serial.print(s_cal_reads);
-        if (sgthrs != 0 && setStallGuardRetry(s_axis, sgthrs)) {
-            s_config.sgthrs = sgthrs;
-            // The free SG is above the new threshold; drop edges latched
-            // while the old threshold was active and give the driver a
-            // blanking interval (the extra 2 mm in settle_steps).
-            tmc2209::clearDiagEvents();
-            Serial.print(" thr=");
-            Serial.print((uint16_t)(2u * sgthrs));
-            Serial.print(" sgthrs=");
-            Serial.println(sgthrs);
-        } else {
-            Serial.print(" invalid; keep thr=");
-            Serial.println((uint16_t)(2u * s_config.sgthrs));
-        }
-    }
-    const bool diag = diag_pin || diag_latched || sg_aborted;
-    const char* diag_source =
-        diag_pin ? "pin"
-                 : (diag_latched ? "ev" : (sg_aborted ? "abort" : "none"));
+    const bool diag = diag_latched || sg_aborted;
 
     if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
         printPrefix(s_axis);
@@ -571,12 +508,6 @@ void pollSearch(uint32_t now_ms) {
             Serial.print("-");
         } else {
             Serial.print(s_sg_value);
-        }
-        Serial.print(" sg_ema=");
-        if (s_sg_ema_q8 < 0) {
-            Serial.print("-");
-        } else {
-            Serial.print((int32_t)(s_sg_ema_q8 >> 8));
         }
         Serial.print(" thr=");
         Serial.print((uint16_t)(2u * s_config.sgthrs));
@@ -594,20 +525,18 @@ void pollSearch(uint32_t now_ms) {
         }
         Serial.print(" sg_fail=");
         Serial.print(s_sg_fails);
-        Serial.print(" pin=");
-        Serial.print(diag_pin ? 1 : 0);
         Serial.print(" ev=");
         Serial.print(diag_latched ? 1 : 0);
-        Serial.print(" sgs=");
-        Serial.print(s_sg_stall ? 1 : 0);
+        Serial.print(" abort=");
+        Serial.print(sg_aborted ? 1 : 0);
         Serial.print(" diag=");
         Serial.println(diag ? 1 : 0);
         s_next_log_ms += 500;
     }
 
     const homing_core::Action action =
-        homing_core::step(params(), &s_core, now_ms, elapsed_ms, traveled,
-                          diag, s_current_ma, s_normal_run_ma);
+        homing_core::evaluate(params(), &s_core, now_ms, elapsed_ms, traveled,
+                              diag, s_current_ma, s_normal_run_ma);
     switch (action) {
         case homing_core::Action::Continue:
             return;
@@ -615,11 +544,10 @@ void pollSearch(uint32_t now_ms) {
             s_detected = true;
             s_detect_ms = now_ms;
             s_detect_travel = traveled;
-            s_detect_pin = diag_pin;
             // Read the commanded position before the zero. The next stop is
             // one full excursion from the zeroed first stop, so the
             // double-home measurement uses this value directly as N.
-            s_accept_position = stepper_axes::currentPosition(s_axis);
+            s_accept_position = bsp.stepper_position(bsp.ctx, s_axis);
             printPrefix(s_axis);
             Serial.print("accept t=");
             Serial.print((uint32_t)(now_ms - s_start_ms));
@@ -627,17 +555,20 @@ void pollSearch(uint32_t now_ms) {
             Serial.print(traveled);
             Serial.print(" pos=");
             Serial.print(s_accept_position);
-            Serial.print(" pin=");
-            Serial.print(diag_pin ? 1 : 0);
-            Serial.print(" src=");
-            Serial.println(diag_source);
+            Serial.print(" ev=");
+            Serial.print(diag_latched ? 1 : 0);
+            Serial.print(" abort=");
+            Serial.println(sg_aborted ? 1 : 0);
             printSgStats("accept-sg");
-            // Immediate stop; the caller owns the position from here.
-            stepper_axes::forceStopAndSetPosition(s_axis, 0);
+            // Consume the accepted edge so the runtime guard does not see it,
+            // then stop immediately; the caller owns the position from here.
+            bsp.diag_take(bsp.ctx, s_axis);
+            bsp.stepper_abort(bsp.ctx, s_axis);
+            bsp.stepper_set_position(bsp.ctx, s_axis, 0);
             s_phase = Phase::StopWait;
             return;
         case homing_core::Action::RaiseCurrent:
-            stepper_axes::stop(s_axis);
+            bsp.stepper_stop(bsp.ctx, s_axis);
             s_phase = Phase::RaiseWait;
             return;
         case homing_core::Action::FaultTravel:
@@ -651,7 +582,6 @@ void pollSearch(uint32_t now_ms) {
             return;
     }
 }
-
 }  // namespace
 
 const Config& defaults() {
@@ -703,8 +633,9 @@ bool start(uint8_t axis_mask, const Config* override_config) {
         if ((axis_mask & (uint8_t)(1u << i)) == 0) {
             continue;
         }
-        if (!tmc2209::ready(i) || stepper_axes::axis(i) == nullptr ||
-            stepper_axes::isRunning(i)) {
+        const fly_bsp::Ops& bsp = fly_hw_bsp();
+        if (!bsp.driver_ready(bsp.ctx, i) ||
+            !bsp.stepper_stopped(bsp.ctx, i)) {
             return false;
         }
     }
@@ -726,13 +657,6 @@ void poll(uint32_t now_ms) {
         s_phase = Phase::Idle;
         return;
     }
-    FastAccelStepper* stepper = stepper_axes::axis(s_axis);
-    if (stepper == nullptr) {
-        fault("axis missing");
-        return;
-    }
-
-
     // A driver fault bit is never a homing reference. The bits are refreshed
     // by tmc2209::poll() on a DIAG edge, so this is a memory read.
     const tmc2209::DriverStatus& status = tmc2209::status(s_axis);
@@ -768,7 +692,8 @@ void poll(uint32_t now_ms) {
                 printPrefix(s_axis);
                 Serial.print("raise ma=");
                 Serial.println(s_current_ma);
-                tmc2209::clearDiagEvents();
+                const fly_bsp::Ops& bsp = fly_hw_bsp();
+                bsp.diag_clear(bsp.ctx, s_axis);
                 const uint32_t elapsed_ms =
                     (now_ms >= s_start_ms) ? (uint32_t)(now_ms - s_start_ms) : 0;
                 s_search_cap -= homing_core::travelAt(
@@ -787,8 +712,11 @@ void poll(uint32_t now_ms) {
                 s_detect_travel = 0;
                 s_accept_position = 0;
                 homing_core::reset(&s_core, now_ms);
+                homing_core::sg_ring_reset(&s_ring);
+                s_written_sgthrs = s_config.sgthrs;
                 s_phase = Phase::Search;
-                if (!stepper_axes::move(s_axis, s_config.up_sign * s_search_cap)) {
+                if (!bsp.stepper_start(bsp.ctx, s_axis,
+                                       s_config.up_sign * s_search_cap)) {
                     fault("search restart");
                     return;
                 }
@@ -819,9 +747,7 @@ void poll(uint32_t now_ms) {
                     Serial.print("diag->stop ms=");
                     Serial.print((uint32_t)(now_ms - s_detect_ms));
                     Serial.print(" steps=");
-                    Serial.print(stop_travel - s_detect_travel);
-                    Serial.print(" pin=");
-                    Serial.println(s_detect_pin ? 1 : 0);
+                    Serial.println(stop_travel - s_detect_travel);
                 }
                 // The force stop already set position 0 at the top.
                 s_home_steps = 0;
@@ -840,10 +766,11 @@ void poll(uint32_t now_ms) {
                     fault("restore after home");
                     return;
                 }
-                stepper_axes::setSpeed(s_axis, s_config.speed_hz);
-                stepper_axes::setAcceleration(s_axis, s_config.accel_hz2);
-                if (!stepper_axes::move(s_axis,
-                                        -s_config.up_sign * s_backoff_steps)) {
+                const fly_bsp::Ops& bsp = fly_hw_bsp();
+                bsp.stepper_configure(bsp.ctx, s_axis, s_config.speed_hz,
+                                      s_config.accel_hz2);
+                if (!bsp.stepper_start(bsp.ctx, s_axis,
+                                       -s_config.up_sign * s_backoff_steps)) {
                     fault("backoff");
                     return;
                 }
@@ -946,7 +873,8 @@ void cancel() {
         s_phase = Phase::Idle;
         return;
     }
-    stepper_axes::stop(s_axis);
+    const fly_bsp::Ops& bsp = fly_hw_bsp();
+    bsp.stepper_stop(bsp.ctx, s_axis);
     s_restore_start_ms = millis();
     s_phase = Phase::CancelWait;
 }
@@ -1038,12 +966,6 @@ void printState() {
         Serial.print("-");
     } else {
         Serial.print(s_sg_value);
-    }
-    Serial.print(" sg_ema=");
-    if (s_sg_ema_q8 < 0) {
-        Serial.print("-");
-    } else {
-        Serial.print((int32_t)(s_sg_ema_q8 >> 8));
     }
     Serial.print(" sg_min=");
     if (s_sg_reads == 0) {

@@ -5,14 +5,14 @@
 // StallGuard homing against the upper mechanical stop
 // (doc/motion_streaming_whitepaper.md §5.7).
 //
-// The search uses the lowest current that reliably lifts the ball, StealthChop
-// and a slow constant speed. DIAG is blanked through the acceleration ramp and
-// the finite move's deceleration tail; after that the first usable DIAG edge
-// is the stop (the per-full-step torque ripple pulses DIAG every ~8 ms at
-// 2000 µstep/s, so no sustained-low hold is possible). The latched DIAG edge
-// and one SG_RESULT read per 20 ms feed the decision; the progress line logs
-// the SG values for calibration. On an immediate assert the current is raised
-// in small steps up to the normal run current. The bench parameters come from
+// The search uses the run current, StealthChop and a slow constant speed.
+// DIAG is blanked through the acceleration ramp and the finite move's
+// deceleration tail; after that the first usable DIAG edge is the stop (the
+// per-full-step torque ripple pulses DIAG every ~8 ms at 2000 µstep/s, so no
+// sustained-low hold is possible). The latched DIAG edge is the accept. One
+// SG_RESULT read per 20 ms fills the 1 s SG ring, which sets SGTHRS once the
+// delayed mean leaves the deadband. The progress line logs the SG values. The
+// bench parameters come from
 // doc/bench/tmc2209/2026-11-15-M0-SC-300-16-01: 100 mA lifts, 30 mA slips,
 // and on that rig negative steps raise while positive steps drive into the
 // bottom stop.
@@ -58,17 +58,9 @@ struct Config {
      * the top. */
     int32_t  pre_down_steps = -1;
     /* Ignore DIAG until the up search has covered this distance, so the
-     * acceleration ramp and the calibration window cannot look like a stall.
-     * -1 derives 40 mm; 0 off. The firmware adds a 2 mm blanking. */
+     * acceleration ramp cannot look like a stall. -1 derives 40 mm; 0 off.
+     * The firmware adds a 2 mm blanking. */
     int32_t  settle_steps = -1;
-    /* SG_RESULT measurement window inside the ignored distance. -1 derives
-     * 30..40 mm; 0 disables the adaptive threshold. */
-    int32_t  cal_start_steps = -1;
-    int32_t  cal_end_steps = -1;
-    /* Read SG_RESULT for the whole search and record the trace. Off (the
-     * production default) reads only `cal_start..cal_end` to set the per-axis
-     * SGTHRS and then leaves the rest of the search and the stop UART-free. */
-    bool     monitor_sg = false;
     uint32_t settle_ms = 10000;         // hold at the stop before retract
     uint32_t timeout_ms = 90000;        // search timeout
     /* When false, max_travel_steps is used verbatim and the per-axis span
