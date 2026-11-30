@@ -1046,3 +1046,215 @@ static int test_cov_hbp_parse(void) {
     return 0;
 }
 static int reg_cov_hbp = add_test("cov hbp parse", test_cov_hbp_parse);
+
+/* ------------------------------------------------------------------ */
+/*  Node fault paths: underrun, join failure, chunk limit             */
+/* ------------------------------------------------------------------ */
+
+static mc_sync_t mk_sync(int64_t t_us, uint16_t dt_us, uint8_t n,
+                         uint8_t seq) {
+    mc_sync_t s;
+    s.t_us_low = (uint32_t)t_us;
+    s.dt_us = dt_us;
+    s.n = n;
+    s.seq = seq;
+    return s;
+}
+
+static int axis0_map(show_node_t *node) {
+    show_node_init(node);
+    mc_posmap_t map;
+    map.position[0] = 0;
+    map.position[1] = MC_POS_UNASSIGNED;
+    map.position[2] = MC_POS_UNASSIGNED;
+    map.position[3] = MC_POS_UNASSIGNED;
+    map.seq = 1;
+    return show_node_set_posmap(node, &map);
+}
+
+/* A window is announced but its frame never arrives: activate reports an
+ * UNDERRUN fault instead of starting with a hole. */
+static int test_node_underrun_on_activate(void) {
+    show_node_t node;
+    ASSERT(axis0_map(&node) == 0);
+    const int64_t T = 1000000;
+    mc_sync_t s = mk_sync(T, 2000, 10, 1);
+    ASSERT(show_node_sync(&node, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    show_chunk_t out;
+    ASSERT(show_node_tick(&node, T, &out) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    return 0;
+}
+
+/* The second window does not join the first: the trajectory push fails and the
+ * node reports FOLLOWING. */
+static int test_node_following_on_join(void) {
+    show_node_t node;
+    ASSERT(axis0_map(&node) == 0);
+    const int64_t T1 = 1000000;
+    const int64_t T2 = T1 + 40000;
+    mc_sync_t s1 = mk_sync(T1, 1000, 40, 1);
+    ASSERT(show_node_sync(&node, &s1, T1 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t seg1 = seg_um(1000000, 100000);
+    ASSERT(show_node_motion_motor(&node, 0, 1, &seg1, T1) == 0);
+    show_chunk_t out;
+    ASSERT(show_node_tick(&node, T1, &out) == 1);
+
+    // Advance last_tick to the second window start.
+    for (int64_t t = T1 + 2000; t < T2; t += 2000) {
+        const int r = show_node_tick(&node, t, &out);
+        ASSERT(r >= 0);
+    }
+
+    mc_sync_t s2 = mk_sync(T2, 1000, 40, 2);
+    ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    // p0 far from the first window's end: the join check must reject it.
+    mc_segment_t seg2 = seg_um(1100000, 100000);
+    ASSERT(show_node_motion_motor(&node, 0, 2, &seg2, T2) == 0);
+    ASSERT(show_node_tick(&node, T2, &out) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_FOLLOWING) != 0);
+    return 0;
+}
+
+/* A segment so fast for the calibrated spindle that a 2 ms chunk exceeds
+ * MC_MAX_STEPS_PER_CHUNK: chunk generation faults and clears the axis. */
+static int test_node_chunk_limit(void) {
+    show_node_t node;
+    ASSERT(axis0_map(&node) == 0);
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16_MAX) == 0);
+    const int64_t T = 1000000;
+    mc_sync_t s = mk_sync(T, 1000, 40, 1);
+    ASSERT(show_node_sync(&node, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t seg = seg_um(1000000, 1300000);  // 1300 mm/s
+    ASSERT(show_node_motion_motor(&node, 0, 1, &seg, T) == 0);
+    show_chunk_t out;
+    ASSERT(show_node_tick(&node, T, &out) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    ASSERT(node.active[0] == 0);
+    return 0;
+}
+
+static int reg_node_underrun = add_test("S node underrun", test_node_underrun_on_activate);
+static int reg_node_join = add_test("S node join fault", test_node_following_on_join);
+static int reg_node_chunk = add_test("S node chunk limit", test_node_chunk_limit);
+
+/* Null/bounds guards on the node API. */
+static int test_node_guards(void) {
+    show_node_init(NULL);
+    show_node_reset(NULL);
+
+    mc_posmap_t map;
+    for (int i = 0; i < 4; ++i) map.position[i] = MC_POS_UNASSIGNED;
+    map.seq = 0;
+    ASSERT(show_node_set_posmap(NULL, &map) == -1);
+
+    show_node_t n;
+    show_node_init(&n);
+    ASSERT(show_node_set_posmap(&n, NULL) == -1);
+
+    mc_posmap_t bad;
+    bad.position[0] = 1;
+    bad.position[1] = 1;
+    bad.position[2] = MC_POS_UNASSIGNED;
+    bad.position[3] = MC_POS_UNASSIGNED;
+    bad.seq = 0;
+    ASSERT(show_node_set_posmap(&n, &bad) == -1);
+
+    ASSERT(show_node_master_us(NULL, 0) == 0);
+    ASSERT(show_node_master_us(&n, 0) == 0);
+
+    mc_sync_t s = mk_sync(1000, 1000, 1, 0);
+    ASSERT(show_node_sync(NULL, &s, 0) == -1);
+    ASSERT(show_node_sync(&n, NULL, 0) == -1);
+    mc_sync_t z = mk_sync(1000, 0, 1, 0);
+    ASSERT(show_node_sync(&n, &z, 0) == -1);
+    z = mk_sync(1000, 1000, 0, 0);
+    ASSERT(show_node_sync(&n, &z, 0) == -1);
+
+    mc_segment_t seg = seg_um(1000000, 0);
+    ASSERT(show_node_motion_motor(NULL, 0, 0, &seg, 0) == -1);
+    ASSERT(show_node_motion_motor(&n, 0, 0, NULL, 0) == -1);
+    ASSERT(show_node_motion_motor(&n, -1, 0, &seg, 0) == 0);
+    ASSERT(show_node_motion_motor(&n, 4, 0, &seg, 0) == 0);
+    ASSERT(show_node_motion(NULL, 0, 0, &seg, 0) == -1);
+
+    show_chunk_t out;
+    ASSERT(show_node_tick(NULL, 0, &out) == -1);
+    ASSERT(show_node_tick(&n, 0, NULL) == -1);
+    return 0;
+}
+
+/* The activation scan must skip an older tag, and cap its search at
+ * SHOW_WINDOW_TAGS even when more frames are pending. */
+static int test_node_tag_scan(void) {
+    show_node_t n;
+    ASSERT(axis0_map(&n) == 0);
+    const int64_t T = 1000000;
+    mc_sync_t s = mk_sync(T, 1000, 3, 1);  // 3 ms window, tag 1
+    ASSERT(show_node_sync(&n, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t seg = seg_um(1000000, 0);
+    ASSERT(show_node_motion_motor(&n, 0, 2, &seg, T) == 0);  // older tag
+    ASSERT(show_node_motion_motor(&n, 0, 1, &seg, T) == 0);  // matching tag
+    show_chunk_t out;
+    ASSERT(show_node_tick(&n, T, &out) == 1);         // tag 2 skipped, tag 1 used
+    ASSERT(show_node_tick(&n, T + 2000, &out) == 1);  // partial 1 ms chunk
+    ASSERT(show_node_tick(&n, T + 3000, &out) == 0);  // window already consumed
+    return 0;
+}
+
+static int test_node_tag_overflow(void) {
+    show_node_t n;
+    ASSERT(axis0_map(&n) == 0);
+    const int64_t T = 1000000;
+    mc_sync_t s = mk_sync(T, 1000, 10, 1);
+    ASSERT(show_node_sync(&n, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t seg = seg_um(1000000, 0);
+    for (int i = 0; i < 9; ++i) {
+        ASSERT(show_node_motion_motor(&n, 0, 2, &seg, T) == 0);
+    }
+    show_chunk_t out;
+    ASSERT(show_node_tick(&n, T, &out) == -1);
+    ASSERT((n.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    return 0;
+}
+
+/* Sync drift correction: the large step is capped and the small step is used
+ * as-is, so both sides of the correction ternary are exercised. */
+static int test_node_drift(void) {
+    show_node_t n;
+    show_node_init(&n);
+    const int64_t T = 1000000;
+    mc_sync_t s1 = mk_sync(T, 1000, 40, 1);
+    ASSERT(show_node_sync(&n, &s1, T - SHOW_SYNC_LEAD_US) == 0);
+
+    const int64_t T2 = T + 40000;
+    mc_sync_t s2 = mk_sync(T2, 1000, 40, 2);
+    ASSERT(show_node_sync(&n, &s2, T2 - 23000) == 0);  // drift -3000
+
+    const int64_t T3 = T2 + 40000;
+    mc_sync_t s3 = mk_sync(T3, 1000, 40, 3);
+    ASSERT(show_node_sync(&n, &s3, T3 - 23000) == 0);  // drift -1000
+    return 0;
+}
+
+static int reg_node_guards = add_test("S node guards", test_node_guards);
+static int reg_node_tag = add_test("S node tag scan", test_node_tag_scan);
+static int reg_node_tag_overflow = add_test("S node tag overflow", test_node_tag_overflow);
+static int reg_node_drift = add_test("S node drift", test_node_drift);
+
+/* A tick at or past the active window end returns 0 (nothing left to queue). */
+static int test_node_end_le_last_tick(void) {
+    show_node_t n;
+    ASSERT(axis0_map(&n) == 0);
+    const int64_t T = 1000000;
+    mc_sync_t s = mk_sync(T, 1000, 3, 1);
+    ASSERT(show_node_sync(&n, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t seg = seg_um(1000000, 0);
+    ASSERT(show_node_motion_motor(&n, 0, 1, &seg, T) == 0);
+    show_chunk_t out;
+    ASSERT(show_node_tick(&n, T, &out) == 1);
+    n.last_tick_us = n.window_start_us + n.tseg_us;
+    ASSERT(show_node_tick(&n, n.last_tick_us, &out) == 0);
+    return 0;
+}
+static int reg_node_end_le = add_test("S node end<=last", test_node_end_le_last_tick);
