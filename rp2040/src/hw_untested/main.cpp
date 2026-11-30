@@ -22,6 +22,7 @@
 #include "board_pins.h"
 #include "can_node.h"
 #include "fly_bsp_hw.h"
+#include "fly_node.h"
 #include "fly_safety.h"
 #include "homing.h"
 #include "motion_core.h"
@@ -96,17 +97,6 @@ void send_health(int board_id) {
     }
 }
 
-constexpr int32_t kJogAccelStepsS2 = 2000;
-constexpr uint16_t kDefaultJogMm = 10;
-constexpr uint16_t kDefaultSpeedMmS = 20;
-
-uint32_t mm_s_to_steps_s(uint16_t mm_s) {
-    const uint64_t q16 =
-        (uint64_t)mm_s * 1000u * (uint32_t)MC_STEPS_PER_MM_Q16;
-    const uint32_t hz = (uint32_t)(q16 >> 16);
-    return hz < 32u ? 32u : hz;
-}
-
 void stop_axes(uint8_t mask) {
     if (mask == 0) {
         mask = MC_AXIS_MASK_ALL;
@@ -178,55 +168,30 @@ void guard_endstop(uint8_t latch_mask) {
 void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
          uint8_t seq) {
     playback::stop();
-    if (mask == 0) {
-        mask = MC_AXIS_MASK_ALL;
-    }
-    if (distance_mm == 0) {
-        distance_mm = kDefaultJogMm;
-    }
-    if (speed_mm_s == 0) {
-        speed_mm_s = kDefaultSpeedMmS;
-    }
-    /* Use the per-axis calibration from the DRUM frame.  The global default
-     * is a 40 mm drum at 1/16 microstepping; at another microstep setting or
-     * drum it would make a commanded millimetre travel the wrong distance. */
-    const int64_t um = (int64_t)distance_mm * 1000;
-    int32_t first_steps = 0;
-    uint32_t first_hz = 0;
+
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if ((mask & (uint8_t)(1u << i)) == 0) {
-            continue;
-        }
-        if (!tmc2209::ready(i)) {
-            continue;
-        }
-        int32_t q = mc_axis_steps_per_mm_q16(i);
-        if (q <= 0) q = MC_STEPS_PER_MM_Q16;
-        int32_t steps = (int32_t)((um * q + 32768) >> 16);
-        if (steps <= 0) {
-            steps = 1;
-        }
-        uint32_t hz =
-            (uint32_t)(((uint64_t)speed_mm_s * 1000u * (uint32_t)q) >> 16);
-        if (hz < 32u) hz = 32u;
-        stepper_axes::setSpeed(i, hz);
-        stepper_axes::setAcceleration(i, kJogAccelStepsS2);
-        stepper_axes::move(i, up ? steps : -steps);
-        if (first_steps == 0) {
-            first_steps = steps;
-            first_hz = hz;
-        }
+        facts[i].driver_ready = tmc2209::ready(i);
+    }
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    const uint8_t n = fly_node::plan_jog(up, mask, distance_mm, speed_mm_s,
+                                         facts, plans);
+    for (uint8_t k = 0; k < n; ++k) {
+        stepper_axes::setSpeed(plans[k].axis, plans[k].speed_hz);
+        stepper_axes::setAcceleration(plans[k].axis, plans[k].accel_hz2);
+        stepper_axes::move(plans[k].axis, plans[k].steps);
     }
 
     if (bench_console::logs_enabled()) {
+        const uint8_t shown_mask = mask == 0 ? MC_AXIS_MASK_ALL : mask;
         Serial.print("command: ");
         Serial.print(up ? "UP" : "DOWN");
         Serial.print(" mask=0x");
-        Serial.print((unsigned)mask, HEX);
+        Serial.print((unsigned)shown_mask, HEX);
         Serial.print(" steps=");
-        Serial.print(first_steps);
+        Serial.print(n > 0 ? plans[0].steps : 0);
         Serial.print(" hz=");
-        Serial.print(first_hz);
+        Serial.print(n > 0 ? plans[0].speed_hz : 0);
         Serial.print(" seq=");
         Serial.println((unsigned)seq);
     }
@@ -237,35 +202,34 @@ void move_to(uint8_t mask, uint16_t target_mm, uint8_t seq) {
     if (target_mm == 0 || target_mm > 4000) return;
     playback::stop();
     sine::stop();
-    if (mask == 0) mask = MC_AXIS_MASK_ALL;
+
     const uint8_t homed = homing::homedMask();
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
     for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-        if ((mask & (uint8_t)(1u << i)) == 0) continue;
-        if ((homed & (uint8_t)(1u << i)) == 0) continue;
-        int32_t q = mc_axis_steps_per_mm_q16(i);
-        if (q <= 0) q = MC_STEPS_PER_MM_Q16;
-        const int32_t current = stepper_axes::currentPosition(i);
-        const int32_t delta = mc_move_to_delta_steps(
-            current, (int32_t)target_mm * 1000, q, homing::upSign(i));
-        uint32_t speed_hz = 0, accel_hz2 = 0;
-        if (mc_transition_speed_accel(delta, 2000, &speed_hz, &accel_hz2) != 0)
-            continue;
-        stepper_axes::setSpeed(i, speed_hz);
-        stepper_axes::setAcceleration(i, accel_hz2);
-        stepper_axes::move(i, delta);
+        facts[i].homed = (homed & (uint8_t)(1u << i)) != 0;
+        facts[i].steps_per_mm_q16 = mc_axis_steps_per_mm_q16(i);
+        facts[i].current_steps = stepper_axes::currentPosition(i);
+        facts[i].up_sign = homing::upSign(i);
+    }
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    const uint8_t n = fly_node::plan_move_to(mask, target_mm, facts, plans);
+    for (uint8_t k = 0; k < n; ++k) {
+        stepper_axes::setSpeed(plans[k].axis, plans[k].speed_hz);
+        stepper_axes::setAcceleration(plans[k].axis, plans[k].accel_hz2);
+        stepper_axes::move(plans[k].axis, plans[k].steps);
         if (bench_console::logs_enabled()) {
             Serial.print("move_to: axis ");
-            Serial.print(i);
+            Serial.print(plans[k].axis);
             Serial.print(" target_mm=");
             Serial.print(target_mm);
             Serial.print(" current=");
-            Serial.print(current);
+            Serial.print(facts[plans[k].axis].current_steps);
             Serial.print(" delta=");
-            Serial.print(delta);
+            Serial.print(plans[k].steps);
             Serial.print(" speed=");
-            Serial.print(speed_hz);
+            Serial.print(plans[k].speed_hz);
             Serial.print(" accel=");
-            Serial.println(accel_hz2);
+            Serial.println(plans[k].accel_hz2);
         }
     }
     s_node_state = MC_STATUS_HOLDING;
@@ -273,153 +237,137 @@ void move_to(uint8_t mask, uint16_t target_mm, uint8_t seq) {
 
 void handle_frame(const can_node::Frame& frame) {
     const int id = frame.id;
-    if (mc_id_valid(id) <= 0) {
-        return;
-    }
-    const int type = mc_id_type(id);
     const int board = can_node::assigned_board_id();
+    const int field = mc_id_field(id);
 
-    if (type == can_node::kMotion) {
-        if (board < 0 || homing::busy() || s_node_state == MC_STATUS_FAULT || s_node_state == MC_STATUS_WAIT_DRIVER) {
-            return;
-        }
-        const int field = mc_id_field(id);
-        if (!can_node::owns_motion_field(field)) return;
-        mc_segment_t seg;
-        if (mc_unpack_frame(frame.data, frame.dlc, 0, &seg) != 0) return;
-        playback::on_motion(field, can_node::window((uint16_t)id), seg);
-        return;
-    }
-    if (type == can_node::kSync) {
-        if (homing::busy() || s_node_state == MC_STATUS_FAULT || s_node_state == MC_STATUS_WAIT_DRIVER) return;
-        if (mc_id_field(id) != 0) return;
-        mc_sync_t sync;
-        if (mc_unpack_sync(frame.data, &sync) != 0) return;
-        playback::on_sync(sync);
-        return;
-    }
+    fly_node::FrameInput in = {};
+    in.id = id;
+    in.board = board;
+    in.homing_busy = homing::busy();
+    in.node_state = s_node_state;
+    in.owns_motion_field = can_node::owns_motion_field(field);
 
-    if (type == can_node::kCommand) {
-        mc_command_t cmd;
-        if (mc_unpack_command(frame.data, frame.dlc, &cmd) != 0) {
+    switch (fly_node::classify(in)) {
+        case fly_node::Incoming::Ignore:
+            return;
+
+        case fly_node::Incoming::Motion: {
+            mc_segment_t seg;
+            if (mc_unpack_frame(frame.data, frame.dlc, 0, &seg) != 0) return;
+            playback::on_motion(field, can_node::window((uint16_t)id), seg);
             return;
         }
-        if (board < 0 || mc_board_accepts_id(board, id) == 0) {
+
+        case fly_node::Incoming::Sync: {
+            mc_sync_t sync;
+            if (mc_unpack_sync(frame.data, &sync) != 0) return;
+            playback::on_sync(sync);
             return;
         }
-        if (cmd.action == MC_CMD_STOP) {
-            span_measure::cancel();
-            homing::cancel();
-            playback::stop();
-            sine::stop();
-            stop_axes(cmd.axis_mask);
-            s_node_state = MC_STATUS_IDLE;
-            if (bench_console::logs_enabled()) {
-                Serial.println("command: STOP");
-            }
-        } else if (cmd.action == MC_CMD_UP) {
-            jog(true, cmd.axis_mask, cmd.distance_mm, cmd.speed_mm_s, cmd.seq);
-        } else if (cmd.action == MC_CMD_DOWN) {
-            jog(false, cmd.axis_mask, cmd.distance_mm, cmd.speed_mm_s, cmd.seq);
-        } else if (cmd.action == MC_CMD_MOVE_TO) {
-            /* One board only; field 127 is not a MOVE_TO broadcast. */
-            if (mc_id_field(id) != board) return;
-            move_to(cmd.axis_mask, cmd.distance_mm, cmd.seq);
-        } else if (cmd.action == MC_CMD_ENTER_BOOTLOADER) {
-            /* Action 4 is one board only; field 127 is not an enter request.
-             * Disable the four drivers before the bootloader reset. */
-            if (!mc_command_field_ok(cmd.action, mc_id_field(id)) ||
-                mc_id_field(id) != board) {
+
+        case fly_node::Incoming::Command: {
+            mc_command_t cmd;
+            if (mc_unpack_command(frame.data, frame.dlc, &cmd) != 0) {
                 return;
             }
-            homing::cancel();
+            if (!fly_node::accept_command_action(cmd.action, field, board)) {
+                return;
+            }
+            if (cmd.action == MC_CMD_STOP) {
+                span_measure::cancel();
+                homing::cancel();
+                playback::stop();
+                sine::stop();
+                stop_axes(cmd.axis_mask);
+                s_node_state = MC_STATUS_IDLE;
+                if (bench_console::logs_enabled()) {
+                    Serial.println("command: STOP");
+                }
+            } else if (cmd.action == MC_CMD_UP) {
+                jog(true, cmd.axis_mask, cmd.distance_mm, cmd.speed_mm_s,
+                     cmd.seq);
+            } else if (cmd.action == MC_CMD_DOWN) {
+                jog(false, cmd.axis_mask, cmd.distance_mm, cmd.speed_mm_s,
+                     cmd.seq);
+            } else if (cmd.action == MC_CMD_MOVE_TO) {
+                move_to(cmd.axis_mask, cmd.distance_mm, cmd.seq);
+            } else if (cmd.action == MC_CMD_ENTER_BOOTLOADER) {
+                homing::cancel();
+                playback::stop();
+                sine::stop();
+                /* The loop drives the stop/wait/disable/reset order through
+                 * fly_safety::bootloader_step. */
+                s_bootloader_pending = true;
+            }
+            return;
+        }
+
+        case fly_node::Incoming::Home: {
+            mc_home_t home = {};
+            if (mc_unpack_home_ex(frame.data, frame.dlc, &home) != 0) {
+                return;
+            }
             playback::stop();
             sine::stop();
-            /* The loop drives the stop/wait/disable/reset order through
-             * fly_safety::bootloader_step. */
-            s_bootloader_pending = true;
-            return;
-        }
-    } else if (type == can_node::kHome) {
-        mc_home_t home = {};
-        if (mc_unpack_home_ex(frame.data, frame.dlc, &home) != 0) {
-            return;
-        }
-        if (board < 0 || mc_board_accepts_id(board, id) == 0) {
-            return;
-        }
-        playback::stop();
-        sine::stop();
 
-        if (home.mode == MC_HOME_MODE_SPAN) {
-            /* The span test is one axis at a time; it owns the axis for both
-             * homes and the move to the bottom. */
-            uint8_t axis = 0xFF;
-            int axes = 0;
-            for (uint8_t i = 0; i < 4; ++i) {
-                if (home.axis_mask & (uint8_t)(1u << i)) {
-                    axis = i;
-                    ++axes;
-                }
+            uint16_t microsteps[MC_AXIS_COUNT] = {};
+            int32_t q16[MC_AXIS_COUNT] = {};
+            for (uint8_t i = 0; i < board::kDriveCount; ++i) {
+                microsteps[i] = tmc2209::microsteps(i);
+                q16[i] = mc_axis_steps_per_mm_q16(i);
             }
-            const uint16_t turns =
-                home.max_turns > 0 ? home.max_turns : (uint16_t)200;
-            if (axes != 1 || !span_measure::start(axis, turns)) {
+            const fly_node::HomePlan plan =
+                fly_node::plan_home(home, microsteps, q16);
+
+            if (plan.kind == fly_node::HomeKind::Reject) {
                 if (bench_console::logs_enabled()) {
                     Serial.println("span: rejected");
                 }
                 return;
             }
+            if (plan.kind == fly_node::HomeKind::Span) {
+                if (!span_measure::start(plan.span_axis, plan.span_turns)) {
+                    if (bench_console::logs_enabled()) {
+                        Serial.println("span: rejected");
+                    }
+                    return;
+                }
+                s_node_state = MC_STATUS_HOMING;
+                if (bench_console::logs_enabled()) {
+                    Serial.print("span: start axis ");
+                    Serial.println(plan.span_axis);
+                }
+                return;
+            }
+
+            homing::Config cfg = homing::defaults();
+            if (plan.set_max_travel) {
+                cfg.use_span_cap = false;
+                cfg.max_travel_steps = plan.max_travel_steps;
+            }
+            if (plan.set_backoff) {
+                cfg.backoff_steps = plan.backoff_steps;
+            }
+            if (plan.up_sign != 0) {
+                cfg.up_sign = plan.up_sign;
+            }
+            if (!homing::start(home.axis_mask, &cfg)) {
+                if (bench_console::logs_enabled()) {
+                    Serial.print("home: rejected (mask=0x");
+                    Serial.print((unsigned)home.axis_mask, HEX);
+                    Serial.println(")");
+                }
+                return;
+            }
             s_node_state = MC_STATUS_HOMING;
             if (bench_console::logs_enabled()) {
-                Serial.print("span: start axis ");
-                Serial.println(axis);
-            }
-            return;
-        }
-
-        homing::Config cfg = homing::defaults();
-        uint8_t first_axis = 0;
-        while (first_axis < 4 &&
-               (home.axis_mask & (uint8_t)(1u << first_axis)) == 0) {
-            ++first_axis;
-        }
-        if (home.max_turns > 0) {
-            const uint16_t micro = tmc2209::microsteps(first_axis);
-            uint64_t cap = (uint64_t)(home.max_turns + 1u) * 200u *
-                           (micro == 0 ? 1u : micro);
-            if (cap > 2000000000ull) cap = 2000000000ull;
-            cfg.use_span_cap = false;
-            cfg.max_travel_steps = (int32_t)cap;
-        }
-        if (home.backoff_mm > 0) {
-            int32_t q = mc_axis_steps_per_mm_q16(first_axis);
-            if (q <= 0) q = MC_STEPS_PER_MM_Q16;
-            int32_t steps =
-                (int32_t)((((int64_t)home.backoff_mm * 1000 * q) + 32768) >>
-                          16);
-            if (steps > 0) cfg.backoff_steps = steps;
-        }
-        if (home.direction == 1) {
-            cfg.up_sign = 1;
-        } else if (home.direction == 2) {
-            cfg.up_sign = -1;
-        }
-        if (!homing::start(home.axis_mask, &cfg)) {
-            if (bench_console::logs_enabled()) {
-                Serial.print("home: rejected (mask=0x");
+                Serial.print("home: start (mask=0x");
                 Serial.print((unsigned)home.axis_mask, HEX);
+                Serial.print(" turns=");
+                Serial.print(home.max_turns);
                 Serial.println(")");
             }
             return;
-        }
-        s_node_state = MC_STATUS_HOMING;
-        if (bench_console::logs_enabled()) {
-            Serial.print("home: start (mask=0x");
-            Serial.print((unsigned)home.axis_mask, HEX);
-            Serial.print(" turns=");
-            Serial.print(home.max_turns);
-            Serial.println(")");
         }
     }
 }
@@ -550,20 +498,10 @@ void loop() {
         }
     }
 
-    if (span_measure::busy() || homing::busy()) {
-        s_node_state = MC_STATUS_HOMING;
-    } else if (homing::faulted()) {
-        s_node_state = MC_STATUS_FAULT;
-    } else if (playback::fault_flags() != 0) {
-        s_node_state = MC_STATUS_FAULT;
-    } else if (s_tmc_ready != kTmcAll) {
-        s_node_state = MC_STATUS_WAIT_DRIVER;
-    } else if (playback::active()) {
-        s_node_state = MC_STATUS_PLAYING;
-    } else if (s_node_state == MC_STATUS_HOMING ||
-               s_node_state == MC_STATUS_PLAYING) {
-        s_node_state = MC_STATUS_IDLE;
-    }
+    s_node_state = fly_node::derive_node_state(
+        span_measure::busy(), homing::busy(), homing::faulted(),
+        playback::fault_flags(), s_tmc_ready == kTmcAll, playback::active(),
+        s_node_state);
 
     if (bench_console::take_reinit_request()) {
         /* reinit is the recovery path: it must work even when the homing

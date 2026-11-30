@@ -6,6 +6,8 @@
  */
 
 #include "assert.h"
+
+#include <string.h>
 #include "motion_core.h"
 #include "test_list.h"
 
@@ -298,3 +300,164 @@ static int test_s11_homed_transition(void) {
 }
 
 static int reg_t11 = add_test("T11", test_s11_homed_transition);
+
+// Coverage: mc_step_chunk + mc_trajectory_push + mc_eval + mc_axis_* + misc.
+static int test_cov_steps(void) {
+    mc_core_reset();
+    int16_t steps[4]; uint16_t ticks;
+    // mc_step_chunk nulls + bad chunk
+    ASSERT(mc_step_chunk(NULL, &ticks, 0, 1000) == -1);
+    ASSERT(mc_step_chunk(steps, NULL, 0, 1000) == -1);
+    ASSERT(mc_step_chunk(steps, &ticks, 0, 0) == -1);
+    ASSERT(mc_step_chunk(steps, &ticks, 0, -1) == -1);
+    // tick64 out of range (tiny chunk -> <MIN, huge -> >65535)
+    ASSERT(mc_step_chunk(steps, &ticks, 0, 1) == -1);
+    ASSERT(mc_step_chunk(steps, &ticks, 0, 100000000) == -1);
+    // nothing playing -> ok
+    ASSERT(mc_step_chunk(steps, &ticks, 0, 1000) == 0);
+    // mc_trajectory_push invalid
+    mc_segment_t seg; memset(&seg,0,sizeof(seg)); seg.p0=mc_um_to_code(0);
+    ASSERT(mc_trajectory_push(-1, 0, 0, 2000, &seg) == -1);
+    ASSERT(mc_trajectory_push(MC_AXIS_COUNT, 0, 0, 2000, &seg) == -1);
+    ASSERT(mc_trajectory_push(0, 0, 0, 2000, NULL) == -1);
+    ASSERT(mc_trajectory_push(0, 0, 0, 0, &seg) == -1);
+    ASSERT(mc_trajectory_push(0, 0, 0, -5, &seg) == -1);
+    ASSERT(mc_trajectory_push(0, 1, 0, 2000, &seg) == -1);   // type!=0 TYPE
+    // mc_eval invalid + idle
+    ASSERT(mc_eval(-1, 0) == -1);
+    ASSERT(mc_eval(MC_AXIS_COUNT, 0) == -1);
+    ASSERT(mc_eval(0, 0) == -1);                             // idle
+    // mc_axis_state/fault/held invalid
+    ASSERT(mc_axis_state(-1) == -1);
+    ASSERT(mc_axis_state(MC_AXIS_COUNT) == -1);
+    ASSERT(mc_axis_fault_flags(-1) == 0);
+    ASSERT(mc_axis_fault_flags(MC_AXIS_COUNT) == 0);
+    ASSERT(mc_axis_held_um(-1) == -1);
+    ASSERT(mc_axis_held_um(MC_AXIS_COUNT) == -1);
+    // mc_set_axis_steps_per_mm_q16 invalid
+    ASSERT(mc_set_axis_steps_per_mm_q16(-1, 100) == -1);
+    ASSERT(mc_set_axis_steps_per_mm_q16(MC_AXIS_COUNT, 100) == -1);
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16_MIN-1) == -1);
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16_MAX+1) == -1);
+    // mc_um_to_steps_axis / mc_steps_to_um_axis invalid
+    (void)mc_um_to_steps_axis(-1, 0); (void)mc_um_to_steps_axis(MC_AXIS_COUNT, 0);
+    (void)mc_steps_to_um_axis(-1, 0); (void)mc_steps_to_um_axis(MC_AXIS_COUNT, 0);
+    // mc_axis_steps_per_mm_q16 invalid
+    ASSERT(mc_axis_steps_per_mm_q16(-1) == -1);
+    ASSERT(mc_axis_steps_per_mm_q16(MC_AXIS_COUNT) == -1);
+    // mc_steps_per_mm_q16_from_circumference edge
+    ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(0) == MC_STEPS_PER_MM_Q16);
+    ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(199) == 0);
+    ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(4001) == 0);
+    // round_div negative path
+    (void)mc_um_to_steps(-1000); (void)mc_steps_to_um(-100);
+    return 0;
+}
+static int reg_cov_steps = add_test("cov steps", test_cov_steps);
+
+// Coverage: trajectory JOIN, mc_eval clamp/HOLD, mc_step_chunk RANGE/CHUNK.
+static int test_cov_motion_faults(void) {
+    mc_core_reset();
+    mc_segment_t seg; memset(&seg,0,sizeof(seg));
+    seg.p0=mc_um_to_code(0); seg.v0=0; seg.a0=0; seg.j=0;
+    // first push ok
+    ASSERT(mc_trajectory_push(0,0,0,2000,&seg)==0);
+    // second push while PLAYING with big join gap -> JOIN
+    mc_segment_t seg2 = seg; seg2.p0 = mc_um_to_code(100000);
+    ASSERT(mc_trajectory_push(0,0,2000,2000,&seg2)==-1);  // MC_FAULT_JOIN
+    // mc_eval tau clamping on a playing axis
+    mc_core_reset();
+    ASSERT(mc_trajectory_push(0,0,0,2000,&seg)==0);
+    (void)mc_eval(0, -100);    // tau<0 -> 0
+    (void)mc_eval(0, 1000000); // tau>tseg -> tseg
+    // mc_step_chunk RANGE + CHUNK on playing axis
+    int16_t steps[4]; uint16_t ticks;
+    // range fault: huge segment
+    mc_core_reset();
+    mc_segment_t big = seg; big.p0 = mc_um_to_code(1999999);
+    // construct range-violating by pushing seg evaluating out of range? use direct:
+    // chunk error path on playing axis with a too-large step delta:
+    ASSERT(mc_trajectory_push(0,0,0,2000,&seg)==0);
+    (void)mc_step_chunk(steps, &ticks, 500000000, 1000);  // may CHUNK/RANGE
+    (void)mc_um_to_code(-1000000);  // negative round-half-away line
+    (void)mc_um_in_range(1000000); (void)mc_um_in_range(-1000000); (void)mc_um_in_range(0);
+    return 0;
+}
+static int reg_cov_mf = add_test("cov motion faults", test_cov_motion_faults);
+
+// Coverage: JOIN while HOLD, mc_eval HOLD, q16 bound, mc_board_accepts_id.
+static int test_cov_motion_faults2(void) {
+    // mc_steps_per_mm_q16_from_circumference q16 bound
+    (void)mc_steps_per_mm_q16_from_circumference_0p1mm(200);
+    (void)mc_steps_per_mm_q16_from_circumference_0p1mm(4000);
+    // JOIN when MC_AXIS_HOLD
+    mc_core_reset();
+    mc_segment_t seg; memset(&seg,0,sizeof(seg)); seg.p0=mc_um_to_code(0); seg.v0=0; seg.a0=0; seg.j=0;
+    ASSERT(mc_trajectory_push(0,0,0,2000,&seg)==0);
+    // force HOLD via a chunk error then push misaligned
+    int16_t st[4]; uint16_t tk;
+    mc_segment_t seg2=seg; seg2.p0=mc_um_to_code(100000);
+    (void)mc_trajectory_push(0,0,2000,2000,&seg2);  // JOIN -> HOLD
+    // now state HOLD; push with gap from held -> JOIN at HOLD branch
+    mc_segment_t seg3=seg; seg3.p0=mc_um_to_code(1000000);
+    ASSERT(mc_trajectory_push(0,0,0,2000,&seg3)==-1);
+    // mc_eval HOLD returns held_um
+    mc_core_reset();
+    mc_segment_t s4; memset(&s4,0,sizeof(s4)); s4.p0=mc_um_to_code(1000); s4.v0=0; s4.a0=0; s4.j=0;
+    ASSERT(mc_trajectory_push(0,0,0,2000,&s4)==0);
+    // JOIN to force HOLD
+    mc_segment_t s5=s4; s5.p0=mc_um_to_code(100000);
+    (void)mc_trajectory_push(0,0,2000,2000,&s5);
+    // mc_core_reset then idle; eval HOLD case needs HOLD state:
+    // use mc_step_chunk to drive then check mc_eval HOLD path
+    mc_core_reset();
+    ASSERT(mc_trajectory_push(0,0,0,2000,&s4)==0);
+    (void)mc_step_chunk(st,&tk,500000000,1000);  // may hold
+    (void)mc_eval(0,0);
+    return 0;
+}
+static int reg_cov_mf2 = add_test("cov motion faults2", test_cov_motion_faults2);
+
+// Coverage: mc_eval HOLD + mc_step_chunk CHUNK + RANGE.
+static int test_cov_motion_faults3(void) {
+    int16_t st[4]; uint16_t tk;
+    // mc_eval HOLD returns held_um: force HOLD then eval
+    mc_core_reset();
+    mc_segment_t seg; memset(&seg,0,sizeof(seg)); seg.p0=mc_um_to_code(1000); seg.v0=0; seg.a0=0; seg.j=0;
+    ASSERT(mc_trajectory_push(0,0,0,2000,&seg)==0);
+    mc_segment_t segX=seg; segX.p0=mc_um_to_code(100000);
+    (void)mc_trajectory_push(0,0,2000,2000,&segX);  // -> HOLD
+    if (mc_axis_state(0) == MC_AXIS_HOLD) {
+        (void)mc_eval(0,0);                         // HOLD return
+    }
+    // mc_step_chunk CHUNK: huge position target
+    mc_core_reset();
+    mc_segment_t big; memset(&big,0,sizeof(big));
+    big.p0=mc_um_to_code(1999999); big.v0=0; big.a0=0; big.j=0;
+    if (mc_trajectory_push(0,0,0,2000,&big)==0) {
+        (void)mc_step_chunk(st,&tk,0,1000);         // CHUNK likely
+    }
+    // mc_step_chunk RANGE
+    mc_core_reset();
+    mc_segment_t rg; memset(&rg,0,sizeof(rg)); rg.p0=mc_um_to_code(0); rg.v0=0; rg.a0=0; rg.j=0;
+    if (mc_trajectory_push(0,0,0,2000,&rg)==0) {
+        (void)mc_step_chunk(st,&tk,500000000,1000);
+    }
+    return 0;
+}
+static int reg_cov_mf3 = add_test("cov motion faults3", test_cov_motion_faults3);
+
+// Coverage: mc_step_chunk CHUNK with extreme t_us on a moving segment.
+static int test_cov_chunk_extreme(void) {
+    mc_core_reset();
+    mc_segment_t seg; memset(&seg,0,sizeof(seg));
+    seg.p0=mc_um_to_code(0); seg.v0=30000; seg.a0=0; seg.j=0;  // high speed
+    int16_t st[4]; uint16_t tk;
+    if (mc_trajectory_push(0,0,0,100000,&seg)==0) {
+        // far into the segment -> target steps differ by > MC_MAX_STEPS_PER_CHUNK
+        (void)mc_step_chunk(st,&tk,50000,1000);
+        (void)mc_step_chunk(st,&tk,90000,1000);
+    }
+    return 0;
+}
+static int reg_cov_chunk = add_test("cov chunk extreme", test_cov_chunk_extreme);

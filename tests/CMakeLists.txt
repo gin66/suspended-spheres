@@ -24,6 +24,7 @@ set(FLY_BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_bsp")
 set(TMC_REGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_regs")
 set(FLY_SAFETY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_safety")
 set(BENCH_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bench_core")
+set(FLY_NODE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_node")
 
 add_library(motion_core STATIC
     "${MOTION_CORE_DIR}/src/motion_core.cpp"
@@ -66,6 +67,7 @@ add_library(homing_core STATIC
 )
 target_include_directories(homing_core PUBLIC
     "${HOMING_CORE_DIR}/include"
+    "${FLY_BSP_DIR}/include"
 )
 
 add_library(tmc_regs STATIC
@@ -90,6 +92,14 @@ target_include_directories(fly_safety PUBLIC
     "${FLY_SAFETY_DIR}/include"
     "${FLY_BSP_DIR}/include"
 )
+
+add_library(fly_node STATIC
+    "${FLY_NODE_DIR}/src/fly_node.cpp"
+)
+target_include_directories(fly_node PUBLIC
+    "${FLY_NODE_DIR}/include"
+)
+target_link_libraries(fly_node PUBLIC motion_core)
 
 add_library(release_core STATIC
     "${RELEASE_CORE_DIR}/src/release_core.cpp"
@@ -144,9 +154,12 @@ add_executable(motion_core_tests
     test_tmc_regs.cpp
     test_sg_ring.cpp
     test_fly_safety.cpp
+    test_fly_node.cpp
     test_bench_core.cpp
     fly_bsp_stub.cpp
     test_homing_core.cpp
+    test_homing_phase.cpp
+    test_homing_restore.cpp
     test_homing_trace.cpp
     test_homing_repeatability.cpp
     test_release_r0.cpp
@@ -162,7 +175,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core release_core fleet_core panel_core net_core
-    tmc_regs fly_safety bench_core)
+    tmc_regs fly_safety fly_node bench_core)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

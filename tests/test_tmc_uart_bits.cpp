@@ -69,6 +69,8 @@ static int check_pattern(const char* text) {
     tmc_uart_bits::Frame frame;
     ASSERT(tmc_uart_bits::decode_reply(samples, count, 5u * 256u, &frame));
     ASSERT(memcmp(frame.bytes, kExpected, sizeof(kExpected)) == 0);
+    // out == nullptr: no copy, still true
+    ASSERT(tmc_uart_bits::decode_reply(samples, count, 5u * 256u, NULL));
 
     /* The TMC replies faster than our 5 us nominal: the CRC only fits with a
      * period of roughly 4.7-4.9 us. Guard that the decoder does not silently
@@ -255,3 +257,19 @@ static int reg_bb7 = add_test("BB7", test_bb7_tracker_no_reply);
 static int reg_bb8 = add_test("BB8", test_bb8_tracker_truncated);
 static int reg_bb9 = add_test("BB9", test_bb9_tracker_slow_reply);
 static int reg_bb10 = add_test("BB10", test_bb10_tracker_early_guard);
+
+// Coverage: small nominal period -> step=1; bad frame; null out; nominal=0.
+static int test_cov_decode_edges(void) {
+    // nominal_period_q8 < 256 -> step=1 path; bad samples reject
+    uint8_t samples[64];
+    for (int i = 0; i < 64; ++i) samples[i] = 0xFF;
+    tmc_uart_bits::Frame out;
+    // step==0 true (nominal<256); no valid frame; returns false
+    ASSERT(!tmc_uart_bits::decode_reply(samples, 64, 100, &out));
+    // nominal_period_q8 == 0 -> false
+    ASSERT(!tmc_uart_bits::decode_reply(samples, 64, 0, &out));
+    // null samples -> false
+    ASSERT(!tmc_uart_bits::decode_reply(NULL, 64, 256, &out));
+    return 0;
+}
+static int reg_cov_tmc = add_test("TMC decode edges", test_cov_decode_edges);

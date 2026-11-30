@@ -30,11 +30,11 @@ drive. `hw_untested/homing.cpp` only applies those results through the BSP:
 start, stop, abort, set position, enable. `doc/host_test_coverage.md` must
 stop saying the phase decisions already live in `homing_core`.
 
-- [ ] Pre-down, then search.
-- [ ] Accept aborts the axis and zeroes the position once.
-- [ ] RaiseCurrent stops, raises current, resets the ring, and starts one more search.
-- [ ] Travel, timeout, and no-progress faults do not start a backoff.
-- [ ] Backoff runs only after restore succeeds.
+- [x] Pre-down, then search.
+- [x] Accept aborts the axis and zeroes the position once.
+- [x] RaiseCurrent stops, raises current, resets the ring, and starts one more search.
+- [x] Travel, timeout, and no-progress faults do not start a backoff.
+- [x] Backoff runs only after restore succeeds.
 
 ### R2. A stale DIAG edge must not accept after an `SGTHRS` write
 
@@ -47,7 +47,7 @@ Sample the latch after the roll, the decision, and the write. On a successful
 write, clear the latch and do not pass the pre-write edge to `evaluate`. An
 edge that arrives during the following `sg_read` is still `DiagAbort`.
 
-- [ ] Host test: the latch is set, a bucket roll writes a new `SGTHRS`, and `evaluate` does not Accept on that poll.
+- [x] Host test: the latch is set, a bucket roll writes a new `SGTHRS`, and `evaluate` does not Accept on that poll.
 
 ### R3. TMC2209 stub on the BSP, and the retry helpers become tested
 
@@ -82,13 +82,13 @@ pin-level setter and no call into `tmc_uart_bits`.
 Move the four retry loops and `restoreNormal` into `lib/homing_core`. They
 call the BSP operations above, not `tmc2209::`. Tests:
 
-- [ ] First two `set_stall_guard` calls fail, the third stores `sgthrs`. The retry returns true. Call count is 3.
-- [ ] All three `set_tcoolthrs` calls fail. The retry returns false. The shadow is unchanged. `0xFFFFF` is the value the search writes; a test uses that value.
-- [ ] The first nine `set_currents` calls fail, the tenth stores the scale. The retry returns true. Call count is 10. An eleventh is not issued.
-- [ ] `restoreNormal` with all four succeeding calls them in order: currents, stall guard, tcoolthrs, spread-cycle on. It returns true and clears the saved flag.
-- [ ] Spread-cycle fails on every attempt. The first three succeed. `restoreNormal` returns false, the saved flag stays set, and a second call tries all four again.
-- [ ] Calling restore when nothing was saved returns false and issues no BSP call.
-- [ ] `startSearch` order is spread-cycle off, currents, stall guard, `TCOOLTHRS = 0xFFFFF`. A failure at each step faults with `mode`, `current`, `sgthrs`, or `tcoolthrs` and does not call the later operations.
+- [x] First two `set_stall_guard` calls fail, the third stores `sgthrs`. The retry returns true. Call count is 3.
+- [x] All three `set_tcoolthrs` calls fail. The retry returns false. The shadow is unchanged. `0xFFFFF` is the value the search writes; a test uses that value.
+- [x] The first nine `set_currents` calls fail, the tenth stores the scale. The retry returns true. Call count is 10. An eleventh is not issued.
+- [x] `restoreNormal` with all four succeeding calls them in order: currents, stall guard, tcoolthrs, spread-cycle on. It returns true and clears the saved flag.
+- [x] Spread-cycle fails on every attempt. The first three succeed. `restoreNormal` returns false, the saved flag stays set, and a second call tries all four again.
+- [x] Calling restore when nothing was saved returns false and issues no BSP call.
+- [x] `startSearch` order is spread-cycle off, currents, stall guard, `TCOOLTHRS = 0xFFFFF`. A failure at each step faults with `mode`, `current`, `sgthrs`, or `tcoolthrs` and does not call the later operations.
 
 `startSearch` and the stop, fault, and cancel paths call these lib functions.
 A failed restore still waits until `kRestoreGiveUpMs` (5000 ms) and then
@@ -96,7 +96,7 @@ faults without spinning. Outputs stay enabled during that wait.
 
 ### R4. One copy of the register formulas
 
-- [ ] Delete the local formulas. The chip is programmed with `tmc_regs`.
+- [x] Delete the local formulas. The chip is programmed with `tmc_regs`.
 
 `rp2040/src/hw_untested/tmc2209.cpp` still has its own `csFor`,
 `currentScale`, `iholdFor`, `chopconfValue`, `mresFor`, `initGconfValue`,
@@ -111,7 +111,7 @@ value that is written.
 
 ### R5. The coverage gate fails closed
 
-- [ ] The script exits non-zero when a required file is missing or under 100.0. There is no advisory list.
+- [x] The script exits non-zero when a required file is missing or under 100.0. There is no advisory list.
 
 `tests/fly_coverage.sh` treats `motion_core.cpp`, `tmc_uart_bits.cpp`, and
 the three `show_core` units as advisory, and a required file with no
@@ -131,7 +131,7 @@ evidence of the run; do not hand-write the percentages into the doc.
 
 ### R6. DIAG abort checks the rising edge only
 
-- [ ] `diagWatchTripped` masks `GPIO_IRQ_EDGE_RISE` only, and the level sentence is deleted.
+- [x] `diagWatchTripped` masks `GPIO_IRQ_EDGE_RISE` only, and the level sentence is deleted.
 
 `diagWatchTripped` treats any bit in `gpio_get_irq_event_mask` as a stall.
 `pollDiagLatched` accepts only `GPIO_IRQ_EDGE_RISE`. The comment above the
@@ -141,7 +141,7 @@ the stop bit, not on every UART sample. That call site is an R8 item.
 
 ### R7. Comments that still describe the calibration window
 
-- [ ] Rewrite the calibration-window comments in `homing.h` and `homing_core.h`.
+- [x] Rewrite the calibration-window comments in `homing.h` and `homing_core.h`.
 
 `homing.h` still says the 50 mm pre-down and the 40 mm DIAG-free distance
 exist so the 30–40 mm calibration window stays clear of the stop.
@@ -357,7 +357,7 @@ bench `diag` command, and `printDriver`.
 - [x] `hw_untested/main.cpp` `send_health` fills `diag_mask` from the sticky bit.
 - [x] `hw_untested/bench_console.cpp` `command_diag` prints the sticky bit.
 - [x] `hw_untested/tmc2209.cpp` `printDriver` prints the sticky bit.
-- [ ] `hw_untested/tmc2209.cpp` `diagWatchTripped` masks `GPIO_IRQ_EDGE_RISE` only. Any bit in the event mask still aborts, and the comment still says a pin level aborts. That is R6.
+- [x] `hw_untested/tmc2209.cpp` `diagWatchTripped` masks `GPIO_IRQ_EDGE_RISE` only. Any bit in the event mask still aborts, and the comment still says a pin level aborts. That is R6.
 
 `takeDiagEvents()` already takes the rising-edge latch and sets the sticky
 `diag_event` bit. Homing and the runtime endstop guard are the consumers.
@@ -462,7 +462,7 @@ Add an operation only when a moved branch needs it. Do not copy
 
 ### Where each current file ends
 
-- [ ] `homing.cpp` phase, blanking, current escalation, travel cap, and accept move into `lib/homing_core`. `evaluate` and the SG ring are there. Do not start a second state machine. That is R1.
+- [x] `homing.cpp` phase, blanking, current escalation, travel cap, and accept move into `lib/homing_core`. `evaluate` and the SG ring are there. Do not start a second state machine. That is R1.
 - [ ] `homing.cpp` calls `stepper_axes` and `tmc2209` through `fly_bsp`. `digitalRead` of DIAG is gone. The retry helpers still call `tmc2209::`. That is R3.
 - [ ] `mresFor`, current scale, `stallArmed`, and the `GCONF` bit checks live only in `lib/tmc_regs`. The local copies in `tmc2209.cpp` are still what the chip is programmed with. That is R4.
 - [x] The 3-attempt `IFCNT` loop and delta check are `tmc_regs::write_verified`. `writeAddressRegVerified` calls it. It calls `reg_write` / `reg_read`.
@@ -801,7 +801,7 @@ Once `tests/fly_coverage.sh` exists, that script is the bar.
 - [x] Make `evaluate`’s declaration and definition the same 8-parameter function. Delete `SgState`, `sgReset`, `sgPush`, `sgThreshold`, `State::sg`, and `Params::sg_ref_delay_steps` / `sg_factor_q8`. No test calls them. Fix the whitepaper sentence. Do not change homing behaviour.
 - [x] Add `lib/fly_bsp/include/fly_bsp.h` and `tests/fly_bsp_stub.cpp` with the fault model. Tests §3 and the write/read cases. No firmware change yet.
 - [x] Add the SG ring and `sgthrs_decision` plus the tests in §5. No firmware change yet.
-- [ ] Move the homing phase onto the BSP. That is R1. `hw_untested` holds the current bit-bang.
+- [x] Move the homing phase onto the BSP. That is R1. `hw_untested` holds the current bit-bang.
 - [x] Move the guard and the bootloader order onto the BSP.
 - [x] Delete the five DIAG pin reads in §0.3. The bit-bang polls the latch only. `diagWatchTripped` still accepts any event bit: that is R6.
 - [x] Add `tests/fly_coverage.sh` and `doc/host_test_coverage.md`.

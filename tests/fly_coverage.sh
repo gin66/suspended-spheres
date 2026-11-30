@@ -43,19 +43,19 @@ summary = sys.argv[2]
 report = sys.argv[3]
 
 required = [
+    # every file from doc/todo.md section 2
+    "lib/motion_core/src/motion_core.cpp",
     "lib/homing_core/src/homing_core.cpp",
+    "lib/tmc_uart_bits/src/tmc_uart_bits.cpp",
     "lib/tmc_regs/src/tmc_regs.cpp",
     "lib/fly_safety/src/fly_safety.cpp",
+    "lib/fly_node/src/fly_node.cpp",
     "lib/bench_core/src/bench_core.cpp",
-    "lib/fly_bsp/src/fly_bsp.cpp",
-    "tests/fly_bsp_stub.cpp",
-]
-advisory = [
-    "lib/motion_core/src/motion_core.cpp",
-    "lib/tmc_uart_bits/src/tmc_uart_bits.cpp",
     "lib/show_core/src/show_hbp.cpp",
     "lib/show_core/src/show_miss.cpp",
     "lib/show_core/src/show_node.cpp",
+    "tests/fly_bsp_stub.cpp",
+    # no advisory list
 ]
 
 with open(summary, encoding="utf-8") as fh:
@@ -74,8 +74,9 @@ print("fly coverage gate (required):")
 for rel in required:
     s = files.get(rel)
     if s is None:
-        # A header-only library can have no executable regions.
-        print(f"  {rel}: no instrumented regions")
+        # Fail closed: required file missing from the profile -> non-zero
+        print(f"  {rel}: MISSING from profile  MISS")
+        failed = True
         continue
     lp = pct(s, "lines")
     bp = pct(s, "branches")
@@ -83,16 +84,6 @@ for rel in required:
     print(f"  {rel}: lines {lp:.2f}%, branches {bp:.2f}%  {state}")
     if state != "ok":
         failed = True
-
-print("fly coverage gate (pre-existing libs, advisory):")
-for rel in advisory:
-    s = files.get(rel)
-    if s is None:
-        print(f"  {rel}: no instrumented regions")
-        continue
-    lp = pct(s, "lines")
-    bp = pct(s, "branches")
-    print(f"  {rel}: lines {lp:.2f}%, branches {bp:.2f}%")
 
 print(f"report: {report}")
 if failed:

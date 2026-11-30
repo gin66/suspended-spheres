@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "fly_bsp.h"
+
 // Pure decision logic for the StallGuard homing search. No Arduino, no
 // FastAccelStepper: the firmware feeds it the commanded travel, the latched
 // DIAG edge and the timers; the host tests drive it directly.
@@ -53,8 +55,15 @@ Action evaluate(const Params& params, State* state, uint32_t now_ms,
             uint32_t elapsed_ms, int32_t traveled, bool diag,
             uint16_t current_ma, uint16_t run_ma);
 
-// Pick SGTHRS from the free-running SG_RESULT mean measured over the
-// calibration window. The DIAG/software threshold is 2*SGTHRS, placed at half
+// R2 ordering: the SG ring rolls, the SGTHRS decision runs, and a successful
+// write clears the DIAG latch BEFORE the latch is sampled; a pre-write edge is
+// never passed to evaluate. An edge arriving during the following sg_read
+// (sg_aborted) still counts. `latched_after_write` is the latch read after
+// roll + decision + write.
+bool diagForEval(bool latched_after_write, bool sg_aborted);
+
+// Pick SGTHRS from the free-running SG_RESULT mean measured over the whole
+// search. The DIAG/software threshold is 2*SGTHRS, placed at half
 // the free mean: the sampled free dips stay above it (20 ms rows give minima
 // 160/170/58 against means 228/183/100; the 8 ms ripple phase moves the sampled
 // minimum, the mean is stable), while the stop falls below. 0 means the mean is
@@ -118,5 +127,190 @@ SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg);
 // clamped to `cap`; the finite move itself is the hard bound.
 int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
                  int32_t cap);
+
+// ---------------------------------------------------------------------------
+// Phase sequencing (pure). The wiring feeds observations in and applies the
+// returned effects through the BSP; no phase decision lives in the wiring.
+
+// Search phases. FaultWait / CancelWait only wait for the axis to stop before
+// restoring the normal current and chopper mode; the mode write is only legal
+// with the axis stopped.
+enum class Phase : uint8_t {
+    Idle,
+    PreDown,
+    Search,
+    RaiseWait,
+    StopWait,
+    Backoff,
+    FaultWait,
+    CancelWait,
+    Fault,
+};
+
+enum class FaultReason : uint8_t {
+    None = 0,
+    SearchStart,         // starting the search move failed
+    PreDownStart,        // starting the pre-down move failed
+    TravelLimit,         // commanded travel reached the cap before a stop
+    Timeout,             // search took too long
+    NoProgress,          // commanded travel stopped advancing before the cap
+    CurrentRaise,        // raising the current for the retry failed
+    SearchRestart,       // restarting the search failed
+    BackoffStart,        // starting the backoff move failed
+    RestoreAfterHome,    // restoring normal operation before backoff failed
+    RestoreFailed,       // restoring normal operation kept failing
+    CancelRestoreFailed, // restoring normal operation kept failing on cancel
+    DriverFault,         // driver fault bits set
+    Mode,                // StealthChop select failed            (startSearch)
+    Current,             // homing current write failed          (startSearch)
+    StallGuardThreshold, // SGTHRS write failed                  (startSearch)
+    Tcoolthrs,           // TCOOLTHRS write failed               (startSearch)
+};
+
+constexpr uint32_t kRestoreGiveUpMs = 5000;
+
+struct PhaseConfig {
+    int8_t up_sign = 1;          // +1 / -1 toward the upper stop
+    uint32_t speed_hz = 2000;
+    uint32_t accel_hz2 = 2000;
+    uint16_t microsteps = 16;
+    int32_t max_travel_steps = 128000;
+    uint32_t timeout_ms = 90000;
+    uint32_t settle_ms = 10000;  // hold at the stop before restore + backoff
+    uint16_t step_ma = 25;       // current escalation step on RaiseCurrent
+    uint16_t run_ma = 0;         // normal run current; escalation clamp
+    int32_t pre_down_steps = 0;  // free path down before the search; 0 disables
+    int32_t backoff_steps = 1;   // backoff below the stop after accept
+    int32_t settle_steps = 0;    // ignore DIAG until this commanded travel
+    bool use_span_cap = true;    // derive the cap/timeout from span_turns
+    uint16_t span_turns = 0;     // measured endstop-to-endstop span; 0 = none
+    uint8_t sgthrs = 90;         // bootstrap SGTHRS for the search
+};
+
+// Saved normal (non-homing) settings, restored after a search/fault/cancel.
+struct RestoreState {
+    bool saved = false;
+    uint16_t run_ma = 0;
+    uint16_t hold_ma = 0;
+    uint8_t sgthrs = 0;
+    uint32_t tcoolthrs = 0;
+};
+
+struct PhaseState {
+    Phase phase = Phase::Idle;
+    PhaseConfig cfg;
+    uint32_t start_ms = 0;       // start of the current (re)search
+    uint32_t stop_ms = 0;        // when the accepted stop settled
+    bool stop_timed = false;
+    uint32_t restore_start_ms = 0;
+    int32_t search_cap = 0;      // finite-move travel cap
+    uint32_t search_timeout_ms = 0;
+    int32_t home_steps = 0;      // steps from home: 0 at stop, backoff after
+    int32_t accept_position = 0; // commanded position read before zeroing
+    uint16_t current_ma = 0;     // current homing current
+    State core;                  // evaluate() timing state
+    bool restore_pending = false;
+    RestoreState restore;        // saved normal settings for restoreNormal
+};
+
+// TMC retry loops (pure over the BSP). Retry counts match the firmware.
+bool setStallGuardRetry(const fly_bsp::Ops& ops, uint8_t axis, uint8_t sgthrs);      // 3
+bool setTcoolthrsRetry(const fly_bsp::Ops& ops, uint8_t axis, uint32_t value);      // 3
+bool setCurrentsRetry(const fly_bsp::Ops& ops, uint8_t axis, uint16_t run_ma,
+                      uint16_t hold_ma);                                            // 10
+bool setSpreadCycleRetry(const fly_bsp::Ops& ops, uint8_t axis, bool enable);       // 3
+
+// currents, stall guard, tcoolthrs, spread-cycle on. Clears `saved` only when
+// every step succeeded. Nothing saved -> false, no BSP call.
+bool restoreNormal(const fly_bsp::Ops& ops, uint8_t axis, RestoreState* state);
+
+constexpr uint32_t kTcoolthrsOpen = 0xFFFFFu;
+
+struct PhaseEffects {
+    bool stepper_stop = false;
+    bool stepper_abort = false;
+    bool set_position = false;
+    int32_t position = 0;
+    bool stepper_start = false;
+    int32_t start_steps = 0;
+    FaultReason start_fault = FaultReason::SearchStart; // if start fails
+    bool stepper_enable = false;
+    bool enable = false;
+};
+
+struct PhaseResult {
+    Phase phase = Phase::Idle;   // resulting phase
+    PhaseEffects fx;             // ordered BSP effects to apply
+    bool reset_ring = false;     // reset the SG ring + evaluate state
+    bool raise_current = false;  // apply current_ma, then clear DIAG, then start
+    uint16_t current_ma = 0;
+    bool diag_clear = false;
+    bool restore_normal = false; // apply restore, then call restoreApplied()
+    bool reconfigure = false;    // stepper_configure(speed_hz, accel_hz2)
+    bool accepted = false;       // usable DIAG stop this poll
+    int32_t accept_position = 0;
+    bool homed = false;          // home reference valid (backoff done)
+    int32_t home_steps = 0;
+    bool faulted = false;
+    FaultReason fault = FaultReason::None;
+    bool cancelled = false;
+};
+
+// Blanking / zone derivation previously in `params`.
+Params makeParams(const PhaseState& state);
+
+// Start one axis: configure, reset timers/state, then pre-down or search.
+// Returns the effects for the first move; on a failed setup the wiring raises
+// the fault. `pre_down`/`backoff`/`settle` are read from `cfg` (already
+// derived in steps). `current_ma` is the homing current (run current).
+PhaseResult startPhase(PhaseState* state, const PhaseConfig& cfg,
+                       uint32_t now_ms, uint16_t current_ma,
+                       const fly_bsp::Ops* ops = nullptr, uint8_t axis = 0);
+
+// (Re)start the search move: derive the travel cap, reset timers, reset the
+// evaluate state + ring flag, clear + emit start. Current is not changed.
+// (Re)start the search move: derive the travel cap, reset timers, reset the
+// evaluate state + ring flag. Order: spread-cycle off, currents, stall guard,
+// TCOOLTHRS=0xFFFFF; a failure faults mode/current/sgthrs/tcoolthrs and does
+// not call the later operations. `ops==nullptr` skips the register setup.
+PhaseResult startSearch(PhaseState* state, uint32_t now_ms,
+                        const fly_bsp::Ops* ops = nullptr, uint8_t axis = 0);
+
+// One poll. `stepper_stopped` is read for the current phase; `diag` is the
+// latched rising edge this poll (or a DIAG abort); `stepper_position` is read
+// before any effect is applied; `driver_fault` is the driver-fault check;
+// `restored` is unused here (see restoreApplied).
+struct PhaseInput {
+    uint32_t now_ms = 0;
+    bool stepper_stopped = false;
+    bool diag = false;
+    int32_t stepper_position = 0;
+    const fly_bsp::Ops* ops = nullptr;  // for startSearch inside stepPhase
+    uint8_t axis = 0;
+};
+PhaseResult stepPhase(PhaseState* state, const PhaseInput& input);
+
+// Applied by the wiring after a `restore_normal` effect ran; `restored_ok`
+// is restoreNormal()'s result. Pure continuation of StopWait/FaultWait/
+// CancelWait.
+PhaseResult restoreApplied(PhaseState* state, bool restored_ok, uint32_t now_ms);
+
+// Stop the search and restore; safe in any phase.
+PhaseResult cancelPhase(PhaseState* state, uint32_t now_ms);
+
+// Emergency escape: drop phase state without touching hardware.
+void abortPhase(PhaseState* state);
+
+// Raise a fault from the wiring (setup/register failure, driver fault).
+PhaseResult raiseFault(PhaseState* state, FaultReason reason, uint32_t now_ms);
+
+// `homing::State` mapping for the panel/CAN surface.
+enum class PhaseReport : uint8_t { Idle, Search, Backoff, Fault };
+
+bool phaseBusy(Phase phase);
+bool phaseFaulted(Phase phase);
+PhaseReport phaseReport(Phase phase);
+
+const char* faultReasonString(FaultReason reason);
 
 }  // namespace homing_core

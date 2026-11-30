@@ -62,16 +62,10 @@ constexpr uint32_t kDefaultTpowerdown = 20;
 
 // bit 6 = 1 pdn_disable, bit 7 = 1 mstep_reg_select, bit 8 = 1 multistep_filt,
 // bits 0/1 = 0 keep external current sensing and the digital current scale.
-constexpr uint32_t kInitGconf = (1u << 6) | (1u << 7) | (1u << 8);
-
 // Measured 2026-11-10: SpreadCycle holds ~4x the StealthChop step rate
 // (M0 74k vs 18k, M2 >=94k vs 21k at 300 mA). Motion therefore boots in
 // SpreadCycle; homing switches to StealthChop at standstill.
 constexpr bool kMotionSpreadCycle = true;
-constexpr uint32_t initGconfValue() {
-    return kInitGconf | (kMotionSpreadCycle ? (1u << 2) : 0u);
-}
-
 // SENDDELAY is written before any read so the reply always has a clean gap
 // after our last stop bit. The bench can override it per axis.
 constexpr uint8_t kDefaultSendDelay = 2;
@@ -80,10 +74,6 @@ constexpr uint8_t kDefaultSendDelay = 2;
 // doc/tmc2209_characterization.md §8 Phase 4a use this bring-up chopper.
 // CHOPCONF reset value used by the TMC2208/2209: TOFF=3, HSTRT=5, HEND=0,
 // TBL=0, MRES=0, INTPOL=1. The bring-up then sets TOFF=4 and MRES=4.
-constexpr uint32_t kChopconfBase = 0x10000053;
-constexpr uint32_t kChopconfMres = 4;  // 16 microsteps
-constexpr uint32_t kChopconfToff = 4;
-constexpr uint32_t kChopconfIntpol = 1;
 
 // The reply is decoded at exactly 4 samples per bit. The sample period is
 // the 1 MHz tick expressed in clk_sys cycles (clk_sys / 1 000 000, exact at
@@ -143,7 +133,7 @@ void __not_in_flash_func(pollDiagLatched)() {
     }
 }
 
-// The moving SG read arms exactly one axis. A DIAG edge or level then aborts
+// The moving SG read arms exactly one axis. A rising DIAG edge then aborts
 // the datagram so the homing accepts the stop in the same poll. The init and
 // every non-moving read leave s_diag_watch at 0xFF, so the bit-bang stays
 // cycle-exact there.
@@ -156,7 +146,7 @@ bool __not_in_flash_func(diagWatchTripped)() {
     }
     const uint gpio = board::kDrives[s_diag_watch].diag;
     const uint32_t events = gpio_get_irq_event_mask(gpio);
-    if (events == 0) {
+    if ((events & GPIO_IRQ_EDGE_RISE) == 0) {
         return false;
     }
     gpio_acknowledge_irq(gpio, events);
@@ -515,62 +505,6 @@ bool __not_in_flash_func(writeDriverRegRaw)(uint8_t index, uint8_t reg, uint32_t
            writeAddressReg(driverAddress(index), reg, value);
 }
 
-// I_rms = (CS+1)/32 * V_fs/(R_sense+0.02) / sqrt(2), with R_sense = 0.110.
-// CS+1 = 588313 * mA / (1e8 * V_fs), V_fs = 0.325 V or 0.180 V.
-uint32_t csFor(uint32_t ma, bool vsense) {
-    const uint64_t numerator = 588313ull * ma;
-    const uint32_t denominator = vsense ? 18000000u : 32500000u;
-    const uint32_t cs_plus_one = (uint32_t)(numerator / denominator);
-    return cs_plus_one == 0 ? 0 : cs_plus_one - 1;
-}
-
-// Pick the V_fs range the way the reference driver does: if the low-current
-// range is selected, switch to high sensitivity and recompute.
-void currentScale(uint16_t run_ma, bool* vsense, uint32_t* irun) {
-    uint32_t cs = csFor(run_ma, false);
-    bool high = false;
-    if (cs < 16) {
-        high = true;
-        cs = csFor(run_ma, true);
-    }
-    if (cs > 31) {
-        cs = 31;
-    }
-    *vsense = high;
-    *irun = cs;
-}
-
-uint32_t iholdFor(uint32_t irun, uint16_t run_ma, uint16_t hold_ma) {
-    if (run_ma == 0) {
-        return 0;
-    }
-    uint32_t ihold = (irun * hold_ma) / run_ma;
-    return ihold > 31 ? 31 : ihold;
-}
-
-uint32_t chopconfValue(bool vsense) {
-    uint32_t value = kChopconfBase;
-    value = (value & ~0xFu) | kChopconfToff;
-    value = (value & ~(0xFu << 24)) | (kChopconfMres << 24);
-    value |= kChopconfIntpol << 28;
-    value = (value & ~(1u << 17)) | (vsense ? (1u << 17) : 0);
-    return value;
-}
-
-uint8_t mresFor(uint16_t microsteps) {
-    switch (microsteps) {
-        case 256: return 0;
-        case 128: return 1;
-        case 64:  return 2;
-        case 32:  return 3;
-        case 16:  return 4;
-        case 8:   return 5;
-        case 4:   return 6;
-        case 2:   return 7;
-        default:  return 0xFF;
-    }
-}
-
 Config s_config[kDriverCount];
 DriverStatus s_status[kDriverCount];
 uint16_t s_microsteps[kDriverCount] = {16, 16, 16, 16};
@@ -611,7 +545,7 @@ bool configureDriver(uint8_t index) {
     // bit 2 = 1 en_spreadcycle (motion; homing switches to StealthChop),
     // bit 6 = 1 pdn_disable, bit 7 = 1 mstep_reg_select,
     // bit 8 = 1 multistep_filt.
-    const uint32_t gconf = initGconfValue();
+    const uint32_t gconf = tmc_regs::initGconf(kMotionSpreadCycle);
     uint32_t gconf_read = 0;
     const bool gconf_ok =
         tmc_regs::write_gconf(regOps(), driverAddress(index), gconf,
@@ -629,11 +563,11 @@ bool configureDriver(uint8_t index) {
 
     bool vsense = false;
     uint32_t irun = 0;
-    currentScale(kDefaultRunMa, &vsense, &irun);
-    const uint32_t ihold = iholdFor(irun, kDefaultRunMa, kDefaultHoldMa);
+    tmc_regs::currentScale(kDefaultRunMa, &vsense, &irun);
+    const uint32_t ihold = tmc_regs::iholdFor(irun, kDefaultRunMa, kDefaultHoldMa);
     const uint32_t ihold_irun =
         (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
-    const uint32_t chopconf = chopconfValue(vsense);
+    const uint32_t chopconf = tmc_regs::chopconfValue(vsense);
 
     ok = writeDriverReg(index, kChopconf, chopconf) && ok;
     if (ok) {
@@ -652,9 +586,9 @@ bool configureDriver(uint8_t index) {
     Serial.print(" VSENSE=");
     Serial.print(vsense ? 1 : 0);
     Serial.print(" TOFF=");
-    Serial.print(kChopconfToff);
+    Serial.print(tmc_regs::kChopconfToff);
     Serial.print(" MRES=");
-    Serial.print(1u << kChopconfMres);
+    Serial.print(1u << tmc_regs::kChopconfMres);
     Serial.println(" microsteps");
 
     initPrefix(index);
@@ -1029,8 +963,8 @@ bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma) {
 
     bool vsense = false;
     uint32_t irun = 0;
-    currentScale(run_ma, &vsense, &irun);
-    const uint32_t ihold = iholdFor(irun, run_ma, hold_ma);
+    tmc_regs::currentScale(run_ma, &vsense, &irun);
+    const uint32_t ihold = tmc_regs::iholdFor(irun, run_ma, hold_ma);
     const uint32_t ihold_irun =
         (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
 
@@ -1089,7 +1023,7 @@ bool setMicrosteps(uint8_t index, uint16_t microsteps, bool interpolate) {
     if (!ready(index)) {
         return false;
     }
-    const uint8_t mres = mresFor(microsteps);
+    const uint8_t mres = tmc_regs::mresFor(microsteps);
     if (mres == 0xFF) {
         return false;
     }
@@ -1322,13 +1256,9 @@ bool stallArmed(uint8_t index) {
         return false;
     }
     const DriverStatus& s = s_status[index];
-    const bool moving = (s.drv_status & (1u << 31)) == 0;
-    const bool stealth = (s.drv_status & (1u << 30)) != 0;
-    // Measured 2026-11-10: SGTHRS = 0 is not "off"; it sets the threshold to
-    // 0 and the DIAG pin still pulses when SG_RESULT reaches 0. Require a
-    // nonzero threshold and the TCOOLTHRS velocity window (TPWMTHRS is 0, so
-    // the window is TSTEP <= TCOOLTHRS).
-    return moving && stealth && s.sgthrs != 0 && s.tstep <= s.tcoolthrs;
+    // Measured 2026-11-10: SGTHRS = 0 is not "off"; require a nonzero
+    // threshold and the TCOOLTHRS velocity window (TPWMTHRS is 0).
+    return tmc_regs::stallArmed(s.drv_status, s.sgthrs, s.tstep, s.tcoolthrs);
 }
 
 void updateMotionFlags(uint8_t index) {
@@ -1630,8 +1560,8 @@ uint32_t expectedIholdIrun(uint8_t index) {
     const Config& c = s_config[index];
     bool vsense = false;
     uint32_t irun = 0;
-    currentScale(c.run_ma, &vsense, &irun);
-    const uint32_t ihold = iholdFor(irun, c.run_ma, c.hold_ma);
+    tmc_regs::currentScale(c.run_ma, &vsense, &irun);
+    const uint32_t ihold = tmc_regs::iholdFor(irun, c.run_ma, c.hold_ma);
     return (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
 }
 
@@ -1815,9 +1745,9 @@ void printRegisters(uint8_t index) {
         uint32_t init = 0;
         bool has_init = entry.has_init;
         if (entry.address == kGconf) {
-            init = initGconfValue();
+            init = tmc_regs::initGconf(kMotionSpreadCycle);
         } else if (entry.address == kChopconf) {
-            init = chopconfValue(s_status[index].vsense);
+            init = tmc_regs::chopconfValue(s_status[index].vsense);
         } else if (entry.address == kPwmconf) {
             init = kDefaultPwmconf;
         }

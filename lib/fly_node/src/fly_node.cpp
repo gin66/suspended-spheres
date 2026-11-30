@@ -1,0 +1,232 @@
+#include "fly_node.h"
+
+namespace fly_node {
+
+namespace {
+
+constexpr int kMotionType = 0;   // mc_id_type() returns 0 for a motion id
+constexpr int kSyncType = 2;
+constexpr int kCommandType = 4;
+constexpr int kHomeType = 5;
+
+int32_t steps_per_mm_or_default(int32_t q16) {
+    return q16 <= 0 ? MC_STEPS_PER_MM_Q16 : q16;
+}
+
+}  // namespace
+
+Incoming classify(const FrameInput& in) {
+    if (mc_id_valid(in.id) <= 0) {
+        return Incoming::Ignore;
+    }
+    const int type = mc_id_type(in.id);
+
+    if (type == kMotionType) {
+        if (in.board < 0 || in.homing_busy ||
+            in.node_state == MC_STATUS_FAULT ||
+            in.node_state == MC_STATUS_WAIT_DRIVER) {
+            return Incoming::Ignore;
+        }
+        if (!in.owns_motion_field) {
+            return Incoming::Ignore;
+        }
+        return Incoming::Motion;
+    }
+
+    if (type == kSyncType) {
+        if (in.homing_busy || in.node_state == MC_STATUS_FAULT ||
+            in.node_state == MC_STATUS_WAIT_DRIVER) {
+            return Incoming::Ignore;
+        }
+        return Incoming::Sync;
+    }
+
+    if (type == kCommandType) {
+        if (in.board < 0 || mc_board_accepts_id(in.board, in.id) == 0) {
+            return Incoming::Ignore;
+        }
+        return Incoming::Command;
+    }
+
+    if (type == kHomeType) {
+        if (in.board < 0 || mc_board_accepts_id(in.board, in.id) == 0) {
+            return Incoming::Ignore;
+        }
+        return Incoming::Home;
+    }
+
+    return Incoming::Ignore;
+}
+
+bool accept_command_action(uint8_t action, int field, int board) {
+    if (action == MC_CMD_MOVE_TO) {
+        return field == board;
+    }
+    if (action == MC_CMD_ENTER_BOOTLOADER) {
+        return mc_command_field_ok(action, field) != 0 && field == board;
+    }
+    return true;
+}
+
+uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
+                 uint16_t speed_mm_s, const AxisFacts facts[MC_AXIS_COUNT],
+                 AxisPlan out[MC_AXIS_COUNT]) {
+    if (mask == 0) {
+        mask = MC_AXIS_MASK_ALL;
+    }
+    if (distance_mm == 0) {
+        distance_mm = kDefaultJogMm;
+    }
+    if (speed_mm_s == 0) {
+        speed_mm_s = kDefaultSpeedMmS;
+    }
+    const int64_t um = (int64_t)distance_mm * 1000;
+
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
+        if ((mask & (uint8_t)(1u << i)) == 0) {
+            continue;
+        }
+        if (!facts[i].driver_ready) {
+            continue;
+        }
+        const int32_t q = steps_per_mm_or_default(facts[i].steps_per_mm_q16);
+        int32_t steps = (int32_t)((um * q + 32768) >> 16);
+        if (steps <= 0) {
+            steps = 1;
+        }
+        uint32_t hz =
+            (uint32_t)(((uint64_t)speed_mm_s * 1000u * (uint32_t)q) >> 16);
+        if (hz < 32u) {
+            hz = 32u;
+        }
+        out[n].axis = i;
+        out[n].steps = up ? steps : -steps;
+        out[n].speed_hz = hz;
+        out[n].accel_hz2 = kJogAccelStepsS2;
+        ++n;
+    }
+    return n;
+}
+
+uint8_t plan_move_to(uint8_t mask, uint16_t target_mm,
+                     const AxisFacts facts[MC_AXIS_COUNT],
+                     AxisPlan out[MC_AXIS_COUNT]) {
+    if (target_mm == 0 || target_mm > 4000) {
+        return 0;
+    }
+    if (mask == 0) {
+        mask = MC_AXIS_MASK_ALL;
+    }
+
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
+        if ((mask & (uint8_t)(1u << i)) == 0) {
+            continue;
+        }
+        if (!facts[i].homed) {
+            continue;
+        }
+        const int32_t q = steps_per_mm_or_default(facts[i].steps_per_mm_q16);
+        const int32_t delta = mc_move_to_delta_steps(
+            facts[i].current_steps, (int32_t)target_mm * 1000, q,
+            facts[i].up_sign);
+        uint32_t speed_hz = 0;
+        uint32_t accel_hz2 = 0;
+        mc_transition_speed_accel(delta, kMoveToDurationMs, &speed_hz,
+                                  &accel_hz2);
+        out[n].axis = i;
+        out[n].steps = delta;
+        out[n].speed_hz = speed_hz;
+        out[n].accel_hz2 = accel_hz2;
+        ++n;
+    }
+    return n;
+}
+
+HomePlan plan_home(const mc_home_t& home,
+                   const uint16_t microsteps[MC_AXIS_COUNT],
+                   const int32_t steps_per_mm_q16[MC_AXIS_COUNT]) {
+    HomePlan plan = {};
+    plan.kind = HomeKind::Normal;
+
+    if (home.mode == MC_HOME_MODE_SPAN) {
+        int axes = 0;
+        uint8_t axis = 0;
+        for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
+            if (home.axis_mask & (uint8_t)(1u << i)) {
+                axis = i;
+                ++axes;
+            }
+        }
+        if (axes != 1) {
+            plan.kind = HomeKind::Reject;
+            return plan;
+        }
+        plan.kind = HomeKind::Span;
+        plan.span_axis = axis;
+        plan.span_turns = home.max_turns > 0 ? home.max_turns : 200;
+        return plan;
+    }
+
+    uint8_t first_axis = 0;
+    while (first_axis < MC_AXIS_COUNT &&
+           (home.axis_mask & (uint8_t)(1u << first_axis)) == 0) {
+        ++first_axis;
+    }
+    if (first_axis >= MC_AXIS_COUNT) {
+        return plan;
+    }
+
+    if (home.max_turns > 0) {
+        const uint16_t micro = microsteps[first_axis];
+        uint64_t cap = (uint64_t)(home.max_turns + 1u) * 200u *
+                       (micro == 0 ? 1u : micro);
+        if (cap > 2000000000ull) {
+            cap = 2000000000ull;
+        }
+        plan.set_max_travel = true;
+        plan.max_travel_steps = (int32_t)cap;
+    }
+    if (home.backoff_mm > 0) {
+        const int32_t q = steps_per_mm_or_default(steps_per_mm_q16[first_axis]);
+        const int32_t steps =
+            (int32_t)((((int64_t)home.backoff_mm * 1000 * q) + 32768) >> 16);
+        if (steps > 0) {
+            plan.set_backoff = true;
+            plan.backoff_steps = steps;
+        }
+    }
+    if (home.direction == 1) {
+        plan.up_sign = 1;
+    } else if (home.direction == 2) {
+        plan.up_sign = -1;
+    }
+    return plan;
+}
+
+uint8_t derive_node_state(bool span_busy, bool homing_busy, bool homing_faulted,
+                          uint32_t playback_faults, bool tmc_ready_all,
+                          bool playback_active, uint8_t current) {
+    if (span_busy || homing_busy) {
+        return MC_STATUS_HOMING;
+    }
+    if (homing_faulted) {
+        return MC_STATUS_FAULT;
+    }
+    if (playback_faults != 0) {
+        return MC_STATUS_FAULT;
+    }
+    if (!tmc_ready_all) {
+        return MC_STATUS_WAIT_DRIVER;
+    }
+    if (playback_active) {
+        return MC_STATUS_PLAYING;
+    }
+    if (current == MC_STATUS_HOMING || current == MC_STATUS_PLAYING) {
+        return MC_STATUS_IDLE;
+    }
+    return current;
+}
+
+}  // namespace fly_node

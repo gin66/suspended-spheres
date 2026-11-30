@@ -43,6 +43,10 @@ Action evaluate(const Params& p, State* s, uint32_t now_ms,
     return Action::Accept;
 }
 
+bool diagForEval(bool latched_after_write, bool sg_aborted) {
+    return latched_after_write || sg_aborted;
+}
+
 uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean) {
     /* DIAG fires at SG_RESULT <= 2*SGTHRS. Put that level at half the free
      * mean so the free dips (and the per-full-step ripple) stay clear of it. */
@@ -146,6 +150,468 @@ int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
         d = cap;
     }
     return d;
+}
+
+// ---------------------------------------------------------------------------
+// Phase sequencing (pure).
+
+Params makeParams(const PhaseState& st) {
+    Params p;
+    p.max_travel_steps = st.search_cap;
+    p.timeout_ms = st.search_timeout_ms;
+    p.settle_steps = st.cfg.settle_steps;
+    p.progress_timeout_ms = 2000;
+    // Blank DIAG through the acceleration ramp; the ramp edge is where the
+    // per-step SG can dip below the free band.
+    p.accel_blank_ms =
+        (uint32_t)((uint64_t)st.cfg.speed_hz * 1000u / st.cfg.accel_hz2) + 20u;
+    // Ignore DIAG in the finite move's deceleration tail.
+    const int32_t decel_steps =
+        (int32_t)((uint64_t)st.cfg.speed_hz * st.cfg.speed_hz /
+                  (2ull * st.cfg.accel_hz2));
+    p.decel_zone_steps = decel_steps + 1000;
+    return p;
+}
+
+PhaseResult raiseFault(PhaseState* st, FaultReason reason, uint32_t now_ms);
+
+bool setStallGuardRetry(const fly_bsp::Ops& ops, uint8_t axis, uint8_t sgthrs) {
+    for (uint8_t i = 0; i < 3; ++i) {
+        if (ops.set_stall_guard(ops.ctx, axis, sgthrs)) return true;
+    }
+    return false;
+}
+
+bool setTcoolthrsRetry(const fly_bsp::Ops& ops, uint8_t axis, uint32_t value) {
+    for (uint8_t i = 0; i < 3; ++i) {
+        if (ops.set_tcoolthrs(ops.ctx, axis, value)) return true;
+    }
+    return false;
+}
+
+bool setCurrentsRetry(const fly_bsp::Ops& ops, uint8_t axis, uint16_t run_ma,
+                      uint16_t hold_ma) {
+    for (uint8_t i = 0; i < 10; ++i) {
+        if (ops.set_currents(ops.ctx, axis, run_ma, hold_ma)) return true;
+    }
+    return false;
+}
+
+bool setSpreadCycleRetry(const fly_bsp::Ops& ops, uint8_t axis, bool enable) {
+    for (uint8_t i = 0; i < 3; ++i) {
+        if (ops.set_spread_cycle(ops.ctx, axis, enable)) return true;
+    }
+    return false;
+}
+
+bool restoreNormal(const fly_bsp::Ops& ops, uint8_t axis, RestoreState* st) {
+    if (!st->saved) {
+        return false;  // nothing saved -> no BSP call
+    }
+    bool ok = setCurrentsRetry(ops, axis, st->run_ma, st->hold_ma);
+    // all four run even if one fails; order is fixed
+    ok &= setStallGuardRetry(ops, axis, st->sgthrs);
+    ok &= setTcoolthrsRetry(ops, axis, st->tcoolthrs);
+    // Motion runs in SpreadCycle; homing is the only StealthChop user.
+    ok &= setSpreadCycleRetry(ops, axis, true);
+    if (ok) {
+        st->saved = false;
+    }
+    return ok;
+}
+
+PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
+                        const fly_bsp::Ops* ops, uint8_t axis) {
+    const PhaseConfig& cfg = st->cfg;
+    st->search_cap = cfg.max_travel_steps;
+    st->search_timeout_ms = cfg.timeout_ms;
+    if (cfg.use_span_cap && cfg.span_turns > 0) {
+        /* The doubled drive needs up to N rotations from any start; one turn
+         * of margin, then derive the timeout from the search speed. */
+        const int64_t steps =
+            (int64_t)(cfg.span_turns + 1u) * (int64_t)200 * cfg.microsteps;
+        if (steps > 0 && steps <= INT32_MAX) {
+            st->search_cap = (int32_t)steps;
+            st->search_timeout_ms =
+                (uint32_t)((steps * 1000) / cfg.speed_hz) + 10000u;
+        }
+    }
+    // Ordered TMC setup. StealthChop is required for StallGuard. A failed
+    // step faults and does not call the later operations.
+    if (ops != nullptr) {
+        if (!setSpreadCycleRetry(*ops, axis, false)) {
+            return raiseFault(st, FaultReason::Mode, now_ms);
+        }
+        if (!setCurrentsRetry(*ops, axis, st->current_ma, st->current_ma)) {
+            return raiseFault(st, FaultReason::Current, now_ms);
+        }
+        if (!setStallGuardRetry(*ops, axis, cfg.sgthrs)) {
+            return raiseFault(st, FaultReason::StallGuardThreshold, now_ms);
+        }
+        if (!setTcoolthrsRetry(*ops, axis, kTcoolthrsOpen)) {
+            return raiseFault(st, FaultReason::Tcoolthrs, now_ms);
+        }
+    }
+
+    st->start_ms = now_ms;
+    st->stop_timed = false;
+    st->accept_position = 0;
+    reset(&st->core, now_ms);
+    st->phase = Phase::Search;
+
+    PhaseResult r;
+    r.phase = Phase::Search;
+    r.fx.stepper_start = true;
+    // A finite move, not a continuous run: the PIO stops at the travel cap
+    // even if the CPU wedges. Detection normally stops it much earlier.
+    r.fx.start_steps = cfg.up_sign * st->search_cap;
+    r.fx.start_fault = FaultReason::SearchStart;
+    r.reset_ring = true;
+    return r;
+}
+
+PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
+                       uint16_t current_ma, const fly_bsp::Ops* ops,
+                       uint8_t axis) {
+    st->cfg = cfg;
+    st->current_ma = current_ma;
+    st->home_steps = 0;
+    st->stop_timed = false;
+    st->restore_pending = false;
+
+    PhaseResult r;
+    if (cfg.pre_down_steps > 0) {
+        st->phase = Phase::PreDown;
+        r.phase = Phase::PreDown;
+        r.fx.stepper_start = true;
+        r.fx.start_steps = -cfg.up_sign * cfg.pre_down_steps;
+        r.fx.start_fault = FaultReason::PreDownStart;
+        return r;
+    }
+    PhaseResult s = startSearch(st, now_ms, ops, axis);
+    if (s.faulted) {
+        return s;
+    }
+    r.phase = s.phase;
+    r.fx.stepper_start = s.fx.stepper_start;
+    r.fx.start_steps = s.fx.start_steps;
+    r.fx.start_fault = s.fx.start_fault;
+    r.reset_ring = s.reset_ring;
+    return r;
+}
+
+PhaseResult raiseFault(PhaseState* st, FaultReason reason, uint32_t now_ms) {
+    PhaseResult r;
+    r.fault = reason;
+    r.faulted = true;
+    st->restore_pending = false;
+    st->restore_start_ms = now_ms;
+    // The mode write is only legal with the axis stopped.
+    r.fx.stepper_stop = true;
+    st->phase = Phase::FaultWait;
+    r.phase = Phase::FaultWait;
+    return r;
+}
+
+namespace {
+
+uint32_t elapsedSince(uint32_t now_ms, uint32_t start_ms) {
+    return (now_ms >= start_ms) ? (uint32_t)(now_ms - start_ms) : 0;
+}
+
+PhaseResult pollSearch(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::Search;
+    const PhaseConfig& cfg = st->cfg;
+    const uint32_t elapsed_ms = elapsedSince(in.now_ms, st->start_ms);
+    const int32_t traveled =
+        travelAt(elapsed_ms, cfg.speed_hz, cfg.accel_hz2, st->search_cap);
+
+    const Action action =
+        evaluate(makeParams(*st), &st->core, in.now_ms, elapsed_ms, traveled,
+                 in.diag, st->current_ma, cfg.run_ma);
+    if (action == Action::Accept) {
+        r.accepted = true;
+        // Read the commanded position before the zero. The next stop is
+        // one full excursion from the zeroed first stop.
+        r.accept_position = in.stepper_position;
+        st->accept_position = in.stepper_position;
+        r.fx.stepper_abort = true;
+        r.fx.set_position = true;
+        r.fx.position = 0;
+        st->phase = Phase::StopWait;
+        r.phase = Phase::StopWait;
+    } else if (action == Action::RaiseCurrent) {
+        r.fx.stepper_stop = true;
+        st->phase = Phase::RaiseWait;
+        r.phase = Phase::RaiseWait;
+    } else if (action == Action::FaultTravel) {
+        return raiseFault(st, FaultReason::TravelLimit, in.now_ms);
+    } else if (action == Action::FaultTimeout) {
+        return raiseFault(st, FaultReason::Timeout, in.now_ms);
+    } else if (action == Action::FaultNoProgress) {
+        return raiseFault(st, FaultReason::NoProgress, in.now_ms);
+    }
+    return r;
+}
+
+PhaseResult pollRaiseWait(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::RaiseWait;
+    if (!in.stepper_stopped) {
+        return r;
+    }
+    const PhaseConfig& cfg = st->cfg;
+    uint32_t next = (uint32_t)st->current_ma + cfg.step_ma;
+    if (next > cfg.run_ma) {
+        next = cfg.run_ma;
+    }
+
+    // Remaining travel for the restarted search.
+    const uint32_t elapsed_ms = elapsedSince(in.now_ms, st->start_ms);
+    const int32_t traveled =
+        travelAt(elapsed_ms, cfg.speed_hz, cfg.accel_hz2, st->search_cap);
+    st->search_cap -= traveled;
+    if (st->search_cap <= 0) {
+        return raiseFault(st, FaultReason::TravelLimit, in.now_ms);
+    }
+
+    st->current_ma = (uint16_t)next;
+    r.raise_current = true;
+    r.current_ma = (uint16_t)next;
+    r.diag_clear = true;
+    r.reset_ring = true;
+
+    // One more search on the remaining cap.
+    st->start_ms = in.now_ms;
+    st->stop_timed = false;
+    st->accept_position = 0;
+    reset(&st->core, in.now_ms);
+    st->phase = Phase::Search;
+    r.phase = Phase::Search;
+    r.fx.stepper_start = true;
+    r.fx.start_steps = cfg.up_sign * st->search_cap;
+    r.fx.start_fault = FaultReason::SearchRestart;
+    return r;
+}
+
+PhaseResult pollStopWait(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::StopWait;
+    if (!in.stepper_stopped) {
+        return r;
+    }
+    // The force stop already set position 0.
+    st->home_steps = 0;
+    if (!st->stop_timed) {
+        st->stop_timed = true;
+        st->stop_ms = in.now_ms;
+    }
+    if (st->cfg.settle_ms > 0 &&
+        (uint32_t)(in.now_ms - st->stop_ms) < st->cfg.settle_ms) {
+        return r;
+    }
+    st->restore_pending = true;
+    r.restore_normal = true;
+    return r;
+}
+
+PhaseResult pollBackoff(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::Backoff;
+    if (!in.stepper_stopped) {
+        return r;
+    }
+    st->home_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
+    st->phase = Phase::Idle;
+    r.phase = Phase::Idle;
+    r.homed = true;
+    r.home_steps = st->home_steps;
+    return r;
+}
+
+PhaseResult pollFaultWait(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::FaultWait;
+    if (!in.stepper_stopped) {
+        return r;
+    }
+    st->restore_pending = true;
+    r.restore_normal = true;
+    return r;
+}
+
+PhaseResult pollCancelWait(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::CancelWait;
+    if (!in.stepper_stopped) {
+        return r;
+    }
+    st->restore_pending = true;
+    r.restore_normal = true;
+    return r;
+}
+
+}  // namespace
+
+PhaseResult stepPhase(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = st->phase;
+    if (st->restore_pending) {
+        return r;  // wiring must apply restore, then call restoreApplied()
+    }
+
+    switch (st->phase) {
+        case Phase::PreDown:
+            if (in.stepper_stopped) {
+                return startSearch(st, in.now_ms, in.ops, in.axis);
+            }
+            break;
+        case Phase::Search:
+            return pollSearch(st, in);
+        case Phase::RaiseWait:
+            return pollRaiseWait(st, in);
+        case Phase::StopWait:
+            return pollStopWait(st, in);
+        case Phase::Backoff:
+            return pollBackoff(st, in);
+        case Phase::FaultWait:
+            return pollFaultWait(st, in);
+        case Phase::CancelWait:
+            return pollCancelWait(st, in);
+        case Phase::Idle:
+        case Phase::Fault:
+            break;
+    }
+    return r;
+}
+
+PhaseResult restoreApplied(PhaseState* st, bool restored_ok, uint32_t now_ms) {
+    PhaseResult r;
+    st->restore_pending = false;
+
+    switch (st->phase) {
+        case Phase::StopWait:
+            r.phase = Phase::StopWait;
+            if (!restored_ok) {
+                return raiseFault(st, FaultReason::RestoreAfterHome, now_ms);
+            }
+            // Backoff runs only after restore succeeds.
+            st->phase = Phase::Backoff;
+            r.phase = Phase::Backoff;
+            r.reconfigure = true;
+            r.fx.stepper_start = true;
+            r.fx.start_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
+            r.fx.start_fault = FaultReason::BackoffStart;
+            break;
+        case Phase::FaultWait:
+            r.phase = Phase::FaultWait;
+            if (restored_ok) {
+                st->phase = Phase::Fault;
+                r.phase = Phase::Fault;
+                r.faulted = true;
+            } else if ((int32_t)(now_ms - st->restore_start_ms) >
+                       (int32_t)kRestoreGiveUpMs) {
+                // The TMC UART is not answering. Leave the outputs enabled,
+                // report a fault, do not spin here forever.
+                st->phase = Phase::Fault;
+                r.phase = Phase::Fault;
+                r.faulted = true;
+                r.fault = FaultReason::RestoreFailed;
+            }
+            break;
+        case Phase::CancelWait:
+            r.phase = Phase::CancelWait;
+            if (restored_ok) {
+                st->phase = Phase::Idle;
+                r.phase = Phase::Idle;
+                r.cancelled = true;
+            } else if ((int32_t)(now_ms - st->restore_start_ms) >
+                       (int32_t)kRestoreGiveUpMs) {
+                st->phase = Phase::Fault;
+                r.phase = Phase::Fault;
+                r.faulted = true;
+                r.fault = FaultReason::CancelRestoreFailed;
+            }
+            break;
+        default:
+            r.phase = st->phase;
+            break;
+    }
+    return r;
+}
+
+PhaseResult cancelPhase(PhaseState* st, uint32_t now_ms) {
+    PhaseResult r;
+    r.phase = st->phase;
+    st->restore_pending = false;
+    if (st->phase == Phase::Idle) {
+        return r;
+    }
+    if (st->phase == Phase::Fault) {
+        st->phase = Phase::Idle;
+        r.phase = Phase::Idle;
+        return r;
+    }
+    r.fx.stepper_stop = true;
+    st->restore_start_ms = now_ms;
+    st->phase = Phase::CancelWait;
+    r.phase = Phase::CancelWait;
+    return r;
+}
+
+void abortPhase(PhaseState* st) {
+    *st = PhaseState{};
+    st->phase = Phase::Idle;
+}
+
+bool phaseBusy(Phase phase) {
+    return phase == Phase::PreDown || phase == Phase::Search ||
+           phase == Phase::RaiseWait || phase == Phase::StopWait ||
+           phase == Phase::Backoff || phase == Phase::FaultWait ||
+           phase == Phase::CancelWait;
+}
+
+bool phaseFaulted(Phase phase) { return phase == Phase::Fault; }
+
+PhaseReport phaseReport(Phase phase) {
+    switch (phase) {
+        case Phase::Backoff:
+            return PhaseReport::Backoff;
+        case Phase::Fault:
+        case Phase::FaultWait:
+            return PhaseReport::Fault;
+        case Phase::Idle:
+        case Phase::CancelWait:
+            return PhaseReport::Idle;
+        default:
+            return PhaseReport::Search;
+    }
+}
+
+const char* faultReasonString(FaultReason reason) {
+    switch (reason) {
+        case FaultReason::None: return "";
+        case FaultReason::SearchStart: return "search start";
+        case FaultReason::PreDownStart: return "pre-down start";
+        case FaultReason::TravelLimit: return "travel limit before stop";
+        case FaultReason::Timeout: return "timeout";
+        case FaultReason::NoProgress: return "no travel progress";
+        case FaultReason::CurrentRaise: return "current raise";
+        case FaultReason::SearchRestart: return "search restart";
+        case FaultReason::BackoffStart: return "backoff";
+        case FaultReason::RestoreAfterHome: return "restore after home";
+        case FaultReason::RestoreFailed:
+            return "TMC restore failed; reinit required";
+        case FaultReason::CancelRestoreFailed:
+            return "cancel restore failed; reinit required";
+        case FaultReason::DriverFault: return "driver fault";
+        case FaultReason::Mode: return "mode";
+        case FaultReason::Current: return "current";
+        case FaultReason::StallGuardThreshold: return "sgthrs";
+        case FaultReason::Tcoolthrs: return "tcoolthrs";
+    }
+    return "";
 }
 
 }  // namespace homing_core

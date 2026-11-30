@@ -53,9 +53,7 @@ struct Config {
      * DIAG edge is the stop. */
     int8_t   up_sign = 0;               // 0 = per-axis bench default; else +/-1
     /* Free path before the search: move this far down first. -1 derives
-     * 50 mm from the per-axis calibration; 0 disables. The 50 mm keeps the
-     * 30..40 mm calibration window clear of the stop when the ball starts at
-     * the top. */
+     * 50 mm from the per-axis calibration; 0 disables. */
     int32_t  pre_down_steps = -1;
     /* Ignore DIAG until the up search has covered this distance, so the
      * acceleration ramp cannot look like a stall. -1 derives 40 mm; 0 off.

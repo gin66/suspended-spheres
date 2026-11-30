@@ -42,6 +42,18 @@ struct Ops {
     // Leaves *value unchanged when it returns false.
     bool (*reg_read)(void* ctx, uint8_t axis, uint8_t reg, uint32_t* value);
 
+    // One TMC2209 device, one register file. Each is one verified write;
+    // the shadow updates only on success. No retry here (homing_core owns it).
+    // SGTHRS = sgthrs, verified.
+    bool (*set_stall_guard)(void* ctx, uint8_t axis, uint8_t sgthrs);
+    // TCOOLTHRS = value & 0xFFFFF, verified.
+    bool (*set_tcoolthrs)(void* ctx, uint8_t axis, uint32_t value);
+    // IHOLD_IRUN from the tmc_regs current formula, verified.
+    bool (*set_currents)(void* ctx, uint8_t axis, uint16_t run_ma,
+                         uint16_t hold_ma);
+    // GCONF spread-cycle select, verified + readback; failure leaves mode.
+    bool (*set_spread_cycle)(void* ctx, uint8_t axis, bool enable);
+
     // One finite move of `steps` in the configured speed/acceleration.
     bool (*stepper_start)(void* ctx, uint8_t axis, int32_t steps);
     // Decelerated stop.

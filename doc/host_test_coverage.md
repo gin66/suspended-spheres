@@ -13,10 +13,16 @@ tests/fly_coverage.sh
 
 | File | Reason it is on the gate |
 |------|--------------------------|
+| `lib/motion_core/src/motion_core.cpp` | wire protocol, ids, steps and transition math |
 | `lib/homing_core/src/homing_core.cpp` | homing decision, SG ring, SGTHRS deadband |
+| `lib/tmc_uart_bits/src/tmc_uart_bits.cpp` | datagram CRC, encode and sample decode |
 | `lib/tmc_regs/src/tmc_regs.cpp` | register formulas, `write_verified`, `write_gconf` |
 | `lib/fly_safety/src/fly_safety.cpp` | endstop guard and bootloader order |
+| `lib/fly_node/src/fly_node.cpp` | frame routing, jog/move/home plans, node-state ladder |
 | `lib/bench_core/src/bench_core.cpp` | bench line parser and field checks |
+| `lib/show_core/src/show_hbp.cpp` | HBP2 view |
+| `lib/show_core/src/show_miss.cpp` | miss handling |
+| `lib/show_core/src/show_node.cpp` | node playback chunks |
 | `lib/fly_bsp/src/fly_bsp.cpp` | header-only BSP (no instrumented regions) |
 | `tests/fly_bsp_stub.cpp` | the host register file and DIAG-latch stub |
 
@@ -37,8 +43,8 @@ to test” is not acceptable.
 | `status_led.cpp` | status LED GPIO/PIO |
 | `bench_console.cpp` | USB serial read/prints and the boot ROM reset |
 | `katapult_enter.cpp` | flash vector read, watchdog reboot |
-| `main.cpp` | constructs the hardware BSP and wires the CAN/USB loop |
-| `homing.cpp` | homing phase sequencing over the BSP; decisions live in `homing_core`, `tmc_regs`, `fly_safety` |
+| `main.cpp` | constructs the hardware BSP, applies `fly_node` plans, wires the CAN/USB loop |
+| `homing.cpp` | applies `homing_core::PhaseResult` through the BSP (start, stop, abort, set position, enable); hardware pins/PIO/UART, TMC register writes, restore, prints |
 | `playback.cpp` | stepper and CAN binding; show decisions live in `show_core` |
 | `sine.cpp` | deferred policy (todo.md §1): float waveform math, no new decision in this change |
 | `span_measure.cpp` | deferred policy (todo.md §1): span sequencer, no new decision in this change |
@@ -46,18 +52,12 @@ to test” is not acceptable.
 `board_pins.h` has no functions and therefore no coverage line. It is included
 only from `hw_untested/`.
 
-## Pre-existing libraries measured for information
+## Fail-closed gate
 
-`build/fly_coverage.txt` also contains the rest of the host binary. The three
-pre-existing libraries below are listed in `doc/todo.md` §2 but are not owned
-by this change; their current branch coverage is well below 100 % because
-their own suites do not exercise every error path. Closing them is a separate
-test effort and would not add evidence about the Fly node.
-
-| File | Lines | Branches |
-|------|------:|---------:|
-| `lib/motion_core/src/motion_core.cpp` | 91.77 % | 78.46 % |
-| `lib/tmc_uart_bits/src/tmc_uart_bits.cpp` | 95.65 % | 91.67 % |
-| `lib/show_core/src/show_hbp.cpp` | 82.39 % | 56.56 % |
-| `lib/show_core/src/show_miss.cpp` | 100.00 % | 71.15 % |
-| `lib/show_core/src/show_node.cpp` | 92.13 % | 73.28 % |
+There is no advisory list. Every file from `doc/todo.md` §2 is required: a
+required file missing from the profile, or either percentage under 100.0, is
+non-zero. A line that cannot be covered needs one entry here (file, line,
+condition, why); "pre-existing" is not a reason. `build/fly_coverage.txt`
+carries the generated numbers; this doc never hand-writes percentages.
+`sine.cpp` and `span_measure.cpp` stay listed above as deferred policy.
+`hw_untested` stays off the gate.

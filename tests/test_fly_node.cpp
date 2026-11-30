@@ -1,0 +1,362 @@
+/* test_fly_node.cpp — frame routing, movement plans, home plan and the
+ * node-state ladder (lib/fly_node). Pure host tests, no hardware. */
+
+#include "assert.h"
+#include "fly_node.h"
+#include "motion_core.h"
+#include "test_list.h"
+
+namespace {
+
+fly_node::FrameInput frame_in(int id, int board) {
+    fly_node::FrameInput in = {};
+    in.id = id;
+    in.board = board;
+    in.node_state = MC_STATUS_IDLE;
+    in.owns_motion_field = true;
+    return in;
+}
+
+}  // namespace
+
+static int test_classify_invalid(void) {
+    ASSERT(fly_node::classify(frame_in(1, 0)) == fly_node::Incoming::Ignore);
+    return 0;
+}
+
+static int test_classify_motion(void) {
+    const int id = mc_id_make(0, 0);
+    fly_node::FrameInput in = frame_in(id, 0);
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Motion);
+
+    in.board = -1;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+
+    in = frame_in(id, 0);
+    in.homing_busy = true;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+
+    in = frame_in(id, 0);
+    in.node_state = MC_STATUS_FAULT;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+
+    in = frame_in(id, 0);
+    in.node_state = MC_STATUS_WAIT_DRIVER;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+
+    in = frame_in(id, 0);
+    in.owns_motion_field = false;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+    return 0;
+}
+
+static int test_classify_sync(void) {
+    const int id = mc_id_make(0, 2);
+    ASSERT(fly_node::classify(frame_in(id, 0)) == fly_node::Incoming::Sync);
+
+    fly_node::FrameInput in = frame_in(id, 0);
+    in.homing_busy = true;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+
+    in = frame_in(id, 0);
+    in.node_state = MC_STATUS_FAULT;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+
+    in = frame_in(id, 0);
+    in.node_state = MC_STATUS_WAIT_DRIVER;
+    ASSERT(fly_node::classify(in) == fly_node::Incoming::Ignore);
+    return 0;
+}
+
+static int test_classify_command(void) {
+    ASSERT(fly_node::classify(frame_in(mc_id_make(0, 4), 0)) ==
+           fly_node::Incoming::Command);
+    ASSERT(fly_node::classify(frame_in(mc_id_make(0, 4), -1)) ==
+           fly_node::Incoming::Ignore);
+    ASSERT(fly_node::classify(frame_in(mc_id_make(1, 4), 0)) ==
+           fly_node::Incoming::Ignore);
+    return 0;
+}
+
+static int test_classify_home_and_other(void) {
+    ASSERT(fly_node::classify(frame_in(mc_id_make(0, 5), 0)) ==
+           fly_node::Incoming::Home);
+    ASSERT(fly_node::classify(frame_in(mc_id_make(0, 5), -1)) ==
+           fly_node::Incoming::Ignore);
+    ASSERT(fly_node::classify(frame_in(mc_id_make(1, 5), 0)) ==
+           fly_node::Incoming::Ignore);
+    ASSERT(fly_node::classify(frame_in(mc_id_make(0, 3), 0)) ==
+           fly_node::Incoming::Ignore);
+    return 0;
+}
+
+static int test_accept_command_action(void) {
+    ASSERT(fly_node::accept_command_action(MC_CMD_STOP, 7, 0));
+    ASSERT(fly_node::accept_command_action(MC_CMD_MOVE_TO, 0, 0));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_MOVE_TO, 1, 0));
+    ASSERT(fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 0, 0));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 0, 1));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 30, 30));
+    return 0;
+}
+
+static int test_plan_jog_defaults(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    for (int i = 0; i < MC_AXIS_COUNT; ++i) {
+        facts[i].driver_ready = true;
+        facts[i].steps_per_mm_q16 = 65536;  /* 1 step/mm */
+    }
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    const uint8_t n =
+        fly_node::plan_jog(true, 0, 0, 0, facts, plans);
+    ASSERT(n == MC_AXIS_COUNT);
+    for (uint8_t k = 0; k < n; ++k) {
+        ASSERT(plans[k].axis == k);
+        ASSERT(plans[k].steps == 10000);
+        ASSERT(plans[k].speed_hz == 20000);
+        ASSERT(plans[k].accel_hz2 == fly_node::kJogAccelStepsS2);
+    }
+    return 0;
+}
+
+static int test_plan_jog_mask_and_ready(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    facts[0].driver_ready = true;
+    facts[0].steps_per_mm_q16 = 65536;
+    facts[1].driver_ready = true;
+    facts[1].steps_per_mm_q16 = 65536;
+    facts[2].driver_ready = false;
+    facts[2].steps_per_mm_q16 = 65536;
+    facts[3].driver_ready = true;
+    facts[3].steps_per_mm_q16 = 65536;
+
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    const uint8_t n = fly_node::plan_jog(false, 0x0D, 5, 10, facts, plans);
+    ASSERT(n == 2);
+    ASSERT(plans[0].axis == 0);
+    ASSERT(plans[0].steps == -5000);
+    ASSERT(plans[0].speed_hz == 10000);
+    ASSERT(plans[1].axis == 3);
+    ASSERT(plans[1].steps == -5000);
+    return 0;
+}
+
+static int test_plan_jog_default_q_and_clamps(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    facts[0].driver_ready = true;
+    facts[0].steps_per_mm_q16 = 0;
+
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    uint8_t n = fly_node::plan_jog(true, 0x01, 10, 20, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].steps > 0);
+
+    facts[0].steps_per_mm_q16 = 1;
+    n = fly_node::plan_jog(true, 0x01, 1, 1, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].steps == 1);
+    ASSERT(plans[0].speed_hz == 32);
+    return 0;
+}
+
+static int test_plan_move_to_reject(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    ASSERT(fly_node::plan_move_to(0, 0, facts, plans) == 0);
+    ASSERT(fly_node::plan_move_to(0, 4001, facts, plans) == 0);
+    return 0;
+}
+
+static int test_plan_move_to_ok(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    facts[0].homed = true;
+    facts[0].steps_per_mm_q16 = 65536;
+    facts[0].current_steps = 0;
+    facts[0].up_sign = 1;
+    facts[1].homed = false;  /* not homed: skipped */
+    facts[1].steps_per_mm_q16 = 65536;
+    facts[1].up_sign = 1;
+
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    const uint8_t n = fly_node::plan_move_to(0, 100, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].axis == 0);
+    ASSERT(plans[0].steps == -100);
+    ASSERT(plans[0].speed_hz == 100);
+    ASSERT(plans[0].accel_hz2 == 100);
+    return 0;
+}
+
+static int test_plan_move_to_skips_unhomed(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    facts[0].homed = false;
+    facts[0].steps_per_mm_q16 = 65536;
+    facts[0].up_sign = 1;
+    facts[1].homed = true;  /* masked out */
+
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    ASSERT(fly_node::plan_move_to(0x01, 50, facts, plans) == 0);
+    return 0;
+}
+
+static int test_plan_move_to_default_q(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    facts[0].homed = true;
+    facts[0].steps_per_mm_q16 = 0;
+    facts[0].up_sign = 1;
+
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    const uint8_t n = fly_node::plan_move_to(0x01, 50, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].steps < 0);
+    return 0;
+}
+
+static int test_plan_home_span(void) {
+    uint16_t micro[MC_AXIS_COUNT] = {};
+    int32_t q16[MC_AXIS_COUNT] = {};
+    mc_home_t home = {};
+    home.mode = MC_HOME_MODE_SPAN;
+
+    home.axis_mask = 0x02;
+    fly_node::HomePlan p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.kind == fly_node::HomeKind::Span);
+    ASSERT(p.span_axis == 1);
+    ASSERT(p.span_turns == 200);
+
+    home.max_turns = 50;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.span_turns == 50);
+
+    home.axis_mask = 0x06;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.kind == fly_node::HomeKind::Reject);
+
+    home.axis_mask = 0;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.kind == fly_node::HomeKind::Reject);
+    return 0;
+}
+
+static int test_plan_home_normal_derives(void) {
+    uint16_t micro[MC_AXIS_COUNT] = {};
+    int32_t q16[MC_AXIS_COUNT] = {};
+    micro[1] = 16;
+    q16[1] = 65536;
+
+    mc_home_t home = {};
+
+    home.axis_mask = 0x02;
+    home.max_turns = 100;
+    fly_node::HomePlan p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.kind == fly_node::HomeKind::Normal);
+    ASSERT(p.set_max_travel);
+    ASSERT(p.max_travel_steps == 101 * 200 * 16);
+    ASSERT(!p.set_backoff);
+    ASSERT(p.up_sign == 0);
+
+    home.direction = 1;
+    home.backoff_mm = 10;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.up_sign == 1);
+    ASSERT(p.set_backoff);
+    ASSERT(p.backoff_steps == 10000);
+
+    home.direction = 2;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.up_sign == -1);
+    return 0;
+}
+
+static int test_plan_home_empty_mask(void) {
+    uint16_t micro[MC_AXIS_COUNT] = {};
+    int32_t q16[MC_AXIS_COUNT] = {};
+    mc_home_t home = {};
+    home.axis_mask = 0;
+    home.max_turns = 10;
+    const fly_node::HomePlan p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.kind == fly_node::HomeKind::Normal);
+    ASSERT(!p.set_max_travel);
+    return 0;
+}
+
+static int test_plan_home_cap_clamp_and_zero_micro(void) {
+    uint16_t micro[MC_AXIS_COUNT] = {};
+    int32_t q16[MC_AXIS_COUNT] = {};
+    mc_home_t home = {};
+    home.axis_mask = 0x01;
+
+    micro[0] = 256;
+    home.max_turns = 65535;
+    fly_node::HomePlan p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.set_max_travel);
+    ASSERT(p.max_travel_steps == 2000000000);
+
+    micro[0] = 0;
+    home.max_turns = 1;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.max_travel_steps == 2 * 200);
+    return 0;
+}
+
+static int test_plan_home_backoff_edges(void) {
+    uint16_t micro[MC_AXIS_COUNT] = {};
+    int32_t q16[MC_AXIS_COUNT] = {};
+    mc_home_t home = {};
+    home.axis_mask = 0x01;
+    home.backoff_mm = 1;
+
+    /* q16 = 1 rounds the backoff to zero steps: keep the default. */
+    q16[0] = 1;
+    fly_node::HomePlan p = fly_node::plan_home(home, micro, q16);
+    ASSERT(!p.set_backoff);
+
+    /* q16 <= 0 falls back to the global default, which is large. */
+    q16[0] = 0;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.set_backoff);
+    ASSERT(p.backoff_steps > 0);
+    return 0;
+}
+
+static int test_derive_node_state(void) {
+    ASSERT(fly_node::derive_node_state(true, false, false, 0, true, false,
+                                       MC_STATUS_IDLE) == MC_STATUS_HOMING);
+    ASSERT(fly_node::derive_node_state(false, true, false, 0, true, false,
+                                       MC_STATUS_IDLE) == MC_STATUS_HOMING);
+    ASSERT(fly_node::derive_node_state(false, false, true, 0, true, false,
+                                       MC_STATUS_IDLE) == MC_STATUS_FAULT);
+    ASSERT(fly_node::derive_node_state(false, false, false, 1, true, false,
+                                       MC_STATUS_IDLE) == MC_STATUS_FAULT);
+    ASSERT(fly_node::derive_node_state(false, false, false, 0, false, false,
+                                       MC_STATUS_IDLE) == MC_STATUS_WAIT_DRIVER);
+    ASSERT(fly_node::derive_node_state(false, false, false, 0, true, true,
+                                       MC_STATUS_IDLE) == MC_STATUS_PLAYING);
+    ASSERT(fly_node::derive_node_state(false, false, false, 0, true, false,
+                                       MC_STATUS_HOMING) == MC_STATUS_IDLE);
+    ASSERT(fly_node::derive_node_state(false, false, false, 0, true, false,
+                                       MC_STATUS_PLAYING) == MC_STATUS_IDLE);
+    ASSERT(fly_node::derive_node_state(false, false, false, 0, true, false,
+                                       MC_STATUS_HOLDING) == MC_STATUS_HOLDING);
+    return 0;
+}
+
+static int reg_fn1 = add_test("FN1", test_classify_invalid);
+static int reg_fn2 = add_test("FN2", test_classify_motion);
+static int reg_fn3 = add_test("FN3", test_classify_sync);
+static int reg_fn4 = add_test("FN4", test_classify_command);
+static int reg_fn5 = add_test("FN5", test_classify_home_and_other);
+static int reg_fn6 = add_test("FN6", test_accept_command_action);
+static int reg_fn7 = add_test("FN7", test_plan_jog_defaults);
+static int reg_fn8 = add_test("FN8", test_plan_jog_mask_and_ready);
+static int reg_fn9 = add_test("FN9", test_plan_jog_default_q_and_clamps);
+static int reg_fn10 = add_test("FN10", test_plan_move_to_reject);
+static int reg_fn11 = add_test("FN11", test_plan_move_to_ok);
+static int reg_fn12 = add_test("FN12", test_plan_move_to_skips_unhomed);
+static int reg_fn13 = add_test("FN13", test_plan_move_to_default_q);
+static int reg_fn14 = add_test("FN14", test_plan_home_span);
+static int reg_fn15 = add_test("FN15", test_plan_home_normal_derives);
+static int reg_fn16 = add_test("FN16", test_plan_home_empty_mask);
+static int reg_fn17 = add_test("FN17", test_plan_home_cap_clamp_and_zero_micro);
+static int reg_fn18 = add_test("FN18", test_plan_home_backoff_edges);
+static int reg_fn19 = add_test("FN19", test_derive_node_state);

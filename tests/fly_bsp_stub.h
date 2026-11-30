@@ -63,4 +63,19 @@ uint32_t stepper_stop_calls(uint8_t axis);
 uint32_t stepper_abort_calls(uint8_t axis);
 int32_t last_start_steps(uint8_t axis);
 
+// TMC op instrumentation.
+uint32_t set_stall_guard_calls();
+uint32_t set_tcoolthrs_calls();
+uint32_t set_currents_calls();
+uint32_t set_spread_cycle_calls();
+uint32_t set_stall_guard_seq();
+uint32_t set_tcoolthrs_seq();
+uint32_t set_currents_seq();
+uint32_t set_spread_cycle_seq();
+void set_stall_guard_fail(bool f);
+void set_tcoolthrs_fail(bool f);
+void set_currents_fail(bool f);
+void set_spread_cycle_fail(bool f);
+void set_stall_guard_fail_first(uint32_t n);
+void set_currents_fail_first(uint32_t n);
 }  // namespace stub

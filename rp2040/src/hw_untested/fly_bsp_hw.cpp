@@ -50,6 +50,22 @@ bool op_reg_read(void*, uint8_t axis, uint8_t reg, uint32_t* value) {
     return tmc2209::readRaw(axis, reg, value);
 }
 
+bool op_set_stall_guard(void*, uint8_t axis, uint8_t sgthrs) {
+    return tmc2209::setStallGuard(axis, sgthrs);
+}
+
+bool op_set_tcoolthrs(void*, uint8_t axis, uint32_t value) {
+    return tmc2209::setTcoolthrs(axis, value);
+}
+
+bool op_set_currents(void*, uint8_t axis, uint16_t run_ma, uint16_t hold_ma) {
+    return tmc2209::setCurrents(axis, run_ma, hold_ma);
+}
+
+bool op_set_spread_cycle(void*, uint8_t axis, bool enable) {
+    return tmc2209::setSpreadCycle(axis, enable);
+}
+
 bool op_stepper_start(void*, uint8_t axis, int32_t steps) {
     return stepper_axes::move(axis, steps);
 }
@@ -124,6 +140,10 @@ const fly_bsp::Ops& fly_hw_bsp() {
         o.sg_read = op_sg_read;
         o.reg_write = op_reg_write;
         o.reg_read = op_reg_read;
+        o.set_stall_guard = op_set_stall_guard;
+        o.set_tcoolthrs = op_set_tcoolthrs;
+        o.set_currents = op_set_currents;
+        o.set_spread_cycle = op_set_spread_cycle;
         o.stepper_start = op_stepper_start;
         o.stepper_stop = op_stepper_stop;
         o.stepper_abort = op_stepper_abort;

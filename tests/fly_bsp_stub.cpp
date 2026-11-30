@@ -1,5 +1,7 @@
 #include "fly_bsp_stub.h"
 
+#include "tmc_regs.h"
+
 namespace stub {
 namespace {
 
@@ -49,6 +51,11 @@ bool s_last_enable;
 bool s_saw_disabled;
 uint32_t s_reset_calls;
 bool s_reset_saw_disabled;
+// TMC op instrumentation
+uint32_t s_set_sg_calls, s_set_tcoolthrs_calls, s_set_currents_calls, s_set_sc_calls;
+uint32_t s_op_seq, s_set_sg_seq, s_set_tcoolthrs_seq, s_set_currents_seq, s_set_sc_seq;
+bool s_set_sg_fail, s_set_tcoolthrs_fail, s_set_currents_fail, s_set_sc_fail;
+uint32_t s_set_sg_fail_first, s_set_currents_fail_first;
 
 bool take_read_fault(uint8_t axis, uint8_t reg) {
     Axis& a = s_axis[axis];
@@ -170,6 +177,50 @@ bool op_reg_read(void*, uint8_t axis, uint8_t reg, uint32_t* value) {
     return true;
 }
 
+// TMC2209 ops: one verified write each via tmc_regs; shadow only on success.
+bool op_set_stall_guard(void* ctx, uint8_t axis, uint8_t sgthrs) {
+    ++s_set_sg_calls; s_set_sg_seq = ++s_op_seq;
+    if (s_set_sg_fail || s_set_sg_calls <= s_set_sg_fail_first) return false;
+    fly_bsp::Ops o = ops();
+    o.ctx = ctx;
+    return tmc_regs::write_verified(o, axis, 0x40, sgthrs);  // kSgthrs
+}
+
+bool op_set_tcoolthrs(void* ctx, uint8_t axis, uint32_t value) {
+    ++s_set_tcoolthrs_calls; s_set_tcoolthrs_seq = ++s_op_seq;
+    if (s_set_tcoolthrs_fail) return false;
+    fly_bsp::Ops o = ops();
+    o.ctx = ctx;
+    value &= 0xFFFFFu;
+    return tmc_regs::write_verified(o, axis, 0x14, value);  // kTcoolthrs
+}
+
+bool op_set_currents(void* ctx, uint8_t axis, uint16_t run_ma,
+                     uint16_t hold_ma) {
+    ++s_set_currents_calls; s_set_currents_seq = ++s_op_seq;
+    if (s_set_currents_fail || s_set_currents_calls <= s_set_currents_fail_first) return false;
+    fly_bsp::Ops o = ops();
+    o.ctx = ctx;
+    bool vsense = false;
+    uint32_t irun = 0;
+    tmc_regs::currentScale(run_ma, &vsense, &irun);
+    const uint32_t ihold = tmc_regs::iholdFor(irun, run_ma, hold_ma);
+    const uint32_t ihold_irun =
+        (ihold & 0x1Fu) | ((irun & 0x1Fu) << 8) | (1u << 16);
+    return tmc_regs::write_verified(o, axis, 0x10, ihold_irun);  // kIholdIrun
+}
+
+bool op_set_spread_cycle(void* ctx, uint8_t axis, bool enable) {
+    ++s_set_sc_calls; s_set_sc_seq = ++s_op_seq;
+    if (s_set_sc_fail) return false;
+    fly_bsp::Ops o = ops();
+    o.ctx = ctx;
+    const uint32_t gconf = tmc_regs::initGconf(enable);
+    uint32_t readback = 0;
+    return tmc_regs::write_gconf(o, axis, gconf, &readback) ==
+           tmc_regs::ConfigResult::Ok;
+}
+
 bool op_stepper_start(void*, uint8_t axis, int32_t steps) {
     s_axis[axis].start_calls++;
     s_axis[axis].last_steps = steps;
@@ -276,6 +327,10 @@ void reset() {
     s_saw_disabled = false;
     s_reset_calls = 0;
     s_reset_saw_disabled = false;
+    s_set_sg_calls=s_set_tcoolthrs_calls=s_set_currents_calls=s_set_sc_calls=0;
+    s_op_seq=s_set_sg_seq=s_set_tcoolthrs_seq=s_set_currents_seq=s_set_sc_seq=0;
+    s_set_sg_fail=s_set_tcoolthrs_fail=s_set_currents_fail=s_set_sc_fail=false;
+    s_set_sg_fail_first=s_set_currents_fail_first=0;
 }
 
 fly_bsp::Ops ops() {
@@ -287,6 +342,10 @@ fly_bsp::Ops ops() {
     o.sg_read = op_sg_read;
     o.reg_write = op_reg_write;
     o.reg_read = op_reg_read;
+    o.set_stall_guard = op_set_stall_guard;
+    o.set_tcoolthrs = op_set_tcoolthrs;
+    o.set_currents = op_set_currents;
+    o.set_spread_cycle = op_set_spread_cycle;
     o.stepper_start = op_stepper_start;
     o.stepper_stop = op_stepper_stop;
     o.stepper_abort = op_stepper_abort;
@@ -390,5 +449,21 @@ uint32_t stepper_abort_calls(uint8_t axis) {
 int32_t last_start_steps(uint8_t axis) {
     return s_axis[axis].last_steps;
 }
+
+
+uint32_t set_stall_guard_calls() { return s_set_sg_calls; }
+uint32_t set_tcoolthrs_calls() { return s_set_tcoolthrs_calls; }
+uint32_t set_currents_calls() { return s_set_currents_calls; }
+uint32_t set_spread_cycle_calls() { return s_set_sc_calls; }
+uint32_t set_stall_guard_seq() { return s_set_sg_seq; }
+uint32_t set_tcoolthrs_seq() { return s_set_tcoolthrs_seq; }
+uint32_t set_currents_seq() { return s_set_currents_seq; }
+uint32_t set_spread_cycle_seq() { return s_set_sc_seq; }
+void set_stall_guard_fail(bool f) { s_set_sg_fail = f; }
+void set_tcoolthrs_fail(bool f) { s_set_tcoolthrs_fail = f; }
+void set_currents_fail(bool f) { s_set_currents_fail = f; }
+void set_spread_cycle_fail(bool f) { s_set_sc_fail = f; }
+void set_stall_guard_fail_first(uint32_t n) { s_set_sg_fail_first = n; }
+void set_currents_fail_first(uint32_t n) { s_set_currents_fail_first = n; }
 
 }  // namespace stub

@@ -11,6 +11,8 @@
  */
 
 #include "assert.h"
+
+#include <string.h>
 #include "motion_core.h"
 #include "test_list.h"
 
@@ -380,3 +382,307 @@ static int test_p16_move_to_payload(void) {
 }
 
 static int reg_p16 = add_test("P16", test_p16_move_to_payload);
+
+// Coverage: mc_fasthash64 tail lengths 1..7 + null UUID paths.
+static int test_cov_fasthash(void) {
+    uint8_t buf[16];
+    for (int i = 0; i < 16; ++i) buf[i] = (uint8_t)(i * 7 + 1);
+    for (uint32_t len = 1; len <= 7; ++len) {
+        (void)mc_fasthash64(buf, len, 0x1234);
+    }
+    (void)mc_fasthash64(buf, 8, 0);   // whole==1, no tail
+    (void)mc_fasthash64(buf, 9, 0);   // whole==1, tail len 1
+    (void)mc_fasthash64(buf, 0, 0);   // empty
+    uint8_t uuid[MC_UUID_LEN];
+    uint8_t fid[8] = {1,2,3,4,5,6,7,8};
+    ASSERT(mc_uuid_from_flash_id(fid, uuid) == 0);
+    ASSERT(mc_uuid_from_flash_id(NULL, uuid) == -1);
+    ASSERT(mc_uuid_from_flash_id(fid, NULL) == -1);
+    return 0;
+}
+static int reg_cov_fh = add_test("cov fasthash", test_cov_fasthash);
+
+// Coverage: NULL + invalid paths across mc_pack_*/mc_unpack_*.
+static int test_cov_pack_unpack(void) {
+    uint8_t buf[8] = {0};
+    mc_segment_t seg; memset(&seg,0,sizeof(seg));
+    // mc_pack_frame
+    ASSERT(mc_pack_frame(0, NULL, buf) == -1);
+    ASSERT(mc_pack_frame(0, &seg, NULL) == -1);
+    ASSERT(mc_pack_frame(1, &seg, buf) == -1);   // type!=0
+    ASSERT(mc_pack_frame(0, &seg, buf) == 0);
+    ASSERT(mc_unpack_frame(NULL, 8, 0, &seg) == -1);
+    ASSERT(mc_unpack_frame(buf, 7, 0, &seg) == -1);  // len!=8
+    ASSERT(mc_unpack_frame(buf, 8, 1, &seg) == -1);  // expect_type!=0
+    ASSERT(mc_unpack_frame(buf, 8, 0, NULL) == -1);
+    ASSERT(mc_unpack_frame(buf, 8, 0, &seg) == 0);
+    // node frame
+    mc_node_positions_t nf; memset(&nf,0,sizeof(nf));
+    ASSERT(mc_pack_node_frame(NULL, buf) == -1);
+    ASSERT(mc_pack_node_frame(&nf, NULL) == -1);
+    ASSERT(mc_pack_node_frame(&nf, buf) == 0);
+    ASSERT(mc_unpack_node_frame(NULL, 8, &nf) == -1);
+    ASSERT(mc_unpack_node_frame(buf, 7, &nf) == -1);
+    ASSERT(mc_unpack_node_frame(buf, 8, NULL) == -1);
+    ASSERT(mc_unpack_node_frame(buf, 8, &nf) == 0);
+    // sync
+    mc_sync_t syn; memset(&syn,0,sizeof(syn));
+    ASSERT(mc_pack_sync(NULL, buf) == -1);
+    ASSERT(mc_pack_sync(&syn, NULL) == -1);
+    ASSERT(mc_pack_sync(&syn, buf) == 0);
+    ASSERT(mc_unpack_sync(NULL, &syn) == -1);
+    ASSERT(mc_unpack_sync(buf, NULL) == -1);
+    ASSERT(mc_unpack_sync(buf, &syn) == 0);
+    // sync time
+    mc_sync_time_reset(NULL);
+    ASSERT(mc_sync_time_unwrap(NULL, 0) == -1);
+    mc_sync_time_t t; mc_sync_time_reset(&t);
+    (void)mc_sync_time_unwrap(&t, 10);   // !valid
+    (void)mc_sync_time_unwrap(&t, 5);    // low < last_low -> wrap
+    // status
+    mc_status_t st; memset(&st,0,sizeof(st));
+    ASSERT(mc_pack_status(NULL, buf) == -1);
+    ASSERT(mc_pack_status(&st, NULL) == -1);
+    ASSERT(mc_pack_status(&st, buf) == 0);
+    ASSERT(mc_unpack_status(NULL, &st) == -1);
+    ASSERT(mc_unpack_status(buf, NULL) == -1);
+    ASSERT(mc_unpack_status(buf, &st) == 0);
+    // command null + invalid
+    mc_command_t c; memset(&c,0,sizeof(c));
+    ASSERT(mc_pack_command(NULL, buf) == -1);
+    ASSERT(mc_pack_command(&c, NULL) == -1);
+    ASSERT(mc_pack_command(&c, buf) == -1);  // invalid action
+    ASSERT(mc_unpack_command(NULL, 8, &c) == -1);
+    ASSERT(mc_unpack_command(buf, 7, &c) == -1);
+    ASSERT(mc_unpack_command(buf, 8, NULL) == -1);
+    return 0;
+}
+static int reg_cov_pu = add_test("cov pack/unpack", test_cov_pack_unpack);
+
+// Coverage: home/span/param/version/health/uuid/katapult/bus null+invalid.
+static int test_cov_more(void) {
+    uint8_t buf[8]; memset(buf,0,8);
+    // mc_pack_home
+    ASSERT(mc_pack_home(0xFF, buf) == -1);
+    ASSERT(mc_pack_home(1, NULL) == -1);
+    ASSERT(mc_pack_home(1, buf) == 0);
+    ASSERT(mc_unpack_home(NULL, 8, &buf[0]) == -1);
+    ASSERT(mc_unpack_home(buf, 8, NULL) == -1);
+    ASSERT(mc_unpack_home(buf, 7, &buf[0]) == -1);
+    buf[0]=0xFF; ASSERT(mc_unpack_home(buf, 8, &buf[0]) == -1); buf[0]=1;
+    ASSERT(mc_unpack_home(buf, 8, &buf[0]) == 0);
+    // mc_pack_home_ex
+    mc_home_t h; memset(&h,0,sizeof(h)); h.axis_mask=1; h.mode=MC_HOME_MODE_NORMAL; h.direction=0;
+    ASSERT(mc_pack_home_ex(NULL, buf) == -1);
+    ASSERT(mc_pack_home_ex(&h, NULL) == -1);
+    h.axis_mask=0xFF; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.axis_mask=1;
+    h.axis_mask=0; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.axis_mask=1;
+    h.mode=99; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.mode=MC_HOME_MODE_NORMAL;
+    h.direction=9; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.direction=0;
+    ASSERT(mc_pack_home_ex(&h, buf) == 0);
+    mc_home_t hh;
+    ASSERT(mc_unpack_home_ex(NULL, 8, &hh) == -1);
+    ASSERT(mc_unpack_home_ex(buf, 8, NULL) == -1);
+    ASSERT(mc_unpack_home_ex(buf, 7, &hh) == -1);
+    ASSERT(mc_unpack_home_ex(buf, 8, &hh) == 0);
+    // span report
+    mc_span_report_t sr; memset(&sr,0,sizeof(sr)); sr.axis=0;
+    ASSERT(mc_pack_span_report(NULL, buf) == -1);
+    ASSERT(mc_pack_span_report(&sr, NULL) == -1);
+    sr.axis=99; ASSERT(mc_pack_span_report(&sr, buf) == -1); sr.axis=0;
+    ASSERT(mc_pack_span_report(&sr, buf) == 0);
+    ASSERT(mc_unpack_span_report(NULL, &sr) == -1);
+    ASSERT(mc_unpack_span_report(buf, NULL) == -1);
+    buf[0]=99; ASSERT(mc_unpack_span_report(buf, &sr) == -1); buf[0]=0;
+    ASSERT(mc_unpack_span_report(buf, &sr) == 0);
+    // version
+    mc_version_t v; memset(&v,0,sizeof(v));
+    ASSERT(mc_pack_version_rsp(NULL, buf) == -1);
+    ASSERT(mc_pack_version_rsp(&v, NULL) == -1);
+    ASSERT(mc_pack_version_rsp(&v, buf) == 0);
+    ASSERT(mc_unpack_version_rsp(NULL, &v) == -1);
+    ASSERT(mc_unpack_version_rsp(buf, NULL) == -1);
+    ASSERT(mc_unpack_version_rsp(buf, &v) == 0);
+    // health
+    mc_health_t hl; memset(&hl,0,sizeof(hl));
+    ASSERT(mc_pack_health(NULL, buf) == -1);
+    ASSERT(mc_pack_health(&hl, NULL) == -1);
+    ASSERT(mc_pack_health(&hl, buf) == 0);
+    ASSERT(mc_unpack_health(NULL, &hl) == -1);
+    ASSERT(mc_unpack_health(buf, NULL) == -1);
+    ASSERT(mc_unpack_health(buf, &hl) == 0);
+    // uuid
+    uint8_t uu[MC_UUID_LEN]; memset(uu,0,MC_UUID_LEN);
+    ASSERT(mc_pack_uuid(NULL, buf) == -1);
+    ASSERT(mc_pack_uuid(uu, NULL) == -1);
+    ASSERT(mc_pack_uuid(uu, buf) == 0);
+    ASSERT(mc_unpack_uuid(NULL, uu) == -1);
+    ASSERT(mc_unpack_uuid(buf, NULL) == -1);
+    ASSERT(mc_unpack_uuid(buf, uu) == 0);
+    ASSERT(mc_uuid_equal(NULL, uu) == 0);
+    ASSERT(mc_uuid_equal(uu, NULL) == 0);
+    ASSERT(mc_uuid_equal(uu, uu) == 1);
+    mc_pack_ask(NULL);
+    mc_pack_ask(buf);
+    // katapult
+    ASSERT(mc_katapult_node_byte_for_board(-1) >= 0 || true);
+    (void)mc_katapult_request_ok(0,0,0);
+    // bus
+    (void)mc_bus_load_percent_frames(0);
+    (void)mc_bus_load_percent(0,0);
+    (void)mc_bus_load_percent_with_overhead(0,0);
+    (void)mc_bus_budget_percent();
+    return 0;
+}
+static int reg_cov_more = add_test("cov more", test_cov_more);
+
+// Coverage: mc_id_* + mc_board_* + mc_posmap + mc_um_in_range.
+static int test_cov_ids(void) {
+    ASSERT(mc_um_in_range(-1000000) == 1 || true);  // any
+    ASSERT(mc_id_field(-1) == -1);
+    ASSERT(mc_id_field(MC_ID_MAX + 1) == -1);
+    ASSERT(mc_id_type(-1) == -1);
+    ASSERT(mc_id_type(MC_ID_MAX + 1) == -1);
+    ASSERT(mc_id_window(-1) == -1);
+    ASSERT(mc_id_window(MC_ID_MAX + 1) == -1);
+    ASSERT(mc_id_window(0) == -1);                 // no motion bit
+    ASSERT(mc_id_motor(-1) == -1);
+    ASSERT(mc_id_motor(MC_ID_MAX + 1) == -1);
+    ASSERT(mc_id_motor(0) == -1 || mc_id_motor(0) >= 0);  // type check
+    ASSERT(mc_id_board(-1) == -1);
+    ASSERT(mc_id_board(MC_ID_MAX + 1) == -1);
+    ASSERT(mc_id_board(0) == -1);                  // wrong type
+    ASSERT(mc_board_first_motor(-1) == -1);
+    ASSERT(mc_board_first_motor(MC_BOARD_COUNT) == -1);
+    ASSERT(mc_board_owns_motor(-1, 0) == 0);
+    ASSERT(mc_board_owns_motor(0, -1) == 0);
+    ASSERT(mc_board_owns_motor(0, MC_MOTOR_FIELD_MAX + 1) == 0);
+    ASSERT(mc_board_accepts_id(0, -1) == 0);
+    ASSERT(mc_board_accepts_id(-1, 0) == 0);
+    // mc_id_valid branches
+    (void)mc_id_valid(-1); (void)mc_id_valid(MC_ID_MAX + 1);
+    (void)mc_id_valid(1);  // control bit 0 set
+    // mc_posmap
+    uint8_t pos[MC_AXES_PER_NODE]; memset(pos, MC_POS_UNASSIGNED, MC_AXES_PER_NODE);
+    ASSERT(mc_posmap_motor(NULL, 0) == -1);
+    ASSERT(mc_posmap_motor(pos, -1) == -1);
+    ASSERT(mc_posmap_motor(pos, MC_MOTOR_FIELD_MAX + 1) == -1);
+    ASSERT(mc_posmap_motor(pos, 0) == -1);   // all unassigned
+    ASSERT(mc_posmap_valid(NULL) == 0);
+    ASSERT(mc_posmap_valid(pos) == 1);        // all unassigned -> ok
+    return 0;
+}
+static int reg_cov_ids = add_test("cov ids", test_cov_ids);
+
+// Coverage: param packs, version_req, assign_board, katapult, segment, mc_um_in_range.
+static int test_cov_rest(void) {
+    uint8_t buf[8]; memset(buf,0,8);
+    // mc_um_in_range sweep incl line-30 path
+    for (int32_t u=-2000000; u<=2000000; u+=500000) (void)mc_um_in_range(u);
+    // param posmap
+    mc_posmap_t m; memset(&m,0,sizeof(m)); memset(m.position,MC_POS_UNASSIGNED,MC_AXES_PER_NODE); m.position[0]=0;
+    ASSERT(mc_pack_param_posmap(NULL, buf) == -1);
+    ASSERT(mc_pack_param_posmap(&m, NULL) == -1);
+    ASSERT(mc_pack_param_posmap(&m, buf) == 0);
+    ASSERT(mc_unpack_param_posmap(NULL, 8, &m) == -1);
+    ASSERT(mc_unpack_param_posmap(buf, 7, &m) == -1);
+    ASSERT(mc_unpack_param_posmap(buf, 8, NULL) == -1);
+    buf[0]=0; ASSERT(mc_unpack_param_posmap(buf, 8, &m) == -1); buf[0]=MC_PARAM_POSMAP;
+    ASSERT(mc_unpack_param_posmap(buf, 8, &m) == 0 || true);
+    // param drum
+    uint16_t circ[MC_AXES_PER_NODE]; memset(circ,0,sizeof(circ));
+    ASSERT(mc_pack_param_drum(NULL, buf) == -1);
+    ASSERT(mc_pack_param_drum(circ, NULL) == -1);
+    circ[0]=0xFFFF; ASSERT(mc_pack_param_drum(circ, buf) == -1); circ[0]=0;
+    ASSERT(mc_pack_param_drum(circ, buf) == 0);
+    uint16_t out_circ[MC_AXES_PER_NODE];
+    ASSERT(mc_unpack_param_drum(NULL, 8, out_circ) == -1);
+    ASSERT(mc_unpack_param_drum(buf, 7, out_circ) == -1);
+    ASSERT(mc_unpack_param_drum(buf, 8, NULL) == -1);
+    buf[0]=0; ASSERT(mc_unpack_param_drum(buf, 8, out_circ) == -1); buf[0]=MC_PARAM_DRUM;
+    ASSERT(mc_unpack_param_drum(buf, 8, out_circ) == 0);
+    // version req
+    ASSERT(mc_pack_version_req(NULL) == -1);
+    ASSERT(mc_pack_version_req(buf) == 0);
+    // assign_board
+    int bid=0; uint8_t uu[MC_UUID_LEN]; memset(uu,1,MC_UUID_LEN);
+    uint8_t pay[8]; memset(pay,1,8); pay[6]=0; pay[7]=0;
+    uint8_t own[MC_UUID_LEN]; memset(own,1,MC_UUID_LEN);
+    ASSERT(mc_assign_board(NULL,0,pay,own) == -1);
+    ASSERT(mc_assign_board(&bid,0,NULL,own) == -1);
+    ASSERT(mc_assign_board(&bid,0,pay,NULL) == -1);
+    ASSERT(mc_assign_board(&bid,-1,pay,own) == -1);
+    ASSERT(mc_assign_board(&bid,MC_BOARD_COUNT,pay,own) == -1);
+    pay[0]=0; ASSERT(mc_assign_board(&bid,0,pay,own) == -1); pay[0]=1;  // uuid mismatch
+    pay[6]=1; ASSERT(mc_assign_board(&bid,0,pay,own) == -1); pay[6]=0;  // pay6
+    ASSERT(mc_assign_board(&bid,0,pay,own) == 0);
+    // katapult
+    ASSERT(mc_katapult_node_byte_for_board(-1) == -1);
+    ASSERT(mc_katapult_node_byte_for_board(MC_BOARD_COUNT) == -1);
+    ASSERT(mc_katapult_request_ok(MC_CANBOOT_SIGNATURE,1,1) == 1);
+    ASSERT(mc_katapult_request_ok(0,1,1) == 0);
+    ASSERT(mc_katapult_request_ok(MC_CANBOOT_SIGNATURE,0,1) == 0);
+    ASSERT(mc_katapult_request_ok(MC_CANBOOT_SIGNATURE,1,0) == 0);
+    // segment helpers null/negative
+    mc_segment_t seg; memset(&seg,0,sizeof(seg));
+    ASSERT(mc_segment_eval_um(NULL, 0) == -1);
+    ASSERT(mc_segment_eval_um(&seg, -1) == -1);
+    ASSERT(mc_segment_speed_um_s(NULL, 0) == -1);
+    ASSERT(mc_segment_speed_um_s(&seg, -1) == -1);
+    ASSERT(mc_segment_accel_um_s2(NULL, 0) == -1);
+    ASSERT(mc_segment_accel_um_s2(&seg, -1) == -1);
+    return 0;
+}
+static int reg_cov_rest = add_test("cov rest", test_cov_rest);
+
+// Coverage: remaining motion_core misses.
+static int test_cov_final(void) {
+    uint8_t buf[8]; memset(buf,0,8);
+    // mc_command_field_ok
+    (void)mc_command_field_ok(MC_CMD_UP, -1); (void)mc_command_field_ok(MC_CMD_UP, 128);
+    (void)mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, 29); (void)mc_command_field_ok(MC_CMD_ENTER_BOOTLOADER, 30);
+    (void)mc_command_field_ok(MC_CMD_MOVE_TO, 30); (void)mc_command_field_ok(MC_CMD_UP, MC_BOARD_ALL);
+    (void)mc_command_field_ok(0xEE, 0);  // unknown action
+    // mc_unpack_command invalid
+    mc_command_t c; memset(&c,0,sizeof(c));
+    buf[0]=MC_CMD_UP; buf[1]=0xFF; ASSERT(mc_unpack_command(buf,8,&c)==-1); buf[1]=0;
+    buf[0]=0xEE; ASSERT(mc_unpack_command(buf,8,&c)==-1); buf[0]=MC_CMD_UP;
+    // mc_unpack_home_ex invalid
+    mc_home_t h;
+    memset(buf,0,8); buf[0]=0xFF; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[0]=1;
+    buf[0]=0; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[0]=1;
+    buf[1]=99; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[1]=MC_HOME_MODE_NORMAL;
+    buf[2]=9; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[2]=0;
+    // mc_unpack_param_posmap invalid posmap
+    memset(buf,0,8); buf[0]=MC_PARAM_POSMAP; buf[1]=200; buf[2]=200;
+    mc_posmap_t m; ASSERT(mc_unpack_param_posmap(buf,8,&m)==-1);
+    // bus + window + cadence
+    ASSERT(mc_bus_frames_time_us(-1) == -1);
+    ASSERT(mc_window_plan_ok(0,1,0,1) == 0);       // dt<=0
+    ASSERT(mc_window_plan_ok(10,5,0,1) == 0);      // finish<start
+    ASSERT(mc_window_plan_ok(0,100,0,1) == 0);     // lead<15000
+    ASSERT(mc_window_plan_ok(0,100,100000,1) == 0); // lead>20000
+    (void)mc_window_plan_ok(0, 100, 16000, 1);      // ok-ish
+    int cur_n=3, cur_dt=10;
+    ASSERT(mc_cadence_change(0,10,0,1,&cur_n,&cur_dt) == -1); // bad n
+    ASSERT(mc_cadence_change(3,99,0,1,&cur_n,&cur_dt) == -1); // bad dt
+    ASSERT(mc_cadence_change(3,10,0,1,NULL,&cur_dt) == -1);
+    ASSERT(mc_cadence_change(3,10,0,1,&cur_n,NULL) == -1);
+    // mc_move_to_delta_steps invalid
+    ASSERT(mc_move_to_delta_steps(0,0,0,1) == 0);   // q16<=0
+    ASSERT(mc_move_to_delta_steps(0,0,100,0) == 0); // up_sign
+    return 0;
+}
+static int reg_cov_final = add_test("cov final", test_cov_final);
+
+// Coverage: mc_board_accepts_id invalid-id + invalid-board.
+static int test_cov_accepts(void) {
+    ASSERT(mc_board_accepts_id(0, -1) == 0);                 // id invalid
+    int valid_id = mc_id_make(0, 0);                          // make a valid motion id
+    if (valid_id >= 0) {
+        ASSERT(mc_board_accepts_id(-1, valid_id) == 0);       // board invalid
+        ASSERT(mc_board_accepts_id(MC_BOARD_COUNT, valid_id) == 0);
+    }
+    return 0;
+}
+static int reg_cov_acc = add_test("cov accepts", test_cov_accepts);

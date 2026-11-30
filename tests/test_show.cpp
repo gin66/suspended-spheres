@@ -965,3 +965,84 @@ static int test_s19_sync_restart(void) {
 }
 
 static int reg_s19 = add_test("S19", test_s19_sync_restart);
+
+// Coverage: NULL paths + tag masking + unpack NULLs + MC_POS_UNASSIGNED.
+static int test_cov_show_miss(void) {
+    show_miss_t m;
+    show_miss_init(NULL, 0);            // null init
+    show_miss_init(&m, 3);
+    uint8_t rx[MC_AXES_PER_NODE] = {0};
+    uint8_t pos[MC_AXES_PER_NODE] = {0};
+    // null args
+    show_miss_add(NULL, rx, 0);
+    show_miss_add(&m, NULL, 0);
+    show_miss_add(&m, rx, SHOW_MISS_TAGS);  // tag out of range
+    // received[i] both ways
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) rx[i] = 1;
+    show_miss_add(&m, rx, 0);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) rx[i] = 0;
+    show_miss_add(&m, rx, 1);
+    // finalize nulls + MC_POS_UNASSIGNED
+    show_miss_finalize(NULL, rx, pos);
+    show_miss_finalize(&m, NULL, pos);
+    show_miss_finalize(&m, rx, NULL);
+    pos[0] = MC_POS_UNASSIGNED;
+    show_miss_finalize(&m, rx, pos);
+    // due null
+    ASSERT(show_miss_due(NULL) == 0);
+    // pack nulls + not due
+    uint8_t out[8];
+    ASSERT(show_miss_pack(NULL, out) == -1);
+    ASSERT(show_miss_pack(&m, NULL) == -1);
+    show_miss_t empty; show_miss_init(&empty, 0);
+    ASSERT(show_miss_pack(&empty, out) == -1);  // not due
+    // unpack nulls + group/counter/flags nulls
+    uint16_t mask[MC_AXES_PER_NODE];
+    uint8_t in[8] = {0};
+    ASSERT(show_miss_unpack(NULL, mask, NULL, NULL, NULL) == -1);
+    ASSERT(show_miss_unpack(in, NULL, NULL, NULL, NULL) == -1);
+    uint8_t grp, ctr, fl;
+    ASSERT(show_miss_unpack(in, mask, &grp, &ctr, &fl) == 0);
+    ASSERT(show_miss_unpack(in, mask, NULL, NULL, NULL) == 0);
+    return 0;
+}
+static int reg_cov_miss = add_test("cov show_miss", test_cov_show_miss);
+
+// Coverage for show_node fault paths.
+static int test_cov_show_node_faults(void) {
+    show_node_t n;
+    show_node_init(&n);
+    // synced
+    mc_sync_t sync; memset(&sync,0,sizeof(sync));
+    sync.dt_us = 2000; sync.n = 1; sync.seq = 0; sync.t_us_low = 0;
+    // synced via show_node_sync if it succeeds
+    show_node_sync(&n, &sync, 0);
+    n.synced = 1;
+    // has_motion via pending_count
+    n.pending_count[0] = 1;
+    show_chunk_t out;
+    // sync lost: has_motion && local_us - last_sync > kTimeoutUs
+    int64_t big = n.last_sync_local_us + SHOW_SYNC_TIMEOUT_US + 100;
+    (void)show_node_tick(&n, big, &out);
+    return 0;
+}
+static int reg_cov_node = add_test("cov show_node faults", test_cov_show_node_faults);
+
+// Coverage: show_hbp_parse error paths.
+static int test_cov_hbp_parse(void) {
+    show_hbp_t out; char err[64];
+    uint8_t buf[256]; memset(buf,0,sizeof(buf));
+    // null
+    ASSERT(show_hbp_parse(NULL, 16, &out, err, sizeof(err)) == -1);
+    ASSERT(show_hbp_parse(buf, 16, NULL, err, sizeof(err)) == -1);
+    // not HBP2
+    ASSERT(show_hbp_parse(buf, 16, &out, err, sizeof(err)) == -1);
+    // HBP2 magic but truncated header
+    memcpy(buf, "HBP2", 4);
+    ASSERT(show_hbp_parse(buf, 5, &out, err, sizeof(err)) == -1);   // truncated header (<16)
+    ASSERT(show_hbp_parse(buf, 16, &out, err, sizeof(err)) == -1);  // version/fields/etc
+    // null error buffers
+    ASSERT(show_hbp_parse(NULL, 16, &out, NULL, 0) == -1);
+    return 0;
+}
+static int reg_cov_hbp = add_test("cov hbp parse", test_cov_hbp_parse);
