@@ -31,6 +31,7 @@ set(TMC_WIRE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_wire")
 set(STATUS_LED_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/status_led_core")
 set(SPAN_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/span_core")
 set(SINE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/sine_core")
+set(PLAYBACK_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/playback_core")
 
 add_library(motion_core STATIC
     "${MOTION_CORE_DIR}/src/motion_core.cpp"
@@ -148,6 +149,15 @@ target_include_directories(sine_core PUBLIC
 )
 target_link_libraries(sine_core PUBLIC m)
 
+add_library(playback_core STATIC
+    "${PLAYBACK_CORE_DIR}/src/playback_core.cpp"
+)
+target_include_directories(playback_core PUBLIC
+    "${PLAYBACK_CORE_DIR}/include"
+    "${SHOW_CORE_DIR}/include"
+)
+target_link_libraries(playback_core PUBLIC show_core motion_core)
+
 add_library(release_core STATIC
     "${RELEASE_CORE_DIR}/src/release_core.cpp"
 )
@@ -208,6 +218,7 @@ add_executable(motion_core_tests
     test_status_led_core.cpp
     test_span_core.cpp
     test_sine_core.cpp
+    test_playback_core.cpp
     test_bench_core.cpp
     fly_bsp_stub.cpp
     uart_sim.cpp
@@ -230,7 +241,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core release_core fleet_core panel_core net_core
-    tmc_regs fly_safety fly_node tmc_init tmc_wire status_led_core span_core sine_core bench_core)
+    tmc_regs fly_safety fly_node tmc_init tmc_wire status_led_core span_core sine_core playback_core bench_core)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

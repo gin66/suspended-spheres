@@ -4,152 +4,122 @@
 #include <pico/stdlib.h>
 
 #include "can_node.h"
+#include "playback_core.h"
 #include "show_core/show_core.h"
 #include "sine.h"
 #include "stepper_axes.h"
+
+// Hardware binding for the node show path. The group/miss bookkeeping and the
+// chunk policy live in lib/playback_core; this file owns the show_node_t and
+// the CAN/stepper calls.
 
 namespace playback {
 namespace {
 
 show_node_t s_node;
-bool s_active = false;
-bool s_faulted = false;
-uint8_t s_fault = 0;
-uint8_t s_depth = 0;
-uint8_t s_seq = 0;
+playback_core::Machine s_machine;
 
-/* Rolling-tag group report.  A new tag 0 starts a group; the next tag 0
- * finalizes it.  The group counter resets on STOP so it aligns with the
- * panel, which restarts its own count on start/resume. */
-show_miss_t s_miss;
-uint8_t s_rx[MC_AXES_PER_NODE] = {0, 0, 0, 0};
-bool s_group_started = false;
-
-void send_miss(void) {
-    if (!show_miss_due(&s_miss)) return;
-    const int bid = can_node::assigned_board_id();
-    if (bid < 0) return;
-    show_miss_t tmp = s_miss;
-    uint8_t out[8];
-    if (show_miss_pack(&tmp, out) != 0) return;
-    if (can_node::send((uint16_t)mc_id_make(bid, MC_TYPE_MISS), out, 8))
-        s_miss = tmp;   /* commit only when the frame left the node */
+void op_node_init(void*) { show_node_init(&s_node); }
+void op_node_reset(void*) { show_node_reset(&s_node); }
+int op_node_set_posmap(void*, const mc_posmap_t* map) {
+    return show_node_set_posmap(&s_node, map);
 }
-
-void finalize_group(void) {
-    show_miss_finalize(&s_miss, s_rx, s_node.position);
-    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
-    send_miss();
+int op_node_sync(void*, const mc_sync_t* sync, int64_t local_us) {
+    return show_node_sync(&s_node, sync, local_us);
 }
-
-void reset_miss(void) {
-    show_miss_init(&s_miss, 0);
-    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
-    s_group_started = false;
+int op_node_motion_motor(void*, int motor, uint8_t tag, const mc_segment_t* seg,
+                         int64_t local_us) {
+    return show_node_motion_motor(&s_node, motor, tag, seg, local_us);
 }
-
-void fail(void) {
-    stepper_axes::abortAll();
-    s_fault = s_node.fault != 0 ? s_node.fault : MC_STATUS_FAULT_UNDERRUN;
-    s_faulted = true;
-    s_active = false;
+int op_node_tick(void*, show_chunk_t* out) {
+    return show_node_tick(&s_node, time_us_64(), out);
 }
-
-void refresh_depth(void) {
+uint16_t op_node_pending_sum(void*) {
     int n = 0;
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) n += s_node.pending_count[i];
-    s_depth = (uint8_t)(n > 255 ? 255 : n);
-    s_seq = s_node.sync_seq;
+    return (uint16_t)n;
+}
+uint8_t op_node_sync_seq(void*) { return s_node.sync_seq; }
+uint8_t op_node_fault(void*) { return (uint8_t)s_node.fault; }
+
+void op_abort_all(void*) { stepper_axes::abortAll(); }
+void op_sine_stop(void*) { sine::stop(); }
+int op_motor_for_field(void*, int field) {
+    return can_node::motor_for_field(field);
+}
+bool op_axis_enabled(void*, uint8_t axis) {
+    return stepper_axes::isAxisEnabled(axis);
+}
+void op_set_axis_enabled(void*, uint8_t axis, bool enable) {
+    stepper_axes::setAxisEnabled(axis, enable);
+}
+int op_timed_chunk(void*, uint8_t axis, int16_t steps, uint16_t ticks) {
+    return stepper_axes::timedChunk(axis, steps, ticks);
+}
+bool op_send_miss(void*, const uint8_t out[8]) {
+    const int bid = can_node::assigned_board_id();
+    if (bid < 0) return false;
+    const int id = mc_id_make(bid, MC_TYPE_MISS);
+    if (id < 0) return false;
+    return can_node::send((uint16_t)id, out, 8);
+}
+int64_t op_now_us(void*) { return time_us_64(); }
+
+const playback_core::Ops& ops() {
+    static const playback_core::Ops s_ops = [] {
+        playback_core::Ops o = {};
+        o.ctx = nullptr;
+        o.node_init = op_node_init;
+        o.node_reset = op_node_reset;
+        o.node_set_posmap = op_node_set_posmap;
+        o.node_sync = op_node_sync;
+        o.node_motion_motor = op_node_motion_motor;
+        o.node_tick = op_node_tick;
+        o.node_pending_sum = op_node_pending_sum;
+        o.node_sync_seq = op_node_sync_seq;
+        o.node_fault = op_node_fault;
+        o.abort_all = op_abort_all;
+        o.sine_stop = op_sine_stop;
+        o.motor_for_field = op_motor_for_field;
+        o.axis_enabled = op_axis_enabled;
+        o.set_axis_enabled = op_set_axis_enabled;
+        o.timed_chunk = op_timed_chunk;
+        o.send_miss = op_send_miss;
+        o.now_us = op_now_us;
+        return o;
+    }();
+    return s_ops;
 }
 
 }  // namespace
 
 void begin() {
-    show_node_init(&s_node);
-    s_active = false;
-    s_faulted = false;
-    s_fault = 0;
-    s_depth = 0;
-    s_seq = 0;
-    reset_miss();
+    playback_core::begin(&s_machine, ops());
 }
 
 void stop() {
-    stepper_axes::abortAll();
-    show_node_reset(&s_node);
-    s_active = false;
-    s_faulted = false;
-    s_fault = 0;
-    s_depth = 0;
-    reset_miss();
+    playback_core::stop(&s_machine, ops());
 }
 
 void on_sync(const mc_sync_t& sync) {
-    if (s_faulted) return;
-    if (show_node_sync(&s_node, &sync, time_us_64()) != 0) fail();
+    playback_core::on_sync(&s_machine, ops(), &sync);
 }
 
 void set_posmap(const mc_posmap_t& map) {
-    show_node_set_posmap(&s_node, &map);
+    playback_core::set_posmap(&s_machine, ops(), &map);
 }
 
 void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
-    if (s_faulted) return;
-    sine::stop();   /* the show owns the axes; drop a bench sine */
-    /* The IRQ filter already resolved the position field to a local motor
-     * with its POSMAP copy; use that resolution here too. */
-    const int motor = can_node::motor_for_field(field);
-    if (motor < 0) return;
-    if (!stepper_axes::isAxisEnabled((uint8_t)motor)) {
-        stepper_axes::setAxisEnabled((uint8_t)motor, true);
-    }
-    if (tag == 0) {
-        if (s_group_started) {
-            finalize_group();
-        } else {
-            s_group_started = true;   /* mid-take join: drop the partial group */
-            for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
-        }
-    }
-    s_rx[motor] |= (uint8_t)(1u << (tag & 7));
-    if (show_node_motion_motor(&s_node, motor, tag, &seg, time_us_64()) != 0) {
-        fail();
-        return;
-    }
+    playback_core::on_motion(&s_machine, ops(), field, tag, &seg);
 }
 
 void poll() {
-    if (s_faulted) return;
-    /* The queue is filled to SHOW_LOOKAHEAD_US; each call emits one chunk,
-     * so a late loop iteration catches up without a gap. */
-    for (;;) {
-        show_chunk_t chunk;
-        const int rc = show_node_tick(&s_node, time_us_64(), &chunk);
-        if (rc < 0) {
-            fail();
-            return;
-        }
-        if (rc == 0) break;
-        for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
-            if ((chunk.mask & (uint8_t)(1u << i)) == 0) continue;
-            if (!stepper_axes::isAxisEnabled((uint8_t)i)) {
-                stepper_axes::setAxisEnabled((uint8_t)i, true);
-            }
-            if (stepper_axes::timedChunk((uint8_t)i, chunk.steps[i],
-                                         chunk.ticks) != 0) {
-                fail();
-                return;
-            }
-        }
-        s_active = true;
-        refresh_depth();
-    }
-    refresh_depth();
+    playback_core::poll(&s_machine, ops());
 }
 
-bool active() { return s_active && !s_faulted; }
-uint8_t fault_flags() { return s_faulted ? s_fault : 0; }
-uint8_t buffer_depth() { return s_depth; }
-uint8_t last_seq() { return s_seq; }
+bool active() { return playback_core::active(s_machine); }
+uint8_t fault_flags() { return playback_core::fault_flags(s_machine); }
+uint8_t buffer_depth() { return playback_core::buffer_depth(s_machine); }
+uint8_t last_seq() { return playback_core::last_seq(s_machine); }
 
 }  // namespace playback

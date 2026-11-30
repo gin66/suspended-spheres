@@ -210,7 +210,7 @@ Inventory of `rp2040/src/hw_untested/`:
 | `status_led.cpp` | pattern table and segment state machine | moved to `lib/status_led_core` |
 | `span_measure.cpp` | double-home sequencer, turn derivation, timeout | moved to `lib/span_core` |
 | `sine.cpp` | argument checks, chunk timing, start/travel validation, waveform | moved to `lib/sine_core` (float math stays float) |
-| `playback.cpp` | group/miss bookkeeping, depth, fault mapping | **to move** to `lib/playback_core` |
+| `playback.cpp` | group/miss bookkeeping, depth, fault mapping | moved to `lib/playback_core` |
 | `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
 | `main.cpp` | status/health cadence, TMC retry, guard application, boot LED | **to move** to `fly_node`/`lib/fly_loop`; keep `setup`/`loop` wiring |
 | `bench_console.cpp` | busy/sine command gating, per-command preconditions | **to move** to `bench_core`; keep `Serial` and the command effects |
@@ -227,11 +227,11 @@ Done in this change:
 - [x] `lib/status_led_core` (pattern table + tick) on the gate at 100 %.
 - [x] `lib/span_core` (double-home sequencer) on the gate at 100 %.
 - [x] `lib/sine_core` (bench cosine) on the gate at 100 %.
-- [x] `status_led.cpp` / `span_measure.cpp` / `sine.cpp` reduced to Ops bindings.
+- [x] `lib/playback_core` (chunk pump, miss report) on the gate at 100 %.
+- [x] `status_led.cpp` / `span_measure.cpp` / `sine.cpp` / `playback.cpp` reduced to Ops bindings.
 
 Remaining:
 
-- [ ] `lib/playback_core`; `playback.cpp` becomes an Ops binding.
 - [ ] `lib/can_core`; `can_node.cpp` keeps the can2040/PIO/IRQ binding.
 - [ ] `fly_node` / `lib/fly_loop`; `main.cpp` keeps `setup`/`loop` only.
 - [ ] `bench_core` command gating; `bench_console.cpp` keeps the effects.

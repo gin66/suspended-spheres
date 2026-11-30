@@ -52,6 +52,7 @@ required = [
     "lib/status_led_core/src/status_led_core.cpp",
     "lib/span_core/src/span_core.cpp",
     "lib/sine_core/src/sine_core.cpp",
+    "lib/playback_core/src/playback_core.cpp",
     "lib/fly_node/src/fly_node.cpp",
     "lib/tmc_init/src/tmc_init.cpp",
     "lib/bench_core/src/bench_core.cpp",

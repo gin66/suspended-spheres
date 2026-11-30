@@ -22,6 +22,7 @@ tests/fly_coverage.sh
 | `lib/status_led_core/src/status_led_core.cpp` | status-LED pattern state machine |
 | `lib/span_core/src/span_core.cpp` | double-home span measurement sequencer |
 | `lib/sine_core/src/sine_core.cpp` | bench cosine validation, chunk timing and waveform |
+| `lib/playback_core/src/playback_core.cpp` | show motion/sync policy, chunk pump, miss report, fault latch |
 | `lib/tmc_init/src/tmc_init.cpp` | per-motor bring-up: SENDDELAY, IDLE off, verified writes |
 | `lib/bench_core/src/bench_core.cpp` | bench line parser and field checks |
 | `lib/show_core/src/show_hbp.cpp` | HBP2 view |
@@ -49,7 +50,7 @@ to test” is not acceptable.
 | `katapult_enter.cpp` | flash vector read, watchdog reboot |
 | `main.cpp` | constructs the hardware BSP, applies `fly_node` plans, wires the CAN/USB loop |
 | `homing.cpp` | applies `homing_core::PhaseResult` through the BSP (start, stop, abort, set position, enable); hardware pins/PIO/UART, TMC register writes, restore, prints |
-| `playback.cpp` | stepper and CAN binding; show decisions live in `show_core` |
+| `playback.cpp` | owns `show_node_t`, forwards to `show_core` and `playback_core`; stepper/CAN binding |
 | `sine.cpp` | stepper and homing/playback binding for `sine_core`; only Ops and logs |
 | `status_led.cpp` | drives one GPIO from `status_led_core`; no pattern decision here |
 | `span_measure.cpp` | binds `span_core` to homing, the stepper and the CAN span report |
