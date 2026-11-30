@@ -196,6 +196,53 @@ Remaining:
 
 The baud stays 250 kBaud. Do not flash.
 
+### R9. Extract the remaining testable `hw_untested` code
+
+Rule: `rp2040/src/hw_untested/` holds only the hardware binding (GPIO, PIO,
+SIO, systick, USB, watchdog, FastAccelStepper, can2040). Every decision lives
+in a gated lib and is 100 % lines/branches. A file whose reason is "Arduino"
+or "too hard to test" is a review failure — move the branch.
+
+Inventory of `rp2040/src/hw_untested/`:
+
+| File | What is testable | State |
+|------|------------------|-------|
+| `status_led.cpp` | pattern table and segment state machine | moved to `lib/status_led_core` |
+| `span_measure.cpp` | double-home sequencer, turn derivation, timeout | moved to `lib/span_core` |
+| `sine.cpp` | argument checks, chunk timing, start/travel validation, waveform | moved to `lib/sine_core` (float math stays float) |
+| `playback.cpp` | group/miss bookkeeping, depth, fault mapping | **to move** to `lib/playback_core` |
+| `can_node.cpp` | frame filter/queue, version/disc stagger, posmap/drum apply | **to move** the decisions to `lib/can_core`; keep the IRQ/PIO binding |
+| `main.cpp` | status/health cadence, TMC retry, guard application, boot LED | **to move** to `fly_node`/`lib/fly_loop`; keep `setup`/`loop` wiring |
+| `bench_console.cpp` | busy/sine command gating, per-command preconditions | **to move** to `bench_core`; keep `Serial` and the command effects |
+| `tmc2209.cpp` | `configureDriver`, `checkIfcnt`, `updateMotionFlags`, `expectedIholdIrun` | **to move** to `tmc_init`/`tmc_regs`; keep the wire/SIO/IRQ |
+| `stepper_axes.cpp` | `timedChunk` retry loop | **to move** over a BSP op; keep the FastAccelStepper calls |
+| `homing.cpp` | `beginAxis` config derivation, `serviceSearchSg` | **to move** to `homing_core`; keep the BSP effects and prints |
+| `katapult_enter.cpp` | — | hardware: flash vector read, watchdog |
+| `bsp_rp2040.cpp` | — | hardware: GPIO/systick/IRQ |
+| `fly_bsp_hw.cpp` | — | hardware: BSP function-pointer table |
+| `tmc2209.cpp` (wire) | — | hardware: GPIO9 SIO datagram, oversampled reply, IRQ |
+
+Done in this change:
+
+- [x] `lib/status_led_core` (pattern table + tick) on the gate at 100 %.
+- [x] `lib/span_core` (double-home sequencer) on the gate at 100 %.
+- [x] `lib/sine_core` (bench cosine) on the gate at 100 %.
+- [x] `status_led.cpp` / `span_measure.cpp` / `sine.cpp` reduced to Ops bindings.
+
+Remaining:
+
+- [ ] `lib/playback_core`; `playback.cpp` becomes an Ops binding.
+- [ ] `lib/can_core`; `can_node.cpp` keeps the can2040/PIO/IRQ binding.
+- [ ] `fly_node` / `lib/fly_loop`; `main.cpp` keeps `setup`/`loop` only.
+- [ ] `bench_core` command gating; `bench_console.cpp` keeps the effects.
+- [ ] `tmc_init`/`tmc_regs` absorb the remaining `tmc2209.cpp` decisions.
+- [ ] `stepper_axes` `timedChunk` retry over a BSP op.
+- [ ] `homing_core` absorbs `beginAxis` config derivation and the
+      SGTHRS write application.
+- [ ] Close the pre-existing `motion_core.cpp`, `show_hbp.cpp`,
+      `show_node.cpp` and `tmc_wire.cpp` gate misses; add `tmc_wire.cpp`
+      to the required list.
+
 ## 0. Facts the code must keep
 
 ### 0.1 What 10 ms and 1 s are

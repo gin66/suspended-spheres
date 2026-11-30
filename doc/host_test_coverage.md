@@ -19,6 +19,9 @@ tests/fly_coverage.sh
 | `lib/tmc_regs/src/tmc_regs.cpp` | register formulas, `write_verified`, `write_gconf` |
 | `lib/fly_safety/src/fly_safety.cpp` | endstop guard and bootloader order |
 | `lib/fly_node/src/fly_node.cpp` | frame routing, jog/move/home plans, node-state ladder |
+| `lib/status_led_core/src/status_led_core.cpp` | status-LED pattern state machine |
+| `lib/span_core/src/span_core.cpp` | double-home span measurement sequencer |
+| `lib/sine_core/src/sine_core.cpp` | bench cosine validation, chunk timing and waveform |
 | `lib/tmc_init/src/tmc_init.cpp` | per-motor bring-up: SENDDELAY, IDLE off, verified writes |
 | `lib/bench_core/src/bench_core.cpp` | bench line parser and field checks |
 | `lib/show_core/src/show_hbp.cpp` | HBP2 view |
@@ -47,8 +50,9 @@ to test” is not acceptable.
 | `main.cpp` | constructs the hardware BSP, applies `fly_node` plans, wires the CAN/USB loop |
 | `homing.cpp` | applies `homing_core::PhaseResult` through the BSP (start, stop, abort, set position, enable); hardware pins/PIO/UART, TMC register writes, restore, prints |
 | `playback.cpp` | stepper and CAN binding; show decisions live in `show_core` |
-| `sine.cpp` | deferred policy (todo.md §1): float waveform math, no new decision in this change |
-| `span_measure.cpp` | deferred policy (todo.md §1): span sequencer, no new decision in this change |
+| `sine.cpp` | stepper and homing/playback binding for `sine_core`; only Ops and logs |
+| `status_led.cpp` | drives one GPIO from `status_led_core`; no pattern decision here |
+| `span_measure.cpp` | binds `span_core` to homing, the stepper and the CAN span report |
 
 `board_pins.h` has no functions and therefore no coverage line. It is included
 only from `hw_untested/`.

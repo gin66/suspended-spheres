@@ -28,6 +28,9 @@ set(FLY_NODE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_node")
 set(TMC_INIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_init")
 set(BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bsp")
 set(TMC_WIRE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_wire")
+set(STATUS_LED_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/status_led_core")
+set(SPAN_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/span_core")
+set(SINE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/sine_core")
 
 add_library(motion_core STATIC
     "${MOTION_CORE_DIR}/src/motion_core.cpp"
@@ -122,6 +125,29 @@ target_include_directories(tmc_wire PUBLIC
 )
 target_link_libraries(tmc_wire PUBLIC tmc_uart_bits)
 
+add_library(status_led_core STATIC
+    "${STATUS_LED_CORE_DIR}/src/status_led_core.cpp"
+)
+target_include_directories(status_led_core PUBLIC
+    "${STATUS_LED_CORE_DIR}/include"
+)
+target_link_libraries(status_led_core PUBLIC motion_core)
+
+add_library(span_core STATIC
+    "${SPAN_CORE_DIR}/src/span_core.cpp"
+)
+target_include_directories(span_core PUBLIC
+    "${SPAN_CORE_DIR}/include"
+)
+
+add_library(sine_core STATIC
+    "${SINE_CORE_DIR}/src/sine_core.cpp"
+)
+target_include_directories(sine_core PUBLIC
+    "${SINE_CORE_DIR}/include"
+)
+target_link_libraries(sine_core PUBLIC m)
+
 add_library(release_core STATIC
     "${RELEASE_CORE_DIR}/src/release_core.cpp"
 )
@@ -179,6 +205,9 @@ add_executable(motion_core_tests
     test_uart_sim.cpp
     test_tmc_init.cpp
     test_tmc_wire.cpp
+    test_status_led_core.cpp
+    test_span_core.cpp
+    test_sine_core.cpp
     test_bench_core.cpp
     fly_bsp_stub.cpp
     uart_sim.cpp
@@ -201,7 +230,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core release_core fleet_core panel_core net_core
-    tmc_regs fly_safety fly_node tmc_init tmc_wire bench_core)
+    tmc_regs fly_safety fly_node tmc_init tmc_wire status_led_core span_core sine_core bench_core)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

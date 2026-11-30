@@ -2,20 +2,12 @@
 
 #include <stdint.h>
 
+#include "status_led_core.h"
+
 namespace status_led {
 
 // Patterns from doc/motion_streaming_whitepaper.md §5.8.1.
-enum class State : uint8_t {
-    Boot,
-    Unidentified,
-    Idle,
-    Primed,
-    Homing,
-    Playing,
-    Holding,
-    Fault,
-    Waiting,   /* TMC UART/driver power not ready; retrying */
-};
+using State = status_led_core::State;
 
 void init();
 void set(State state);
