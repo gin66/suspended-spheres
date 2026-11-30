@@ -48,6 +48,7 @@ public:
     // Account the collision interval up to `t` with the current drivers.
     void update(uint32_t t);
     bool read() const;                // resolved level at the current time
+    bool rp_level() const { return rp_.level; }
     void rp_drive(bool enabled, bool level, uint32_t t);
     void tmc_drive(bool enabled, bool level, uint32_t t);
 
@@ -105,6 +106,30 @@ public:
     // bit; the gap is the safe output-release window.
     void configure_tmc(bool disable_idle, uint32_t send_delay_bits);
 
+    // Full TMC2209 responder: decode the request the RP2040 drives on the
+    // line and emit the 8-byte reply for a read (the 64-bit reply). A write
+    // updates the modelled register file and bumps IFCNT. The register file
+    // is per UART address 0..3.
+    void enable_tmc_responder(bool on);
+    void tmc_set_reg(uint8_t address, uint8_t reg, uint32_t value);
+    void tmc_set_silent(bool silent);
+    // Drop a write to one register (and its IFCNT bump), so write_verified
+    // fails exactly as it would on a lost frame.
+    void tmc_ignore_write(uint8_t reg, bool on);
+    // Make reads of one register return a forced value, for readback-mismatch
+    // tests that need the driver to disagree with what it just wrote.
+    void tmc_force_read(uint8_t reg, uint32_t value);
+    void tmc_clear_force_read(uint8_t reg);
+    // Suppress the reply to reads of one register only (writes still land).
+    void tmc_fail_read(uint8_t reg, bool on);
+    // Flip the reply CRC, so the frame decodes as a lost reply.
+    void tmc_corrupt_reply(bool on);
+    // Echo a different register number in the reply (valid CRC).
+    void tmc_force_reply_reg(bool on, uint8_t reg);
+    // Replace the reply sync byte (valid CRC over the forged frame).
+    void tmc_force_reply_sync(bool on, uint8_t sync);
+    uint32_t tmc_reg(uint8_t address, uint8_t reg) const;
+
     // Drive one request datagram (8N1 per byte, no inter-byte gap) and leave
     // the line driven high. Returns the cycle the last stop bit ends.
     uint32_t drive_request(const uint8_t* bytes, size_t nbytes,
@@ -127,11 +152,37 @@ private:
         bool enabled;
         bool level;
     };
-    static constexpr int kMaxEvents = 96;
+    static constexpr int kMaxEvents = 65536;
 
     void push_event(uint32_t t, bool enabled, bool level);
     void process_events(uint32_t t);
     void apply_events_until(uint32_t t);
+
+    void process_samples(uint32_t t);
+    void sample_bit(bool level);
+    void handle_request();
+
+    bool responder_ = false;
+    bool silent_ = false;
+    uint32_t regs_[4][128] = {};
+    bool ignore_write_[128] = {};
+    bool force_read_[128] = {};
+    uint32_t force_value_[128] = {};
+    bool fail_read_[128] = {};
+    bool corrupt_reply_ = false;
+    bool force_reply_reg_ = false;
+    uint8_t reply_reg_ = 0;
+    bool force_reply_sync_ = false;
+    uint8_t reply_sync_ = 0;
+    bool frame_active_ = false;
+    uint32_t frame_t0_ = 0;
+    uint32_t next_sample_ = 0;
+    uint32_t sample_index_ = 0;
+    uint8_t frame_bytes_[8] = {};
+    int frame_byte_ = 0;
+    int frame_bit_ = 0;
+    uint8_t frame_value_ = 0;
+    bool frame_write_ = false;
 
     TmcConfig cfg_;
     Line line_;

@@ -1,5 +1,7 @@
 #include "uart_sim.h"
 
+#include "tmc_uart_bits.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -101,6 +103,30 @@ void Sim::reset(const TmcConfig& cfg) {
     late_ = false;
     head_ = 0;
     tail_ = 0;
+    frame_active_ = false;
+    frame_t0_ = 0;
+    next_sample_ = 0;
+    sample_index_ = 0;
+    frame_byte_ = 0;
+    frame_bit_ = 0;
+    frame_value_ = 0;
+    frame_write_ = false;
+    silent_ = false;
+    responder_ = false;
+    corrupt_reply_ = false;
+    force_reply_reg_ = false;
+    reply_reg_ = 0;
+    force_reply_sync_ = false;
+    reply_sync_ = 0;
+    for (int i = 0; i < 128; ++i) {
+        ignore_write_[i] = false;
+        force_read_[i] = false;
+        force_value_[i] = 0;
+        fail_read_[i] = false;
+        for (int a = 0; a < 4; ++a) {
+            regs_[a][i] = 0;
+        }
+    }
 }
 
 bool Sim::take_late() {
@@ -137,6 +163,7 @@ void Sim::advance_to(uint32_t t) {
     if (t < t_) {
         return;
     }
+    process_samples(t);
     apply_events_until(t);
     line_.update(t);
     t_ = t;
@@ -155,7 +182,136 @@ bool Sim::wait_until(uint16_t target) {
 }
 
 void Sim::rp_drive(bool enabled, bool level) {
+    if (responder_ && !frame_active_ && enabled && !level) {
+        // Falling edge: a request start bit.
+        frame_active_ = true;
+        frame_t0_ = t_;
+        next_sample_ = t_ + (uint32_t)(cfg_.bit_cycles >> 1);
+        sample_index_ = 0;
+        frame_byte_ = 0;
+        frame_bit_ = 0;
+        frame_value_ = 0;
+    }
     line_.rp_drive(enabled, level, t_);
+}
+
+void Sim::process_samples(uint32_t t) {
+    while (frame_active_ && (int32_t)(next_sample_ - t) <= 0) {
+        sample_bit(line_.rp_level());
+        next_sample_ += cfg_.bit_cycles;
+    }
+}
+
+void Sim::sample_bit(bool level) {
+    if (!frame_active_) return;
+    if (frame_bit_ == 0) {
+        // start bit
+        frame_value_ = 0;
+    } else if (frame_bit_ <= 8) {
+        if (level) frame_value_ |= (uint8_t)(1u << (frame_bit_ - 1));
+    } else {
+        // stop bit
+        if (frame_byte_ < 8) frame_bytes_[frame_byte_] = frame_value_;
+        ++frame_byte_;
+        frame_bit_ = -1;
+        if (frame_byte_ == 3) {
+            frame_write_ = (frame_bytes_[2] & 0x80u) != 0;
+        } else if (frame_byte_ == 4 && !frame_write_) {
+            handle_request();
+        } else if (frame_byte_ == 8) {
+            handle_request();
+        }
+    }
+    ++frame_bit_;
+    ++sample_index_;
+}
+
+void Sim::handle_request() {
+    frame_active_ = false;
+    const uint8_t sync = frame_bytes_[0];
+    const uint8_t address = frame_bytes_[1] & 0x03u;
+    const uint8_t reg_byte = frame_bytes_[2];
+    const bool write = (reg_byte & 0x80u) != 0;
+    const uint8_t reg = reg_byte & 0x7Fu;
+    if (sync != tmc_uart_bits::kSync) return;
+
+    if (write) {
+        const uint32_t value = ((uint32_t)frame_bytes_[3] << 24) |
+                               ((uint32_t)frame_bytes_[4] << 16) |
+                               ((uint32_t)frame_bytes_[5] << 8) |
+                               frame_bytes_[6];
+        if (!ignore_write_[reg]) {
+            regs_[address][reg] = value;
+            regs_[address][0x02] = (regs_[address][0x02] + 1u) & 0xFFu;
+        }
+        return;
+    }
+
+    if (silent_ || fail_read_[reg]) return;
+    uint8_t reply[8];
+    const uint32_t value =
+        force_read_[reg] ? force_value_[reg] : regs_[address][reg];
+    reply[0] = force_reply_sync_ ? reply_sync_ : tmc_uart_bits::kSync;
+    reply[1] = tmc_uart_bits::kMasterAddress;
+    reply[2] = force_reply_reg_ ? reply_reg_ : reg_byte;
+    reply[3] = (uint8_t)(value >> 24);
+    reply[4] = (uint8_t)(value >> 16);
+    reply[5] = (uint8_t)(value >> 8);
+    reply[6] = (uint8_t)value;
+    reply[7] = tmc_uart_bits::crc8(reply, 7);
+    if (corrupt_reply_) {
+        reply[7] ^= 0xFFu;
+    }
+    const uint32_t request_end =
+        frame_t0_ + 4u * 10u * cfg_.bit_cycles;
+    schedule_reply(request_end, reply, 8);
+}
+
+void Sim::enable_tmc_responder(bool on) {
+    responder_ = on;
+    if (on) {
+        configure_tmc(true, 6);
+        frame_active_ = false;
+    }
+}
+
+void Sim::tmc_set_silent(bool silent) { silent_ = silent; }
+
+void Sim::tmc_ignore_write(uint8_t reg, bool on) {
+    ignore_write_[reg & 0x7Fu] = on;
+}
+
+void Sim::tmc_force_read(uint8_t reg, uint32_t value) {
+    force_read_[reg & 0x7Fu] = true;
+    force_value_[reg & 0x7Fu] = value;
+}
+
+void Sim::tmc_clear_force_read(uint8_t reg) {
+    force_read_[reg & 0x7Fu] = false;
+}
+
+void Sim::tmc_fail_read(uint8_t reg, bool on) {
+    fail_read_[reg & 0x7Fu] = on;
+}
+
+void Sim::tmc_corrupt_reply(bool on) { corrupt_reply_ = on; }
+
+void Sim::tmc_force_reply_reg(bool on, uint8_t reg) {
+    force_reply_reg_ = on;
+    reply_reg_ = reg & 0x7Fu;
+}
+
+void Sim::tmc_force_reply_sync(bool on, uint8_t sync) {
+    force_reply_sync_ = on;
+    reply_sync_ = sync;
+}
+
+void Sim::tmc_set_reg(uint8_t address, uint8_t reg, uint32_t value) {
+    regs_[address & 0x03u][reg & 0x7Fu] = value;
+}
+
+uint32_t Sim::tmc_reg(uint8_t address, uint8_t reg) const {
+    return regs_[address & 0x03u][reg & 0x7Fu];
 }
 
 uint32_t Sim::reply_period_cycles() const {

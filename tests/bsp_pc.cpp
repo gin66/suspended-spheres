@@ -6,6 +6,15 @@ uart_sim::Sim* g_sim = nullptr;
 bool g_diag_armed = false;
 bool g_diag_fired = false;
 uint32_t g_diag_at = 0;
+uint32_t g_irq_events[32] = {};
+bool g_diag_trip = false;
+bool g_read_override = false;
+bool g_read_level = true;
+bool g_line_toggle = false;
+bool g_toggle_state = false;
+bool g_dir_out = true;
+bool g_pulled_up = true;
+bool g_pulled_down = false;
 
 uint16_t pc_now16(void*) {
     return g_sim == nullptr ? 0 : (uint16_t)g_sim->now();
@@ -28,6 +37,13 @@ void pc_drive(void*, uint8_t, bool out, bool level) {
 }
 
 bool pc_read(void*, uint8_t) {
+    if (g_read_override) {
+        return g_read_level;
+    }
+    if (g_line_toggle) {
+        g_toggle_state = !g_toggle_state;
+        return g_toggle_state;
+    }
     return g_sim != nullptr && g_sim->read();
 }
 
@@ -43,14 +59,18 @@ void pc_gpio_set_sio(void*, uint8_t) {}
 void pc_gpio_set_input_enabled(void*, uint8_t, bool) {}
 void pc_gpio_pull_up(void*, uint8_t) {}
 void pc_gpio_pull_none(void*, uint8_t) {}
-bool pc_gpio_is_pulled_up(void*, uint8_t) { return true; }
-bool pc_gpio_is_pulled_down(void*, uint8_t) { return false; }
-bool pc_gpio_dir_out(void*, uint8_t) { return true; }
+bool pc_gpio_is_pulled_up(void*, uint8_t) { return g_pulled_up; }
+bool pc_gpio_is_pulled_down(void*, uint8_t) { return g_pulled_down; }
+bool pc_gpio_dir_out(void*, uint8_t) { return g_dir_out; }
 int pc_gpio_function(void*, uint8_t) { return 5; }
-uint32_t pc_gpio_irq_events(void*, uint8_t) { return 0; }
-void pc_gpio_irq_ack(void*, uint8_t, uint32_t) {}
+uint32_t pc_gpio_irq_events(void*, uint8_t pin) {
+    return pin < 32 ? g_irq_events[pin] : 0;
+}
+void pc_gpio_irq_ack(void*, uint8_t pin, uint32_t events) {
+    if (pin < 32) g_irq_events[pin] &= ~events;
+}
 void pc_gpio_irq_enable_rise(void*, uint8_t, bool) {}
-uint32_t pc_clock_hz(void*) { return 125000000u; }
+uint32_t pc_clock_hz(void*) { return 133000000u; }
 uint32_t pc_now_ms(void*) {
     return g_sim == nullptr ? 0 : (uint32_t)(g_sim->now() / 1000u);
 }
@@ -63,7 +83,11 @@ uint32_t pc_us_now32(void*) {
 uint8_t pc_diag_pin(void*, uint8_t) { return 0; }
 uint8_t pc_uart_address(void*, uint8_t axis) { return axis; }
 
-bool pc_diag_trip_taken(void*) { return false; }
+bool pc_diag_trip_taken(void*) {
+    const bool t = g_diag_trip;
+    g_diag_trip = false;
+    return t;
+}
 
 bool pc_diag(void*, uint8_t) {
     if (g_sim == nullptr || !g_diag_armed || g_diag_fired) {
@@ -115,6 +139,28 @@ const bsp::Ops& bsp::ops() {
 
 namespace bsp_pc {
 
+void set_irq_events(uint8_t pin, uint32_t mask) {
+    if (pin < 32) g_irq_events[pin] = mask;
+}
+
+void set_diag_trip(bool tripped) { g_diag_trip = tripped; }
+
+void set_gpio_read_override(bool enabled, bool level) {
+    g_read_override = enabled;
+    g_read_level = level;
+}
+
+void set_line_toggle(bool on) {
+    g_line_toggle = on;
+    g_toggle_state = false;
+}
+
+void set_gpio_props(bool dir_out, bool pulled_up, bool pulled_down) {
+    g_dir_out = dir_out;
+    g_pulled_up = pulled_up;
+    g_pulled_down = pulled_down;
+}
+
 void bind(uart_sim::Sim* sim) {
     g_sim = sim;
 }
@@ -130,6 +176,15 @@ void clear() {
     g_diag_armed = false;
     g_diag_fired = false;
     g_diag_at = 0;
+    for (int i = 0; i < 32; ++i) g_irq_events[i] = 0;
+    g_diag_trip = false;
+    g_read_override = false;
+    g_read_level = true;
+    g_line_toggle = false;
+    g_toggle_state = false;
+    g_dir_out = true;
+    g_pulled_up = true;
+    g_pulled_down = false;
 }
 
 }  // namespace bsp_pc
