@@ -50,9 +50,11 @@ struct DriverStatus {
 struct UartStats {
     uint32_t read_attempts;    // read frames sent, including retries
     uint32_t reads;            // read transactions decoded successfully
-    uint32_t read_failures;    // transactions that failed after all retries
-    uint32_t read_noreply;     // failed attempts with no reply captured (start/stop)
-    uint32_t read_badframe;    // failed attempts with a reply that decoded wrong
+    uint32_t read_failures;    // read transactions that failed (one attempt each)
+    uint32_t read_nostart;     // no reply start found within the window
+    uint32_t read_stoplow;     // reply byte stop bit sampled low (framing)
+    uint32_t read_diag;        // DIAG edge aborted the read
+    uint32_t read_badframe;    // reply captured but sync/CRC/echo wrong
     uint32_t writes;           // write frames sent, including retries
     uint32_t write_verified;   // writes confirmed by an IFCNT increment
     uint32_t write_failures;   // verified writes that failed after all retries

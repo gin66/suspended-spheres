@@ -186,6 +186,7 @@ private:
     int frame_byte_ = 0;
     int frame_bit_ = 0;
     uint8_t frame_value_ = 0;
+    uint8_t idle_run_ = 0;  // consecutive high bit-samples while a frame is open
     bool frame_write_ = false;
 
     TmcConfig cfg_;

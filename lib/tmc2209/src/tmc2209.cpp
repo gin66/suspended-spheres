@@ -208,26 +208,34 @@ uint8_t driverAddress(uint8_t index) {
 bool BSP_RAM(readTransact)(uint8_t address, uint8_t reg,
                   uint8_t reply[tmc_uart_bits::kReplyBytes]) {
     UartStats& stats = statsFor(address);
+    // A DIAG abort from an armed read fails the next read before it touches the
+    // line; the caller must take the abort (takeDiagAborted) to clear it.
+    if (s_diag_aborted) {
+        stats.read_attempts++;
+        stats.read_failures++;
+        stats.read_diag++;
+        return false;
+    }
     uint8_t request[tmc_uart_bits::kReplyBytes];
     const uint32_t len = tmc_uart_bits::encode(address, reg, 0, false, request);
-    for (uint32_t attempt = 0; attempt < 3; ++attempt) {
-        stats.read_attempts++;
-        bb_tx_read(request, len);
-        if (s_diag_aborted) {
-            stats.read_failures++;
-            return false;
-        }
-        if (bb_decode(reply) && reply[2] == reg) {
-            stats.reads++;
-            return true;
-        }
-        if (s_reply_ok) {
-            stats.read_badframe++;
-        } else {
-            stats.read_noreply++;
-        }
+    // One attempt. A retry loop would hide the true per-read reliability; the
+    // caller sees a failed read instead, and the bench measures the real rate.
+    stats.read_attempts++;
+    bb_tx_read(request, len);
+    if (bb_decode(reply) && reply[2] == reg) {
+        stats.reads++;
+        return true;
     }
     stats.read_failures++;
+    if (s_reply_ok) {
+        stats.read_badframe++;
+    } else if (tmc_wire::fail_reason() == tmc_wire::Fail::NoStart) {
+        stats.read_nostart++;
+    } else if (tmc_wire::fail_reason() == tmc_wire::Fail::StopLow) {
+        stats.read_stoplow++;
+    } else {
+        stats.read_diag++;
+    }
     return false;
 }
 
@@ -643,8 +651,12 @@ void printStats(uint8_t index) {
     Serial.print(s.read_attempts);
     Serial.print(" rd_fail=");
     Serial.print(s.read_failures);
-    Serial.print(" rd_noreply=");
-    Serial.print(s.read_noreply);
+    Serial.print(" rd_nostart=");
+    Serial.print(s.read_nostart);
+    Serial.print(" rd_stoplow=");
+    Serial.print(s.read_stoplow);
+    Serial.print(" rd_diag=");
+    Serial.print(s.read_diag);
     Serial.print(" rd_badframe=");
     Serial.print(s.read_badframe);
     Serial.print(" wr=");
@@ -1374,6 +1386,11 @@ void timeUart(uint8_t index, uint16_t n) {
     if (n == 0) {
         n = 20;
     }
+    UartStats& st = statsFor(driverAddress(index));
+    const uint32_t ns0 = st.read_nostart;
+    const uint32_t sl0 = st.read_stoplow;
+    const uint32_t dg0 = st.read_diag;
+    const uint32_t bf0 = st.read_badframe;
     uint32_t sg_min = 0xFFFFFFFFu;
     uint32_t sg_max = 0;
     uint32_t sg_sum = 0;
@@ -1445,6 +1462,16 @@ void timeUart(uint8_t index, uint16_t n) {
     Serial.print(sg_ok);
     Serial.print("/");
     Serial.print(n);
+    Serial.print(" nostart=");
+    Serial.print(st.read_nostart - ns0);
+    Serial.print(" stoplow=");
+    Serial.print(st.read_stoplow - sl0);
+    Serial.print(" diag=");
+    Serial.print(st.read_diag - dg0);
+    Serial.print(" badframe=");
+    Serial.print(st.read_badframe - bf0);
+    Serial.print(" lastfailbyte=");
+    Serial.print(tmc_wire::fail_byte());
     Serial.print(" mask_us min=");
     Serial.print(sm_min);
     Serial.print(" mean=");

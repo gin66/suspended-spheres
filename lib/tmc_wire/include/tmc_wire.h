@@ -41,4 +41,15 @@ bool read_reply(const uint8_t* request, size_t len, const Config& cfg,
 // Send a write-only datagram.
 void send(const uint8_t* data, size_t len, const Config& cfg);
 
+// Why the last read_reply() failed (None on success). fail_byte() is the
+// reply byte index at which a NoStart or StopLow was seen.
+enum class Fail : uint8_t {
+    None = 0,
+    NoStart = 1,
+    StopLow = 2,
+    Diag = 3,
+};
+Fail fail_reason();
+uint8_t fail_byte();
+
 }  // namespace tmc_wire

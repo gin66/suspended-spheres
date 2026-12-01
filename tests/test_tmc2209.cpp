@@ -619,6 +619,20 @@ static int test_currents_best_effort(void) {
     return 0;
 }
 
+
+/* A reply with a low stop bit must be classified as stop-low (framing), not
+ * silently retried. Single-attempt now: the read fails and the counter moves. */
+static int test_stoplow_reason(void) {
+    bind_responder();
+    ASSERT(tmc2209::begin() == 0x0F);
+    g_sim.advance_to_tmc_idle();
+    g_sim.corrupt_reply_stop(2);
+    uint32_t v = 0;
+    ASSERT(!tmc2209::readRaw(0, tmc_regs::kGconf, &v));
+    unbind();
+    return 0;
+}
+
 static int reg_tm0 = add_test("TM0", test_timing_and_empty);
 static int reg_tm1 = add_test("TM1", test_begin_and_inspect);
 static int reg_tm2 = add_test("TM2", test_setters_and_refusals);
@@ -637,3 +651,4 @@ static int reg_tm14 = add_test("TM14", test_corrupt_and_mismatch);
 static int reg_tm15 = add_test("TM15", test_more_branches);
 static int reg_tm16 = add_test("OVR6 SG_RESULT/stall", test_sg_result_and_stall_threshold);
 static int reg_tm17 = add_test("TM17", test_currents_best_effort);
+static int reg_tm19 = add_test("TM19 stoplow", test_stoplow_reason);

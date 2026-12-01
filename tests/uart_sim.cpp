@@ -192,6 +192,7 @@ void Sim::rp_drive(bool enabled, bool level) {
         frame_byte_ = 0;
         frame_bit_ = 0;
         frame_value_ = 0;
+        idle_run_ = 0;
     }
     line_.rp_drive(enabled, level, t_);
 }
@@ -205,6 +206,19 @@ void Sim::process_samples(uint32_t t) {
 
 void Sim::sample_bit(bool level) {
     if (!frame_active_) return;
+    // The TMC discards a partial datagram and resynchronises on an idle line.
+    // A valid byte has at most 9 consecutive high samples (0xFF data + stop),
+    // so a longer high run means the master aborted/stopped: drop the frame so
+    // the next start bit begins a fresh datagram.
+    if (level) {
+        if (idle_run_ < 200) ++idle_run_;
+    } else {
+        idle_run_ = 0;
+    }
+    if (idle_run_ >= 12) {
+        frame_active_ = false;
+        return;
+    }
     if (frame_bit_ == 0) {
         // start bit
         frame_value_ = 0;

@@ -4,6 +4,9 @@ namespace tmc_wire {
 
 namespace {
 
+uint8_t s_fail = 0;
+uint8_t s_fail_byte = 0;
+
 bool BSP_RAM(sample_at)(void*, uint16_t deadline) {
     const bsp::Ops& o = bsp::ops();
     o.wait_until16(o.ctx, deadline);
@@ -104,6 +107,7 @@ void idle_after_reply(const bsp::Ops& o, const Config& cfg,
 
 bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
                     uint8_t reply[tmc_uart_bits::kReplyBytes]) {
+    s_fail = (uint8_t)Fail::None;
     const bsp::Ops& o = bsp::ops();
     uint8_t bits[8 * 10];
     const size_t nbits = build_bits(request, len, bits);
@@ -131,6 +135,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
                 // then restore idle high.
                 idle_after_reply(o, cfg, tmc_uart_bits::kReplyBytes);
             }
+            s_fail = (uint8_t)Fail::Diag;
             return false;
         }
     }
@@ -156,6 +161,8 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
             ? (uint16_t)(64u * 4u)
             : (uint16_t)(64u * 4u);
         if (!wait_start(cfg.bit_cycles, max_steps, n == 0, &start)) {
+            s_fail = (uint8_t)Fail::NoStart;
+            s_fail_byte = n;
             ok = false;
             break;
         }
@@ -166,12 +173,15 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         // DIAG is polled once after the stop sample, not on every bit.
         // On an abort the TMC may still be clocking data: leave the pad input
         // and let it release. Driving high here would short the shared line.
-        if ((cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o)) ||
-            !stop_high) {
+        const bool diag_hit =
+            cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o);
+        if (diag_hit || !stop_high) {
             o.irq_restore(o.ctx, irq);
             idle_after_reply(
                 o, cfg,
                 (uint8_t)(tmc_uart_bits::kReplyBytes - 1u - n));
+            s_fail = (uint8_t)(diag_hit ? Fail::Diag : Fail::StopLow);
+            s_fail_byte = n;
             return false;
         }
     }
@@ -182,5 +192,8 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     o.irq_restore(o.ctx, irq);
     return ok;
 }
+
+Fail fail_reason() { return (Fail)s_fail; }
+uint8_t fail_byte() { return s_fail_byte; }
 
 }  // namespace tmc_wire
