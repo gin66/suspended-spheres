@@ -54,6 +54,10 @@ void run(const Io& io, Report report) {
             }
             t = (uint16_t)(t + (uint16_t)hold);
             o.wait_until16(o.ctx, t);
+            // Release with the internal pull-up off, so a high means the TMC
+            // is driving and a low means it is not (the external network pulls
+            // down); the internal pull would otherwise mask "not driving".
+            o.gpio_pull_none(o.ctx, io.pin);
             o.gpio_drive(o.ctx, io.pin, false, true);
             t = (uint16_t)(t + settle);
             o.wait_until16(o.ctx, t);
@@ -73,6 +77,7 @@ void run(const Io& io, Report report) {
             // the line back; driving high over its low data bits would clash.
             wait_cycles(o, (uint32_t)bit * 120u);
             o.irq_restore(o.ctx, irq);
+            o.gpio_pull_up(o.ctx, io.pin);
             o.gpio_drive(o.ctx, io.pin, true, true);
             if (driving) {
                 report(io.ctx, sd, (int)half * 5, to_start);
