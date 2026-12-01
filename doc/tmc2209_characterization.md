@@ -1689,8 +1689,15 @@ not 2 bits.** The TMC drives the line high immediately (takeover at ~0.5 bit)
 and holds it high for that delay before the start bit. The reply-start search
 must span this high period; a 12-bit window (the `(idle_bits + 8)` rewrite) is
 shorter than 24 bits and times out before every reply, which is why v0.1.23 and
-v0.1.24 answered nothing while v0.1.22 (64-bit window) and v0.1.32 (window
-derived from `SENDDELAY`) answer. Host tests missed it because the simulator
+v0.1.24 answered nothing while v0.1.22 answered.
+
+The code that works uses a fixed **64-bit** byte-0 window. This chip accepts
+`SENDDELAY` 0..7 (delays 8..56 bit times; 8..15 are rejected — writing 8 leaves
+the previous value, as `senddelay 2` verifying afterwards shows), so 64 bits
+covers every writable value with margin. A v0.1.32 commit tried to derive the
+window from `SENDDELAY`, but the `tmc_wire.cpp` edit did not apply: the shipped
+code still uses the fixed 64-bit window, and the `Config.send_delay` field it
+added is unused. Host tests missed the original bug because the simulator
 injected a 2-bit high lead and the tests used `SENDDELAY = 4`, never the real
 24-bit delay.
 
