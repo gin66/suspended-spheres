@@ -165,7 +165,7 @@ void raiseFault(homing_core::FaultReason reason, uint32_t now_ms) {
 // DIAGNOSTIC: set true to skip every stepper stop/reposition/config call on
 // the homing effects path, to isolate the home-only loop freeze. The finite
 // search move then runs to its own cap instead of being stopped.
-constexpr bool kDiagSkipStop = true;
+constexpr bool kDiagSkipStop = false;
 
 void applyResult(const homing_core::PhaseResult& r) {
     const fly_bsp::Ops& bsp = fly_hw_bsp();
@@ -611,8 +611,11 @@ void poll(uint32_t now_ms) {
 
     // Accept bookkeeping: read the position before the abort/zero effect.
     if (r.accepted) {
-        r.accept_position = kDiagSkipStop ? 0
-                                          : bsp.stepper_position(bsp.ctx, s_axis);
+        // Do not call getCurrentPosition() here: the finite search move is
+        // still running and reading the executed position blocks on the PIO
+        // RX for the whole move (this froze the main loop). The commanded
+        // travel is enough; the stepper is zeroed at the stop anyway.
+        r.accept_position = (int32_t)s_config.up_sign * s_detect_travel;
         s_phase.accept_position = r.accept_position;
         s_detected = true;
         s_detect_ms = now_ms;

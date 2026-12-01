@@ -80,12 +80,13 @@ void op_stepper_abort(void*, uint8_t axis) {
     if (stepper != nullptr) {
         // forceStop() only suspends commands and stops the ramp; the PIO
         // queue still holds the (large) finite search move, and resumeCommands
-        // then re-enables it -- the motor runs on and the library's
-        // isRunning() busy-wait freezes the loop until that move drains.
-        // Empty the queue with forceStopAndNewPosition(), then re-enable
-        // commands so the next move (backoff) is accepted.
-        const int32_t pos = stepper->getCurrentPosition();
-        stepper->forceStopAndNewPosition(pos);
+        // then re-enables it, so the motor runs on. Empty the queue with
+        // forceStopAndNewPosition(), then re-enable commands for the next
+        // move. Do NOT call getCurrentPosition() here: reading the executed
+        // position while the move is running blocks on the PIO RX for the
+        // whole move (this froze the main loop). The homing stop zeroes the
+        // position anyway, so 0 is the right target.
+        stepper->forceStopAndNewPosition(0);
         stepper->resumeCommands();
     }
 }
