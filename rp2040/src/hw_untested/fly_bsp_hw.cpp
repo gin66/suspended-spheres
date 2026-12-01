@@ -78,7 +78,14 @@ void op_stepper_stop(void*, uint8_t axis) {
 void op_stepper_abort(void*, uint8_t axis) {
     FastAccelStepper* stepper = stepper_axes::axis(axis);
     if (stepper != nullptr) {
-        stepper->forceStop();
+        // forceStop() only suspends commands and stops the ramp; the PIO
+        // queue still holds the (large) finite search move, and resumeCommands
+        // then re-enables it -- the motor runs on and the library's
+        // isRunning() busy-wait freezes the loop until that move drains.
+        // Empty the queue with forceStopAndNewPosition(), then re-enable
+        // commands so the next move (backoff) is accepted.
+        const int32_t pos = stepper->getCurrentPosition();
+        stepper->forceStopAndNewPosition(pos);
         stepper->resumeCommands();
     }
 }
