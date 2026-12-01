@@ -134,7 +134,7 @@ void printSgStats(const char* tag) {
         Serial.print(s_sg_max);
     }
     Serial.print(" sg_thr=");
-    Serial.println((uint16_t)(2u * s_config.sgthrs));
+    Serial.println((uint16_t)(2u * s_written_sgthrs));
 }
 
 
@@ -395,7 +395,9 @@ void serviceSearchSg(uint32_t now_ms) {
         return;
     }
     homing_core::sg_write_record(&s_sg_write_gate, true, now_ms);
-    s_config.sgthrs = s_written_sgthrs;
+    // Keep s_config.sgthrs as the fixed bootstrap so the bench (`home <ax>`,
+    // which keeps the base config) and the CAN home (which uses defaults())
+    // both start from the same value. s_written_sgthrs is the live value.
     if (!log_room()) return;
     printPrefix(s_axis);
     Serial.print("sgthrs write=");
@@ -563,7 +565,7 @@ void poll(uint32_t now_ms) {
                     elapsed_ms, s_config.speed_hz, s_config.accel_hz2,
                     s_phase.search_cap);
                 pushSgLog(traveled, value,
-                          (uint16_t)(2u * s_config.sgthrs));
+                          (uint16_t)(2u * s_written_sgthrs));
             }
         }
 
@@ -593,7 +595,7 @@ void poll(uint32_t now_ms) {
                 Serial.print(s_sg_value);
             }
             Serial.print(" thr=");
-            Serial.print((uint16_t)(2u * s_config.sgthrs));
+            Serial.print((uint16_t)(2u * s_written_sgthrs));
             Serial.print(" lvl=");
             Serial.print(fly_hw_diag_level(s_axis) ? 1 : 0);
             Serial.print(" sg_min=");
