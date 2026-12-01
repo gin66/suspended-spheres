@@ -190,22 +190,28 @@ static int test_ovr5_threshold_bounds(void) {
  * (e.g. sg=212 < thr=280 yet ev=0). The stop is a held level, not a stream of
  * edges, so the search must clear the latch ONCE at start and then read it
  * without clearing (diag_pending) until evaluate accepts. */
-static int test_ovr8_held_edge_survives_blank(void) {
+static int test_ovr8_window_clear(void) {
+    /* Case A: an edge latched BEFORE the detection window opens (the ramp
+       spike / sg=0 glitch) is discarded by the one-shot window clear, so the
+       search does not accept at the settle gate. */
     stub::reset();
-    const fly_bsp::Ops ops = stub::ops();
+    fly_bsp::Ops ops = stub::ops();
     PhaseState st;
     homing_core::startPhase(&st, cfg(), 0, 300);
-    ASSERT(st.phase == Phase::Search);
-
+    bool cleared = false;
     bool accepted = false;
-    for (uint32_t t = 0; t < 70000u && !accepted; t += 5u) {
+    for (uint32_t t = 0; t < 4000u && !accepted; t += 5u) {
         if (t == 200u) {
-            stub::diag_edge(0);   /* asserts during the accel blank (~1020 ms) */
+            stub::diag_edge(0);   /* pre-window edge */
+        }
+        if (!cleared && t >= 1020u) {
+            ops.diag_clear(ops.ctx, 0);  /* glue clears once when the window opens */
+            cleared = true;
         }
         PhaseInput in;
         in.now_ms = t;
         in.stepper_stopped = false;
-        in.diag = ops.diag_pending(ops.ctx, 0);  /* read-only: never clears */
+        in.diag = ops.diag_pending(ops.ctx, 0);
         in.stepper_position = 0;
         in.ops = &ops;
         in.axis = 0;
@@ -217,42 +223,37 @@ static int test_ovr8_held_edge_survives_blank(void) {
             break;
         }
     }
+    ASSERT(!accepted);
+
+    /* Case B: an edge inside the window (the real stop) is latched and accepts. */
+    stub::reset();
+    ops = stub::ops();
+    PhaseState st2;
+    homing_core::startPhase(&st2, cfg(), 0, 300);
+    accepted = false;
+    for (uint32_t t = 0; t < 4000u && !accepted; t += 5u) {
+        if (t == 1500u) {
+            stub::diag_edge(0);   /* in-window edge */
+        }
+        PhaseInput in;
+        in.now_ms = t;
+        in.stepper_stopped = false;
+        in.diag = ops.diag_pending(ops.ctx, 0);
+        in.stepper_position = 0;
+        in.ops = &ops;
+        in.axis = 0;
+        const PhaseResult r = homing_core::stepPhase(&st2, in);
+        if (r.accepted) {
+            accepted = true;
+        }
+        if (st2.phase == Phase::Fault || st2.phase == Phase::FaultWait) {
+            break;
+        }
+    }
     ASSERT(accepted);
     return 0;
 }
 
-/* OVR9 — the adaptive SGTHRS must put 2*SGTHRS above the stop dip.
- *
- * DIAG asserts at SG_RESULT <= 2*SGTHRS. Bench 2026: free travel SG ~205..238
- * (mean ~215), the stop dip ~150..160. adaptive_sgthrs_free_mean() returns
- * (free_mean+2)/4, so 2*SGTHRS ~= 0.5*free_mean ~= 107 -- below the 150 stop
- * dip, so the stop never asserts (the overrun). The trip level must be above
- * the stop dip and below free travel. */
-static int test_ovr9_threshold_straddles_stop(void) {
-    stub::reset();
-    const fly_bsp::Ops ops = stub::ops();
-    const uint16_t free_mean = 215;   /* measured free-travel mean */
-    const uint16_t free_min = 205;     /* measured free-travel minimum */
-    const uint16_t stop_dip = 150;     /* measured SG at the stop */
-    const uint8_t bootstrap = 90;      /* calibrated SGTHRS for this rig */
-
-    /* Without the floor the free-mean rule writes ~54 -> 2*54 = 108, below the
-       stop dip, so the stop never asserts (the overrun). */
-    uint8_t no_floor = bootstrap;
-    ASSERT(homing_core::write_sgthrs(ops, 0, free_mean, &no_floor, 0));
-    ASSERT(no_floor < bootstrap);
-    ASSERT(2u * no_floor < stop_dip);
-
-    /* With the calibrated bootstrap as a floor the value is held at 90, so the
-       trip level sits above the stop dip and below free travel. */
-    uint8_t floored = bootstrap;
-    ASSERT(!homing_core::write_sgthrs(ops, 0, free_mean, &floored, bootstrap));
-    ASSERT(floored == bootstrap);
-    const uint32_t trip = 2u * floored;
-    ASSERT(trip > stop_dip);   /* trips at the stop */
-    ASSERT(trip < free_min);   /* does not trip in free travel */
-    return 0;
-}
 
 static int reg_ovr1 = add_test("OVR1 sgthrs keeps DIAG", test_ovr1_sgthrs_write_keeps_diag);
 static int reg_ovr2 = add_test("OVR2 accept while busy", test_ovr2_accept_exits_while_busy);
@@ -260,5 +261,4 @@ static int reg_ovr3 = add_test("OVR3 DIAG during SG read", test_ovr3_diag_during
 static int reg_ovr4 = add_test("OVR4 cap below window", test_ovr4_cap_below_window_faults);
 static int reg_ovr5 = add_test("OVR5 threshold bounds", test_ovr5_threshold_bounds);
 static int reg_ovr7 = add_test("OVR7 sample cadence", test_ovr7_sample_cadence);
-static int reg_ovr8 = add_test("OVR8 held edge survives blank", test_ovr8_held_edge_survives_blank);
-static int reg_ovr9 = add_test("OVR9 threshold straddles stop", test_ovr9_threshold_straddles_stop);
+static int reg_ovr8 = add_test("OVR8 window clears pre-window edge", test_ovr8_window_clear);

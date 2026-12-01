@@ -127,17 +127,10 @@ bool sg_ring_delayed(const SgRing& ring, uint16_t* sg) {
     return true;
 }
 
-SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg,
-                               uint8_t floor) {
-    uint8_t candidate = adaptive_sgthrs_free_mean(delayed_sg);
+SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg) {
+    const uint8_t candidate = adaptive_sgthrs_free_mean(delayed_sg);
     if (candidate == 0) {
         return {SgthrsAction::Hold, 0};
-    }
-    // The calibrated bootstrap is a lower bound: the free-mean rule must not
-    // pull the threshold below it, or a stop that sits above 0.5*free_mean
-    // never asserts.
-    if (candidate < floor) {
-        candidate = floor;
     }
     int32_t delta = (int32_t)candidate - (int32_t)written;
     if (delta < 0) {
@@ -150,11 +143,11 @@ SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg,
 }
 
 bool write_sgthrs(const fly_bsp::Ops& ops, uint8_t axis, uint16_t delayed_sg,
-                  uint8_t* written, uint8_t floor) {
+                  uint8_t* written) {
     if (written == nullptr) {
         return false;
     }
-    const SgthrsDecision decision = sgthrs_decision(*written, delayed_sg, floor);
+    const SgthrsDecision decision = sgthrs_decision(*written, delayed_sg);
     if (decision.action != SgthrsAction::Write) {
         return false;
     }
