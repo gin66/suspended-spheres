@@ -1655,3 +1655,50 @@ raw serial logs stay on the bench host (`doc/bench/tmc2209/README.md`).
 - `doc/RISK.md` — noise (risk 2) and motor-selection risks.
 - `doc/bench/tmc2209/<run_id>/` — session notes, serial logs, and sample
   records produced by this plan.
+
+## Reply start timing vs `SENDDELAY` (bench, v0.1.32)
+
+Measured on the bench Fly (axis 0, UART address 0) with the `sweep [axis]`
+command, which runs the same `lib/bus_sweep` source on the PC simulator first
+and on the board. For each `SENDDELAY` it drives a GCONF read, releases the pad
+with the internal pull-up **off**, and raises the release point in 0.5-bit steps.
+
+Terms:
+
+- **takeover** — the first release point `x` at which the line is still high
+  10 us after release. With our pull-up off, high means the TMC is driving the
+  line; before takeover the external network holds it low.
+- **start after release** — quarter-bit steps from that high sample until the
+  line falls (the start bit), converted to bits.
+
+| SENDDELAY (SLAVECONF) | takeover x | start after release | datasheet delay |
+|---:|---:|---:|---:|
+| 0 | 1.0 bit | ~0.25 bit | 8 bit times (do not use multi-drop) |
+| 1 | 0.5 bit | ~0.5 bit | 8 bit times |
+| 2 (bring-up default) | 0.5 bit | ~21 bit | 3 × 8 = 24 |
+| 3 | 0.5 bit | ~21 bit | 3 × 8 = 24 |
+| 4 | 0.5 bit | ~37 bit | 5 × 8 = 40 |
+| 5 | 0.5 bit | ~37 bit | 5 × 8 = 40 |
+| 6 | 0.5 bit | ~53 bit | 7 × 8 = 56 |
+| 7 | 0.5 bit | ~53 bit | 7 × 8 = 56 |
+| 8..15 | — | — | write fails |
+
+The measured start is the datasheet value minus the ~2.5-bit release offset
+(`x` plus sampling slack). **`SENDDELAY = 2` is therefore a 24-bit-time delay,
+not 2 bits.** The TMC drives the line high immediately (takeover at ~0.5 bit)
+and holds it high for that delay before the start bit. The reply-start search
+must span this high period; a 12-bit window (the `(idle_bits + 8)` rewrite) is
+shorter than 24 bits and times out before every reply, which is why v0.1.23 and
+v0.1.24 answered nothing while v0.1.22 (64-bit window) and v0.1.32 (window
+derived from `SENDDELAY`) answer. Host tests missed it because the simulator
+injected a 2-bit high lead and the tests used `SENDDELAY = 4`, never the real
+24-bit delay.
+
+**SLAVECONF write "failed" for 8..15.** The writer is
+`senddelay → tmc2209::setSendDelay → writeAddressRegVerified`, which verifies by
+reading `IFCNT` back. That reply obeys the new `SENDDELAY`. After a failed
+`senddelay 8`, `senddelay 2` still verifies, which means the TMC never moved to
+`SENDDELAY = 8` (write rejected; `IFCNT` did not advance), not that the reply
+was merely late. On this part the usable range is 0..7, which the datasheet
+table also covers (8..15 would be 9·8..15·8 bit times). Do not rely on values
+≥ 8 without re-checking on the target.
