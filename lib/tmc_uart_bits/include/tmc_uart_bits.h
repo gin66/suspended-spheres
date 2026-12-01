@@ -57,12 +57,19 @@ inline bool read_byte_8n1(const SampleIo& io, uint16_t start,
         }
         deadline = (uint16_t)(deadline + bit_cycles);
     }
-    // Stop bit at 9 bits + 1/8 bit: first eighth of the stop bit, leaving
-    // 7/8 of it for the next start edge and processing. 9 * bit = bit<<3 + bit.
-    const uint16_t stop =
+    // Stop bit at 9 bits + 1/8 bit. The reply clock is the TMC's own
+    // oscillator; with a slower reply the stop bit starts later, so a low
+    // first sample can still be the tail of the last data bit. Resample
+    // further into the stop (up to ~9.45 bit) and accept any high. A real
+    // framing error is still caught by the CRC over the eight bytes.
+    uint16_t stop =
         (uint16_t)(start + (uint16_t)((bit_cycles << 3) + bit_cycles +
                                       (bit_cycles >> 3)));
-    const bool stop_high = io.at(io.ctx, stop);
+    bool stop_high = io.at(io.ctx, stop);
+    for (uint8_t k = 0; k < 3 && !stop_high; ++k) {
+        stop = (uint16_t)(stop + (bit_cycles / 9));
+        stop_high = io.at(io.ctx, stop);
+    }
     if (value != nullptr) {
         *value = v;
     }

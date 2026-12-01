@@ -1,4 +1,5 @@
 /* test_tmc_wire.cpp — the production wire engine (lib/tmc_wire) running on the
+#include <stdio.h>
  * PC BSP. Virtual time: wait_until16 advances the simulation and the TMC line
  * events run in between; the code under test is frozen between deadlines. */
 
@@ -201,3 +202,36 @@ static int reg_w4 = add_test("TW4", test_wire_no_reply);
 static int reg_w5 = add_test("TW5", test_wire_send);
 static int reg_w6 = add_test("TW6", test_wire_reply_stop_low);
 static int reg_w7 = add_test("TW7", test_wire_diag_sweep);
+
+/* The TMC reply is clocked by its own oscillator, so its bit period differs
+ * from the request by a few percent. Sweep a slower reply (reply bit =
+ * request * num/den, num>den) and require a correct read. The stop sample must
+ * tolerate the later stop bit; data bits stay within their window at these
+ * offsets. */
+static int test_wire_reply_baud_slow(void) {
+    for (uint32_t num = 100; num <= 105; ++num) {
+        uart_sim::Sim sim;
+        uart_sim::TmcConfig tmc;
+        tmc.reply_num = num;
+        tmc.reply_den = 100;
+        sim.reset(tmc);
+        sim.configure_tmc(true, 4);
+        uint8_t reply[8];
+        make_reply(reply);
+        sim.schedule_reply(request_end(), reply, 8);
+
+        bsp_pc::bind(&sim);
+        uint8_t req[8];
+        const uint32_t len = read_request(req);
+        uint8_t out[8] = {};
+        const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+        const bool ok = tmc_wire::read_reply(req, len, cfg, out);
+        sim.advance_to_tmc_idle();
+        ASSERT(ok);
+        ASSERT(memcmp(out, reply, 8) == 0);
+        bsp_pc::clear();
+    }
+    return 0;
+}
+
+static int reg_w8 = add_test("TW8 reply baud slow", test_wire_reply_baud_slow);
