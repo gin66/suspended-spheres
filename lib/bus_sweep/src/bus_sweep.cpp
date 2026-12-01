@@ -33,7 +33,7 @@ void run(const Io& io, Report report) {
     uint8_t bits[8 * 10];
     const size_t nbits = tmc_wire::build_bits(req, len, bits);
     constexpr uint16_t kMaxHalfBits = 80;  // x up to 40 bits, 0.5 step
-    constexpr uint16_t kMonitorQ = 64;     // up to 16 bits to the start
+    constexpr uint16_t kMonitorQ = 512;    // up to 128 bits to the start
 
     for (uint8_t sd = 0; sd <= 15; ++sd) {
         if (!io.set_send_delay(io.ctx, sd)) {
