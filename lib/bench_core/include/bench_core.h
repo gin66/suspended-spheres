@@ -151,6 +151,8 @@ struct HomeArg {
     int32_t backoff_steps;
     int32_t pre_down_steps;
     int32_t settle_steps;
+    bool set_cap;              // optional hard travel cap (search_cap)
+    int32_t max_travel_steps;
 };
 
 // Apply only the fields the `home` command actually set onto `base`. Pure:

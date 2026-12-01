@@ -257,6 +257,10 @@ static int test_bc11_home(void) {
     ASSERT(r.command.body.home.backoff_steps > 0);
     r = p("home 0 300 2000 90 5000 1000 1 0 80");
     ASSERT(r.ok && r.command.body.home.backoff_steps == 1);
+    ASSERT(bad("home 0 300 2000 90 5000 1000 1 60 80 0"));
+    r = p("home 0 300 2000 90 5000 1000 1 60 80 800");
+    ASSERT(r.ok && r.command.body.home.set_cap);
+    ASSERT(r.command.body.home.max_travel_steps == 800);
     return 0;
 }
 
@@ -477,6 +481,11 @@ static int test_bc17_home_config(void) {
     ASSERT(c.start_ma == 300 && c.speed_hz == 2000 && c.sgthrs == 90);
     ASSERT(c.accel_hz2 == 2000 && c.settle_ms == 10000 && c.up_sign == 1);
     ASSERT(c.backoff_steps == 10 && c.pre_down_steps == 20 && c.settle_steps == 30);
+    ASSERT(c.max_travel_steps == base.max_travel_steps);
+    a.set_cap = true;
+    a.max_travel_steps = 400;
+    c = bench_core::home_config(a, base);
+    ASSERT(c.max_travel_steps == 400);
     return 0;
 }
 

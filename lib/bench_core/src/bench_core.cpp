@@ -449,6 +449,7 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
             h.set_settle = false;
             h.set_sign = false;
             h.set_geometry = false;
+            h.set_cap = false;
             if (argc < 2) {
                 break;
             }
@@ -518,6 +519,13 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
                 if (!home_geometry(h.axis, microsteps[h.axis], argv[8], argv[9], &h)) {
                     return fail("bad backoff_mm/circ_mm");
                 }
+            }
+            if (argc >= 11) {
+                if (!u32_range(argv[10], 1, 4000000u, &value)) {
+                    return fail("bad cap_steps");
+                }
+                h.set_cap = true;
+                h.max_travel_steps = (int32_t)value;
             }
             break;
         }
@@ -679,6 +687,9 @@ homing_core::Config home_config(const HomeArg& arg,
         c.backoff_steps = arg.backoff_steps;
         c.pre_down_steps = arg.pre_down_steps;
         c.settle_steps = arg.settle_steps;
+    }
+    if (arg.set_cap) {
+        c.max_travel_steps = arg.max_travel_steps;
     }
     return c;
 }
