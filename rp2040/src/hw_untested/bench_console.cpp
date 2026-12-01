@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "bench_core.h"
+#include "bsp.h"
+#include "bus_sweep.h"
 #include "homing.h"
 #include "sine.h"
 #include "stepper_axes.h"
@@ -71,6 +73,7 @@ void print_help() {
     Serial.println("  stop [axis]");
     Serial.println("  enable <axis> <0|1>");
     Serial.println("  diag [clear]");
+    Serial.println("  sweep [axis]                bus timing sweep (SENDDELAY x hold)");
     print_axes();
 }
 
@@ -417,7 +420,58 @@ void command_bootsel() {
     reset_usb_boot(0, 0);
 }
 
+static bool sweep_set_sd(void* ctx, uint8_t sd) {
+    return tmc2209::setSendDelay((uint8_t)(uintptr_t)ctx, sd);
+}
+
+static void sweep_report(void*, uint8_t sd, int takeover_x10, int start_q) {
+    if (takeover_x10 == -2) {
+        Serial.print("sweep sd=");
+        Serial.print(sd);
+        Serial.println(" SLAVECONF write failed");
+    } else if (takeover_x10 < 0) {
+        Serial.print("sweep sd=");
+        Serial.print(sd);
+        Serial.println(" no takeover");
+    } else {
+        Serial.print("sweep sd=");
+        Serial.print(sd);
+        Serial.print(" takeover_x10=");
+        Serial.print(takeover_x10);
+        Serial.print(" start_q=");
+        Serial.println(start_q);
+    }
+}
+
+void command_sweep(const char* args) {
+    while (*args == ' ') ++args;
+    uint8_t axis = 0;
+    if (*args >= '0' && *args <= '3') axis = (uint8_t)(*args - '0');
+    if (tmc2209::uartBaud() == 0) {
+        Serial.println("sweep: begin first");
+        return;
+    }
+    if (homing::busy()) {
+        Serial.println("sweep: homing busy");
+        return;
+    }
+    const bsp::Ops& o = bsp::ops();
+    bus_sweep::Io io;
+    io.ops = &o;
+    io.ctx = (void*)(uintptr_t)axis;
+    io.pin = o.tmc_uart_pin;
+    io.bit_cycles = (uint16_t)(o.clock_hz(o.ctx) / tmc2209::uartBaud());
+    io.address = o.uart_address(o.ctx, axis);
+    io.set_send_delay = sweep_set_sd;
+    bus_sweep::run(io, sweep_report);
+    Serial.println("sweep done");
+}
+
 void execute(char* line) {
+    if (strncmp(line, "sweep", 5) == 0 && (line[5] == 0 || line[5] == ' ')) {
+        command_sweep(line + 5);
+        return;
+    }
     uint16_t microsteps[bench_core::kAxisCount];
     for (uint8_t i = 0; i < bench_core::kAxisCount; ++i) {
         microsteps[i] = tmc2209::microsteps(i);
