@@ -162,28 +162,33 @@ void raiseFault(homing_core::FaultReason reason, uint32_t now_ms) {
 // Apply one pure result's ordered effects through the BSP. Register-side
 // effects (raise current) and the restore handshake are applied here; a
 // failed BSP call raises a fault, as before.
+// DIAGNOSTIC: set true to skip every stepper stop/reposition/config call on
+// the homing effects path, to isolate the home-only loop freeze. The finite
+// search move then runs to its own cap instead of being stopped.
+constexpr bool kDiagSkipStop = true;
+
 void applyResult(const homing_core::PhaseResult& r) {
     const fly_bsp::Ops& bsp = fly_hw_bsp();
     const uint8_t axis = s_axis;
     const uint32_t now_ms = bsp.now_ms(bsp.ctx);
 
-    if (r.fx.stepper_stop && validAxis(axis)) {
+    if (!kDiagSkipStop && r.fx.stepper_stop && validAxis(axis)) {
         bsp.stepper_stop(bsp.ctx, axis);
     }
     // Accept consumes the accepted edge so the runtime guard does not see it.
     if (r.accepted) {
         bsp.diag_take(bsp.ctx, axis);
     }
-    if (r.fx.stepper_abort) {
+    if (!kDiagSkipStop && r.fx.stepper_abort) {
         bsp.stepper_abort(bsp.ctx, axis);
     }
-    if (r.fx.set_position) {
+    if (!kDiagSkipStop && r.fx.set_position) {
         bsp.stepper_set_position(bsp.ctx, axis, r.fx.position);
     }
     if (r.fx.stepper_enable) {
         bsp.stepper_enable(bsp.ctx, axis, r.fx.enable);
     }
-    if (r.reconfigure) {
+    if (!kDiagSkipStop && r.reconfigure) {
         bsp.stepper_configure(bsp.ctx, axis, s_config.speed_hz,
                               s_config.accel_hz2);
     }
@@ -606,7 +611,8 @@ void poll(uint32_t now_ms) {
 
     // Accept bookkeeping: read the position before the abort/zero effect.
     if (r.accepted) {
-        r.accept_position = bsp.stepper_position(bsp.ctx, s_axis);
+        r.accept_position = kDiagSkipStop ? 0
+                                          : bsp.stepper_position(bsp.ctx, s_axis);
         s_phase.accept_position = r.accept_position;
         s_detected = true;
         s_detect_ms = now_ms;
