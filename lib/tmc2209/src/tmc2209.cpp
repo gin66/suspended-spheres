@@ -205,22 +205,6 @@ uint8_t driverAddress(uint8_t index) {
 // Send a read request and decode the 8-byte reply. A decode miss is a lost
 // frame (framing/CRC/echo), not a bad value, so retry the read a few times
 // before reporting failure. Every attempt is counted per address.
-// After a failed read the TMC may still be clocking a (late or partial) reply.
-// Release the line and wait out a full reply window so the next attempt does
-// not drive against it; back-to-back retries otherwise collide and cascade.
-void BSP_RAM(drain_reply)() {
-    const bsp::Ops& o = bo();
-    o.gpio_drive(o.ctx, uart_pin(), false, true);
-    const uint32_t delay_bits = ((uint32_t)s_send_delay | 1u) * 8u;
-    const uint32_t bits = delay_bits + 8u * 10u + 8u;
-    uint16_t t = o.cycles_now16(o.ctx);
-    for (uint32_t i = 0; i < bits; ++i) {
-        t = (uint16_t)(t + s_bit_cycles);
-        o.wait_until16(o.ctx, t);
-    }
-    o.gpio_drive(o.ctx, uart_pin(), true, true);
-}
-
 bool BSP_RAM(readTransact)(uint8_t address, uint8_t reg,
                   uint8_t reply[tmc_uart_bits::kReplyBytes]) {
     UartStats& stats = statsFor(address);
@@ -236,9 +220,6 @@ bool BSP_RAM(readTransact)(uint8_t address, uint8_t reg,
         if (bb_decode(reply) && reply[2] == reg) {
             stats.reads++;
             return true;
-        }
-        if (!s_reply_ok) {
-            drain_reply();
         }
     }
     stats.read_failures++;
