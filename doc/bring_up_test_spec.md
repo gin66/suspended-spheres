@@ -490,14 +490,23 @@ tagged.
 - [ ] Record the tagged commit, `SS_BUILD_ID`, and the raw console capture in
       the session log; expected result matches the 2026-11-20 DIAG validation.
 
-> **Attempt 2026-12-01, tag `v0.1.24` (build 1796140232), board 0
-> `uuid=003a1f5406af`.** Flashed over Katapult-CAN, node came up and reports
-> `0.1.24`. `diag` after boot read `0000` (no stale latch) — the first box
-> passes. The motion boxes are **blocked by the driver side**: TMC bring-up
-> ends at `ready=0x0/0xf`, `scan` gets no reply on addresses 0..3, `line`
-> reports `idle=low`, and `bbprobe 0` reports no reply. The RP2040 SIO TX pad
-> is fine (`selftest: tx pad readback ok`). This points at the motor supply
-> (VM)/PDN_UART side, not the DIAG refactor; re-run with the driver supply on.
+> **Attempt 2026-12-01, board 0 `uuid=003a1f5406af`.**
+> v0.1.24 came up (`diag=0000`) but `scan` got no reply on 0..3 and every
+> axis stayed `NOT_READY`, so the motion boxes could not run. A direct-USB
+> bisect isolated it to the wire engine, not DIAG or power:
+>
+> | build | `scan` result |
+> |-------|---------------|
+> | v0.1.22 (`2dbd215`) | `GCONF=0x1c4` on all four addresses |
+> | v0.1.23 (`120ec36`, new reply-start search) | no reply |
+> | v0.1.24 (`2064a2d`, DIAG refactor) | no reply |
+>
+> The sole wire change between the working and failing builds is `120ec36`;
+> its tight start window + `require_high` rule is what the bench rejects. The
+> start search was restored in **v0.1.25 (`0c2c65c`, build 1796144205)** by
+> USB-C: `scan` now replies on all four axes, axis 0 is `ready online`, and
+> the panel reports `0.1.25/1796144205`. The DIAG motion boxes (`monitor` /
+> `home`) are still to run with a free lift and a reachable stop.
 
 ---
 
