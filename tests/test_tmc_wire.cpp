@@ -61,6 +61,7 @@ static int test_wire_diag_during_request(void) {
     sim.reset();
     sim.configure_tmc(true, 4);
     bsp_pc::bind(&sim);
+    bsp::diag_watch(0);
     bsp_pc::arm_diag((uint32_t)(kPreIdle + 20u) * kBit);
     uint8_t req[8];
     const uint32_t len = read_request(req);
@@ -84,6 +85,7 @@ static int test_wire_diag_during_reply(void) {
     sim.schedule_reply(end, reply, 8);
 
     bsp_pc::bind(&sim);
+    bsp::diag_watch(0);
     bsp_pc::arm_diag(end + 6u * kBit);
     uint8_t req[8];
     const uint32_t len = read_request(req);
@@ -151,6 +153,7 @@ static int test_wire_diag_sweep(void) {
         }
 
         bsp_pc::bind(&sim);
+        bsp::diag_watch(0);
         bsp_pc::arm_diag(bits * kBit);
         uint8_t req[8];
         const uint32_t len = read_request(req);

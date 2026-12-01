@@ -874,15 +874,14 @@ bool readRegister(uint8_t index, uint8_t address, uint32_t* value,
     if (index >= kDriverCount) {
         return false;
     }
-    const bsp::Ops& bo = bsp::ops();
     if (stop_on_diag) {
         s_diag_aborted = false;
-        bo.diag_watch(bo.ctx, (int8_t)index);
+        bsp::diag_watch((int8_t)index);
     }
     const bool ok = readDriverReg(index, address, value);
     if (stop_on_diag) {
-        bo.diag_watch(bo.ctx, -1);
-        if (bo.diag_trip_taken(bo.ctx)) {
+        bsp::diag_watch(-1);
+        if (bsp::diag_trip_taken()) {
             s_diag_events |= (uint8_t)(1u << index);
             s_diag_aborted = true;
         }

@@ -7,7 +7,6 @@ bool g_diag_armed = false;
 bool g_diag_fired = false;
 uint32_t g_diag_at = 0;
 uint32_t g_irq_events[32] = {};
-bool g_diag_trip = false;
 bool g_read_override = false;
 bool g_read_level = true;
 bool g_line_toggle = false;
@@ -32,6 +31,12 @@ bool pc_wait16(void*, uint16_t target) {
     }
     const uint16_t delta = (uint16_t)(target - now);
     g_sim->advance_to(g_sim->now() + delta);
+    // Model the DIAG pad: a scheduled edge sets the GPIO interrupt register
+    // (pin 0, pc_diag_pin) so the shared latch logic sees it like hardware.
+    if (g_diag_armed && !g_diag_fired && g_sim->now() >= g_diag_at) {
+        g_diag_fired = true;
+        g_irq_events[0] |= bsp::kEdgeRise;
+    }
     return true;
 }
 
@@ -58,7 +63,6 @@ uint32_t pc_irq_save(void*) {
 
 void pc_irq_restore(void*, uint32_t) {}
 
-void pc_diag_watch(void*, int8_t) {}
 void pc_gpio_init(void*, uint8_t) {}
 void pc_gpio_set_sio(void*, uint8_t) {}
 void pc_gpio_set_input_enabled(void*, uint8_t, bool) {}
@@ -88,23 +92,6 @@ uint32_t pc_us_now32(void*) {
 uint8_t pc_diag_pin(void*, uint8_t) { return 0; }
 uint8_t pc_uart_address(void*, uint8_t axis) { return axis; }
 
-bool pc_diag_trip_taken(void*) {
-    const bool t = g_diag_trip;
-    g_diag_trip = false;
-    return t;
-}
-
-bool pc_diag(void*, uint8_t) {
-    if (g_sim == nullptr || !g_diag_armed || g_diag_fired) {
-        return false;
-    }
-    if (g_sim->now() >= g_diag_at) {
-        g_diag_fired = true;
-        return true;
-    }
-    return false;
-}
-
 }  // namespace
 
 const bsp::Ops& bsp::ops() {
@@ -116,9 +103,6 @@ const bsp::Ops& bsp::ops() {
         pc_read,
         pc_irq_save,
         pc_irq_restore,
-        pc_diag,
-        pc_diag_watch,
-        pc_diag_trip_taken,
         0,
         pc_gpio_init,
         pc_gpio_set_sio,
@@ -148,7 +132,15 @@ void set_irq_events(uint8_t pin, uint32_t mask) {
     if (pin < 32) g_irq_events[pin] = mask;
 }
 
-void set_diag_trip(bool tripped) { g_diag_trip = tripped; }
+void set_diag_trip(bool tripped) {
+    // A pending DIAG is a latched rising edge in the GPIO interrupt register
+    // (pin 0, the value pc_diag_pin returns). The latch logic lives in lib/bsp.
+    if (tripped) {
+        g_irq_events[0] |= bsp::kEdgeRise;
+    } else {
+        g_irq_events[0] &= ~bsp::kEdgeRise;
+    }
+}
 
 void set_gpio_read_override(bool enabled, bool level) {
     g_read_override = enabled;
@@ -182,7 +174,9 @@ void clear() {
     g_diag_fired = false;
     g_diag_at = 0;
     for (int i = 0; i < 32; ++i) g_irq_events[i] = 0;
-    g_diag_trip = false;
+    // Reset the shared latch policy's state too.
+    bsp::diag_watch(-1);
+    (void)bsp::diag_trip_taken();
     g_read_override = false;
     g_read_level = true;
     g_line_toggle = false;

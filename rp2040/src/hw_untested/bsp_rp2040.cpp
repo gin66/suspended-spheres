@@ -45,33 +45,8 @@ void BSP_RAM(rp_irq_restore)(void*, uint32_t state) {
     restore_interrupts(state);
 }
 
-int8_t s_diag_watch = -1;
-bool s_diag_trip = false;
-
-void BSP_RAM(rp_diag_watch)(void*, int8_t axis) {
-    s_diag_watch = axis;
-    if (axis >= 0) s_diag_trip = false;
-}
-
-bool BSP_RAM(rp_diag)(void*, uint8_t) {
-    if (s_diag_watch < 0 || s_diag_watch >= (int8_t)board::kDriveCount) {
-        return false;
-    }
-    const uint gpio = board::kDrives[s_diag_watch].diag;
-    const uint32_t events = gpio_get_irq_event_mask(gpio);
-    if ((events & GPIO_IRQ_EDGE_RISE) == 0) {
-        return false;
-    }
-    gpio_acknowledge_irq(gpio, events);
-    s_diag_trip = true;
-    return true;
-}
-
-bool BSP_RAM(rp_diag_trip_taken)(void*) {
-    const bool tripped = s_diag_trip;
-    s_diag_trip = false;
-    return tripped;
-}
+// The DIAG watch/latch policy lives in lib/bsp/src/diag.cpp over the register
+// primitives below; this platform file only touches hardware.
 
 void rp_gpio_init(void*, uint8_t pin) { gpio_init(pin); }
 void rp_gpio_set_sio(void*, uint8_t pin) {
@@ -92,10 +67,10 @@ bool rp_gpio_dir_out(void*, uint8_t pin) {
 int rp_gpio_function(void*, uint8_t pin) {
     return (int)gpio_get_function(pin);
 }
-uint32_t rp_gpio_irq_events(void*, uint8_t pin) {
+uint32_t BSP_RAM(rp_gpio_irq_events)(void*, uint8_t pin) {
     return gpio_get_irq_event_mask(pin);
 }
-void rp_gpio_irq_ack(void*, uint8_t pin, uint32_t events) {
+void BSP_RAM(rp_gpio_irq_ack)(void*, uint8_t pin, uint32_t events) {
     gpio_acknowledge_irq(pin, events);
 }
 void rp_gpio_irq_enable_rise(void*, uint8_t pin, bool enable) {
@@ -123,9 +98,6 @@ const bsp::Ops& bsp::ops() {
         rp_read,
         rp_irq_save,
         rp_irq_restore,
-        rp_diag,
-        rp_diag_watch,
-        rp_diag_trip_taken,
         board::kTmcUartPin,
         rp_gpio_init,
         rp_gpio_set_sio,

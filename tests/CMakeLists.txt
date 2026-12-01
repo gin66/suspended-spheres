@@ -272,6 +272,7 @@ add_executable(motion_core_tests
     fly_bsp_stub.cpp
     uart_sim.cpp
     bsp_pc.cpp
+    ${BSP_DIR}/src/diag.cpp
     test_homing_core.cpp
     test_homing_overrun.cpp
     test_homing_phase.cpp
