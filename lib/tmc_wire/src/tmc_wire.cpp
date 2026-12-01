@@ -153,7 +153,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         // percent of the request), so a two-bit window finds it and cannot
         // skip to a distant edge.
         const uint16_t max_steps = (n == 0)
-            ? (uint16_t)((cfg.idle_bits + 8u) * 4u)
+            ? (uint16_t)(64u * 4u)
             : (uint16_t)(64u * 4u);
         if (!wait_start(cfg.bit_cycles, max_steps, n == 0, &start)) {
             ok = false;
