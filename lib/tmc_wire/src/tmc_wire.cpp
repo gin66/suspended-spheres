@@ -115,7 +115,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         o.gpio_drive(o.ctx, o.tmc_uart_pin, true, bits[k] != 0);
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
-        if (bsp::diag_tripped()) {
+        if (cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o)) {
             o.irq_restore(o.ctx, irq);
             if (k + 1u < nbits) {
                 // Request incomplete: the TMC will not answer, so taking the
@@ -162,7 +162,8 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         // DIAG is polled once after the stop sample, not on every bit.
         // On an abort the TMC may still be clocking data: leave the pad input
         // and let it release. Driving high here would short the shared line.
-        if (bsp::diag_tripped() || !stop_high) {
+        if ((cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o)) ||
+            !stop_high) {
             o.irq_restore(o.ctx, irq);
             idle_after_reply(
                 o, cfg,

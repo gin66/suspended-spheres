@@ -38,21 +38,4 @@ static int test_wait16_contract(void) {
     return 0;
 }
 
-/* Arming the DIAG watch must not clear a latched trip. readRegister() arms
- * the watched axis before every stop_on_diag read; if that arm drops a trip
- * that latched earlier, the edge is lost before it is ever taken and a stop
- * is missed. The latch is cleared only by an explicit diag_trip_taken(). */
-static int test_diag_latch_survives_watch(void) {
-    bsp_pc::clear();
-
-    bsp_pc::set_diag_trip(true);   // DIAG rising edge latched in the register
-    bsp::diag_watch(0);            // a register read arms the watch
-    ASSERT(bsp::diag_tripped());   // consumed into the taken-trip latch
-    bsp::diag_watch(0);            // re-arming must NOT drop that latch
-    ASSERT(bsp::diag_trip_taken());     // still asserted
-    ASSERT(!bsp::diag_trip_taken());    // explicit take is what clears it
-    return 0;
-}
-
 static int reg_bsp1 = add_test("BSP1", test_wait16_contract);
-static int reg_bsp2 = add_test("BSP2", test_diag_latch_survives_watch);

@@ -70,14 +70,9 @@ struct Ops {
 // IO_BANK0 INTR bit for a rising edge (EDGE_HIGH).
 constexpr uint32_t kEdgeRise = 0x8u;
 
-// DIAG watch/latch policy. Built only on the register primitives above
-// (diag_pin + gpio_irq_events + gpio_irq_ack), so the platform BSPs stay
-// register-only and this logic is one shared, host-tested implementation.
-// `diag_watch` arms the axis to observe; it never clears a pending trip. The
-// latch is cleared only by an explicit `diag_trip_taken()`.
-void diag_watch(int8_t axis);
-bool diag_tripped();
-bool diag_trip_taken();
+// The DIAG watch/latch policy and its state live in `lib/diag_latch`; this
+// header only carries the register primitives and the bit definition. The
+// platform BSPs stay register-only.
 
 // The platform's one instance. Implemented in bsp_rp2040.cpp (firmware) or
 // bsp_pc.cpp (host), never both.

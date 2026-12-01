@@ -58,6 +58,7 @@ required = [
     "lib/homing_trace/src/homing_trace.cpp",
     "lib/stepper_core/src/stepper_core.cpp",
     "lib/tmc_wire/src/tmc_wire.cpp",
+    "lib/diag_latch/src/diag_latch.cpp",
     "lib/tmc_init/src/tmc_init.cpp",
     "lib/tmc2209/src/tmc2209.cpp",
     "lib/bench_core/src/bench_core.cpp",

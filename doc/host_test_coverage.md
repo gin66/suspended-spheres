@@ -17,6 +17,7 @@ tests/fly_coverage.sh
 | `lib/homing_core/src/homing_core.cpp` | homing decision, SG ring, SGTHRS deadband |
 | `lib/tmc_uart_bits/src/tmc_uart_bits.cpp` | datagram CRC/encode, packed samples, per-byte 8N1 `ReplyReader` |
 | `lib/tmc_regs/src/tmc_regs.cpp` | register formulas, `write_verified`, `write_gconf` |
+| `lib/diag_latch/src/diag_latch.cpp` | DIAG rising-edge watch/latch/take over explicit state |
 | `lib/fly_safety/src/fly_safety.cpp` | endstop guard and bootloader order |
 | `lib/fly_node/src/fly_node.cpp` | frame routing, jog/move/home plans, node-state ladder |
 | `lib/status_led/src/status_led.cpp` | status-LED pattern state machine |
@@ -33,8 +34,16 @@ tests/fly_coverage.sh
 
 `lib/tmc2209/src/tmc2209.cpp` is the TMC2209 device driver: SIO transactions
 over `lib/bsp`, the register shadow, DIAG routing and the bench surface. It is
-not on the gate; the decisions it uses are in the gated `tmc_regs`, `tmc_init`
-and `tmc_wire`. `rp2040/src/hw_untested/` no longer contains a TMC file.
+on the gate at 100.00 % lines and branches; the decisions it uses stay in the
+gated `tmc_regs`, `tmc_init`, `tmc_wire` and `diag_latch`. `rp2040/src/hw_untested/`
+no longer contains a TMC file.
+
+Defensive branches that an earlier invariant makes unreachable are removed, not
+listed as exceptions: `mc_posmap_valid` no longer tests `field < 0` after the
+`p > 119` guard, the steps/mm conversion drops a clamp that cannot trigger for
+its accepted circumference range, and the HBP2 parser/plan no longer re-check
+values that a previous check already proved. New behavior is still driven by
+the tests above.
 
 There are no coverage exceptions for the gated units. Both lines and branches
 are 100.00.

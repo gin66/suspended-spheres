@@ -30,6 +30,7 @@ set(FLY_NODE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_node")
 set(CAN_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/can_core")
 set(TMC_INIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_init")
 set(BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bsp")
+set(DIAG_LATCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/diag_latch")
 set(TMC_WIRE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_wire")
 set(STATUS_LED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/status_led")
 set(SPAN_MEASURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/span_measure")
@@ -144,14 +145,23 @@ target_include_directories(tmc_init PUBLIC
 )
 target_link_libraries(tmc_init PUBLIC tmc_regs)
 
+add_library(diag_latch STATIC
+    "${DIAG_LATCH_DIR}/src/diag_latch.cpp"
+)
+target_include_directories(diag_latch PUBLIC
+    "${DIAG_LATCH_DIR}/include"
+    "${BSP_DIR}/include"
+)
+
 add_library(tmc_wire STATIC
     "${TMC_WIRE_DIR}/src/tmc_wire.cpp"
 )
 target_include_directories(tmc_wire PUBLIC
     "${TMC_WIRE_DIR}/include"
     "${BSP_DIR}/include"
+    "${DIAG_LATCH_DIR}/include"
 )
-target_link_libraries(tmc_wire PUBLIC tmc_uart_bits)
+target_link_libraries(tmc_wire PUBLIC tmc_uart_bits diag_latch)
 
 add_library(status_led STATIC
     "${STATUS_LED_DIR}/src/status_led.cpp"
@@ -255,6 +265,8 @@ add_executable(motion_core_tests
     test_homing_timing.cpp
     test_stepper_core.cpp
     test_bsp_contract.cpp
+    test_diag_latch.cpp
+    test_motion_edges.cpp
     test_homing_trace.cpp
     test_uart_sim.cpp
     test_tmc_init.cpp
@@ -272,7 +284,6 @@ add_executable(motion_core_tests
     fly_bsp_stub.cpp
     uart_sim.cpp
     bsp_pc.cpp
-    ${BSP_DIR}/src/diag.cpp
     test_homing_core.cpp
     test_homing_overrun.cpp
     test_homing_phase.cpp
@@ -291,7 +302,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core release_core fleet_core panel_core net_core
-    tmc_regs fly_safety fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core)
+    tmc_regs fly_safety fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

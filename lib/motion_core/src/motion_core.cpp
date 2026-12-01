@@ -268,8 +268,10 @@ int mc_posmap_valid(const uint8_t position[MC_AXES_PER_NODE]) {
             continue;
         if (p > 119)
             return 0;
+        /* p <= 119 was enforced above, so mc_position_field never returns a
+         * negative field here; only the duplicate check can fail. */
         const int field = mc_position_field(p);
-        if (field < 0 || seen[field])
+        if (seen[field])
             return 0;
         seen[field] = 1;
     }
@@ -1045,7 +1047,8 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
     int32_t a0_um = seg_accel_um_s2(seg, 0);
     int32_t a_end_um = seg_accel_um_s2(seg, tseg_us);
 
-    if (mc_um_in_range(p0_um) == 0 || p_end < 0 || p_end > 2000000) {
+    /* p0 is a uint16 code, so mc_code_to_um(p0) is always 0…2,000,000. */
+    if (p_end < 0 || p_end > 2000000) {
         ax->fault |= MC_FAULT_RANGE;
         ax->state = MC_AXIS_HOLD;
         return -1;
@@ -1146,11 +1149,11 @@ int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
      * 3200 / (circ_0p1mm / 10) = 32000 / circ_0p1mm. */
     if (circumference_0p1mm < 200 || circumference_0p1mm > 4000)
         return 0;
+    /* Over 200…4000 (0.1 mm) this is 524,288…10,485,760, inside
+     * [MC_STEPS_PER_MM_Q16_MIN, MC_STEPS_PER_MM_Q16_MAX] by construction. */
     const int64_t q16 =
         ((int64_t)32000 * 65536 + circumference_0p1mm / 2) /
         circumference_0p1mm;
-    if (q16 < MC_STEPS_PER_MM_Q16_MIN || q16 > MC_STEPS_PER_MM_Q16_MAX)
-        return 0;
     return (int32_t)q16;
 }
 

@@ -468,6 +468,28 @@ the **SG read fails ~44 % of the time while stepping**, so the smoothed SG
 is held through a failed read. The 150 ms sustained stall plus the ~80 ms
 EMA is what turns the slipping band into a 2–31 ms stop decision.
 
+### DIAG latch regression — refactor 2026-12-01 (to run)
+
+The watch/latch/take policy moved from a module-global in `lib/bsp` to the
+gated `lib/diag_latch` with an explicit state owned by `tmc2209`
+(`doc/audit.md` §9). Behaviour is intended to be identical; this check proves
+the wire-engine DIAG abort still resolves to the same stop. Run it on a bench
+axis with a free lift and a reachable stop. Do not flash a commit that is not
+tagged.
+
+- [ ] `diag` after a clean boot prints no stale sticky bit on any axis.
+- [ ] `monitor <axis> 1 2000` on the free lift: no new `sg_fail` growth beyond
+      the known ~44 % stepping read failure; no false DIAG abort.
+- [ ] `monitor <axis> 1 2000` driven into the held stop: a DIAG edge aborts the
+      moving read, the poll returns, and the axis stops without a driver fault.
+- [ ] `home <axis>` accepts the stop with `src=pin` or `src=ev` (DIAG), not a
+      silent SG/cap timeout, and leaves the axis usable. Repeat the home
+      twice from different starts; re-arming between reads must not drop a
+      pending edge.
+- [ ] `stats` shows no IFCNT mismatch growth across the run.
+- [ ] Record the tagged commit, `SS_BUILD_ID`, and the raw console capture in
+      the session log; expected result matches the 2026-11-20 DIAG validation.
+
 ---
 
 ## Gate 2 — two nodes on CAN, discovery only

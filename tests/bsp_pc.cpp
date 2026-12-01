@@ -174,9 +174,6 @@ void clear() {
     g_diag_fired = false;
     g_diag_at = 0;
     for (int i = 0; i < 32; ++i) g_irq_events[i] = 0;
-    // Reset the shared latch policy's state too.
-    bsp::diag_watch(-1);
-    (void)bsp::diag_trip_taken();
     g_read_override = false;
     g_read_level = true;
     g_line_toggle = false;

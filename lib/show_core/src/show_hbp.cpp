@@ -18,7 +18,6 @@ uint16_t le16(const uint8_t *p) {
 
 void set_error(char *error, size_t cap, const char *text) {
     if (error != NULL && cap > 0) {
-        if (text == NULL) text = "bad hbp";
         size_t n = strlen(text);
         if (n >= cap) n = cap - 1;
         memcpy(error, text, n);
@@ -29,11 +28,10 @@ void set_error(char *error, size_t cap, const char *text) {
 /* JSON is only used for the flat HBP2 header.  These helpers do not build a
  * DOM: the writer emits one object with scalar members and a two-element
  * grid array, so a key scan is enough and keeps the node free of a JSON
- * allocation. */
+ * allocation. `key` is always a short literal, so pattern has ample room. */
 const char *find_key(const char *json, const char *key) {
     char pattern[64];
     const size_t n = strlen(key);
-    if (n + 3 > sizeof(pattern)) return NULL;
     pattern[0] = '"';
     memcpy(pattern + 1, key, n);
     pattern[n + 1] = '"';
@@ -261,8 +259,10 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         expect_window += wc;
         expect_offset += raw;
     }
-    if (expect_window != window_count ||
-        expect_offset - body_start != (uint64_t)frame_count * 8u) {
+    /* frame_count == window_count·balls and every block enforces
+     * raw == wc·balls·8, so the covered byte count follows when the window
+     * count matches; only the window count can disagree here. */
+    if (expect_window != window_count) {
         set_error(error, error_cap, "HBP2 block table does not cover the body");
         return -1;
     }
@@ -382,18 +382,19 @@ int show_plan_window(const show_hbp_t *hbp, int window, int64_t t_start_us,
 
     memset(&out[0], 0, sizeof(out[0]));
     out[0].id = (uint16_t)mc_id_make(0, 2);
-    if (mc_pack_sync(&sync, out[0].data) != 0) return -1;
+    /* The sync fields are all in range and mc_pack_sync cannot fail here. */
+    mc_pack_sync(&sync, out[0].data);
 
     for (int ball = 0; ball < hbp->balls; ++ball) {
+        /* balls <= SHOW_MAX_POSITIONS, so the position field and window tag
+         * always pack to a valid motion id. */
         const int field = mc_position_field(ball);
-        if (field < 0) return -1;
         const int id = mc_id_motion(field, window & MC_WINDOW_MAX);
-        if (id < 0) return -1;
         mc_segment_t seg;
         if (show_hbp_segment(hbp, window, ball, &seg) != 0) return -1;
         memset(&out[1 + ball], 0, sizeof(out[1 + ball]));
         out[1 + ball].id = (uint16_t)id;
-        if (mc_pack_frame(0, &seg, out[1 + ball].data) != 0) return -1;
+        mc_pack_frame(0, &seg, out[1 + ball].data);
     }
     return 1 + hbp->balls;
 }

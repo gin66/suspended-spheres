@@ -4,6 +4,7 @@
 
 #include "assert.h"
 #include "bsp_pc.h"
+#include "diag_latch.h"
 #include "test_list.h"
 #include "tmc_uart_bits.h"
 #include "tmc_wire.h"
@@ -61,12 +62,13 @@ static int test_wire_diag_during_request(void) {
     sim.reset();
     sim.configure_tmc(true, 4);
     bsp_pc::bind(&sim);
-    bsp::diag_watch(0);
+    diag_latch::State diag;
+    diag_latch::arm(diag, 0);
     bsp_pc::arm_diag((uint32_t)(kPreIdle + 20u) * kBit);
     uint8_t req[8];
     const uint32_t len = read_request(req);
     uint8_t out[8] = {};
-    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle, &diag};
     (void)tmc_wire::read_reply(req, len, cfg, out);
     sim.advance_to_tmc_idle();
     ASSERT(sim.line().collision_cycles() == 0);
@@ -85,12 +87,13 @@ static int test_wire_diag_during_reply(void) {
     sim.schedule_reply(end, reply, 8);
 
     bsp_pc::bind(&sim);
-    bsp::diag_watch(0);
+    diag_latch::State diag;
+    diag_latch::arm(diag, 0);
     bsp_pc::arm_diag(end + 6u * kBit);
     uint8_t req[8];
     const uint32_t len = read_request(req);
     uint8_t out[8] = {};
-    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle, &diag};
     (void)tmc_wire::read_reply(req, len, cfg, out);
     sim.advance_to_tmc_idle();
     // DIAG is asynchronous; whether the read aborts is not the oracle. The
@@ -153,12 +156,13 @@ static int test_wire_diag_sweep(void) {
         }
 
         bsp_pc::bind(&sim);
-        bsp::diag_watch(0);
+        diag_latch::State diag;
+        diag_latch::arm(diag, 0);
         bsp_pc::arm_diag(bits * kBit);
         uint8_t req[8];
         const uint32_t len = read_request(req);
         uint8_t out[8] = {};
-        const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+        const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle, &diag};
         (void)tmc_wire::read_reply(req, len, cfg, out);
         sim.advance_to_tmc_idle();
         ASSERT(sim.line().collision_cycles() == 0);

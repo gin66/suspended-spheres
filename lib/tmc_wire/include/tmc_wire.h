@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "bsp.h"
+#include "diag_latch.h"
 #include "tmc_uart_bits.h"
 
 // The TMC2209 single-wire wire engine: build the request, drive the line,
@@ -21,6 +22,8 @@ struct Config {
     uint16_t bit_cycles;      // one bit, in clk_sys cycles
     uint8_t idle_bits = 4;    // driven high after the request stop bit
     uint8_t pre_idle_bits = 12;
+    // Caller-owned DIAG latch, polled once per bit; nullptr does not poll.
+    diag_latch::State* diag = nullptr;
 };
 
 // Start/data/stop bits for `len` bytes, no trailing idle.

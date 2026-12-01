@@ -45,8 +45,8 @@ void BSP_RAM(rp_irq_restore)(void*, uint32_t state) {
     restore_interrupts(state);
 }
 
-// The DIAG watch/latch policy lives in lib/bsp/src/diag.cpp over the register
-// primitives below; this platform file only touches hardware.
+// The DIAG watch/latch policy lives in the gated lib/diag_latch over the
+// register primitives below; this platform file only touches hardware.
 
 void rp_gpio_init(void*, uint8_t pin) { gpio_init(pin); }
 void rp_gpio_set_sio(void*, uint8_t pin) {

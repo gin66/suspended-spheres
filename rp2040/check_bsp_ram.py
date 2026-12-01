@@ -21,7 +21,7 @@ REQUIRED = ["tmc_wire::read_reply", "tmc_wire::send",
             "rp_wait16", "rp_drive", "rp_read", "rp_now16",
             "rp_irq_save", "rp_irq_restore",
             "rp_gpio_irq_events", "rp_gpio_irq_ack", "rp_diag_pin",
-            "bsp::diag_tripped", "bsp::diag_watch", "bsp::diag_trip_taken"]
+            "diag_latch::poll"]
 INLINE_OK = ["wait_start", "sample_at", "wait_until_cycles16", "cycles_now16"]
 
 

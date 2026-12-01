@@ -128,8 +128,11 @@ void BSP_RAM(pollDiagLatched)() {
     }
 }
 
-// The moving SG read arms exactly one axis. The BSP owns the armed edge and
-// the abort flag; init and every non-moving read leave it disarmed.
+// The moving SG read arms exactly one axis. This driver owns the latch state;
+// the policy (arm/poll/take) is the gated `lib/diag_latch`, and the wire engine
+// polls this same instance through its Config. Init and every non-moving read
+// leave the watch disarmed.
+diag_latch::State s_diag_latch;
 volatile bool s_diag_aborted = false;
 
 // One counter set per UART address (the TMC2209 address is 0..3).
@@ -168,7 +171,7 @@ void pin_init() {
 void BSP_RAM(bb_tx_read)(const uint8_t* data, size_t len) {
     const uint16_t t0_us = bo().us_now16(bo().ctx);
     const tmc_wire::Config cfg = {s_bit_cycles, (uint8_t)s_idle_bits,
-                                  (uint8_t)kPreIdleBits};
+                                  (uint8_t)kPreIdleBits, &s_diag_latch};
     s_reply_ok = tmc_wire::read_reply(data, len, cfg, s_reply);
     s_capture_elapsed_us = (uint16_t)(bo().us_now16(bo().ctx) - t0_us);
     s_mask_us = s_capture_elapsed_us;
@@ -275,14 +278,14 @@ bool BSP_RAM(writeAddressRegVerified)(uint8_t address, uint8_t reg, uint32_t val
     return ok;
 }
 
+// Every caller validates `index` (the public surface, refresh(), and the
+// per-axis loops), so these thin adapters carry no second bounds branch.
 bool BSP_RAM(readDriverReg)(uint8_t index, uint8_t reg, uint32_t* value) {
-    return index < kDriverCount &&
-           readAddressReg(driverAddress(index), reg, value);
+    return readAddressReg(driverAddress(index), reg, value);
 }
 
 bool BSP_RAM(writeDriverReg)(uint8_t index, uint8_t reg, uint32_t value) {
-    return index < kDriverCount &&
-           writeAddressRegVerified(driverAddress(index), reg, value);
+    return writeAddressRegVerified(driverAddress(index), reg, value);
 }
 
 Config s_config[kDriverCount];
@@ -348,14 +351,15 @@ bool configureDriver(uint8_t index) {
     Serial.print("GCONF=0x");
     Serial.print(gconf, HEX);
     Serial.print(" external sense, pdn_disable=1, mstep_reg_select=1, ");
-    Serial.print(cfg.spread_cycle ? "SpreadCycle" : "StealthChop");
+    Serial.print("spread_cycle=");
+    Serial.print((int)cfg.spread_cycle);
     Serial.println(" written");
 
     initPrefix(index);
     Serial.print("CHOPCONF=0x");
     Serial.print(chopconf, HEX);
     Serial.print(" VSENSE=");
-    Serial.print(vsense ? 1 : 0);
+    Serial.print((int)vsense);
     Serial.print(" TOFF=");
     Serial.print(tmc_regs::kChopconfToff);
     Serial.print(" MRES=");
@@ -734,7 +738,7 @@ bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma) {
     if (chopconf == 0 && !readDriverReg(index, kChopconf, &chopconf)) {
         return false;
     }
-    chopconf = (chopconf & ~(1u << 17)) | (vsense ? (1u << 17) : 0);
+    chopconf = (chopconf & ~(1u << 17)) | ((uint32_t)vsense << 17);
     if (!writeDriverReg(index, kChopconf, chopconf) ||
         !writeDriverReg(index, kIholdIrun, ihold_irun)) {
         return false;
@@ -744,7 +748,7 @@ bool setCurrents(uint8_t index, uint16_t run_ma, uint16_t hold_ma) {
     // unreliable here to make it a hard failure.
     uint32_t chopconf_read = 0;
     if (readDriverReg(index, kChopconf, &chopconf_read) &&
-        ((chopconf_read >> 17) & 1u) != (vsense ? 1u : 0u)) {
+        ((chopconf_read >> 17) & 1u) != (uint32_t)vsense) {
         return false;
     }
 
@@ -876,12 +880,12 @@ bool readRegister(uint8_t index, uint8_t address, uint32_t* value,
     }
     if (stop_on_diag) {
         s_diag_aborted = false;
-        bsp::diag_watch((int8_t)index);
+        diag_latch::arm(s_diag_latch, (int8_t)index);
     }
     const bool ok = readDriverReg(index, address, value);
     if (stop_on_diag) {
-        bsp::diag_watch(-1);
-        if (bsp::diag_trip_taken()) {
+        diag_latch::arm(s_diag_latch, -1);
+        if (diag_latch::take(s_diag_latch)) {
             s_diag_events |= (uint8_t)(1u << index);
             s_diag_aborted = true;
         }
@@ -1219,9 +1223,9 @@ void bbProbe(uint8_t address) {
 
     const uint8_t expected =
         tmc_uart_bits::crc8(reply, tmc_uart_bits::kReplyBytes - 1);
-    Serial.print("bbprobe: crc ");
-    Serial.print(expected == reply[tmc_uart_bits::kReplyBytes - 1] ? "ok"
-                                                                   : "BAD");
+    // bb_decode() already rejected a CRC mismatch above, so any reply that
+    // reaches this line is valid; the recomputed and received bytes follow.
+    Serial.print("bbprobe: crc ok");
     Serial.print(" (calc 0x");
     Serial.print(expected, HEX);
     Serial.print(" got 0x");

@@ -603,6 +603,22 @@ static int test_more_branches(void) {
     return 0;
 }
 
+/* The VSENSE readback after a current write is best effort: a failed CHOPCONF
+ * read must not fail the write when the shadow already holds a value (so the
+ * initial read at the top is skipped). */
+static int test_currents_best_effort(void) {
+    bind_responder();
+    ASSERT(tmc2209::begin() == 0x0F);
+    g_sim.advance_to_tmc_idle();
+
+    g_sim.tmc_fail_read(tmc_regs::kChopconf, true);
+    ASSERT(tmc2209::setCurrents(0, 300, 300));
+    g_sim.tmc_fail_read(tmc_regs::kChopconf, false);
+
+    unbind();
+    return 0;
+}
+
 static int reg_tm0 = add_test("TM0", test_timing_and_empty);
 static int reg_tm1 = add_test("TM1", test_begin_and_inspect);
 static int reg_tm2 = add_test("TM2", test_setters_and_refusals);
@@ -620,3 +636,4 @@ static int reg_tm13 = add_test("TM13", test_timeuart);
 static int reg_tm14 = add_test("TM14", test_corrupt_and_mismatch);
 static int reg_tm15 = add_test("TM15", test_more_branches);
 static int reg_tm16 = add_test("OVR6 SG_RESULT/stall", test_sg_result_and_stall_threshold);
+static int reg_tm17 = add_test("TM17", test_currents_best_effort);

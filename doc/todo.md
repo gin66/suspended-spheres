@@ -156,7 +156,9 @@ The wire engine no longer lives in `tmc2209.cpp` and the 128-bit capture,
 `CaptureTracker` and `decode_reply` are gone.
 
 - `lib/bsp/include/bsp.h` is the one BSP: 16-bit cycle clock, `wait_until16`,
-  GPIO drive/read, IRQ save/restore, DIAG latch poll, TMC pin.
+  GPIO drive/read, IRQ save/restore, raw DIAG register access, TMC pin. It is
+  header-only: the DIAG watch/latch policy and its state live in the gated
+  `lib/diag_latch`, polled by the wire engine through `tmc_wire::Config`.
 - `rp2040/src/hw_untested/bsp_rp2040.{h,cpp}` implements it on the RP2040.
 - `tests/bsp_pc.cpp` implements it on the PC with virtual time: `wait_until16`
   advances to the deadline and runs the TMC line/DIAG events in between.
@@ -243,9 +245,13 @@ Remaining:
 - [x] `homing_core` absorbs the `beginAxis` config derivation.
 - [x] `homing_core` absorbs the `serviceSearchSg` SGTHRS write application
       (`homing_core::write_sgthrs` does the BSP write and DIAG clear).
-- [ ] Close the remaining gate misses: `motion_core.cpp`, `show_hbp.cpp`
+- [x] Close the remaining gate misses: `motion_core.cpp`, `show_hbp.cpp`
       and `tmc2209.cpp` (branches). `show_node.cpp` and `tmc_wire.cpp` are
-      now 100 % and on the required list.
+      now 100 % and on the required list. Closed 2026-12-01: edge tests in
+      `tests/test_motion_edges.cpp`, the malformed-HBP2 suite in
+      `tests/test_show.cpp`, and the best-effort current read in
+      `tests/test_tmc2209.cpp`; provably dead defensive branches removed.
+      `tests/fly_coverage.sh` exits 0.
 
 ### R10. Residual generic code in `hw_untested` (source audit)
 
@@ -299,6 +305,58 @@ Pure policy to lift, each with a host test:
       keeps packing and send (`span_measure::format_report`).
 - [x] `stepper_axes.cpp` `timedChunk` retry loop over a BSP op; HW keeps the
       FastAccelStepper calls (`stepper_core::run`).
+
+### R11. BSP purity and firmware-package state (audit 2026-12-01)
+
+Source: `doc/audit.md`. Rule (binding under R9/R10): the BSP owns registers and
+low-level drivers only and holds no mutable state; every *decision* lives in a
+gated lib with a host test, while `hw_untested/` may keep thin wiring/state.
+Process one item at a time; `./build/motion_core_tests` exits 0 after each,
+`pio run -d rp2040` still links. Do not flash.
+
+Resolve the rule first, because Finding 2 assumes one reading of it:
+
+- [x] Reconcile §2 of the audit with `doc/`. R9 permits node-wiring state but
+      forbids a decision branch in `hw_untested`; record that as binding in
+      `doc/audit.md` §8. Finding 2 is therefore permitted wiring, not a move.
+
+The one clear violation (Finding 1):
+
+- [x] Move the DIAG watch/latch state out of module scope into the gated
+      `lib/diag_latch` with explicit `State&` parameters. `lib/bsp` is now
+      header-only; `tmc2209` owns the state and `tmc_wire::Config` polls it.
+- [x] Keep the latch contract green: `DIAG1`–`DIAG5` prove a latched trip
+      survives re-arming and only an explicit take clears it.
+
+Firmware-package state (Finding 2), permitted wiring under R9. Confirmed on
+2026-12-01 that each holder's decisions route through the gated helpers; the
+remaining branches are hardware adapters, wire guards, state bookkeeping, or
+prints (see `doc/audit.md` §9):
+
+- [x] `stepper_axes.cpp`: `engine`, `axes[4]`, `s_enabled[4]`.
+- [x] `homing.cpp`: `s_config`, `s_pending_mask`, `s_axis`, `s_homed_mask`,
+      the SG stats, `s_phase`, `s_ring`, `s_sg_log`, `s_written_sgthrs`.
+- [x] `can_node.cpp`: the CAN queues/counters, `board_id`, the pending
+      disc/reident/version and posmap/drum state, `own_version`.
+- [x] `main.cpp`: `s_node_state`, `s_tmc_ready`, `s_tmc_retry`,
+      `s_boot_done`, `s_bootloader_pending`, `s_boot_start_ms`,
+      `s_status_beat`, `s_health_beat`, `s_health_seq`.
+- [x] `bench_console.cpp`: `s_move_accel[4]`, `s_line`, `s_quiet`,
+      `s_reinit_requested`.
+
+Close the audit record:
+
+- [x] Finding 4 confirmed no-action (the duplicate helpers call the tested
+      cores).
+- [x] Re-run `./build/motion_core_tests` (463 pass) and add
+      `lib/diag_latch/src/diag_latch.cpp` to the gate at 100.00 % lines /
+      branches and to `doc/host_test_coverage.md`; evidence folded into
+      `doc/audit.md` §9.
+- [x] Firmware links (`pio run -d rp2040`) and the BSP RAM check passes with
+      `diag_latch::poll` required in RAM. Do not flash as part of this item.
+- [x] `tests/fly_coverage.sh` is clean: the R10 branch misses in
+      `motion_core.cpp`, `show_hbp.cpp` and `tmc2209.cpp` are closed, so the
+      whole gate is green (all required units 100.00 % lines and branches).
 
 ## 0. Facts the code must keep
 
@@ -492,6 +550,7 @@ from this list:
 - `lib/homing_core/src/homing_core.cpp`
 - `lib/tmc_uart_bits/src/tmc_uart_bits.cpp`
 - `lib/tmc_regs/src/tmc_regs.cpp`
+- `lib/diag_latch/src/diag_latch.cpp`
 - `lib/fly_safety/src/fly_safety.cpp`
 - `lib/bench_core/src/bench_core.cpp`
 - `lib/fly_node/src/fly_node.cpp`

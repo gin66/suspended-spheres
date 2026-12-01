@@ -1258,3 +1258,340 @@ static int test_node_end_le_last_tick(void) {
     return 0;
 }
 static int reg_node_end_le = add_test("S node end<=last", test_node_end_le_last_tick);
+
+/* ------------------------------------------------------------------ */
+/*  S5 — HBP2 parser rejects every malformed header/table field.      */
+/*  One mutation per rule so the 100 % branch gate is real.           */
+/* ------------------------------------------------------------------ */
+
+namespace {
+
+std::string repl(std::string s, const std::string &from, const std::string &to) {
+    const size_t p = s.find(from);
+    if (p == std::string::npos) return std::string();
+    s.replace(p, from.size(), to);
+    return s;
+}
+
+std::vector<uint8_t> rebuild_hbp(const std::string &header,
+                                 const std::vector<uint8_t> &body,
+                                 uint32_t wc, uint32_t raw, uint32_t stored,
+                                 uint32_t crc) {
+    std::vector<uint8_t> out;
+    out.push_back('H'); out.push_back('B'); out.push_back('P'); out.push_back('2');
+    put16(out, 2);
+    put16(out, (unsigned)header.size());
+    out.insert(out.end(), header.begin(), header.end());
+    put32(out, 1);
+    const size_t body_start = out.size() + 24;
+    put32(out, 0);
+    put32(out, wc);
+    put32(out, raw);
+    put32(out, stored);
+    put32(out, crc);
+    put32(out, (unsigned)body_start);
+    out.insert(out.end(), body.begin(), body.end());
+    return out;
+}
+
+struct HbpFixture {
+    std::string header;
+    std::vector<uint8_t> body;
+    int windows = 0;
+    int balls = 0;
+    std::vector<uint8_t> file;
+};
+
+HbpFixture make_fixture(int cols, int rows, int dt, int n, int windows) {
+    HbpFixture f;
+    f.windows = windows;
+    f.balls = cols * rows;
+    std::vector<mc_segment_t> frames;
+    for (int w = 0; w < windows; ++w)
+        for (int b = 0; b < cols * rows; ++b)
+            frames.push_back(seg_um(500000 + b * 1000 + w * 50, 0));
+    f.file = build_hbp(cols, rows, dt, n, windows, frames);
+    const unsigned hlen = (unsigned)(f.file[6] | (f.file[7] << 8));
+    f.header.assign((const char *)f.file.data() + 8, hlen);
+    const size_t body_start = 8 + hlen + 4 + 24;
+    f.body.assign(f.file.begin() + (long)body_start, f.file.end());
+    return f;
+}
+
+int try_parse(const std::vector<uint8_t> &file) {
+    show_hbp_t hbp;
+    char err[64];
+    return show_hbp_parse(file.data(), file.size(), &hbp, err, sizeof(err));
+}
+
+std::vector<uint8_t> with_header(const HbpFixture &f,
+                                 const std::string &header) {
+    return rebuild_hbp(header, f.body, (uint32_t)f.windows,
+                       (uint32_t)f.body.size(), (uint32_t)f.body.size(),
+                       show_crc32(f.body.data(), f.body.size()));
+}
+
+void set32(std::vector<uint8_t> &v, size_t p, uint32_t x) {
+    for (int i = 0; i < 4; ++i) v[p + (size_t)i] = (uint8_t)(x >> (8 * i));
+}
+
+}  // namespace
+
+static int test_s5_header_rejects(void) {
+    const HbpFixture f = make_fixture(2, 2, 10, 3, 2);
+    char err[64];
+    show_hbp_t hbp;
+    ASSERT(show_hbp_parse(f.file.data(), f.file.size(), &hbp, err,
+                          sizeof(err)) == 0);
+    ASSERT(try_parse(with_header(f, f.header)) == 0);
+
+    /* Tolerated spacing around the colon (both skip loops once). */
+    ASSERT(try_parse(with_header(
+               f, repl(f.header, "\"version\":2", "\"version\" : 2"))) == 0);
+    /* Spaces inside the grid array are skipped too. */
+    ASSERT(try_parse(with_header(
+               f, repl(f.header, "\"grid\":[2,2]", "\"grid\":[2 ,2]"))) == 0);
+    ASSERT(try_parse(with_header(
+               f, repl(f.header, "\"grid\":[2,2]", "\"grid\":[2, 2]"))) == 0);
+
+    struct Mut { const char *from; const char *to; };
+    const Mut muts[] = {
+        {"\"version\":2", "\"version\":3"},
+        {"\"version\":2,", ""},
+        {"\"dt_ms\":10", "\"dt_ms\":0"},
+        {"\"dt_ms\":10", "\"dt_ms\":xy"},
+        {"\"n\":3", "\"n\":0"},
+        {"\"n\":3", "\"n\":256"},
+        {"\"n\":3", "\"n\":x"},
+        {"\"window_ms\":30", "\"window_ms\":x"},
+        {"\"window_count\":2", "\"window_count\":x"},
+        {"\"block_windows\":64", "\"block_windows\":x"},
+        {"\"window_ms\":30", "\"window_ms\":0"},
+        {"\"window_count\":2", "\"window_count\":0"},
+        {"\"frame_count\":8", "\"frame_count\":x"},
+        {"\"duration_ms\":60,", ""},
+        {"\"block_windows\":64", "\"block_windows\":0"},
+        {"\"window_count\":2", "\"window_count\":2147483648"},
+        {"\"frame_count\":8", "\"frame_count\":2147483648"},
+        {"\"codec\":\"none\"", "\"codec\":\"lz4!\""},
+        {"\"codec\":\"none\",", ""},
+        {"\"codec\":\"none\"", "\"codec\":none"},
+        {"\"codec\":\"none\"", "\"codec\":\"aaaaaaaaaaaaaaaaaaaa\""},
+        {"\"grid\":[2,2],", ""},
+        {"\"grid\":[2,2]", "\"grid\":x2,2]"},
+        {"\"grid\":[2,2]", "\"grid\":[x,2]"},
+        {"\"grid\":[2,2]", "\"grid\":[2;2]"},
+        {"\"grid\":[2,2]", "\"grid\":[2,x]"},
+        {"\"grid\":[2,2]", "\"grid\":[0,2]"},
+        {"\"grid\":[2,2]", "\"grid\":[2,0]"},
+        {"\"grid\":[2,2]", "\"grid\":[11,12]"},
+        {"\"version\":2", "\"version\"=2"},
+        {"\"n\":3", "\"n\":4"},
+        {"\"frame_count\":8", "\"frame_count\":9"},
+        {"\"dt_ms\":10", "\"dt_ms\":66"},
+    };
+    for (const Mut &m : muts) {
+        const std::string header = repl(f.header, m.from, m.to);
+        ASSERT(!header.empty());
+        ASSERT(try_parse(with_header(f, header)) == -1);
+    }
+
+    /* codec opening quote with no closing quote anywhere after it */
+    const std::string open_codec =
+        "{\"version\":2,\"grid\":[2,2],\"dt_ms\":10,\"n\":3,"
+        "\"window_ms\":30,\"window_count\":2,\"frame_count\":8,"
+        "\"duration_ms\":30,\"block_windows\":64,\"codec\":\"none";
+    ASSERT(try_parse(with_header(f, open_codec)) == -1);
+
+    /* window too short for the CAN budget (1 ms < ceil(5·130/600) = 2 ms) */
+    std::vector<mc_segment_t> short_frames;
+    for (int b = 0; b < 4; ++b)
+        short_frames.push_back(seg_um(500000 + b * 1000, 0));
+    ASSERT(try_parse(build_hbp(2, 2, 1, 1, 1, short_frames)) == -1);
+
+    /* capped / zero error buffer */
+    std::vector<uint8_t> not_hbp = {'X', 'B', 'P', '2', 2, 0, 0, 0};
+    show_hbp_t out;
+    ASSERT(show_hbp_parse(not_hbp.data(), not_hbp.size(), &out, err, 0) == -1);
+    ASSERT(show_hbp_parse(not_hbp.data(), not_hbp.size(), &out, err, 4) == -1);
+    ASSERT(show_hbp_parse(not_hbp.data(), not_hbp.size(), &out, 0, sizeof(err)) == -1);
+    return 0;
+}
+
+static int test_s5_table_rejects(void) {
+    const HbpFixture f = make_fixture(2, 2, 10, 3, 2);
+    const unsigned hlen = (unsigned)(f.file[6] | (f.file[7] << 8));
+    const size_t count_pos = 8 + hlen;
+    const size_t table_pos = count_pos + 4;
+    const size_t body_start = table_pos + 24;
+    const uint32_t body_size = (uint32_t)f.body.size();
+    const uint32_t crc = show_crc32(f.body.data(), f.body.size());
+
+    auto mutated = [&](uint32_t wc, uint32_t raw, uint32_t stored,
+                       uint32_t block_crc) {
+        return rebuild_hbp(f.header, f.body, wc, raw, stored, block_crc);
+    };
+
+    /* hlen == 0 / hlen > 2048 / header runs past the file */
+    {
+        std::vector<uint8_t> v = f.file; v[6] = 0; v[7] = 0;
+        ASSERT(try_parse(v) == -1);
+        v = f.file; v[6] = 0x01; v[7] = 0x08;
+        ASSERT(try_parse(v) == -1);
+        v = f.file; v[6] = 0xD0; v[7] = 0x07;  /* 2000 */
+        ASSERT(try_parse(v) == -1);
+    }
+
+    /* block_count == 0 and a table that runs past the file */
+    {
+        std::vector<uint8_t> v = f.file;
+        set32(v, count_pos, 0);
+        ASSERT(try_parse(v) == -1);
+        v = f.file;
+        set32(v, count_pos, 5);
+        ASSERT(try_parse(v) == -1);
+    }
+
+    /* block size rules */
+    ASSERT(try_parse(mutated(0, body_size, body_size, crc)) == -1);
+    ASSERT(try_parse(mutated(0x8000000u, body_size, body_size, crc)) == -1);
+    ASSERT(try_parse(mutated(2, body_size - 8, body_size - 8,
+                             show_crc32(f.body.data(), f.body.size() - 8))) == -1);
+    ASSERT(try_parse(mutated(2, body_size, body_size - 8, crc)) == -1);
+
+    /* order, offset equality, and an offset that passes the table but not
+     * the body (truncated file) */
+    {
+        std::vector<uint8_t> v = f.file;
+        set32(v, table_pos + 0, 1);           /* w0 != 0 */
+        ASSERT(try_parse(v) == -1);
+        v = f.file;
+        set32(v, table_pos + 20, (uint32_t)(body_start + 8));
+        ASSERT(try_parse(v) == -1);
+        v = f.file;
+        v.resize(body_start + 10);            /* offset ok, raw past size */
+        ASSERT(try_parse(v) == -1);
+    }
+
+    /* window count not covered by the block (wc=1 of 2) */
+    {
+        std::vector<uint8_t> v = rebuild_hbp(f.header, f.body, 1,
+                                             (uint32_t)f.balls * 8u,
+                                             (uint32_t)f.balls * 8u,
+                                             show_crc32(f.body.data(),
+                                                        (size_t)f.balls * 8u));
+        ASSERT(try_parse(v) == -1);
+    }
+    return 0;
+}
+
+static int test_s5_accessors(void) {
+    ASSERT(show_hbp_window_ms(0) == 0);
+    ASSERT(show_hbp_frame_count(0) == 0);
+    {
+        const HbpFixture g = make_fixture(2, 2, 10, 3, 2);
+        show_hbp_t v;
+        char e[8];
+        ASSERT(show_hbp_parse(g.file.data(), g.file.size(), &v, e,
+                              sizeof(e)) == 0);
+        ASSERT(show_hbp_window_ms(&v) == v.window_ms);
+        ASSERT(show_hbp_frame_count(&v) == v.frame_count);
+    }
+
+    const HbpFixture f = make_fixture(2, 2, 10, 3, 2);
+    show_hbp_t hbp;
+    char err[64];
+    ASSERT(show_hbp_parse(f.file.data(), f.file.size(), &hbp, err,
+                          sizeof(err)) == 0);
+
+    mc_segment_t seg;
+    ASSERT(show_hbp_segment(0, 0, 0, &seg) == -1);
+    ASSERT(show_hbp_segment(&hbp, 0, 0, 0) == -1);
+    ASSERT(show_hbp_segment(&hbp, -1, 0, &seg) == -1);
+    ASSERT(show_hbp_segment(&hbp, 0, -1, &seg) == -1);
+    ASSERT(show_hbp_segment(&hbp, hbp.window_count, 0, &seg) == -1);
+    ASSERT(show_hbp_segment(&hbp, 0, hbp.balls, &seg) == -1);
+
+    /* idx+1 past the body */
+    show_hbp_t tight = hbp;
+    tight.frame_bytes = 8;
+    ASSERT(show_hbp_segment(&tight, 1, hbp.balls - 1, &seg) == -1);
+
+    int32_t lo = 0, hi = 0;
+    ASSERT(show_hbp_position_range(0, &lo, &hi) == -1);
+    ASSERT(show_hbp_position_range(&hbp, 0, &hi) == -1);
+    ASSERT(show_hbp_position_range(&hbp, &lo, 0) == -1);
+    show_hbp_t empty = hbp;
+    empty.balls = 0;
+    ASSERT(show_hbp_position_range(&empty, &lo, &hi) == -1);
+    empty = hbp;
+    empty.window_count = 0;
+    ASSERT(show_hbp_position_range(&empty, &lo, &hi) == -1);
+    ASSERT(show_hbp_position_range(&tight, &lo, &hi) == -1);
+
+    ASSERT(show_hbp_fits_span(0, 0, 1000) == -1);
+    ASSERT(show_hbp_fits_span(&hbp, -1, 1000) == -1);
+    ASSERT(show_hbp_fits_span(&hbp, 0, 0) == -1);
+    ASSERT(show_hbp_fits_span(&empty, 0, 1000) == -1);
+    ASSERT(show_hbp_fits_span(&hbp, 0, 2000000) == 1);
+    ASSERT(show_hbp_fits_span(&hbp, 1900000, 1000) == 0);
+
+    ASSERT(show_hbp_loopable(0, 0, 0) == 0);
+    ASSERT(show_hbp_loopable(&empty, 0, 0) == 0);
+    empty = hbp;
+    empty.window_count = 0;
+    ASSERT(show_hbp_loopable(&empty, 0, 0) == 0);
+    empty = hbp;
+    empty.balls = 0;
+    ASSERT(show_hbp_loopable(&empty, 0, 0) == 0);
+    ASSERT(show_hbp_loopable(&tight, -1, -1) == 0);   /* last segment fail */
+    show_hbp_t narrow = hbp;
+    narrow.frame_bytes = 0;
+    ASSERT(show_hbp_loopable(&narrow, 0, 0) == 0);    /* first segment fail */
+    ASSERT(show_hbp_loopable(&hbp, 0, 0) == 0);       /* dp out of tolerance */
+
+    /* dp == 0 but the end velocity differs: speed tolerance is the decider. */
+    std::vector<mc_segment_t> loop_frames;
+    loop_frames.push_back(seg_um(1000000, 0));
+    loop_frames.push_back(seg_um(999100, 30000));
+    show_hbp_t loop_hbp;
+    std::vector<uint8_t> loop_file = build_hbp(1, 1, 10, 3, 2, loop_frames);
+    ASSERT(show_hbp_parse(loop_file.data(), loop_file.size(), &loop_hbp, err,
+                          sizeof(err)) == 0);
+    ASSERT(show_hbp_loopable(&loop_hbp, 1000, 0) == 0);       /* dv out */
+    ASSERT(show_hbp_loopable(&loop_hbp, 1000, 100000) == 1);  /* within */
+
+    /* dp negative beyond tolerance */
+    std::vector<mc_segment_t> down_frames;
+    down_frames.push_back(seg_um(1000000, 0));
+    down_frames.push_back(seg_um(999000, 0));
+    show_hbp_t down_hbp;
+    std::vector<uint8_t> down_file = build_hbp(1, 1, 10, 3, 2, down_frames);
+    ASSERT(show_hbp_parse(down_file.data(), down_file.size(), &down_hbp, err,
+                          sizeof(err)) == 0);
+    ASSERT(show_hbp_loopable(&down_hbp, 0, 0) == 0);
+
+    /* dv negative beyond tolerance */
+    std::vector<mc_segment_t> back_frames;
+    back_frames.push_back(seg_um(1000000, 0));
+    back_frames.push_back(seg_um(1000900, -30000));
+    show_hbp_t back_hbp;
+    std::vector<uint8_t> back_file = build_hbp(1, 1, 10, 3, 2, back_frames);
+    ASSERT(show_hbp_parse(back_file.data(), back_file.size(), &back_hbp, err,
+                          sizeof(err)) == 0);
+    ASSERT(show_hbp_loopable(&back_hbp, 1000, 0) == 0);
+
+    show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
+    ASSERT(show_plan_window(0, 0, 0, 0, plan, SHOW_MAX_WINDOW_FRAMES) == -1);
+    ASSERT(show_plan_window(&hbp, 0, 0, 0, 0, SHOW_MAX_WINDOW_FRAMES) == -1);
+    ASSERT(show_plan_window(&hbp, -1, 0, 0, plan, SHOW_MAX_WINDOW_FRAMES) == -1);
+    ASSERT(show_plan_window(&hbp, hbp.window_count, 0, 0, plan,
+                            SHOW_MAX_WINDOW_FRAMES) == -1);
+    ASSERT(show_plan_window(&hbp, 0, 0, 0, plan, 1) == -1);
+    ASSERT(show_plan_window(&tight, 0, 0, 0, plan, SHOW_MAX_WINDOW_FRAMES) == -1);
+    return 0;
+}
+
+static int reg_s5_header = add_test("S5 header rejects", test_s5_header_rejects);
+static int reg_s5_table = add_test("S5 table rejects", test_s5_table_rejects);
+static int reg_s5_access = add_test("S5 accessors", test_s5_accessors);
