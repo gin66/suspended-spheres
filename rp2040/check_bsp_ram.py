@@ -15,7 +15,11 @@ import shutil
 import subprocess
 
 ELF = "$BUILD_DIR/${PROGNAME}.elf"
-REQUIRED = ["tmc_wire::read_reply", "tmc_wire::send"]
+# The wire engine calls these through bsp::Ops function pointers, so the
+# callee is what the per-bit loop actually executes; it must be in RAM too.
+REQUIRED = ["tmc_wire::read_reply", "tmc_wire::send",
+            "rp_wait16", "rp_drive", "rp_read", "rp_now16",
+            "rp_irq_save", "rp_irq_restore", "rp_diag"]
 INLINE_OK = ["wait_start", "sample_at", "wait_until_cycles16", "cycles_now16"]
 
 

@@ -939,7 +939,8 @@ uint32_t s_monitor_until_ms = 0;
 uint32_t s_monitor_next_ms = 0;
 uint32_t s_monitor_interval_ms = 100;
 
-void printMonitorLine(uint8_t index, uint32_t now_ms) {
+void printMonitorLine(uint8_t index, uint32_t now_ms, uint32_t read_fail_delta,
+                      uint32_t read_attempt_delta) {
     const DriverStatus& s = s_status[index];
     Serial.print("mon tmc");
     Serial.print(index);
@@ -947,6 +948,10 @@ void printMonitorLine(uint8_t index, uint32_t now_ms) {
     Serial.print(driverAddress(index));
     Serial.print(" t=");
     Serial.print(now_ms);
+    Serial.print(" fail=");
+    Serial.print(read_fail_delta);
+    Serial.print("/");
+    Serial.print(read_attempt_delta);
     Serial.print(" sg=");
     Serial.print(s.sg_result);
     Serial.print("/");
@@ -1018,8 +1023,16 @@ void poll(uint32_t now_ms) {
         Serial.println("monitor: done");
     } else if ((int32_t)(now_ms - s_monitor_next_ms) >= 0) {
         s_monitor_next_ms = now_ms + s_monitor_interval_ms;
+        // Report this refresh's read failures: refresh() keeps the last good
+        // value on a failed read, so without the delta a monitor on a failing
+        // wire still looks healthy.
+        const UartStats& stats = uartStats(s_monitor_index);
+        const uint32_t failures_before = stats.read_failures;
+        const uint32_t attempts_before = stats.read_attempts;
         refresh(s_monitor_index);
-        printMonitorLine(s_monitor_index, now_ms);
+        printMonitorLine(s_monitor_index, now_ms,
+                         stats.read_failures - failures_before,
+                         stats.read_attempts - attempts_before);
     }
 }
 

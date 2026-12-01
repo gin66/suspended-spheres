@@ -12,11 +12,15 @@
 
 namespace {
 
-uint16_t rp_now16(void*) {
+// The wire engine calls these from its RAM bit-bang loop through bsp::Ops
+// function pointers. The callee must also be in RAM: if it stays in XIP flash,
+// core1 (can2040) and core0 flash fetches stall the per-bit wait and the reply
+// is sampled off-centre. BSP_RAM keeps the inlined spin loop in SRAM.
+uint16_t BSP_RAM(rp_now16)(void*) {
     return cycles_now16();
 }
 
-bool rp_wait16(void*, uint16_t target) {
+bool BSP_RAM(rp_wait16)(void*, uint16_t target) {
     if ((int16_t)(cycles_now16() - target) < 0) {
         wait_until_cycles16(target);
         return true;
@@ -24,32 +28,32 @@ bool rp_wait16(void*, uint16_t target) {
     return false;
 }
 
-void rp_drive(void*, uint8_t pin, bool out, bool level) {
+void BSP_RAM(rp_drive)(void*, uint8_t pin, bool out, bool level) {
     gpio_put(pin, level ? 1 : 0);
     gpio_set_dir(pin, out ? GPIO_OUT : GPIO_IN);
 }
 
-bool rp_read(void*, uint8_t pin) {
+bool BSP_RAM(rp_read)(void*, uint8_t pin) {
     return gpio_get(pin) != 0;
 }
 
-uint32_t rp_irq_save(void*) {
+uint32_t BSP_RAM(rp_irq_save)(void*) {
     return save_and_disable_interrupts();
 }
 
-void rp_irq_restore(void*, uint32_t state) {
+void BSP_RAM(rp_irq_restore)(void*, uint32_t state) {
     restore_interrupts(state);
 }
 
 int8_t s_diag_watch = -1;
 bool s_diag_trip = false;
 
-void rp_diag_watch(void*, int8_t axis) {
+void BSP_RAM(rp_diag_watch)(void*, int8_t axis) {
     s_diag_watch = axis;
     if (axis >= 0) s_diag_trip = false;
 }
 
-bool rp_diag(void*, uint8_t) {
+bool BSP_RAM(rp_diag)(void*, uint8_t) {
     if (s_diag_watch < 0 || s_diag_watch >= (int8_t)board::kDriveCount) {
         return false;
     }
@@ -63,7 +67,7 @@ bool rp_diag(void*, uint8_t) {
     return true;
 }
 
-bool rp_diag_trip_taken(void*) {
+bool BSP_RAM(rp_diag_trip_taken)(void*) {
     const bool tripped = s_diag_trip;
     s_diag_trip = false;
     return tripped;
@@ -98,10 +102,10 @@ void rp_gpio_irq_enable_rise(void*, uint8_t pin, bool enable) {
     gpio_set_irq_enabled(pin, GPIO_IRQ_EDGE_RISE, enable);
 }
 uint32_t rp_clock_hz(void*) { return clock_get_hz(clk_sys); }
-uint16_t rp_us_now16(void*) { return us_raw16(); }
+uint16_t BSP_RAM(rp_us_now16)(void*) { return us_raw16(); }
 uint32_t rp_us_now32(void*) { return time_us_32(); }
 uint32_t rp_now_ms(void*) { return millis(); }
-uint8_t rp_diag_pin(void*, uint8_t axis) {
+uint8_t BSP_RAM(rp_diag_pin)(void*, uint8_t axis) {
     return axis < board::kDriveCount ? board::kDrives[axis].diag : 0xFF;
 }
 uint8_t rp_uart_address(void*, uint8_t axis) {
