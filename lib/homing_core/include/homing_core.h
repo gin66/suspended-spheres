@@ -124,15 +124,19 @@ struct SgthrsDecision {
 };
 
 // One decision per roll. Hold while the free mean is unusable or the candidate
-// moves the SGTHRS byte by 4 or less.
-SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg);
+// moves the SGTHRS byte by 4 or less. `floor` is the calibrated bootstrap
+// SGTHRS: the adaptive value may stand above it but never drops below it, so a
+// rig whose stop sits above 0.5*free_mean still trips. 0 disables the floor
+// (the pure formula, as recorded in the repeatability fixtures).
+SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg,
+                               uint8_t floor = 0);
 
 // Apply one roll's decision through the BSP. On Write, issue one verified
 // stall-guard write and store the candidate in *written. The DIAG latch is
 // left intact: the BSP has no pin level, so a discarded stop edge (held high)
 // would never be seen again. Returns true only when a threshold was written.
 bool write_sgthrs(const fly_bsp::Ops& ops, uint8_t axis, uint16_t delayed_sg,
-                  uint8_t* written);
+                  uint8_t* written, uint8_t floor = 0);
 
 // Adaptive SGTHRS write backoff. A failed verification is usually an IFCNT
 // read failure (the write has no reply and may have landed), so retrying on

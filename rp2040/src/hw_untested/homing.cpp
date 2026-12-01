@@ -55,6 +55,10 @@ bool s_detected = false;
 homing_core::SgRing s_ring;
 homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
+// Calibrated bootstrap SGTHRS captured at home start. The adaptive rule may
+// raise the threshold above it but never below it (a rig whose stop sits above
+// 0.5*free_mean would otherwise never assert).
+uint8_t s_bootstrap_sgthrs = 90;
 bool s_sg_hold = false;  // bench: do not adapt SGTHRS during the search
 constexpr uint8_t kDrvStatusReg = 0x6F;
 
@@ -298,6 +302,7 @@ void beginAxis(uint8_t axis) {
     pc.settle_steps += homing_core::settle_blank_steps(s_config.speed_hz);
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
+    s_bootstrap_sgthrs = s_config.sgthrs;
     pc.sgthrs = s_config.sgthrs;
 
     // The pure sequencer decides; apply its effects through the BSP.
@@ -367,7 +372,8 @@ void serviceSearchSg(uint32_t now_ms) {
     uint16_t delayed = 0;
     if (!homing_core::sg_ring_delayed(s_ring, &delayed)) return;
     if (!homing_core::sg_write_allowed(s_sg_write_gate, now_ms)) return;
-    if (!homing_core::write_sgthrs(bsp, s_axis, delayed, &s_written_sgthrs)) {
+    if (!homing_core::write_sgthrs(bsp, s_axis, delayed, &s_written_sgthrs,
+                                   s_bootstrap_sgthrs)) {
         // Verification failed. Writes have no reply and SGTHRS is write-only;
         // this is usually an IFCNT read failure, so do not retry every roll.
         homing_core::sg_write_record(&s_sg_write_gate, false, now_ms);
@@ -486,12 +492,14 @@ void poll(uint32_t now_ms) {
 
     if (s_phase.phase == homing_core::Phase::Search) {
         // Roll the ring and run the SGTHRS decision, THEN sample the latch.
-        // The write no longer clears DIAG: this take must still see an edge
-        // that latched before or during the ~6 ms verified write, or a
-        // level-held stop would be lost (there is no pin level).
+        // Read the latch WITHOUT clearing: DIAG is a held level, not a stream
+        // of edges. The latch is cleared once at the start of the search (see
+        // start()), so a single assertion that arrives during the accel blank
+        // or the SGTHRS write must stay visible until the window opens and
+        // evaluate accepts. Taking (clearing) it every poll drops it.
         serviceSearchSg(now_ms);
 
-        diag_latched = bsp.diag_take(bsp.ctx, s_axis);
+        diag_latched = bsp.diag_pending(bsp.ctx, s_axis);
 
         bool sg_sampled = false;
         if (homing_core::sg_sample_due(now_ms, s_last_sg_ms)) {
