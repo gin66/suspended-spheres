@@ -92,7 +92,14 @@ void op_stepper_abort(void*, uint8_t axis) {
 }
 
 void op_stepper_set_position(void*, uint8_t axis, int32_t position) {
-    stepper_axes::forceStopAndSetPosition(axis, position);
+    // Replace the commanded position without moving. Do NOT use
+    // forceStopAndNewPosition here: it suspends commands (ignore_commands),
+    // so the following backoff move would be silently dropped and the axis
+    // would never retract. setCurrentPosition only re-bases the counter.
+    FastAccelStepper* stepper = stepper_axes::axis(axis);
+    if (stepper != nullptr) {
+        stepper->setCurrentPosition(position);
+    }
 }
 
 bool op_stepper_stopped(void*, uint8_t axis) {
