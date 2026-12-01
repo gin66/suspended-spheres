@@ -92,6 +92,8 @@ constexpr uint8_t kDefaultSendDelay = 2;
 // does not mask the start edge. Released too late, the drive runs into the
 // start bit. The bench can sweep this with `idle`.
 uint32_t s_idle_bits = 4;
+// Current SLAVECONF SENDDELAY value; the reply window is derived from it.
+uint8_t s_send_delay = kDefaultSendDelay;
 
 // Datasheet failure recovery: the line must be idle high for at least 12 bit
 // times before the first start bit after a glitch or long idle. A 1 us prelude
@@ -171,7 +173,8 @@ void pin_init() {
 void BSP_RAM(bb_tx_read)(const uint8_t* data, size_t len) {
     const uint16_t t0_us = bo().us_now16(bo().ctx);
     const tmc_wire::Config cfg = {s_bit_cycles, (uint8_t)s_idle_bits,
-                                  (uint8_t)kPreIdleBits, &s_diag_latch};
+                                  (uint8_t)kPreIdleBits, &s_diag_latch,
+                                  s_send_delay};
     s_reply_ok = tmc_wire::read_reply(data, len, cfg, s_reply);
     s_capture_elapsed_us = (uint16_t)(bo().us_now16(bo().ctx) - t0_us);
     s_mask_us = s_capture_elapsed_us;
@@ -855,8 +858,17 @@ bool setSendDelay(uint8_t index, uint8_t delay) {
     if (!ready(index) || delay > 15) {
         return false;
     }
+    // The verified write reads IFCNT back, and that reply obeys the new
+    // SENDDELAY. Take the value first so the reply window covers it; restore
+    // it if the write does not verify.
+    const uint8_t prev = s_send_delay;
+    s_send_delay = delay;
     const uint32_t value = (uint32_t)delay << 8;
-    return writeDriverReg(index, kSlaveconf, value);
+    if (!writeDriverReg(index, kSlaveconf, value)) {
+        s_send_delay = prev;
+        return false;
+    }
+    return true;
 }
 
 bool writeRaw(uint8_t index, uint8_t reg, uint32_t value) {

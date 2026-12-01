@@ -24,6 +24,10 @@ struct Config {
     uint8_t pre_idle_bits = 12;
     // Caller-owned DIAG latch, polled once per bit; nullptr does not poll.
     diag_latch::State* diag = nullptr;
+    // SLAVECONF SENDDELAY register value (0..15). The TMC2209 datasheet maps
+    // it to a reply delay of (sd|1)*8 bit times, so the byte-0 start window is
+    // derived from it rather than guessed.
+    uint8_t send_delay = 2;
 };
 
 // Start/data/stop bits for `len` bytes, no trailing idle.
