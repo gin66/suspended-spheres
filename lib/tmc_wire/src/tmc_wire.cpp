@@ -10,35 +10,22 @@ bool BSP_RAM(sample_at)(void*, uint16_t deadline) {
     return o.gpio_read(o.ctx, o.tmc_uart_pin);
 }
 
-// Find the reply start bit: the first 0 on the line. The line is high at a
-// byte boundary (the previous stop bit or the TMC takeover), so the first low
-// is the start. This must not require a high->low transition observed inside
-// this call: a start that is already low when the poll begins (the caller
-// released slightly early, or processing ran long) is a valid start, and the
-// old prev/level test missed it and locked onto a much later edge.
-//
-// `max_steps` bounds the wait to the actual gap before the start (a few bit
-// times after release / after the previous stop), never a whole frame. The
-// old 64-bit window per byte could skip to an unrelated edge.
-//
-// For the first byte the line may still be pulled low before the TMC takes
-// the line high (IDLE disabled, board pull-down); `require_high` then waits
-// for that takeover first so the pull-down low is not mistaken for a start.
-bool BSP_RAM(wait_start)(uint16_t bit_cycles, uint16_t max_steps,
-                         bool require_high, uint16_t* start) {
+// Poll for a falling start edge one quarter bit at a time. Covers a 64-bit
+// gap. The returned cycle is the poll where the line was first low.
+bool BSP_RAM(wait_start)(uint16_t bit_cycles, uint16_t* start) {
     const bsp::Ops& o = bsp::ops();
     const uint16_t step = (uint16_t)(bit_cycles >> 2);
     uint16_t t = o.cycles_now16(o.ctx);
-    bool seen_high = !require_high;
-    for (uint32_t i = 0; i < max_steps; ++i) {
+    bool prev = o.gpio_read(o.ctx, o.tmc_uart_pin);
+    for (uint32_t i = 0; i < 64u * 4u; ++i) {
         t += step;
         o.wait_until16(o.ctx, t);
-        if (o.gpio_read(o.ctx, o.tmc_uart_pin)) {
-            seen_high = true;
-        } else if (seen_high) {
+        const bool level = o.gpio_read(o.ctx, o.tmc_uart_pin);
+        if (prev && !level) {
             *start = t;
             return true;
         }
+        prev = level;
     }
     return false;
 }
@@ -142,16 +129,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     bool ok = true;
     for (uint8_t n = 0; n < tmc_uart_bits::kReplyBytes; ++n) {
         uint16_t start = 0;
-        // First byte: the reply arrives within the SENDDELAY gap after the
-        // request, and the line may still be pulled low before the TMC
-        // takeover. Later bytes are contiguous: the next start is about one
-        // bit after the previous stop sample (the reply baud is within a few
-        // percent of the request), so a two-bit window finds it and cannot
-        // skip to a distant edge.
-        const uint16_t max_steps = (n == 0)
-            ? (uint16_t)((cfg.idle_bits + 8u) * 4u)
-            : (uint16_t)(2u * 4u);
-        if (!wait_start(cfg.bit_cycles, max_steps, n == 0, &start)) {
+        if (!wait_start(cfg.bit_cycles, &start)) {
             ok = false;
             break;
         }
