@@ -221,6 +221,11 @@ bool BSP_RAM(readTransact)(uint8_t address, uint8_t reg,
             stats.reads++;
             return true;
         }
+        if (s_reply_ok) {
+            stats.read_badframe++;
+        } else {
+            stats.read_noreply++;
+        }
     }
     stats.read_failures++;
     return false;
@@ -638,6 +643,10 @@ void printStats(uint8_t index) {
     Serial.print(s.read_attempts);
     Serial.print(" rd_fail=");
     Serial.print(s.read_failures);
+    Serial.print(" rd_noreply=");
+    Serial.print(s.read_noreply);
+    Serial.print(" rd_badframe=");
+    Serial.print(s.read_badframe);
     Serial.print(" wr=");
     Serial.print(s.writes);
     Serial.print(" wr_ok=");

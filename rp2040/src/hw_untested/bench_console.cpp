@@ -12,6 +12,13 @@
 #include "stepper_axes.h"
 #include "tmc2209.h"
 
+#ifndef SS_FW_VERSION
+#define SS_FW_VERSION "0.0.0"
+#endif
+#ifndef SS_BUILD_ID
+#define SS_BUILD_ID 0
+#endif
+
 namespace bench_console {
 namespace {
 
@@ -74,6 +81,7 @@ void print_help() {
     Serial.println("  enable <axis> <0|1>");
     Serial.println("  diag [clear]");
     Serial.println("  sweep [axis]                bus timing sweep (SENDDELAY x hold)");
+    Serial.println("  version                     firmware tag and build id");
     print_axes();
 }
 
@@ -468,6 +476,19 @@ void command_sweep(const char* args) {
 }
 
 void execute(char* line) {
+    if (strcmp(line, "version") == 0) {
+        Serial.print("version ");
+        Serial.print(SS_FW_VERSION);
+        Serial.print(" build ");
+        Serial.print((uint32_t)SS_BUILD_ID);
+        Serial.print(" dirty ");
+#ifdef SS_FW_DIRTY
+        Serial.println((int)SS_FW_DIRTY);
+#else
+        Serial.println(0);
+#endif
+        return;
+    }
     if (strncmp(line, "sweep", 5) == 0 && (line[5] == 0 || line[5] == ' ')) {
         command_sweep(line + 5);
         return;

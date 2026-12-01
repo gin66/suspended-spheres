@@ -51,6 +51,8 @@ struct UartStats {
     uint32_t read_attempts;    // read frames sent, including retries
     uint32_t reads;            // read transactions decoded successfully
     uint32_t read_failures;    // transactions that failed after all retries
+    uint32_t read_noreply;     // failed attempts with no reply captured (start/stop)
+    uint32_t read_badframe;    // failed attempts with a reply that decoded wrong
     uint32_t writes;           // write frames sent, including retries
     uint32_t write_verified;   // writes confirmed by an IFCNT increment
     uint32_t write_failures;   // verified writes that failed after all retries
