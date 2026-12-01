@@ -55,6 +55,7 @@ bool s_detected = false;
 homing_core::SgRing s_ring;
 homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
+bool s_sg_hold = false;  // bench: do not adapt SGTHRS during the search
 constexpr uint8_t kDrvStatusReg = 0x6F;
 
 /* Position-stamped SG_RESULT trace of the last search. One sample per
@@ -356,6 +357,7 @@ void startNext() {
 
 // Search-phase SG ring + one SGTHRS write decision, applied over the BSP.
 void serviceSearchSg(uint32_t now_ms) {
+    if (s_sg_hold) return;
     const fly_bsp::Ops& bsp = fly_hw_bsp();
 
     // Roll first, decide once per roll, then take this poll's sample. A sample
@@ -384,6 +386,9 @@ void serviceSearchSg(uint32_t now_ms) {
 }
 
 }  // namespace
+
+void setSGHold(bool on) { s_sg_hold = on; }
+bool sgHold() { return s_sg_hold; }
 
 const Config& defaults() {
     return s_defaults;

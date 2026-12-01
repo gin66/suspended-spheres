@@ -25,6 +25,12 @@
 
 namespace homing {
 
+// Bench: freeze the search SGTHRS (skip the adaptive rewrite) so a calibrated
+// threshold can be tested. Not a production path.
+void setSGHold(bool on);
+bool sgHold();
+
+
 enum class State : uint8_t {
     Idle,
     Search,

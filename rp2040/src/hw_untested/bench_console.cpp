@@ -82,6 +82,7 @@ void print_help() {
     Serial.println("  diag [clear]");
     Serial.println("  sweep [axis]                bus timing sweep (SENDDELAY x hold)");
     Serial.println("  version                     firmware tag and build id");
+    Serial.println("  sghold [0|1]                freeze the homing SGTHRS (bench)");
     print_axes();
 }
 
@@ -476,6 +477,15 @@ void command_sweep(const char* args) {
 }
 
 void execute(char* line) {
+    if (strncmp(line, "sghold", 6) == 0 && (line[6] == 0 || line[6] == ' ')) {
+        const char* p = line + 6;
+        while (*p == ' ') ++p;
+        const bool on = !(*p == '0');
+        homing::setSGHold(on);
+        Serial.print("sghold=");
+        Serial.println(homing::sgHold() ? 1 : 0);
+        return;
+    }
     if (strcmp(line, "version") == 0) {
         Serial.print("version ");
         Serial.print(SS_FW_VERSION);
