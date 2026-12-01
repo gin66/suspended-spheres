@@ -56,6 +56,12 @@ homing_core::SgRing s_ring;
 homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
 bool s_sg_hold = false;  // bench: do not adapt SGTHRS during the search
+// Detection-window gate for the DIAG latch: the latch is cleared once when the
+// valid window opens (accel blank + settle distance passed), so a ramp spike or
+// an early sg=0 glitch cannot latch and then accept at the settle gate.
+uint32_t s_win_blank_ms = 0;
+int32_t s_win_settle_steps = 0;
+bool s_window_cleared = false;
 constexpr uint8_t kDrvStatusReg = 0x6F;
 
 /* Position-stamped SG_RESULT trace of the last search. One sample per
@@ -147,6 +153,7 @@ void resetRing() {
     s_detected = false;
     s_detect_ms = 0;
     s_detect_travel = 0;
+    s_window_cleared = false;
 }
 
 void applyResult(const homing_core::PhaseResult& r);  // defined below
@@ -304,6 +311,12 @@ void beginAxis(uint8_t axis) {
         s_config.settle_steps, stepsPerMmQ16(axis));
     // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
     pc.settle_steps += homing_core::settle_blank_steps(s_config.speed_hz);
+    s_win_settle_steps = pc.settle_steps;
+    s_win_blank_ms =
+        (s_config.accel_hz2 != 0)
+            ? (uint32_t)((uint64_t)s_config.speed_hz * 1000u /
+                         s_config.accel_hz2) + 20u
+            : 20u;
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
     pc.sgthrs = s_config.sgthrs;
@@ -493,12 +506,28 @@ void poll(uint32_t now_ms) {
     bool diag_for_step = false;
 
     if (s_phase.phase == homing_core::Phase::Search) {
+        // Clear the DIAG latch ONCE when the detection window opens (accel
+        // blank elapsed and settle distance travelled). Any edge latched
+        // before that -- the ramp spike or an early sg=0 glitch -- is discarded
+        // and cannot carry into an accept at the settle gate. After this point
+        // the latch is read without clearing, so one edge in the window is
+        // enough (a held assertion that arrived during the blank is not lost
+        // because the blank simply ignores it, not consumes it).
+        {
+            const uint32_t el = (now_ms >= s_phase.start_ms)
+                                    ? (uint32_t)(now_ms - s_phase.start_ms)
+                                    : 0;
+            const int32_t tv = homing_core::travelAt(el, s_config.speed_hz,
+                                                     s_config.accel_hz2,
+                                                     s_phase.search_cap);
+            if (!s_window_cleared && el >= s_win_blank_ms &&
+                tv >= s_win_settle_steps) {
+                bsp.diag_clear(bsp.ctx, s_axis);
+                s_window_cleared = true;
+            }
+        }
+
         // Roll the ring and run the SGTHRS decision, THEN sample the latch.
-        // Read the latch WITHOUT clearing: DIAG is a held level, not a stream
-        // of edges. The latch is cleared once at the start of the search (see
-        // start()), so a single assertion that arrives during the accel blank
-        // or the SGTHRS write must stay visible until the window opens and
-        // evaluate accepts. Taking (clearing) it every poll drops it.
         serviceSearchSg(now_ms);
 
         diag_latched = bsp.diag_pending(bsp.ctx, s_axis);
