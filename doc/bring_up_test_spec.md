@@ -490,6 +490,15 @@ tagged.
 - [ ] Record the tagged commit, `SS_BUILD_ID`, and the raw console capture in
       the session log; expected result matches the 2026-11-20 DIAG validation.
 
+> **Attempt 2026-12-01, tag `v0.1.24` (build 1796140232), board 0
+> `uuid=003a1f5406af`.** Flashed over Katapult-CAN, node came up and reports
+> `0.1.24`. `diag` after boot read `0000` (no stale latch) — the first box
+> passes. The motion boxes are **blocked by the driver side**: TMC bring-up
+> ends at `ready=0x0/0xf`, `scan` gets no reply on addresses 0..3, `line`
+> reports `idle=low`, and `bbprobe 0` reports no reply. The RP2040 SIO TX pad
+> is fine (`selftest: tx pad readback ok`). This points at the motor supply
+> (VM)/PDN_UART side, not the DIAG refactor; re-run with the driver supply on.
+
 ---
 
 ## Gate 2 — two nodes on CAN, discovery only
