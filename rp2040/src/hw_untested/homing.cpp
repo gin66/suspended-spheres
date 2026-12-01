@@ -55,10 +55,6 @@ bool s_detected = false;
 homing_core::SgRing s_ring;
 homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
-// Calibrated bootstrap SGTHRS captured at home start. The adaptive rule may
-// raise the threshold above it but never below it (a rig whose stop sits above
-// 0.5*free_mean would otherwise never assert).
-uint8_t s_bootstrap_sgthrs = 90;
 bool s_sg_hold = false;  // bench: do not adapt SGTHRS during the search
 constexpr uint8_t kDrvStatusReg = 0x6F;
 
@@ -172,7 +168,10 @@ void applyResult(const homing_core::PhaseResult& r) {
     const uint8_t axis = s_axis;
     const uint32_t now_ms = bsp.now_ms(bsp.ctx);
 
-    if (!kDiagSkipStop && r.fx.stepper_stop && validAxis(axis)) {
+    // An accept ends the search with a hard force-stop (the abort below), not
+    // a decelerating stopMove: decelerating would carry the axis on into the
+    // stop.
+    if (!kDiagSkipStop && r.fx.stepper_stop && !r.accepted && validAxis(axis)) {
         bsp.stepper_stop(bsp.ctx, axis);
     }
     // Accept consumes the accepted edge so the runtime guard does not see it.
@@ -307,7 +306,6 @@ void beginAxis(uint8_t axis) {
     pc.settle_steps += homing_core::settle_blank_steps(s_config.speed_hz);
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
-    s_bootstrap_sgthrs = s_config.sgthrs;
     pc.sgthrs = s_config.sgthrs;
 
     // The pure sequencer decides; apply its effects through the BSP.
@@ -377,8 +375,7 @@ void serviceSearchSg(uint32_t now_ms) {
     uint16_t delayed = 0;
     if (!homing_core::sg_ring_delayed(s_ring, &delayed)) return;
     if (!homing_core::sg_write_allowed(s_sg_write_gate, now_ms)) return;
-    if (!homing_core::write_sgthrs(bsp, s_axis, delayed, &s_written_sgthrs,
-                                   s_bootstrap_sgthrs)) {
+    if (!homing_core::write_sgthrs(bsp, s_axis, delayed, &s_written_sgthrs)) {
         // Verification failed. Writes have no reply and SGTHRS is write-only;
         // this is usually an IFCNT read failure, so do not retry every roll.
         homing_core::sg_write_record(&s_sg_write_gate, false, now_ms);
