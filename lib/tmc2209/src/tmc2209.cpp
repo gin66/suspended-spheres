@@ -1422,6 +1422,10 @@ void timeUart(uint8_t index, uint16_t n) {
             sg_ok++;
         }
     }
+    const uint32_t sg_ns = st.read_nostart - ns0;
+    const uint32_t sg_sl = st.read_stoplow - sl0;
+    const uint32_t sg_dg = st.read_diag - dg0;
+    const uint32_t sg_bf = st.read_badframe - bf0;
     uint32_t rf_min = 0xFFFFFFFFu;
     uint32_t rf_max = 0;
     uint32_t rf_sum = 0;
@@ -1463,13 +1467,13 @@ void timeUart(uint8_t index, uint16_t n) {
     Serial.print("/");
     Serial.print(n);
     Serial.print(" nostart=");
-    Serial.print(st.read_nostart - ns0);
+    Serial.print(sg_ns);
     Serial.print(" stoplow=");
-    Serial.print(st.read_stoplow - sl0);
+    Serial.print(sg_sl);
     Serial.print(" diag=");
-    Serial.print(st.read_diag - dg0);
+    Serial.print(sg_dg);
     Serial.print(" badframe=");
-    Serial.print(st.read_badframe - bf0);
+    Serial.print(sg_bf);
     Serial.print(" lastfailbyte=");
     Serial.print(tmc_wire::fail_byte());
     Serial.print(" mask_us min=");
