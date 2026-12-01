@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <FastAccelStepper.h>
 
+#include "bsp.h"
 #include "katapult_enter.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
@@ -159,4 +160,9 @@ const fly_bsp::Ops& fly_hw_bsp() {
         return o;
     }();
     return ops;
+}
+
+bool fly_hw_diag_level(uint8_t axis) {
+    const bsp::Ops& o = bsp::ops();
+    return o.gpio_read(o.ctx, o.diag_pin(o.ctx, axis));
 }

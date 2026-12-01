@@ -406,9 +406,23 @@ void command_diag(bool clear) {
         Serial.println("diag events cleared");
         return;
     }
+    // sticky = software latch set by takeDiag; lvl = live pin level now;
+    // irq = IO_BANK0 edge bits still latched (read-only, not acked). Reading
+    // all three without taking the latch keeps a running home's edge intact.
+    const bsp::Ops& o = bsp::ops();
     Serial.print("diag=");
     for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
         Serial.print(tmc2209::diagSticky(i) ? 1 : 0);
+    }
+    Serial.print(" lvl=");
+    for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+        const uint8_t pin = o.diag_pin(o.ctx, i);
+        Serial.print(o.gpio_read(o.ctx, pin) ? 1 : 0);
+    }
+    Serial.print(" irq=");
+    for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+        const uint8_t pin = o.diag_pin(o.ctx, i);
+        Serial.print(o.gpio_irq_events(o.ctx, pin) != 0 ? 1 : 0);
     }
     Serial.println();
 }

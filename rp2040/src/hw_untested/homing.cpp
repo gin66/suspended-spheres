@@ -555,6 +555,8 @@ void poll(uint32_t now_ms) {
             }
             Serial.print(" thr=");
             Serial.print((uint16_t)(2u * s_config.sgthrs));
+            Serial.print(" lvl=");
+            Serial.print(fly_hw_diag_level(s_axis) ? 1 : 0);
             Serial.print(" sg_min=");
             if (s_sg_reads == 0) {
                 Serial.print("-");
