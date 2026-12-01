@@ -574,10 +574,13 @@ bool logs_enabled() {
 }
 
 void poll() {
-    while (Serial.available() > 0) {
+    // Bound the drain: an unbounded while could starve homing::poll() for as
+    // long as the host streams. Whatever is left is read on the next pass.
+    constexpr uint32_t kMaxBytesPerPoll = 64;
+    for (uint32_t i = 0; i < kMaxBytesPerPoll && Serial.available() > 0; ++i) {
         const int c = Serial.read();
         if (c < 0) {
-            continue;
+            break;
         }
         if (s_reader.feed(c)) {
             execute(s_line);

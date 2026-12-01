@@ -188,8 +188,9 @@ static int reg_r3_8 = add_test("R3 startPhase fault", test_r3_startphase_fault);
 
 
 // R3b — the per-roll SGTHRS application over the BSP: Hold does nothing, a
-// Write performs one verified write and clears DIAG, a failed write keeps the
-// old threshold and leaves the latch, and a null target is rejected.
+// Write performs one verified write and leaves DIAG latched for the poll to
+// evaluate, a failed write keeps the old threshold and leaves the latch, and a
+// null target is rejected.
 static int test_r3_write_sgthrs(void) {
     stub::reset();
     OPS = stub::ops();
@@ -207,7 +208,7 @@ static int test_r3_write_sgthrs(void) {
     ASSERT(written == 55);
     ASSERT(stub::reg(0, kSgthrs) == 55);
     ASSERT(stub::set_stall_guard_calls() == 1);
-    ASSERT(!stub::diag_latch(0));
+    ASSERT(stub::diag_latch(0));
 
     stub::diag_edge(0);
     stub::set_stall_guard_fail(true);

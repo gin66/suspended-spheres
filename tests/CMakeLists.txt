@@ -252,6 +252,7 @@ add_executable(motion_core_tests
     test_fly_node.cpp
     test_can_core.cpp
     test_homing_ring.cpp
+    test_homing_timing.cpp
     test_stepper_core.cpp
     test_bsp_contract.cpp
     test_homing_trace.cpp
@@ -272,6 +273,7 @@ add_executable(motion_core_tests
     uart_sim.cpp
     bsp_pc.cpp
     test_homing_core.cpp
+    test_homing_overrun.cpp
     test_homing_phase.cpp
     test_homing_restore.cpp
     test_homing_repeatability.cpp

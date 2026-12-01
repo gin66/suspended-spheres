@@ -82,6 +82,12 @@ constexpr int32_t kSgthrsDeadband = 4;
 static_assert(kBucketMs * kRingBuckets == 1000,
               "the SG ring must span one second");
 
+// One SG_RESULT sample per kSgSampleMs of search, measured with millis wrap.
+// The hw takes the latch once per poll and starts a read only when this is
+// true; a slow poll therefore samples once, never in a burst.
+constexpr uint32_t kSgSampleMs = 20;
+bool sg_sample_due(uint32_t now_ms, uint32_t last_sample_ms);
+
 struct SgRing {
     uint16_t buckets[kRingBuckets];
     uint32_t sum;
@@ -122,10 +128,24 @@ struct SgthrsDecision {
 SgthrsDecision sgthrs_decision(uint8_t written, uint16_t delayed_sg);
 
 // Apply one roll's decision through the BSP. On Write, issue one verified
-// stall-guard write; on success clear the DIAG latch and store the candidate in
-// *written. Returns true only when a new threshold was written.
+// stall-guard write and store the candidate in *written. The DIAG latch is
+// left intact: the BSP has no pin level, so a discarded stop edge (held high)
+// would never be seen again. Returns true only when a threshold was written.
 bool write_sgthrs(const fly_bsp::Ops& ops, uint8_t axis, uint16_t delayed_sg,
                   uint8_t* written);
+
+// Adaptive SGTHRS write backoff. A failed verification is usually an IFCNT
+// read failure (the write has no reply and may have landed), so retrying on
+// every 10 ms roll hammers the shared UART. Allow at most one attempt per
+// kSgthrsRetryMs.
+constexpr uint32_t kSgthrsRetryMs = 1000;
+
+struct SgWriteGate {
+    uint32_t next_try_ms = 0;
+};
+
+bool sg_write_allowed(const SgWriteGate& gate, uint32_t now_ms);
+void sg_write_record(SgWriteGate* gate, bool ok, uint32_t now_ms);
 
 // Commanded travel of a trapezoidal FastAccelStepper move at `elapsed_ms`.
 // Used instead of getCurrentPosition() in the search loop: that read drains the

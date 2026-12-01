@@ -249,3 +249,18 @@ static int test_hc15_span_store(void) {
 }
 
 static int reg_hc15 = add_test("HC15", test_hc15_span_store);
+
+/* HC16 — adaptive SGTHRS write backoff gate. */
+static int test_hc16_sg_write_gate(void) {
+    homing_core::SgWriteGate g;
+    ASSERT(homing_core::sg_write_allowed(g, 0));
+    homing_core::sg_write_record(&g, false, 100);
+    ASSERT(!homing_core::sg_write_allowed(g, 1099));
+    ASSERT(homing_core::sg_write_allowed(g, 1100));
+    homing_core::sg_write_record(&g, true, 5000);
+    ASSERT(!homing_core::sg_write_allowed(g, 5999));
+    ASSERT(homing_core::sg_write_allowed(g, 6000));
+    homing_core::sg_write_record(nullptr, true, 0);  // null guard
+    return 0;
+}
+static int reg_hc16 = add_test("HC16", test_hc16_sg_write_gate);

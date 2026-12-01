@@ -25,13 +25,22 @@ Action evaluate(const Params& p, State* s, uint32_t now_ms,
         return Action::FaultNoProgress;
     }
 
-    // DIAG is blanked through the acceleration ramp, ignored before the free
-    // window starts, and ignored in the finite move's deceleration tail.
-    const bool usable_diag =
+    // DIAG is blanked through the acceleration ramp and before the free window
+    // starts. If the cap is at or below decel_zone + settle the usable window
+    // is empty: a DIAG can never be accepted, so do not ignore a real stop and
+    // run on to the cap. End bounded instead (reject the bad span loudly).
+    const bool near_stop =
         diag && elapsed_ms >= p.accel_blank_ms &&
-        traveled >= p.settle_steps &&
-        traveled <= p.max_travel_steps - p.decel_zone_steps;
-    if (!usable_diag) {
+        traveled >= p.settle_steps;
+    if (!near_stop) {
+        return Action::Continue;
+    }
+    if (p.max_travel_steps <= p.decel_zone_steps + p.settle_steps) {
+        return Action::FaultTravel;
+    }
+    // Inside a finite move with a real window, the deceleration tail is still
+    // ignored: the cap bounds that run, and the tail dips are ramp artifacts.
+    if (traveled > p.max_travel_steps - p.decel_zone_steps) {
         return Action::Continue;
     }
 
@@ -54,6 +63,10 @@ uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean) {
     uint32_t sgthrs = (free_mean + 2u) / 4u;
     if (sgthrs > 255u) sgthrs = 255u;
     return (uint8_t)sgthrs;
+}
+
+bool sg_sample_due(uint32_t now_ms, uint32_t last_sample_ms) {
+    return (uint32_t)(now_ms - last_sample_ms) >= kSgSampleMs;
 }
 
 void sg_ring_reset(SgRing* ring) {
@@ -142,9 +155,23 @@ bool write_sgthrs(const fly_bsp::Ops& ops, uint8_t axis, uint16_t delayed_sg,
         return false;
     }
     *written = decision.candidate;
-    // Drop edges that latched against the old threshold.
-    ops.diag_clear(ops.ctx, axis);
+    // Do NOT clear DIAG here. The BSP is a rising-edge latch with no pin
+    // level, so a cleared stop edge is gone for good if StallGuard holds the
+    // output high. The poll takes (and evaluates) the latch after this write;
+    // a pre- or mid-write edge must reach evaluate, not be discarded.
     return true;
+}
+
+bool sg_write_allowed(const SgWriteGate& gate, uint32_t now_ms) {
+    return (int32_t)(now_ms - gate.next_try_ms) >= 0;
+}
+
+void sg_write_record(SgWriteGate* gate, bool ok, uint32_t now_ms) {
+    (void)ok;
+    if (gate == nullptr) {
+        return;
+    }
+    gate->next_try_ms = now_ms + kSgthrsRetryMs;
 }
 
 int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,

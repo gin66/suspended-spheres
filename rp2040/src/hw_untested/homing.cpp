@@ -16,11 +16,10 @@ namespace {
 // and positive steps drive into the bottom stop. Flip this for an axis wound
 // the other way.
 
-// One SG_RESULT read takes ~1.5-1.9 ms with interrupts masked. At 20 ms the
-// search spends under 10 % in the read and has a fine enough grid for the
+// The 20 ms sample cadence (homing_core::kSgSampleMs) keeps the interrupt-
+// masked read under 10 % of the loop and is still fine enough for the
 // sustained-stall filter. DIAG is latched in the GPIO ISR, so a pulse shorter
 // than this interval is still seen.
-constexpr uint32_t kSgSampleMs = 20;
 
 Config s_defaults;
 Config s_config;
@@ -54,7 +53,9 @@ int32_t s_detect_travel = 0;
 bool s_detected = false;
 
 homing_core::SgRing s_ring;
+homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
+constexpr uint8_t kDrvStatusReg = 0x6F;
 
 /* Position-stamped SG_RESULT trace of the last search. One sample per
  * successful 20 ms SG read (~50/s). 10,000 entries cover 200 s, longer than
@@ -90,6 +91,13 @@ void printPrefix(uint8_t axis) {
     Serial.print(" ");
 }
 
+// Debug output must never stall the control loop: SerialUSB::write() blocks
+// until the host drains, for up to 1 s per call. Drop a line when the TX FIFO
+// has no room instead of blocking the search (the axis is open-loop).
+bool log_room() {
+    return Serial.availableForWrite() >= 180;
+}
+
 void resetSgStats() {
     s_sg_value = 0;
     s_sg_min = 0;
@@ -99,6 +107,7 @@ void resetSgStats() {
 }
 
 void printSgStats(const char* tag) {
+    if (!log_room()) return;
     printPrefix(s_axis);
     Serial.print(tag);
     Serial.print(" sg_read=");
@@ -226,9 +235,11 @@ void applyResult(const homing_core::PhaseResult& r) {
 }
 
 void finishOk() {
-    printPrefix(s_axis);
-    Serial.print("ok home_steps=");
-    Serial.println(s_phase.home_steps);
+    if (log_room()) {
+        printPrefix(s_axis);
+        Serial.print("ok home_steps=");
+        Serial.println(s_phase.home_steps);
+    }
     s_axis = 0xFF;
     s_phase.restore.saved = false;
 }
@@ -353,10 +364,16 @@ void serviceSearchSg(uint32_t now_ms) {
     if (closed == 0) return;
     uint16_t delayed = 0;
     if (!homing_core::sg_ring_delayed(s_ring, &delayed)) return;
+    if (!homing_core::sg_write_allowed(s_sg_write_gate, now_ms)) return;
     if (!homing_core::write_sgthrs(bsp, s_axis, delayed, &s_written_sgthrs)) {
+        // Verification failed. Writes have no reply and SGTHRS is write-only;
+        // this is usually an IFCNT read failure, so do not retry every roll.
+        homing_core::sg_write_record(&s_sg_write_gate, false, now_ms);
         return;
     }
+    homing_core::sg_write_record(&s_sg_write_gate, true, now_ms);
     s_config.sgthrs = s_written_sgthrs;
+    if (!log_room()) return;
     printPrefix(s_axis);
     Serial.print("sgthrs write=");
     Serial.print(s_written_sgthrs);
@@ -444,11 +461,14 @@ void poll(uint32_t now_ms) {
 
     const fly_bsp::Ops& bsp = fly_hw_bsp();
 
-    if (s_phase.phase == homing_core::Phase::StopWait && stopped(s_axis)) {
-        // One UART read now that the axis is stopped: distinguish a real
-        // driver fault from a StallGuard stop.
-        tmc2209::refresh(s_axis);
-        if ((tmc2209::status(s_axis).drv_status & 0xFu) != 0) {
+    if (s_phase.phase == homing_core::Phase::StopWait &&
+        !s_phase.stop_timed && stopped(s_axis)) {
+        // One DRV_STATUS read on entry (not the full six-register refresh, and
+        // not every poll): distinguish a real driver fault from a StallGuard
+        // stop. stop_timed is set by stepPhase below, so this runs once.
+        uint32_t drv = 0;
+        if (bsp.reg_read(bsp.ctx, s_axis, kDrvStatusReg, &drv) &&
+            (drv & 0xFu) != 0) {
             raiseFault(homing_core::FaultReason::DriverFault, now_ms);
             return;
         }
@@ -458,20 +478,18 @@ void poll(uint32_t now_ms) {
     bool diag_latched = false;
     bool sg_aborted = false;
     bool diag_for_step = false;
-    int32_t stepper_position = 0;
 
     if (s_phase.phase == homing_core::Phase::Search) {
-        // R2 ordering: roll the ring, run the SGTHRS decision, apply + clear
-        // the write, THEN sample the rising-edge latch. A pre-write edge is
-        // not passed to evaluate.
+        // Roll the ring and run the SGTHRS decision, THEN sample the latch.
+        // The write no longer clears DIAG: this take must still see an edge
+        // that latched before or during the ~6 ms verified write, or a
+        // level-held stop would be lost (there is no pin level).
         serviceSearchSg(now_ms);
 
-        // A StallGuard pulse is gone before this loop samples it. Take the
-        // rising-edge latch; there is no pin level.
         diag_latched = bsp.diag_take(bsp.ctx, s_axis);
 
         bool sg_sampled = false;
-        if ((uint32_t)(now_ms - s_last_sg_ms) >= kSgSampleMs) {
+        if (homing_core::sg_sample_due(now_ms, s_last_sg_ms)) {
             s_last_sg_ms = now_ms;
             uint16_t value = 0;
             const fly_bsp::SgRead read =
@@ -506,9 +524,10 @@ void poll(uint32_t now_ms) {
         }
 
         diag_for_step = homing_core::diagForEval(diag_latched, sg_aborted);
-        stepper_position = bsp.stepper_position(bsp.ctx, s_axis);
 
         if ((int32_t)(now_ms - s_next_log_ms) >= 0) {
+            s_next_log_ms += 500;
+            if (log_room()) {
             const uint32_t elapsed_log_ms =
                 (now_ms >= s_phase.start_ms)
                     ? (uint32_t)(now_ms - s_phase.start_ms)
@@ -543,6 +562,8 @@ void poll(uint32_t now_ms) {
             } else {
                 Serial.print(s_sg_max);
             }
+            Serial.print(" sg_read=");
+            Serial.print(s_sg_reads);
             Serial.print(" sg_fail=");
             Serial.print(s_sg_fails);
             Serial.print(" ev=");
@@ -551,30 +572,40 @@ void poll(uint32_t now_ms) {
             Serial.print(sg_aborted ? 1 : 0);
             Serial.print(" diag=");
             Serial.println(diag_for_step ? 1 : 0);
-            s_next_log_ms += 500;
+            }
         }
-    } else {
-        stepper_position = bsp.stepper_position(bsp.ctx, s_axis);
     }
 
     homing_core::PhaseInput in;
     in.now_ms = now_ms;
     in.stepper_stopped = stopped(s_axis);
     in.diag = diag_for_step;
-    in.stepper_position = stepper_position;
+    // getCurrentPosition() is only needed on accept (for the span N). Do not
+    // call it every poll: it drains the PIO RX FIFO each time. It is read once
+    // below, before any effect is applied.
+    in.stepper_position = 0;
     in.ops = &bsp;
     in.axis = s_axis;
 
-    const homing_core::PhaseResult r = homing_core::stepPhase(&s_phase, in);
+    homing_core::PhaseResult r = homing_core::stepPhase(&s_phase, in);
 
-    // Accept bookkeeping for the StopWait diagnostics + double-home N.
+    // Accept bookkeeping: read the position before the abort/zero effect.
     if (r.accepted) {
+        r.accept_position = bsp.stepper_position(bsp.ctx, s_axis);
+        s_phase.accept_position = r.accept_position;
         s_detected = true;
         s_detect_ms = now_ms;
         s_detect_travel = homing_core::travelAt(
             (now_ms >= s_phase.start_ms) ? (uint32_t)(now_ms - s_phase.start_ms)
                                          : 0,
             s_config.speed_hz, s_config.accel_hz2, s_phase.search_cap);
+    }
+
+    // Apply the stop/abort before any debug output: a blocking Serial line here
+    // would keep the open-loop axis driving into the stop.
+    applyResult(r);
+
+    if (r.accepted && log_room()) {
         printPrefix(s_axis);
         Serial.print("accept t=");
         Serial.print((uint32_t)(now_ms - s_phase.start_ms));
@@ -588,8 +619,6 @@ void poll(uint32_t now_ms) {
         Serial.println(sg_aborted ? 1 : 0);
         printSgStats("accept-sg");
     }
-
-    applyResult(r);
 
     // Backoff completion: finish + queue next axis.
     if (r.homed) {
@@ -716,6 +745,8 @@ void printState() {
     } else {
         Serial.print(s_sg_max);
     }
+    Serial.print(" sg_read=");
+    Serial.print(s_sg_reads);
     Serial.print(" sg_fail=");
     Serial.print(s_sg_fails);
     if (s_reason[0] != '\0') {

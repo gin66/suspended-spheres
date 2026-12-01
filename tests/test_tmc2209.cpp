@@ -168,6 +168,39 @@ static int test_refresh_and_masks(void) {
     return 0;
 }
 
+/* OVR6 — SG_RESULT is decoded from the 0x41 reply and the stall test uses
+ * SG_RESULT <= 2*SGTHRS. A wrong register, byte offset or width would make
+ * the free-mean (and therefore the adaptive SGTHRS) wrong, or suppress DIAG. */
+static int test_sg_result_and_stall_threshold(void) {
+    bind_responder();
+    ASSERT(tmc2209::begin() == 0x0F);
+
+    g_sim.tmc_set_reg(0, tmc_regs::kSgResult, 0x2AB);
+    tmc2209::refresh(0);
+    ASSERT((tmc2209::status(0).sg_result & 0x3FFu) == 0x2AB);
+
+    /* Only the low 10 bits are SG_RESULT; the comparison must not see more. */
+    g_sim.tmc_set_reg(0, tmc_regs::kSgResult, 0xFFFF);
+    tmc2209::refresh(0);
+    ASSERT((tmc2209::status(0).sg_result & 0x3FFu) == 0x3FF);
+
+    /* Moving (bit31 clear) and StealthChop (bit30 set), TSTEP inside the
+       TCOOLTHRS window, SGTHRS 40 -> threshold 80. */
+    g_sim.tmc_set_reg(0, tmc_regs::kDrvStatus, 1u << 30);
+    g_sim.tmc_set_reg(0, 0x12, 1);  // TSTEP
+    ASSERT(tmc2209::setStallGuard(0, 40));
+    g_sim.tmc_set_reg(0, tmc_regs::kSgResult, 80);
+    tmc2209::refresh(0);
+    ASSERT(tmc2209::stallArmed(0));
+    ASSERT(tmc2209::status(0).stall);
+    g_sim.tmc_set_reg(0, tmc_regs::kSgResult, 81);
+    tmc2209::refresh(0);
+    ASSERT(!tmc2209::status(0).stall);
+
+    unbind();
+    return 0;
+}
+
 static int test_prints(void) {
     bind_responder();
     ASSERT(tmc2209::begin() == 0x0F);
@@ -586,3 +619,4 @@ static int reg_tm12 = add_test("TM12", test_bench_edges);
 static int reg_tm13 = add_test("TM13", test_timeuart);
 static int reg_tm14 = add_test("TM14", test_corrupt_and_mismatch);
 static int reg_tm15 = add_test("TM15", test_more_branches);
+static int reg_tm16 = add_test("OVR6 SG_RESULT/stall", test_sg_result_and_stall_threshold);
