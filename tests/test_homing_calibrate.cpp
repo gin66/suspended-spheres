@@ -170,6 +170,11 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
 
+    // Pre-blank and sg==0 samples are ignored for the band.
+    homing_core::stepPhase(&st, poll(1050, false, false, true, 250));  // < blank
+    homing_core::stepPhase(&st, poll(1060, false, false, true, 0));    // glitch
+    ASSERT(!st.sg_seen);
+
     // free-band samples exercise min/max/within-band updates: min 190, max
     // 240 -> width 50 -> step (50*10%)/2 = 2
     homing_core::stepPhase(&st, poll(1200, false, false, true, 200));

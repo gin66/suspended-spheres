@@ -553,8 +553,12 @@ PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
     PhaseResult r;
     r.phase = Phase::Measure;
     const PhaseConfig& cfg = st->cfg;
+    const Params p = makeParams(*st);
+    const uint32_t elapsed_ms = elapsedSince(in.now_ms, st->start_ms);
 
-    if (in.sg_valid) {
+    // Free-band width for the adjust step: only samples after the accel ramp,
+    // and not the sg==0 glitch read during the blank.
+    if (in.sg_valid && in.sg != 0 && elapsed_ms >= p.accel_blank_ms) {
         if (!st->sg_seen) {
             st->sg_min = (int16_t)in.sg;
             st->sg_max = (int16_t)in.sg;
@@ -566,12 +570,11 @@ PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
         }
     }
 
-    const uint32_t elapsed_ms = elapsedSince(in.now_ms, st->start_ms);
     const int32_t traveled =
         travelAt(elapsed_ms, cfg.speed_hz, cfg.accel_hz2, st->search_cap);
     const Action action =
-        evaluate(makeParams(*st), &st->core, in.now_ms, elapsed_ms, traveled,
-                 in.diag, st->current_ma, cfg.run_ma);
+        evaluate(p, &st->core, in.now_ms, elapsed_ms, traveled, in.diag,
+                 st->current_ma, cfg.run_ma);
 
     if (action == Action::Accept || action == Action::RaiseCurrent) {
         // A usable edge in the bounded safe run is a false trip: adjust.

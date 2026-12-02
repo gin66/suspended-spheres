@@ -146,9 +146,10 @@ int32_t stepsPerMmQ16(uint8_t axis) {
 
 void resetRing() {
     homing_core::sg_ring_reset(&s_ring);
-    // During a calibrated Measure the core owns SGTHRS (sgthrs_cur); show that
-    // value in the trace instead of the bootstrap.
-    if (s_phase.phase == homing_core::Phase::Measure && s_phase.sgthrs_cur != 0) {
+    // After a Measure the core owns SGTHRS (sgthrs_cur); show that calibrated
+    // value in the trace (Measure and the following Search) instead of the
+    // bootstrap. 0 means the plain search, which uses s_config.sgthrs.
+    if (s_phase.sgthrs_cur != 0) {
         s_written_sgthrs = (uint8_t)s_phase.sgthrs_cur;
     } else {
         s_written_sgthrs = s_config.sgthrs;
