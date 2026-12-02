@@ -127,6 +127,7 @@ struct RawArg {
 
 struct SpanArg {
     bool list;
+    bool run;      // "span run <axis> <turns>" starts the double-home measurement
     uint8_t axis;
     uint16_t turns;
 };

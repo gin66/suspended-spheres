@@ -42,6 +42,9 @@ bool op_homing_start(uint8_t axis, int8_t up_sign,
     cfg.use_span_cap = false;
     cfg.up_sign = up_sign;
     cfg.max_travel_steps = max_travel_steps;
+    // The span measurement only needs the accept positions, not a long hold;
+    // keep each of the two homes short so a double-home does not sit 2x10 s.
+    cfg.settle_ms = 1000;
     return homing::start((uint8_t)(1u << axis), &cfg);
 }
 int32_t op_last_accept() { return homing::lastAcceptPositionSteps(); }

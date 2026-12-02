@@ -210,6 +210,12 @@ static int test_bc10_span(void) {
     r = p("span 0 4095");
     ASSERT(r.ok && !r.command.body.span.list &&
            r.command.body.span.turns == 4095);
+    r = p("span run 2 50");
+    ASSERT(r.ok && r.command.body.span.run &&
+           r.command.body.span.axis == 2 &&
+           r.command.body.span.turns == 50);
+    ASSERT(bad("span run"));
+    ASSERT(bad("span run 2"));
     return 0;
 }
 

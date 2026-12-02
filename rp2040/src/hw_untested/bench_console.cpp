@@ -9,6 +9,7 @@
 #include "bus_sweep.h"
 #include "homing.h"
 #include "sine.h"
+#include "span_measure.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
 
@@ -72,7 +73,8 @@ void print_help() {
     Serial.println("  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm]  homing; true mm, current microsteps");
     Serial.println("  home stop                  cancel homing");
     Serial.println("  home log [clear]           dump the last search SG trace (traveled,sg,thr)");
-    Serial.println("  span <axis> <turns>        full down+up excursion in turns; microstep-independent");
+    Serial.println("  span <axis> <turns>        set the stored span cap (turns)");
+    Serial.println("  span run <axis> <turns>    run the down+up double-home and report turns");
     Serial.println("  cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest; true mm");
     Serial.println("  cosine stop|status         stop or report local cosine playback (sine alias)");
     Serial.println("  move <axis> <steps> <hz>   finite move (requires enable)");
@@ -242,6 +244,14 @@ void command_span(const bench_core::SpanArg& a) {
             Serial.print(i);
             Serial.print(" turns=");
             Serial.println(homing::spanTurns(i));
+        }
+        return;
+    }
+    if (a.run) {
+        if (span_measure::start(a.axis, a.turns)) {
+            Serial.println("span: start");
+        } else {
+            Serial.println("span: rejected");
         }
         return;
     }

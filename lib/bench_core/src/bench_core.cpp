@@ -424,18 +424,28 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
 
         case Cmd::Span: {
             c.body.span.list = argc < 2;
+            c.body.span.run = false;
             c.body.span.axis = 0;
             c.body.span.turns = 0;
-            if (!c.body.span.list) {
-                uint32_t turns = 0;
-                if (!axis_tok(argv[1], &c.body.span.axis)) {
-                    return fail("bad axis");
-                }
-                if (argc < 3 || !u32_max(argv[2], 4095, &turns)) {
-                    return fail("usage: span <axis> <turns 0..4095>");
-                }
-                c.body.span.turns = (uint16_t)turns;
+            if (c.body.span.list) {
+                break;
             }
+            uint8_t argi = 1;
+            if (eq(argv[1], "run")) {
+                c.body.span.run = true;
+                argi = 2;
+            }
+            if (argc <= (int)argi) {
+                return fail("usage: span [run] <axis> <turns 0..4095>");
+            }
+            uint32_t turns = 0;
+            if (!axis_tok(argv[argi], &c.body.span.axis)) {
+                return fail("bad axis");
+            }
+            if (argc < (int)(argi + 2) || !u32_max(argv[argi + 1], 4095, &turns)) {
+                return fail("usage: span [run] <axis> <turns 0..4095>");
+            }
+            c.body.span.turns = (uint16_t)turns;
             break;
         }
 
