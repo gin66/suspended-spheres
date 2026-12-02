@@ -61,14 +61,14 @@ static PhaseInput poll(uint32_t now, bool stopped, bool diag, bool sg_valid,
 // HC1 — pre-down completes into the bounded Measure run, not the Search.
 static int test_hc1_pre_down_then_measure(void) {
     PhaseState st;
-    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
     ASSERT(st.phase == Phase::PreDown);
     PhaseResult r = homing_core::stepPhase(&st, poll(100, true, false, false, 0));
     ASSERT(r.phase == Phase::Measure);
     ASSERT(st.phase == Phase::Measure);
     ASSERT(r.fx.stepper_start);
-    ASSERT(r.fx.start_steps == 3000);  // up_sign * measure_steps
-    ASSERT(st.search_cap == 3000);
+    ASSERT(r.fx.start_steps == 6000);  // up_sign * measure_steps
+    ASSERT(st.search_cap == 6000);
     ASSERT(r.reset_ring);
     ASSERT(homing_core::phaseBusy(Phase::Measure));
     ASSERT(homing_core::phaseBusy(Phase::Adjust));
@@ -78,7 +78,7 @@ static int test_hc1_pre_down_then_measure(void) {
 // HC6 — the Measure setup mirrors the search's TMC order and faults per step;
 // a clean setup starts the bounded move over the real BSP stub.
 static int test_hc6_measure_setup_faults(void) {
-    PhaseConfig c = cfg(0, 3000);  // no pre-down: startPhase enters Measure
+    PhaseConfig c = cfg(0, 6000);  // no pre-down: startPhase enters Measure
     static fly_bsp::Ops ops;
 
     stub::reset();
@@ -123,7 +123,7 @@ static int test_hc6_measure_setup_faults(void) {
 // HC7 — lowering clamps SGTHRS to 1 when the band step would go below it.
 static int test_hc7_sgthrs_floor(void) {
     PhaseState st;
-    PhaseConfig c = cfg(1000, 3000);
+    PhaseConfig c = cfg(1000, 6000);
     c.sgthrs = 3;
     homing_core::startPhase(&st, c, 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
@@ -139,7 +139,7 @@ static int test_hc7_sgthrs_floor(void) {
 // HC8 — a Measure longer than the travel cap leaves no room and faults.
 static int test_hc8_search_cap_underflow(void) {
     PhaseState st;
-    PhaseConfig c = cfg(1000, 3000);
+    PhaseConfig c = cfg(1000, 6000);
     c.max_travel_steps = 2000;  // < measure_steps
     homing_core::startPhase(&st, c, 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
@@ -152,7 +152,7 @@ static int test_hc8_search_cap_underflow(void) {
 // which the calibration treats as a false trip (adjust) too.
 static int test_hc9_raise_current_false_trip(void) {
     PhaseState st;
-    PhaseConfig c = cfg(1000, 3000);
+    PhaseConfig c = cfg(1000, 6000);
     c.run_ma = 400;  // startPhase current 300 < run_ma -> RaiseCurrent
     homing_core::startPhase(&st, c, 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
@@ -167,7 +167,7 @@ static int test_hc9_raise_current_false_trip(void) {
 // lower SGTHRS by 10 % of the measured band width.
 static int test_hc2_false_trip_adjust_lowers(void) {
     PhaseState st;
-    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
 
     // Pre-blank and sg==0 samples are ignored for the band.
@@ -201,7 +201,7 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     r = homing_core::stepPhase(&st, poll(3000, true, false, false, 0));
     ASSERT(r.phase == Phase::Measure && st.phase == Phase::Measure);
     ASSERT(st.sgthrs_cur == 87);
-    ASSERT(r.fx.start_steps == 3000);
+    ASSERT(r.fx.start_steps == 6000);
     return 0;
 }
 
@@ -209,13 +209,13 @@ static int test_hc2_false_trip_adjust_lowers(void) {
 // real search with only the remaining travel.
 static int test_hc3_clean_measure_then_search(void) {
     PhaseState st;
-    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
     homing_core::stepPhase(&st, poll(1200, false, false, true, 210));
     PhaseResult r = homing_core::stepPhase(&st, poll(4000, true, false, false, 0));
     ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
     ASSERT(st.measure_done);
-    ASSERT(st.search_cap == 128000 - 3000);  // remaining travel
+    ASSERT(st.search_cap == 128000 - 6000);  // remaining travel
     ASSERT(r.fx.start_steps == st.search_cap);
     ASSERT(st.sgthrs_cur == 90);  // unchanged; the level was safe
     return 0;
@@ -224,7 +224,7 @@ static int test_hc3_clean_measure_then_search(void) {
 // HC4 — repeated false trips past max_adjust raise AdjustLimit.
 static int test_hc4_adjust_limit(void) {
     PhaseState st;
-    PhaseConfig c = cfg(1000, 3000);
+    PhaseConfig c = cfg(1000, 6000);
     c.max_adjust = 2;
     homing_core::startPhase(&st, c, 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
@@ -304,7 +304,7 @@ static int test_hc5_recorded_band(void) {
 // HC10 — min-based jump below a deep dip, tiny-band min step, band accumulates.
 static int test_hc10_min_based_jump_and_accumulate(void) {
     PhaseState st;
-    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
     homing_core::stepPhase(&st, poll(1200, false, false, true, 100));
     homing_core::stepPhase(&st, poll(1250, false, false, true, 101));
@@ -326,7 +326,7 @@ static int test_hc10_min_based_jump_and_accumulate(void) {
 // HC12 — a trip with no valid samples lowers minimally (no band yet).
 static int test_hc12_no_samples_min_step(void) {
     PhaseState st;
-    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
     PhaseResult r = homing_core::stepPhase(&st, poll(1600, false, true, false, 0));
     ASSERT(r.phase == Phase::Adjust);

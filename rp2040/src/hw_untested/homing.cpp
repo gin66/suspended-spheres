@@ -332,10 +332,10 @@ void beginAxis(uint8_t axis) {
     // region (it never climbs back above the start).
     pc.measure_steps = 0;
     if (s_config.measure_ms > 0 && pc.pre_down_steps > 0) {
-        // travelAt clamps to the cap, so the run never exceeds the pre-down.
-        pc.measure_steps = homing_core::travelAt(
-            s_config.measure_ms, s_config.speed_hz, s_config.accel_hz2,
-            pc.pre_down_steps);
+        // Use the whole pre-down as the safe measurement run: it must be long
+        // enough that, after the accel blank and the decel-tail blank, an armed
+        // window remains to catch a real false trip.
+        pc.measure_steps = pc.pre_down_steps;
     }
 
     // The pure sequencer decides; apply its effects through the BSP.

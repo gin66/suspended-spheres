@@ -278,17 +278,13 @@ Params makeParams(const PhaseState& st) {
     // per-step SG can dip below the free band.
     p.accel_blank_ms =
         (uint32_t)((uint64_t)st.cfg.speed_hz * 1000u / st.cfg.accel_hz2) + 20u;
-    // Ignore DIAG in the finite move's deceleration tail. The bounded Measure
-    // is not an endstop approach; its decel dip is a real free-band dip, so a
-    // trip there is a false trip we want to catch and adjust for.
-    if (st.phase == Phase::Measure) {
-        p.decel_zone_steps = 0;
-    } else {
-        const int32_t decel_steps =
-            (int32_t)((uint64_t)st.cfg.speed_hz * st.cfg.speed_hz /
-                      (2ull * st.cfg.accel_hz2));
-        p.decel_zone_steps = decel_steps + 1000;
-    }
+    // Ignore DIAG in the finite move's deceleration tail. This applies to the
+    // bounded Measure too: its decel ramp dip is an artifact of stopping the
+    // move, not a free-band dip, so it must not be read as a false trip.
+    const int32_t decel_steps =
+        (int32_t)((uint64_t)st.cfg.speed_hz * st.cfg.speed_hz /
+                  (2ull * st.cfg.accel_hz2));
+    p.decel_zone_steps = decel_steps + 1000;
     return p;
 }
 
