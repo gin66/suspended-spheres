@@ -687,6 +687,9 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
 homing_core::Config home_config(const HomeArg& arg,
                                 const homing_core::Config& base) {
     homing_core::Config c = base;
+    // The bench home always exercises the band-calibrated loop (~2 s of free
+    // travel incl. the accel ramp); CAN stays on the search-only path.
+    c.measure_ms = 2000;
     if (arg.set_start_ma) c.start_ma = arg.start_ma;
     if (arg.set_speed) c.speed_hz = arg.speed_hz;
     if (arg.set_sgthrs) c.sgthrs = arg.sgthrs;

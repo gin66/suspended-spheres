@@ -248,21 +248,32 @@ Params makeParams(const PhaseState& st) {
     Params p;
     p.max_travel_steps = st.search_cap;
     p.timeout_ms = st.search_timeout_ms;
-    p.settle_steps = st.cfg.settle_steps;
+    // The bounded measurement run must arm DIAG as soon as the acceleration
+    // ramp is blanked; it does not use the search's settle distance.
+    p.settle_steps = (st.phase == Phase::Measure) ? 0 : st.cfg.settle_steps;
     p.progress_timeout_ms = 2000;
     // Blank DIAG through the acceleration ramp; the ramp edge is where the
     // per-step SG can dip below the free band.
     p.accel_blank_ms =
         (uint32_t)((uint64_t)st.cfg.speed_hz * 1000u / st.cfg.accel_hz2) + 20u;
-    // Ignore DIAG in the finite move's deceleration tail.
-    const int32_t decel_steps =
-        (int32_t)((uint64_t)st.cfg.speed_hz * st.cfg.speed_hz /
-                  (2ull * st.cfg.accel_hz2));
-    p.decel_zone_steps = decel_steps + 1000;
+    // Ignore DIAG in the finite move's deceleration tail. The bounded Measure
+    // is not an endstop approach; its decel dip is a real free-band dip, so a
+    // trip there is a false trip we want to catch and adjust for.
+    if (st.phase == Phase::Measure) {
+        p.decel_zone_steps = 0;
+    } else {
+        const int32_t decel_steps =
+            (int32_t)((uint64_t)st.cfg.speed_hz * st.cfg.speed_hz /
+                      (2ull * st.cfg.accel_hz2));
+        p.decel_zone_steps = decel_steps + 1000;
+    }
     return p;
 }
 
 PhaseResult raiseFault(PhaseState* st, FaultReason reason, uint32_t now_ms);
+PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
+                         const fly_bsp::Ops* ops, uint8_t axis);
+PhaseResult startAdjust(PhaseState* st, uint32_t now_ms);
 
 bool setStallGuardRetry(const fly_bsp::Ops& ops, uint8_t axis, uint8_t sgthrs) {
     for (uint8_t i = 0; i < 3; ++i) {
@@ -325,6 +336,16 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
                 (uint32_t)((steps * 1000) / cfg.speed_hz) + 10000u;
         }
     }
+    // A clean Measure already advanced by measure_steps toward the stop; the
+    // real search only needs the remainder. measure_done implies measure > 0.
+    if (st->measure_done) {
+        st->search_cap -= cfg.measure_steps;
+        if (st->search_cap <= 0) {
+            return raiseFault(st, FaultReason::TravelLimit, now_ms);
+        }
+    }
+    const uint8_t sgthrs =
+        st->sgthrs_cur != 0 ? (uint8_t)st->sgthrs_cur : cfg.sgthrs;
     // Ordered TMC setup. StealthChop is required for StallGuard. A failed
     // step faults and does not call the later operations.
     if (ops != nullptr) {
@@ -334,7 +355,7 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
         if (!setCurrentsRetry(*ops, axis, st->current_ma, st->current_ma)) {
             return raiseFault(st, FaultReason::Current, now_ms);
         }
-        if (!setStallGuardRetry(*ops, axis, cfg.sgthrs)) {
+        if (!setStallGuardRetry(*ops, axis, sgthrs)) {
             return raiseFault(st, FaultReason::StallGuardThreshold, now_ms);
         }
         if (!setTcoolthrsRetry(*ops, axis, kTcoolthrsOpen)) {
@@ -359,6 +380,80 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
     return r;
 }
 
+// Bounded measurement run in the safe (pre-down) region. It is the search move
+// at the current SGTHRS, capped at measure_steps, so a DIAG edge here is a
+// false trip (the band reaches the level) and is handled by startAdjust.
+PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
+                         const fly_bsp::Ops* ops, uint8_t axis) {
+    const PhaseConfig& cfg = st->cfg;
+    if (st->sgthrs_cur == 0) {
+        st->sgthrs_cur = cfg.sgthrs;
+    }
+    if (ops != nullptr) {
+        if (!setSpreadCycleRetry(*ops, axis, false)) {
+            return raiseFault(st, FaultReason::Mode, now_ms);
+        }
+        if (!setCurrentsRetry(*ops, axis, st->current_ma, st->current_ma)) {
+            return raiseFault(st, FaultReason::Current, now_ms);
+        }
+        if (!setStallGuardRetry(*ops, axis, (uint8_t)st->sgthrs_cur)) {
+            return raiseFault(st, FaultReason::StallGuardThreshold, now_ms);
+        }
+        if (!setTcoolthrsRetry(*ops, axis, kTcoolthrsOpen)) {
+            return raiseFault(st, FaultReason::Tcoolthrs, now_ms);
+        }
+    }
+    st->search_cap = cfg.measure_steps;
+    st->search_timeout_ms = cfg.timeout_ms;
+    st->start_ms = now_ms;
+    st->stop_timed = false;
+    st->accept_position = 0;
+    st->sg_seen = false;
+    st->sg_min = 0;
+    st->sg_max = 0;
+    reset(&st->core, now_ms);
+    st->phase = Phase::Measure;
+
+    PhaseResult r;
+    r.phase = Phase::Measure;
+    r.fx.stepper_start = true;
+    r.fx.start_steps = cfg.up_sign * st->search_cap;
+    r.fx.start_fault = FaultReason::MeasureStart;
+    r.reset_ring = true;
+    return r;
+}
+
+// A false trip inside the measurement run: back down to the loop start and
+// lower the trip level by adjust_pct % of the measured free-band width (the
+// DIAG comparator doubles SGTHRS, so halve the trip delta).
+PhaseResult startAdjust(PhaseState* st, uint32_t now_ms) {
+    const PhaseConfig& cfg = st->cfg;
+    if (st->adjust_count >= cfg.max_adjust) {
+        return raiseFault(st, FaultReason::AdjustLimit, now_ms);
+    }
+    ++st->adjust_count;
+    // No samples leaves sg_min == sg_max == 0, i.e. a zero band.
+    const int32_t band_w = (int32_t)st->sg_max - (int32_t)st->sg_min;
+    int32_t step = (band_w * (int32_t)cfg.adjust_pct / 100) / 2;
+    if (step < 1) {
+        step = 1;
+    }
+    int32_t next = (int32_t)st->sgthrs_cur - step;
+    if (next < 1) {
+        next = 1;
+    }
+    st->sgthrs_cur = (uint16_t)next;
+
+    st->phase = Phase::Adjust;
+    PhaseResult r;
+    r.phase = Phase::Adjust;
+    r.fx.stepper_abort = true;
+    r.fx.stepper_start = true;
+    r.fx.start_steps = -cfg.up_sign * st->measure_travel;
+    r.fx.start_fault = FaultReason::AdjustBackoff;
+    return r;
+}
+
 PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
                        uint16_t current_ma, const fly_bsp::Ops* ops,
                        uint8_t axis) {
@@ -367,6 +462,13 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
     st->home_steps = 0;
     st->stop_timed = false;
     st->restore_pending = false;
+    st->sgthrs_cur = 0;
+    st->adjust_count = 0;
+    st->sg_seen = false;
+    st->sg_min = 0;
+    st->sg_max = 0;
+    st->measure_travel = 0;
+    st->measure_done = false;
 
     PhaseResult r;
     if (cfg.pre_down_steps > 0) {
@@ -376,6 +478,9 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
         r.fx.start_steps = -cfg.up_sign * cfg.pre_down_steps;
         r.fx.start_fault = FaultReason::PreDownStart;
         return r;
+    }
+    if (cfg.measure_steps > 0) {
+        return startMeasure(st, now_ms, ops, axis);
     }
     PhaseResult s = startSearch(st, now_ms, ops, axis);
     if (s.faulted) {
@@ -442,6 +547,53 @@ PhaseResult pollSearch(PhaseState* st, const PhaseInput& in) {
         return raiseFault(st, FaultReason::NoProgress, in.now_ms);
     }
     return r;
+}
+
+PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::Measure;
+    const PhaseConfig& cfg = st->cfg;
+
+    if (in.sg_valid) {
+        if (!st->sg_seen) {
+            st->sg_min = (int16_t)in.sg;
+            st->sg_max = (int16_t)in.sg;
+            st->sg_seen = true;
+        } else if ((int16_t)in.sg < st->sg_min) {
+            st->sg_min = (int16_t)in.sg;
+        } else if ((int16_t)in.sg > st->sg_max) {
+            st->sg_max = (int16_t)in.sg;
+        }
+    }
+
+    const uint32_t elapsed_ms = elapsedSince(in.now_ms, st->start_ms);
+    const int32_t traveled =
+        travelAt(elapsed_ms, cfg.speed_hz, cfg.accel_hz2, st->search_cap);
+    const Action action =
+        evaluate(makeParams(*st), &st->core, in.now_ms, elapsed_ms, traveled,
+                 in.diag, st->current_ma, cfg.run_ma);
+
+    if (action == Action::Accept || action == Action::RaiseCurrent) {
+        // A usable edge in the bounded safe run is a false trip: adjust.
+        st->measure_travel = traveled;
+        return startAdjust(st, in.now_ms);
+    }
+    // The finite move bounds the run, so FaultTravel is the intended end, not a
+    // fault; timeout/no-progress cannot occur inside this short bounded move.
+    if (in.stepper_stopped) {
+        st->measure_done = true;
+        return startSearch(st, in.now_ms, in.ops, in.axis);
+    }
+    return r;
+}
+
+PhaseResult pollAdjust(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::Adjust;
+    if (!in.stepper_stopped) {
+        return r;
+    }
+    return startMeasure(st, in.now_ms, in.ops, in.axis);
 }
 
 PhaseResult pollRaiseWait(PhaseState* st, const PhaseInput& in) {
@@ -553,9 +705,16 @@ PhaseResult stepPhase(PhaseState* st, const PhaseInput& in) {
     switch (st->phase) {
         case Phase::PreDown:
             if (in.stepper_stopped) {
+                if (st->cfg.measure_steps > 0) {
+                    return startMeasure(st, in.now_ms, in.ops, in.axis);
+                }
                 return startSearch(st, in.now_ms, in.ops, in.axis);
             }
             break;
+        case Phase::Measure:
+            return pollMeasure(st, in);
+        case Phase::Adjust:
+            return pollAdjust(st, in);
         case Phase::Search:
             return pollSearch(st, in);
         case Phase::RaiseWait:
@@ -655,7 +814,8 @@ void abortPhase(PhaseState* st) {
 }
 
 bool phaseBusy(Phase phase) {
-    return phase == Phase::PreDown || phase == Phase::Search ||
+    return phase == Phase::PreDown || phase == Phase::Measure ||
+           phase == Phase::Adjust || phase == Phase::Search ||
            phase == Phase::RaiseWait || phase == Phase::StopWait ||
            phase == Phase::Backoff || phase == Phase::FaultWait ||
            phase == Phase::CancelWait;
@@ -688,6 +848,9 @@ const char* faultReasonString(FaultReason reason) {
         case FaultReason::NoProgress: return "no travel progress";
         case FaultReason::CurrentRaise: return "current raise";
         case FaultReason::SearchRestart: return "search restart";
+        case FaultReason::MeasureStart: return "measure start";
+        case FaultReason::AdjustBackoff: return "adjust backdown";
+        case FaultReason::AdjustLimit: return "adjust limit (still tripping)";
         case FaultReason::BackoffStart: return "backoff";
         case FaultReason::RestoreAfterHome: return "restore after home";
         case FaultReason::RestoreFailed:

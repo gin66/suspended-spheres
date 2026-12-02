@@ -146,7 +146,13 @@ int32_t stepsPerMmQ16(uint8_t axis) {
 
 void resetRing() {
     homing_core::sg_ring_reset(&s_ring);
-    s_written_sgthrs = s_config.sgthrs;
+    // During a calibrated Measure the core owns SGTHRS (sgthrs_cur); show that
+    // value in the trace instead of the bootstrap.
+    if (s_phase.phase == homing_core::Phase::Measure && s_phase.sgthrs_cur != 0) {
+        s_written_sgthrs = (uint8_t)s_phase.sgthrs_cur;
+    } else {
+        s_written_sgthrs = s_config.sgthrs;
+    }
     s_last_sg_ms = s_phase.start_ms;
     s_next_log_ms = s_phase.start_ms + 500;
     resetSgStats();
@@ -320,6 +326,16 @@ void beginAxis(uint8_t axis) {
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
     pc.sgthrs = s_config.sgthrs;
+    // Band-calibrated homing: size the bounded Measure from measure_ms. Clamp
+    // it to the pre-down so the run stays inside the safe, just-traversed
+    // region (it never climbs back above the start).
+    pc.measure_steps = 0;
+    if (s_config.measure_ms > 0 && pc.pre_down_steps > 0) {
+        // travelAt clamps to the cap, so the run never exceeds the pre-down.
+        pc.measure_steps = homing_core::travelAt(
+            s_config.measure_ms, s_config.speed_hz, s_config.accel_hz2,
+            pc.pre_down_steps);
+    }
 
     // The pure sequencer decides; apply its effects through the BSP.
     const homing_core::PhaseResult r = homing_core::startPhase(
@@ -502,12 +518,17 @@ void poll(uint32_t now_ms) {
         }
     }
 
-    // In Search, SG sampling + the SGTHRS ring run before the phase step.
+    // In Search and Measure, SG sampling runs before the phase step. The
+    // SGTHRS ring/decision is Search-only and is skipped once a Measure
+    // calibrated the level, so the calibrated SGTHRS is not overwritten.
     bool diag_latched = false;
     bool sg_aborted = false;
     bool diag_for_step = false;
+    uint16_t sg_for_step = 0;
+    bool sg_valid_for_step = false;
+    const bool measuring = (s_phase.phase == homing_core::Phase::Measure);
 
-    if (s_phase.phase == homing_core::Phase::Search) {
+    if (s_phase.phase == homing_core::Phase::Search || measuring) {
         // Clear the DIAG latch ONCE when the detection window opens (accel
         // blank elapsed and settle distance travelled). Any edge latched
         // before that -- the ramp spike or an early sg=0 glitch -- is discarded
@@ -522,15 +543,23 @@ void poll(uint32_t now_ms) {
             const int32_t tv = homing_core::travelAt(el, s_config.speed_hz,
                                                      s_config.accel_hz2,
                                                      s_phase.search_cap);
+            // The bounded Measure opens as soon as the accel ramp is blanked;
+            // its cap is shorter than the search's settle distance.
+            const int32_t win_settle = measuring ? 0 : s_win_settle_steps;
             if (!s_window_cleared && el >= s_win_blank_ms &&
-                tv >= s_win_settle_steps) {
+                tv >= win_settle) {
                 bsp.diag_clear(bsp.ctx, s_axis);
                 s_window_cleared = true;
             }
         }
 
         // Roll the ring and run the SGTHRS decision, THEN sample the latch.
-        serviceSearchSg(now_ms);
+        // After a Measure the level is calibrated and must not be overwritten.
+        if (!measuring && !s_phase.measure_done) {
+            serviceSearchSg(now_ms);
+        } else {
+            homing_core::sg_ring_roll(&s_ring, now_ms);
+        }
 
         diag_latched = bsp.diag_pending(bsp.ctx, s_axis);
 
@@ -544,6 +573,8 @@ void poll(uint32_t now_ms) {
                 sg_aborted = true;
             } else if (read == fly_bsp::SgRead::Ok) {
                 s_sg_value = value;
+                sg_for_step = value;
+                sg_valid_for_step = true;
                 ++s_sg_reads;
                 if (s_sg_reads == 1 || value < s_sg_min) {
                     s_sg_min = value;
@@ -634,6 +665,8 @@ void poll(uint32_t now_ms) {
     in.stepper_position = 0;
     in.ops = &bsp;
     in.axis = s_axis;
+    in.sg = sg_for_step;
+    in.sg_valid = sg_valid_for_step;
 
     homing_core::PhaseResult r = homing_core::stepPhase(&s_phase, in);
 

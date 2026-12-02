@@ -205,6 +205,10 @@ struct Config {
     uint32_t settle_ms = 10000;   // hold at the stop before retract
     uint32_t timeout_ms = 90000;  // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
+    // Band-calibrated homing: >0 runs a bounded Measure (this many ms of free
+    // travel incl. the accel ramp) before the real search; 0 keeps the old
+    // search-only path.
+    uint32_t measure_ms = 0;
 };
 
 // ---------------------------------------------------------------------------
@@ -217,6 +221,8 @@ struct Config {
 enum class Phase : uint8_t {
     Idle,
     PreDown,
+    Measure,   // bounded short search in the safe (no-endstop) region
+    Adjust,    // back down + lower SGTHRS after a false trip in Measure
     Search,
     RaiseWait,
     StopWait,
@@ -235,6 +241,9 @@ enum class FaultReason : uint8_t {
     NoProgress,          // commanded travel stopped advancing before the cap
     CurrentRaise,        // raising the current for the retry failed
     SearchRestart,       // restarting the search failed
+    MeasureStart,        // starting the bounded measurement move failed
+    AdjustBackoff,       // starting the adjust back-down move failed
+    AdjustLimit,         // false trips persisted after max_adjust lowers
     BackoffStart,        // starting the backoff move failed
     RestoreAfterHome,    // restoring normal operation before backoff failed
     RestoreFailed,       // restoring normal operation kept failing
@@ -264,6 +273,12 @@ struct PhaseConfig {
     bool use_span_cap = true;    // derive the cap/timeout from span_turns
     uint16_t span_turns = 0;     // measured endstop-to-endstop span; 0 = none
     uint8_t sgthrs = 90;         // bootstrap SGTHRS for the search
+    // Band-calibrated homing: >0 runs a bounded Measure in the safe (pre-down)
+    // region before the real Search; the trip level starts at cfg.sgthrs and is
+    // lowered by adjust_pct % of the measured band width per false trip.
+    int32_t measure_steps = 0;   // bounded measurement run length; 0 disables
+    uint16_t adjust_pct = 10;    // lower the trip by this % of band width
+    uint8_t max_adjust = 5;      // give up (fault) after this many lowers
 };
 
 // Saved normal (non-homing) settings, restored after a search/fault/cancel.
@@ -290,6 +305,15 @@ struct PhaseState {
     State core;                  // evaluate() timing state
     bool restore_pending = false;
     RestoreState restore;        // saved normal settings for restoreNormal
+
+    // Band-calibrated homing state.
+    uint16_t sgthrs_cur = 0;     // SGTHRS in use; 0 = cfg.sgthrs
+    uint8_t adjust_count = 0;    // false trips handled so far
+    bool sg_seen = false;        // band has at least one sample
+    int16_t sg_min = 0;          // free-band minimum over the Measure run
+    int16_t sg_max = 0;          // free-band maximum over the Measure run
+    int32_t measure_travel = 0;  // commanded travel at the false trip
+    bool measure_done = false;   // a bounded Measure completed cleanly
 };
 
 // TMC retry loops (pure over the BSP). Retry counts match the firmware.
@@ -366,6 +390,8 @@ struct PhaseInput {
     int32_t stepper_position = 0;
     const fly_bsp::Ops* ops = nullptr;  // for startSearch inside stepPhase
     uint8_t axis = 0;
+    uint16_t sg = 0;      // one SG_RESULT sample this poll (band measurement)
+    bool sg_valid = false;
 };
 PhaseResult stepPhase(PhaseState* state, const PhaseInput& input);
 
