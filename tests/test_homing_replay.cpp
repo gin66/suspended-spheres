@@ -43,6 +43,7 @@ static bool load(const char* path, std::vector<Sample>* out) {
 // The measurement/up-run window: pre-down length, starting after the blind ramp.
 static constexpr int32_t kStart = 1040;
 static constexpr int32_t kCap = 5333;
+static constexpr int32_t kDecel = 2000;  // blanked decel tail (speed^2/2accel + 1000)
 static constexpr int kMaxAdjust = 8;
 
 static int test_replay_min_based_loop(void) {
@@ -50,6 +51,9 @@ static int test_replay_min_based_loop(void) {
         "tests/fixtures/homing/repeatability/ax0_run01.csv",
         "tests/fixtures/homing/repeatability/ax1_run01.csv",
         "tests/fixtures/homing/repeatability/ax2_run01.csv",
+        // Fresh capture from the current rig (v0.1.58, AX2): free band stays
+        // high, so the bootstrap level validates with no adjustment.
+        "tests/fixtures/homing/current/ax2_search.csv",
     };
     for (const char* p : files) {
         std::vector<Sample> s;
@@ -68,7 +72,7 @@ static int test_replay_min_based_loop(void) {
             const int32_t trip_level = 2 * (int32_t)reg;
             int32_t trip = -1;
             for (const Sample& x : s) {
-                if (x.travel < kStart || x.travel > kCap) continue;
+                if (x.travel < kStart || x.travel > kCap - kDecel) continue;
                 if (!seen) {
                     mn = mx = x.sg;
                     seen = true;
