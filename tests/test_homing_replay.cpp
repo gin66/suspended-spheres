@@ -51,8 +51,10 @@ static int test_replay_min_based_loop(void) {
         "tests/fixtures/homing/repeatability/ax0_run01.csv",
         "tests/fixtures/homing/repeatability/ax1_run01.csv",
         "tests/fixtures/homing/repeatability/ax2_run01.csv",
-        // Fresh capture from the current rig (v0.1.58, AX2): free band stays
+        // Fresh captures from the current rig (v0.1.58): the free band stays
         // high, so the bootstrap level validates with no adjustment.
+        "tests/fixtures/homing/current/ax0_search.csv",
+        "tests/fixtures/homing/current/ax1_search.csv",
         "tests/fixtures/homing/current/ax2_search.csv",
     };
     for (const char* p : files) {
