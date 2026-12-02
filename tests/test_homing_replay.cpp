@@ -1,0 +1,116 @@
+/* test_homing_replay.cpp — drive the real min-based adjust over captured
+ * SG_RESULT(travel) traces on the PC.
+ *
+ * The fixtures are raw SG_RESULT samples per commanded travel (one per 20 ms),
+ * independent of SGTHRS, so DIAG asserts when SG_RESULT <= 2*SGTHRS. This runs
+ * the same adjust_sgthrs() the firmware uses, so a formula change is checked
+ * against real rig data without flashing. It prints each axis' loop and the
+ * final homing trip point, and guards the mechanics (level only decreases, the
+ * loop terminates).
+ */
+
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "assert.h"
+#include "homing_core.h"
+#include "test_list.h"
+
+struct Sample {
+    int32_t travel;
+    int32_t sg;
+};
+
+static bool load(const char* path, std::vector<Sample>* out) {
+    std::ifstream f(path);
+    if (!f) return false;
+    std::string line;
+    std::getline(f, line);  // traveled,sg,thr
+    while (std::getline(f, line)) {
+        if (line.empty()) continue;
+        const size_t c1 = line.find(',');
+        const size_t c2 = line.find(',', c1 + 1);
+        if (c1 == std::string::npos || c2 == std::string::npos) continue;
+        const long t = std::stol(line.substr(0, c1));
+        const long sg = std::stol(line.substr(c1 + 1, c2 - c1 - 1));
+        if (t > 0 && sg > 0) out->push_back({(int32_t)t, (int32_t)sg});
+    }
+    return out->size() > 100;
+}
+
+// The measurement/up-run window: pre-down length, starting after the blind ramp.
+static constexpr int32_t kStart = 1040;
+static constexpr int32_t kCap = 5333;
+static constexpr int kMaxAdjust = 8;
+
+static int test_replay_min_based_loop(void) {
+    const char* files[] = {
+        "tests/fixtures/homing/repeatability/ax0_run01.csv",
+        "tests/fixtures/homing/repeatability/ax1_run01.csv",
+        "tests/fixtures/homing/repeatability/ax2_run01.csv",
+    };
+    for (const char* p : files) {
+        std::vector<Sample> s;
+        if (!load(p, &s)) {
+            printf("  skip %s (missing)\n", p);
+            continue;
+        }
+        const int32_t last = s.back().travel;
+
+        uint8_t reg = 90;          // bootstrap SGTHRS; DIAG level = 2*reg
+        int32_t mn = 0, mx = 0;
+        bool seen = false;
+        bool clean = false;
+        int it = 0;
+        for (; it < kMaxAdjust; ++it) {
+            const int32_t trip_level = 2 * (int32_t)reg;
+            int32_t trip = -1;
+            for (const Sample& x : s) {
+                if (x.travel < kStart || x.travel > kCap) continue;
+                if (!seen) {
+                    mn = mx = x.sg;
+                    seen = true;
+                } else {
+                    if (x.sg < mn) mn = x.sg;
+                    if (x.sg > mx) mx = x.sg;
+                }
+                if (x.sg <= trip_level) {
+                    trip = x.travel;
+                    break;
+                }
+            }
+            if (trip < 0) {
+                clean = true;
+                break;
+            }
+            const uint8_t next =
+                homing_core::adjust_sgthrs(reg, seen, (int16_t)mn, (int16_t)mx);
+            printf("  %s it%d: trip@%d reg %u(L%u) band %d..%d -> %u\n", p, it,
+                   trip, reg, 2u * reg, mn, mx, next);
+            ASSERT(next <= reg);   // min-based, level only decreases
+            ASSERT(next >= 1);
+            reg = next;
+        }
+
+        // Homing run over the rest of the travel at the settled level.
+        int32_t hit = -1;
+        for (const Sample& x : s) {
+            if (x.travel > kCap && x.sg <= 2 * (int32_t)reg) {
+                hit = x.travel;
+                break;
+            }
+        }
+        const double pct = hit >= 0 ? 100.0 * (double)hit / (double)last : -1.0;
+        printf("  %s: settled reg=%u (L%u) clean=%d loops=%d homing_trip=%.1f%%\n",
+               p, reg, 2u * reg, clean, it, pct);
+        ASSERT(reg <= 90);
+        ASSERT(clean || it == kMaxAdjust);  // terminates
+    }
+    return 0;
+}
+
+static int reg_replay1 =
+    add_test("captured SG(travel) replay: min-based adjust loop",
+             test_replay_min_based_loop);

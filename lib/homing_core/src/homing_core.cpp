@@ -65,6 +65,28 @@ uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean) {
     return (uint8_t)sgthrs;
 }
 
+uint8_t adjust_sgthrs(uint8_t sgthrs_cur, bool sg_seen, int16_t sg_min,
+                      int16_t sg_max) {
+    const int32_t level_cur = 2 * (int32_t)sgthrs_cur;
+    const int32_t band = sg_seen ? (int32_t)sg_max - (int32_t)sg_min : 0;
+    int32_t step = band >> 3;  // band / 8
+    if (step < 1) {
+        step = 1;  // always make progress
+    }
+    int32_t level = level_cur - step;
+    if (sg_seen && (int32_t)sg_min < level) {
+        level = (int32_t)sg_min;  // jump below a deeper dip
+    }
+    if (level < 0) {
+        level = 0;
+    }
+    int32_t next = level / 2;  // back to the SGTHRS register
+    if (next < 1) {
+        next = 1;
+    }
+    return (uint8_t)next;
+}
+
 bool sg_sample_due(uint32_t now_ms, uint32_t last_sample_ms) {
     return (uint32_t)(now_ms - last_sample_ms) >= kSgSampleMs;
 }
@@ -408,9 +430,8 @@ PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
     st->start_ms = now_ms;
     st->stop_timed = false;
     st->accept_position = 0;
-    st->sg_seen = false;
-    st->sg_min = 0;
-    st->sg_max = 0;
+    // The band accumulates across measurement runs (only grows); it is reset
+    // once in startPhase, not here.
     reset(&st->core, now_ms);
     st->phase = Phase::Measure;
 
@@ -432,17 +453,9 @@ PhaseResult startAdjust(PhaseState* st, uint32_t now_ms) {
         return raiseFault(st, FaultReason::AdjustLimit, now_ms);
     }
     ++st->adjust_count;
-    // No samples leaves sg_min == sg_max == 0, i.e. a zero band.
-    const int32_t band_w = (int32_t)st->sg_max - (int32_t)st->sg_min;
-    int32_t step = (band_w * (int32_t)cfg.adjust_pct / 100) / 2;
-    if (step < 1) {
-        step = 1;
-    }
-    int32_t next = (int32_t)st->sgthrs_cur - step;
-    if (next < 1) {
-        next = 1;
-    }
-    st->sgthrs_cur = (uint16_t)next;
+    // Min-based, not average; the band accumulates across measurement runs.
+    st->sgthrs_cur = adjust_sgthrs((uint8_t)st->sgthrs_cur, st->sg_seen,
+                                   st->sg_min, st->sg_max);
 
     st->phase = Phase::Adjust;
     PhaseResult r;

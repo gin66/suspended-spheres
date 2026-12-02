@@ -70,6 +70,15 @@ bool diagForEval(bool latched_after_write, bool sg_aborted);
 // unusable.
 uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean);
 
+// One min-based adjust of the SGTHRS register. The DIAG level is 2*SGTHRS in
+// SG_RESULT units; drop it by band/8 (band = sg_max - sg_min, accumulated), but
+// never above the measured minimum, floored at 0. A narrow band therefore
+// settles just below the minimum; a deeper measured dip pulls it below. The
+// step is at least 1 so the loop always makes progress. Returns the new
+// SGTHRS (>=1).
+uint8_t adjust_sgthrs(uint8_t sgthrs_cur, bool sg_seen, int16_t sg_min,
+                      int16_t sg_max);
+
 // ---------------------------------------------------------------------------
 // SG ring: 100 buckets of 10 ms. The constants are sized from the spool
 // table in doc/todo.md §0.1: a 10 ms bucket moves 0.1875 mm on the c30 spool

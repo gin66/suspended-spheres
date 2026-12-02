@@ -299,6 +299,7 @@ add_executable(motion_core_tests
     test_homing_overrun.cpp
     test_homing_phase.cpp
     test_homing_calibrate.cpp
+    test_homing_replay.cpp
     test_homing_restore.cpp
     test_homing_repeatability.cpp
     test_release_r0.cpp

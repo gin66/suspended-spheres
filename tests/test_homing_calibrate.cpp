@@ -187,7 +187,7 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     PhaseResult r = homing_core::stepPhase(&st, poll(1600, false, true, true, 240));
     ASSERT(r.phase == Phase::Adjust && st.phase == Phase::Adjust);
     ASSERT(st.sg_min == 190 && st.sg_max == 240);  // edge sample raises max
-    ASSERT(st.sgthrs_cur == 88);       // 90 - 2
+    ASSERT(st.sgthrs_cur == 87);       // band 190..240 -> L=180-6=174 -> 87
     ASSERT(r.fx.stepper_abort);        // stop the measure move
     ASSERT(r.fx.stepper_start);
     ASSERT(r.fx.start_steps == -2000); // back down the travel at the trip
@@ -200,7 +200,7 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     // the back-down finishes -> Measure again with the lowered level
     r = homing_core::stepPhase(&st, poll(3000, true, false, false, 0));
     ASSERT(r.phase == Phase::Measure && st.phase == Phase::Measure);
-    ASSERT(st.sgthrs_cur == 88);
+    ASSERT(st.sgthrs_cur == 87);
     ASSERT(r.fx.start_steps == 3000);
     return 0;
 }
@@ -301,6 +301,40 @@ static int test_hc5_recorded_band(void) {
     return 0;
 }
 
+// HC10 — min-based jump below a deep dip, tiny-band min step, band accumulates.
+static int test_hc10_min_based_jump_and_accumulate(void) {
+    PhaseState st;
+    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
+    homing_core::stepPhase(&st, poll(1200, false, false, true, 100));
+    homing_core::stepPhase(&st, poll(1250, false, false, true, 101));
+    PhaseResult r = homing_core::stepPhase(&st, poll(1600, false, true, true, 101));
+    ASSERT(r.phase == Phase::Adjust);
+    // band 100..101 (width 1 -> step clamped to 1): L=180-1=179, min 100 < 179
+    // -> jump below the dip: L=100 -> sgthrs 50
+    ASSERT(st.sgthrs_cur == 50);
+
+    // back down -> Measure; the band must persist and keep growing
+    homing_core::stepPhase(&st, poll(2600, true, false, false, 0));
+    ASSERT(st.phase == Phase::Measure);
+    homing_core::stepPhase(&st, poll(3800, false, false, true, 90));
+    homing_core::stepPhase(&st, poll(3900, false, false, true, 250));
+    ASSERT(st.sg_min == 90 && st.sg_max == 250);
+    return 0;
+}
+
+// HC12 — a trip with no valid samples lowers minimally (no band yet).
+static int test_hc12_no_samples_min_step(void) {
+    PhaseState st;
+    homing_core::startPhase(&st, cfg(1000, 3000), 0, 300);
+    homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
+    PhaseResult r = homing_core::stepPhase(&st, poll(1600, false, true, false, 0));
+    ASSERT(r.phase == Phase::Adjust);
+    ASSERT(!st.sg_seen);
+    ASSERT(st.sgthrs_cur == 89);  // L=179 -> 89
+    return 0;
+}
+
 static int reg_hc1 = add_test("HC1 pre-down then bounded measure", test_hc1_pre_down_then_measure);
 static int reg_hc2 = add_test("HC2 false trip lowers SGTHRS and backs down", test_hc2_false_trip_adjust_lowers);
 static int reg_hc3 = add_test("HC3 clean measure starts reduced search", test_hc3_clean_measure_then_search);
@@ -310,3 +344,5 @@ static int reg_hc6 = add_test("HC6 measure setup faults per TMC step", test_hc6_
 static int reg_hc7 = add_test("HC7 adjust clamps SGTHRS to 1", test_hc7_sgthrs_floor);
 static int reg_hc8 = add_test("HC8 measure longer than cap faults", test_hc8_search_cap_underflow);
 static int reg_hc9 = add_test("HC9 raise-current counts as false trip", test_hc9_raise_current_false_trip);
+static int reg_hc10 = add_test("HC10 min-based jump and band accumulation", test_hc10_min_based_jump_and_accumulate);
+static int reg_hc12 = add_test("HC12 no-sample trip lowers minimally", test_hc12_no_samples_min_step);
