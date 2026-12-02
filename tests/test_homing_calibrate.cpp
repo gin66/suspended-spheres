@@ -311,8 +311,8 @@ static int test_hc10_min_based_jump_and_accumulate(void) {
     PhaseResult r = homing_core::stepPhase(&st, poll(1600, false, true, true, 101));
     ASSERT(r.phase == Phase::Adjust);
     // band 100..101 (width 1 -> step clamped to 1): L=180-1=179, min 100 < 179
-    // -> jump below the dip: L=100 -> sgthrs 50
-    ASSERT(st.sgthrs_cur == 50);
+    // -> L=100-1=99 -> sgthrs 49
+    ASSERT(st.sgthrs_cur == 49);
 
     // back down -> Measure; the band must persist and keep growing
     homing_core::stepPhase(&st, poll(2600, true, false, false, 0));

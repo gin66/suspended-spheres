@@ -73,12 +73,18 @@ uint8_t adjust_sgthrs(uint8_t sgthrs_cur, bool sg_seen, int16_t sg_min,
     if (step < 1) {
         step = 1;  // always make progress
     }
+    // min(sg_thr - band/8, sg_min - band/8) == min(sg_thr, sg_min) - band/8:
+    // drop an eighth of the band from the lower of the current level and the
+    // measured minimum, so the level is always a step below whichever is lower.
     int32_t level = level_cur - step;
-    if (sg_seen && (int32_t)sg_min < level) {
-        level = (int32_t)sg_min;  // jump below a deeper dip
+    if (sg_seen) {
+        const int32_t min_level = (int32_t)sg_min - step;
+        if (min_level < level) {
+            level = min_level;
+        }
     }
     if (level < 0) {
-        level = 0;
+        level = 0;  // floor; the 0 clause
     }
     int32_t next = level / 2;  // back to the SGTHRS register
     if (next < 1) {
