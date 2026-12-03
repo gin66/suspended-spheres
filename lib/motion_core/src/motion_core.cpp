@@ -711,6 +711,73 @@ int mc_unpack_health(const uint8_t buf[8], mc_health_t *h) {
     return 0;
 }
 
+int mc_pack_position_pair(const mc_position_t *p, uint8_t sub, uint8_t buf[8]) {
+    if (p == 0 || buf == 0) {
+        return -1;
+    }
+    if (sub != MC_PARAM_POSITION_A && sub != MC_PARAM_POSITION_B) {
+        return -1;
+    }
+    for (int i = 0; i < 8; ++i)
+        buf[i] = 0;
+    buf[0] = sub;
+    const int first = (sub == MC_PARAM_POSITION_A) ? 0 : 2;
+    put_u16le(buf + 1, p->payout_0p1mm[first]);
+    put_u16le(buf + 3, p->payout_0p1mm[first + 1]);
+    return 0;
+}
+
+int mc_unpack_position_pair(const uint8_t buf[8], int len, mc_position_t *p,
+                            uint8_t *sub) {
+    if (buf == 0 || p == 0 || sub == 0 || len != 8) {
+        return -1;
+    }
+    const uint8_t s = buf[0];
+    if (s != MC_PARAM_POSITION_A && s != MC_PARAM_POSITION_B) {
+        return -1;
+    }
+    const int first = (s == MC_PARAM_POSITION_A) ? 0 : 2;
+    p->payout_0p1mm[first] = get_u16le(buf + 1);
+    p->payout_0p1mm[first + 1] = get_u16le(buf + 3);
+    *sub = s;
+    return 0;
+}
+
+uint16_t mc_position_payout_0p1mm(int32_t current_steps,
+                                  int32_t steps_per_mm_q16, int8_t up_sign) {
+    if (steps_per_mm_q16 <= 0 || (up_sign != 1 && up_sign != -1))
+        return MC_POSITION_UNHOMED;
+    /* mm = steps · 65536 / q16; 0.1 mm = mm · 10.  The step sign toward the
+     * top is inverted so the payout grows downward. */
+    const int64_t v =
+        -(int64_t)up_sign * (int64_t)current_steps * 65536LL * 10LL;
+    if (v <= 0)
+        return 0;
+    const int64_t r = (v + steps_per_mm_q16 / 2) / steps_per_mm_q16;
+    if (r > 65534)
+        return 65534;
+    return (uint16_t)r;
+}
+
+int32_t mc_position_from_endstop_0p1mm(uint16_t payout_0p1mm,
+                                       uint16_t top_margin_0p1mm,
+                                       uint16_t span_0p1mm,
+                                       uint16_t bottom_margin_0p1mm) {
+    if (payout_0p1mm == MC_POSITION_UNHOMED)
+        return MC_POSITION_POS_UNHOMED;
+    const int32_t top = (int32_t)top_margin_0p1mm;
+    if (span_0p1mm == 0)
+        return (int32_t)payout_0p1mm - top;
+    const int64_t total =
+        (int64_t)top + (int64_t)span_0p1mm + (int64_t)bottom_margin_0p1mm;
+    const int64_t period = 2 * total;
+    int64_t phase = (int64_t)payout_0p1mm % period;
+    if (phase < 0)
+        phase += period;
+    const int64_t height = phase <= total ? phase : period - phase;
+    return (int32_t)(height - top);
+}
+
 static uint64_t fh_mix(uint64_t h) {
     h ^= h >> 23;
     h *= 0x2127599bf4325c37ULL;

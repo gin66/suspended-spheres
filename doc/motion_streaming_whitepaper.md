@@ -479,6 +479,54 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   pre-warning asserts DIAG immediately; the DIAG handler and an immediate
   status update carry the fault. The health frame is for logging, trend and the
   panel’s thermal display. It is sent only after the board has a board ID.
+- **Position** (node → master, 1 Hz, field = board 0–29). The control type
+  field is full (type 15 is reserved to keep Katapult's `0x3F0/0x3F1`
+  invalid), so the four **unfolded payouts from the endstop** in 0.1 mm travel
+  as two `PARAM` (type 6) sub-commands, each with two axes:
+
+  | Offset | Type | Field |
+  |--------|------|--------|
+  | 0 | `uint8` | `3` = axes 0–1, `4` = axes 2–3 |
+  | 1–2 | `uint16` | first axis payout, 0.1 mm |
+  | 3–4 | `uint16` | second axis payout |
+  | 5–7 | `uint8` × 3 | reserved, 0 |
+
+  `0xFFFF` means the axis has no home reference. The payout is the physical
+  commanded distance from the endstop, 0 at the stop and increasing downward;
+  it does not wrap. The node samples `getCurrentPosition()` **only while the
+  axis is stopped** (that call blocks on the PIO RX while a move runs) and
+  repeats the last stopped sample while the axis is running, so the frame is
+  an at-rest/commissioning position.
+
+  The **mechanical endstop is the precise common origin**; thread lengths
+  differ per motor. The display geometry is:
+
+  - `T` top margin, unusable below the endstop (default 10 mm);
+  - `L_min` common usable stroke for the animation (configured, or the
+    smallest double-home result over all motors);
+  - `B` bottom margin, unusable above the bottom stop (default 20 mm);
+  - `L_i` is the individual motor's usable stroke from its double-home
+    (`turns × C / 2 − T − B`).
+
+  The animation maps its `0…max` (e.g. `0…2047`) to `0…L_min`. Every motor
+  must satisfy `L_i >= L_min + B` (2 cm); otherwise the panel logs the short
+  axis and the animation would enter its bottom margin. The position shown for
+  a motor is its own folded payout minus `T`:
+
+  ```
+  p = triangle(payout mod 2·(T+L_i+B)) − T
+  ```
+
+  so `p` runs `−T … L_i+B … −T` and the double-home reads e.g.
+  `0 → 1900 → 1910 → 1900 → 0` mm when the spool keeps turning one way through
+  the bottom. `T`, `B` and the configured `L_min` are global
+  (`press "span L_min top bottom"` on the bench). The MOTOR screen shows `p`
+  under each axis button. The frame is at-rest: `getCurrentPosition()` blocks
+  while a move runs, so a moving axis repeats its last stopped value. The
+  show player still uses the physical HBP range `[T, T+L_min]`; moving the
+  animation to `0…L_min` and adding `T` to the motion frames and `MOVE_TO`
+  is the next change, not part of this frame.
+
 - **Missing-frame report** (node → master, type 9, board = answering ID
   0–29). One 8-byte frame per rolling-tag group, little-endian:
 

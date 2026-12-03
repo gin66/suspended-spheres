@@ -47,6 +47,7 @@ bool s_bootloader_pending = false;
 uint32_t s_boot_start_ms = 0;
 fly_node::Heartbeat s_status_beat;
 fly_node::Heartbeat s_health_beat;
+fly_node::Heartbeat s_position_beat;
 uint8_t s_health_seq = 0;
 
 void send_status(int board_id) {
@@ -100,6 +101,42 @@ void send_health(int board_id) {
     }
     int id = mc_id_make(board_id, MC_TYPE_HEALTH);
     if (id >= 0) {
+        can_node::send((uint16_t)id, payload, 8);
+    }
+}
+
+/* 1 Hz position from the endstop in 0.1 mm.  getCurrentPosition() must not be
+ * called while an axis is running: it drains the PIO RX FIFO and blocks for
+ * the rest of the move (see homing.cpp).  The frame therefore samples the
+ * executed position when the axis is stopped and repeats the last value while
+ * it runs; the MOTOR screen is a commissioning view, and the next stopped
+ * sample refreshes it after a jog/home. */
+int32_t s_last_position[board::kDriveCount] = {0, 0, 0, 0};
+
+void send_position(int board_id) {
+    mc_position_t p = {};
+    const uint8_t homed = homing::homedMask();
+    for (uint8_t i = 0; i < board::kDriveCount; ++i) {
+        if ((homed & (uint8_t)(1u << i)) == 0) {
+            p.payout_0p1mm[i] = MC_POSITION_UNHOMED;
+            continue;
+        }
+        if (!stepper_axes::isRunning(i)) {
+            s_last_position[i] = stepper_axes::currentPosition(i);
+        }
+        p.payout_0p1mm[i] = mc_position_payout_0p1mm(
+            s_last_position[i], mc_axis_steps_per_mm_q16(i),
+            homing::upSign(i));
+    }
+    uint8_t payload[8];
+    const int id = mc_id_make(board_id, MC_TYPE_PARAM);
+    if (id < 0) {
+        return;
+    }
+    if (mc_pack_position_pair(&p, MC_PARAM_POSITION_A, payload) == 0) {
+        can_node::send((uint16_t)id, payload, 8);
+    }
+    if (mc_pack_position_pair(&p, MC_PARAM_POSITION_B, payload) == 0) {
         can_node::send((uint16_t)id, payload, 8);
     }
 }
@@ -540,9 +577,13 @@ void loop() {
         if (fly_node::heartbeat_health(&s_health_beat, board_id, now)) {
             send_health(board_id);
         }
+        if (fly_node::heartbeat_position(&s_position_beat, board_id, now)) {
+            send_position(board_id);
+        }
     } else {
         fly_node::heartbeat_reset(&s_status_beat);
         fly_node::heartbeat_reset(&s_health_beat);
+        fly_node::heartbeat_reset(&s_position_beat);
     }
 
     if (!s_boot_done && (int32_t)(now - s_boot_start_ms) >= 500) {

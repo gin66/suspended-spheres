@@ -169,6 +169,7 @@ lv_obj_t *s_motor_node;
 lv_obj_t *s_motor_flash;
 lv_obj_t *s_motor_board;
 lv_obj_t *s_motor_axis_btn[4];
+lv_obj_t *s_motor_pos[4];   /* position from the endstop, mm */
 lv_obj_t *s_motor_result;
 lv_obj_t *s_motor_assign_pos;
 lv_obj_t *s_motor_grid;
@@ -1937,9 +1938,13 @@ void build_motor(void) {
   for (int i = 0; i < 4; ++i) {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "AX %d", i);
-    s_motor_axis_btn[i] = make_button(axis, buf, 68, 44, on_axis,
+    s_motor_axis_btn[i] = make_button(axis, buf, 68, 40, on_axis,
                                       (void *)(intptr_t)i);
-    lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 42);
+    lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 36);
+    s_motor_pos[i] = make_label(axis, "--", &lv_font_montserrat_12, C_TEXT);
+    lv_obj_set_pos(s_motor_pos[i], 8 + i * 75, 82);
+    lv_obj_set_width(s_motor_pos[i], 68);
+    lv_obj_set_style_text_align(s_motor_pos[i], LV_TEXT_ALIGN_CENTER, 0);
   }
 
   lv_obj_t *jog = make_panel(s, 356, 80, 344, 112);
@@ -3545,6 +3550,18 @@ void ui_update(const ui_snapshot_t *snapshot) {
   const ui_node_t *sel = nullptr;
   if (s_snap->selected_node >= 0 && s_snap->selected_node < s_snap->node_count) {
     sel = &s_snap->nodes[s_snap->selected_node];
+  }
+  for (int i = 0; i < 4; ++i) {
+    char pos[16];
+    if (sel != nullptr && (sel->axis_pos_valid & (uint8_t)(1u << i)) != 0) {
+      const int32_t v = sel->axis_pos_0p1mm[i];
+      const int32_t m = v < 0 ? -v : v;
+      std::snprintf(pos, sizeof(pos), "%s%ld.%ld", v < 0 ? "-" : "",
+                    (long)(m / 10), (long)(m % 10));
+    } else {
+      std::snprintf(pos, sizeof(pos), "--");
+    }
+    set_label_text(s_motor_pos[i], pos);
   }
   if (sel != nullptr) {
     char flash[24];

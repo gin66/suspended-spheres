@@ -419,6 +419,68 @@ static int test_p16_move_to_payload(void) {
 
 static int reg_p16 = add_test("P16", test_p16_move_to_payload);
 
+/* P17 — position frame (type 15) and the doubled-drive position model:
+ * 0.1 mm payout from the endstop, folded with top margin T, one-way usable
+ * stroke L and bottom margin B into the position -T … L+B … -T. */
+static int test_p17_position_payload(void) {
+    const mc_position_t in = {{0, 1234, MC_POSITION_UNHOMED, 65534}};
+    uint8_t buf[8];
+    const uint8_t expect_a[8] = {3, 0x00, 0x00, 0xD2, 0x04, 0, 0, 0};
+    const uint8_t expect_b[8] = {4, 0xFF, 0xFF, 0xFE, 0xFF, 0, 0, 0};
+    ASSERT(mc_pack_position_pair(&in, MC_PARAM_POSITION_A, buf) == 0);
+    for (int i = 0; i < 8; ++i) ASSERT(buf[i] == expect_a[i]);
+    ASSERT(mc_pack_position_pair(&in, MC_PARAM_POSITION_B, buf) == 0);
+    for (int i = 0; i < 8; ++i) ASSERT(buf[i] == expect_b[i]);
+
+    mc_position_t out = {};
+    uint8_t sub = 0;
+    ASSERT(mc_unpack_position_pair(buf, 8, &out, &sub) == 0);
+    ASSERT(sub == MC_PARAM_POSITION_B);
+    ASSERT(out.payout_0p1mm[2] == MC_POSITION_UNHOMED);
+    ASSERT(out.payout_0p1mm[3] == 65534);
+    ASSERT(out.payout_0p1mm[0] == 0);  /* pair B does not touch axes 0–1 */
+
+    ASSERT(mc_pack_position_pair(&in, MC_PARAM_POSITION_A, buf) == 0);
+    ASSERT(mc_unpack_position_pair(buf, 8, &out, &sub) == 0);
+    ASSERT(sub == MC_PARAM_POSITION_A);
+    ASSERT(out.payout_0p1mm[0] == 0);
+    ASSERT(out.payout_0p1mm[1] == 1234);
+
+    ASSERT(mc_pack_position_pair(0, MC_PARAM_POSITION_A, buf) == -1);
+    ASSERT(mc_pack_position_pair(&in, 2, buf) == -1);
+    ASSERT(mc_unpack_position_pair(0, 8, &out, &sub) == -1);
+    ASSERT(mc_unpack_position_pair(buf, 7, &out, &sub) == -1);
+
+    /* Commanded steps → unfolded payout. 106.67 steps/mm; AX0 down = +steps,
+     * AX1 down = -steps. */
+    const int32_t q16 = 6986138;
+    ASSERT(mc_position_payout_0p1mm(0, q16, -1) == 0);
+    ASSERT(mc_position_payout_0p1mm(6400, q16, -1) == 600);  /* 60.0 mm */
+    ASSERT(mc_position_payout_0p1mm(-6400, q16, 1) == 600);  /* AX1 down */
+    ASSERT(mc_position_payout_0p1mm(-6400, q16, -1) == 0);   /* above top */
+    ASSERT(mc_position_payout_0p1mm(0, 0, -1) == MC_POSITION_UNHOMED);
+    ASSERT(mc_position_payout_0p1mm(0, q16, 0) == MC_POSITION_UNHOMED);
+
+    /* Position from the endstop: T = 10 mm, L = 1900 mm, B = 20 mm. */
+    const uint16_t T = 100, L = 19000, B = 200;
+    ASSERT(mc_position_from_endstop_0p1mm(0, T, L, B) == -100);
+    ASSERT(mc_position_from_endstop_0p1mm(100, T, L, B) == 0);
+    ASSERT(mc_position_from_endstop_0p1mm(1000, T, L, B) == 900);
+    ASSERT(mc_position_from_endstop_0p1mm(19100, T, L, B) == 19000);
+    ASSERT(mc_position_from_endstop_0p1mm(19300, T, L, B) == 19200);
+    ASSERT(mc_position_from_endstop_0p1mm(19400, T, L, B) == 19100);
+    /* One full doubled-drive period 2·(T+L+B) returns to the endstop. */
+    ASSERT(mc_position_from_endstop_0p1mm(38600, T, L, B) == -100);
+    ASSERT(mc_position_from_endstop_0p1mm(MC_POSITION_UNHOMED, T, L, B) ==
+           MC_POSITION_POS_UNHOMED);
+    /* No span: unfolded position. */
+    ASSERT(mc_position_from_endstop_0p1mm(1000, T, 0, B) == 900);
+    return 0;
+}
+
+static int reg_p17 = add_test("P17", test_p17_position_payload);
+
+
 // Coverage: mc_fasthash64 tail lengths 1..7 + null UUID paths.
 static int test_cov_fasthash(void) {
     uint8_t buf[16];

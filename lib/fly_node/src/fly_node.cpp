@@ -314,6 +314,25 @@ bool heartbeat_health(Heartbeat* beat, int board_id, uint32_t now_ms) {
     return true;
 }
 
+bool heartbeat_position(Heartbeat* beat, int board_id, uint32_t now_ms) {
+    if (beat == nullptr) {
+        return false;
+    }
+    if (board_id != beat->board_id) {
+        beat->board_id = board_id;
+        beat->next_ms = now_ms + kPositionPhaseMs +
+                        (uint32_t)board_id * kBoardPhaseMs;
+    }
+    if ((int32_t)(now_ms - beat->next_ms) < 0) {
+        return false;
+    }
+    beat->next_ms += kTelemetryPeriodMs;
+    if ((int32_t)(now_ms - beat->next_ms) >= 0) {
+        beat->next_ms = now_ms + kTelemetryPeriodMs;
+    }
+    return true;
+}
+
 StopPlan plan_stop(uint8_t axis_mask) {
     StopPlan plan;
     plan.actions[0] = StopAction::CancelSpan;

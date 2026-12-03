@@ -149,6 +149,7 @@ int build_health(const HealthFacts& facts, mc_health_t* out);
 constexpr uint32_t kTelemetryPeriodMs = 1000;
 constexpr uint32_t kBoardPhaseMs = 33;      // spread 30 boards over ~1 s
 constexpr uint32_t kHealthPhaseMs = 500;    // halfway between status frames
+constexpr uint32_t kPositionPhaseMs = 250;  // position frame, quarter period
 
 struct Heartbeat {
     int board_id = -1;
@@ -166,6 +167,10 @@ bool heartbeat_status(Heartbeat* beat, int board_id, uint8_t state,
 // True once per period, half a period after the status phase, or on the first
 // poll after assignment. Advances the schedule when it returns true.
 bool heartbeat_health(Heartbeat* beat, int board_id, uint32_t now_ms);
+
+// True once per period, a quarter period after the status phase, for the
+// position frame. Advances the schedule when it returns true.
+bool heartbeat_position(Heartbeat* beat, int board_id, uint32_t now_ms);
 
 // Ordered side effects of a STOP / REIDENTIFY. Polarity-free: the wiring
 // performs the actions in array order and then sets the node state. The mask

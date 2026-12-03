@@ -776,6 +776,40 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->span_age_ms = n.span_seen
                          ? (uint32_t)(millis() - n.last_span_ms)
                          : 0u;
+    u->position_seen = n.position_seen;
+    u->axis_pos_valid = 0;
+    for (int a = 0; a < 4; ++a) u->axis_pos_0p1mm[a] = 0;
+    if (n.position_seen) {
+      const uint16_t top = (uint16_t)(span_store_margin_mm() * 10u);
+      const uint16_t lmin = (uint16_t)(span_store_span_mm() * 10u);
+      const uint16_t bottom =
+          (uint16_t)(span_store_bottom_margin_mm() * 10u);
+      uint8_t posmap[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
+                           MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
+      commission_positions_for_board(n.board_id, posmap);
+      for (int a = 0; a < 4; ++a) {
+        if (n.position_payout_0p1mm[a] == MC_POSITION_UNHOMED) continue;
+        /* The motor's own double-home stroke L_i = turns · C / 2, less the
+         * top and bottom margins.  Fall back to the configured L_min when the
+         * axis has no span yet. */
+        uint16_t L = lmin;
+        const uint16_t turns = span_store_get(n.board_id, (uint8_t)a);
+        if (turns != 0) {
+          uint16_t circ = 0;
+          if (posmap[a] != MC_POS_UNASSIGNED) {
+            circ = config_store_drum_circumference(posmap[a]);
+          }
+          if (circ < 200 || circ > 4000) circ = 1257;
+          const int32_t Li = span_store_usable_0p1mm(turns, circ);
+          if (Li > 0) L = (uint16_t)Li;
+        }
+        const int32_t pos = mc_position_from_endstop_0p1mm(
+            n.position_payout_0p1mm[a], top, L, bottom);
+        if (pos == MC_POSITION_POS_UNHOMED) continue;
+        u->axis_pos_0p1mm[a] = pos;
+        u->axis_pos_valid |= (uint8_t)(1u << a);
+      }
+    }
   }
   upgrade_manager_snapshot(snap);
   net_manager_snapshot(snap);
@@ -1094,13 +1128,15 @@ void loop() {
       anim_arg = s_press_name + 5;
     }
     if (std::strncmp(s_press_name, "span ", 5) == 0) {
-      unsigned mm = 0, margin = 0;
-      if (std::sscanf(s_press_name + 5, "%u %u", &mm, &margin) >= 1) {
+      unsigned mm = 0, top = 0, bottom = 0;
+      if (std::sscanf(s_press_name + 5, "%u %u %u", &mm, &top, &bottom) >= 1) {
         span_store_set_span_mm((uint16_t)mm);
-        if (margin) span_store_set_margin_mm((uint16_t)margin);
-        SS_LOGI("bench", "span L=%u mm margin=%u mm",
+        if (top) span_store_set_margin_mm((uint16_t)top);
+        if (bottom) span_store_set_bottom_margin_mm((uint16_t)bottom);
+        SS_LOGI("bench", "span L=%u mm top=%u mm bottom=%u mm",
                 (unsigned)span_store_span_mm(),
-                (unsigned)span_store_margin_mm());
+                (unsigned)span_store_margin_mm(),
+                (unsigned)span_store_bottom_margin_mm());
       }
     } else if (std::strncmp(s_press_name, "drum ", 5) == 0) {
       const unsigned long circ = std::strtoul(s_press_name + 5, nullptr, 10);
@@ -1213,6 +1249,32 @@ void loop() {
         SS_LOGI("span", "board %d axis %u: %u.%02u turns stored", span_board,
                 (unsigned)span_axis, (unsigned)(span_turns / 100u),
                 (unsigned)(span_turns % 100u));
+        /* Every motor must clear the common animation range plus the bottom
+         * margin: L_i >= L_min + B.  Log a short axis once when its span
+         * arrives; the animation would otherwise enter its bottom margin. */
+        uint8_t posmap[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
+                             MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
+        commission_positions_for_board(span_board, posmap);
+        uint16_t circ = 0;
+        if (span_axis < 4 && posmap[span_axis] != MC_POS_UNASSIGNED) {
+          circ = config_store_drum_circumference(posmap[span_axis]);
+        }
+        if (circ < 200 || circ > 4000) circ = 1257;
+        const int32_t usable = span_store_usable_0p1mm(span_turns, circ);
+        const int32_t need =
+            (int32_t)span_store_span_mm() * 10 +
+            (int32_t)span_store_bottom_margin_mm() * 10;
+        if (usable < need) {
+          SS_LOGW("span",
+                  "board %d axis %u L=%ld.%ld mm < L_min+B=%ld.%ld mm",
+                  span_board, (unsigned)span_axis,
+                  (long)(usable / 10), (long)(usable % 10),
+                  (long)(need / 10), (long)(need % 10));
+        } else {
+          SS_LOGI("span", "board %d axis %u L=%ld.%ld mm >= L_min+B",
+                  span_board, (unsigned)span_axis, (long)(usable / 10),
+                  (long)(usable % 10));
+        }
       } else {
         SS_LOGW("span", "board %d axis %u failed (status %u)", span_board,
                 (unsigned)span_axis, (unsigned)span_status);

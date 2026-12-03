@@ -412,6 +412,45 @@ typedef struct {
 int mc_pack_health(const mc_health_t *h, uint8_t buf[8]);
 int mc_unpack_health(const uint8_t buf[8], mc_health_t *h);
 
+/* Position update, node → master, 1 Hz.  The control type field is full
+ * (type 15 is reserved to keep Katapult's 0x3F0/0x3F1 invalid), so the four
+ * payouts travel as two PARAM (type 6) sub-commands, field = board 0…29:
+ *   [0] 3  [1..2] axis 0 payout  [3..4] axis 1 payout  [5..7] 0
+ *   [0] 4  [1..2] axis 2 payout  [3..4] axis 3 payout  [5..7] 0
+ * The payout is the commanded distance from the endstop in 0.1 mm (0 =
+ * endstop, downward positive), before the double-home fold.  0xFFFF means the
+ * axis has no home reference. */
+#define MC_PARAM_POSITION_A 3
+#define MC_PARAM_POSITION_B 4
+#define MC_POSITION_UNHOMED 0xFFFFu
+
+typedef struct {
+    uint16_t payout_0p1mm[MC_AXES_PER_NODE];
+} mc_position_t;
+
+int mc_pack_position_pair(const mc_position_t *p, uint8_t sub, uint8_t buf[8]);
+int mc_unpack_position_pair(const uint8_t buf[8], int len, mc_position_t *p,
+                            uint8_t *sub);
+
+/* Commanded step position → unfolded top-origin payout in 0.1 mm.  The step
+ * sign toward the top is `up_sign`; un-homed is the caller's sentinel and a
+ * missing steps/mm or bad sign returns MC_POSITION_UNHOMED. */
+uint16_t mc_position_payout_0p1mm(int32_t current_steps,
+                                  int32_t steps_per_mm_q16, int8_t up_sign);
+
+/* Position from the endstop in 0.1 mm for the doubled drive.  Per-motor
+ * mechanical geometry: top margin T, this motor's usable stroke L, bottom
+ * margin B.  The physical payout from the endstop runs
+ *   0 (endstop) → T (usable top) → T+L (usable bottom) → T+L+B (bottom stop)
+ * and folds at the bottom stop.  The returned position is the folded payout
+ * minus T, so it runs -T … L+B … -T; the animation maps its 0…max to the
+ * global 0…L_min, and every motor must have L >= L_min + B. */
+#define MC_POSITION_POS_UNHOMED INT32_MIN
+int32_t mc_position_from_endstop_0p1mm(uint16_t payout_0p1mm,
+                                       uint16_t top_margin_0p1mm,
+                                       uint16_t span_0p1mm,
+                                       uint16_t bottom_margin_0p1mm);
+
 /* DISC and ASSIGN carry the 6-byte Katapult/Klipper UUID followed by two
  * zero bytes; ASK is eight zero bytes.  The UUID is derived from the 8-byte
  * QSPI flash id with fasthash64 (Fly_Micro4_addressing.md §1). */

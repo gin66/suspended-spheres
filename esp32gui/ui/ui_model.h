@@ -86,6 +86,11 @@ typedef struct {
   uint8_t span_status;
   uint16_t span_turns_x100;
   uint32_t span_age_ms;
+  /* Position from the endstop (type 15 payout folded with the global
+   * geometry), 0.1 mm.  axis_pos_valid bits 0…3. */
+  bool position_seen;
+  uint8_t axis_pos_valid;
+  int32_t axis_pos_0p1mm[4];
   uint8_t upgrade_state;   /* fleet_core fl_state_t */
   uint8_t upgrade_color;   /* fleet_core fl_color_t */
   uint8_t upgrade_progress;

@@ -79,6 +79,11 @@ typedef struct {
   uint16_t span_turns_x100;
   int32_t span_accept_steps;
   uint32_t last_span_ms;
+  /* Last position frame (type 15): unfolded payout from the endstop, 0.1 mm.
+   * 0xFFFF means that axis has no home reference. */
+  bool position_seen;
+  uint16_t position_payout_0p1mm[4];
+  uint32_t last_position_ms;
   /* Last missing-frame report (4 × 10 windows). */
   uint16_t miss_mask[4];
   uint8_t miss_group;

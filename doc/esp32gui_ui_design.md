@@ -62,7 +62,10 @@ dead end.
    fault). Grid dimensions are on Test & Config.
 2. **BOARDS** — discovery, board IDs and health.
 3. **ALIGN MOTORS** — press-and-hold FWD/BACK jog, HOME, double-home span
-   test, select axis, assign/unassign positions.
+   test, select axis, assign/unassign positions, and the current position from
+   the endstop under each axis (the motor's own double-home L folded with the
+   global top margin, common `L_min` and bottom margin; two PARAM sub-frames
+   carry the payouts).
 4. **TEST & CONFIG** — drop, speed, gap, global drum circumference
    (`drum circ. mm`, 0.1 mm steps, shown as `default` at 0), save/reset/clear
    map.  A per-position override exists in the config/API but has no panel

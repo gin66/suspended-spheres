@@ -120,6 +120,12 @@ void add_node(ui_snapshot_t *s, int index, uint8_t tag, int board, bool online,
     n->span_status = 0;
     n->span_turns_x100 = 3684;
   }
+  n->position_seen = true;
+  n->axis_pos_valid = 0x0F;
+  n->axis_pos_0p1mm[0] = 620;    /*  62.0 mm */
+  n->axis_pos_0p1mm[1] = 1250;   /* 125.0 mm */
+  n->axis_pos_0p1mm[2] = 19000;  /* 1900.0 mm */
+  n->axis_pos_0p1mm[3] = -100;   /*  -10.0 mm, endstop */
   n->current_build = 1794839000u;
   n->version_flags = 0;
   n->version_age_ms = 300u;

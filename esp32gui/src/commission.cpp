@@ -682,14 +682,33 @@ void commission_reload_config(void) {
   portEXIT_CRITICAL(&s_lock);
 }
 
+void handle_position(const ss_can_frame_t *frame) {
+  const int board_id = mc_id_field((int)frame->id);
+  if (board_id < 0 || board_id >= SS_MAX_BOARDS || frame->len != 8) return;
+  mc_position_t p = {};
+  uint8_t sub = 0;
+  if (mc_unpack_position_pair(frame->data, frame->len, &p, &sub) != 0) return;
+  const int first = (sub == MC_PARAM_POSITION_A) ? 0 : 2;
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&s_lock);
+  const int idx = find_board_locked(board_id);
+  if (idx >= 0) {
+    ss_node_t *node = &s_nodes[idx];
+    node->position_payout_0p1mm[first] = p.payout_0p1mm[first];
+    node->position_payout_0p1mm[first + 1] = p.payout_0p1mm[first + 1];
+    node->position_seen = true;
+    node->last_position_ms = now;
+  }
+  portEXIT_CRITICAL(&s_lock);
+}
+
 void commission_on_frame(const ss_can_frame_t *frame, void *ctx) {
   (void)ctx;
   if (frame == nullptr) return;
   if (!mc_id_valid((int)frame->id)) return;
 
   switch (mc_id_type((int)frame->id)) {
-    case kTypeDisc:
-      handle_disc(frame);
+    case kTypeDisc:      handle_disc(frame);
       break;
     case kTypeStatus:
       handle_status(frame);
@@ -699,6 +718,9 @@ void commission_on_frame(const ss_can_frame_t *frame, void *ctx) {
       break;
     case kTypeHealth:
       handle_health(frame);
+      break;
+    case kTypeParam:
+      handle_position(frame);
       break;
     case kTypeMiss:
       handle_miss(frame);
