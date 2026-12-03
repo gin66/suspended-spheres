@@ -668,6 +668,9 @@ static int test_cov_reporting(void) {
     ASSERT(!homing_core::phaseBusy(Phase::Idle));
     ASSERT(!homing_core::phaseBusy(Phase::Fault));
     ASSERT(homing_core::phaseBusy(Phase::PreDown));
+    ASSERT(homing_core::phaseBusy(Phase::Measure));
+    ASSERT(homing_core::phaseBusy(Phase::Adjust));
+    ASSERT(homing_core::phaseBusy(Phase::Retract));
     ASSERT(homing_core::phaseBusy(Phase::Search));
     ASSERT(homing_core::phaseBusy(Phase::RaiseWait));
     ASSERT(homing_core::phaseBusy(Phase::StopWait));
@@ -699,6 +702,8 @@ static int test_cov_reporting(void) {
         FaultReason::RestoreFailed, FaultReason::CancelRestoreFailed,
         FaultReason::DriverFault, FaultReason::Mode, FaultReason::Current,
         FaultReason::StallGuardThreshold, FaultReason::Tcoolthrs,
+        FaultReason::MeasureStart, FaultReason::AdjustBackoff,
+        FaultReason::AdjustLimit, FaultReason::RetractStart,
     };
     for (uint32_t i = 0; i < sizeof(all) / sizeof(all[0]); ++i) {
         ASSERT(homing_core::faultReasonString(all[i]) != nullptr);

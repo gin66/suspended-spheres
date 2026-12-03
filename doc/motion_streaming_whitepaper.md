@@ -1262,24 +1262,103 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
 - The top stop and ball attachment shall be designed for the maximum homing
   force at the run-current cap.
 
-**Procedure**
+**Procedure (band-calibrated path, `measure_ms > 0`, the bench `home`)**
 
-1. Pre-down 50 mm at the homing speed. The weight keeps the thread in tension
-   and the lower endpoint is free; this lowers the weight, it is not a slack
-   take-up. 50 mm keeps the 30..40 mm calibration window clear of the stop
-   even when the ball starts at the top.
-2. Search up at the normal run current and 2000 step/s.
-3. Ignore DIAG for 40 mm (20 mm speed settle, 10 mm gap); measure `SG_RESULT`
-   over 30..40 mm and write `SGTHRS = (free_min − 20 % of the span)/2`.
-4. Enable DIAG; a held edge (10 ms) stops the move. The driver fault bits are
-   still checked throughout.
-5. Stop immediately, hold at the stop for 10 s so the pendulum settles,
-   restore SpreadCycle, retract by `backoff_mm` true millimetres (default
-   60 mm) at the current microsteps, and mark the axis ready. The reversed
-   double-home pre-retracts toward the stop by the 50 mm pre-down, so keep
-   `backoff > pre-down`.
+1. Pre-down `pre_down_steps` (default 50 mm, derived from steps/mm) at the
+   homing speed. The weight keeps the thread in tension and the lower endpoint
+   is free; this lowers the weight, it is not a slack take-up. 50 mm keeps the
+   measurement region clear of the stop even when the ball starts at the top.
+2. Measure up over the lower part of the pre-down:
+   `measure_steps = pre_down_steps − 5 mm in axis steps` (5,333 → 4,800 on the
+   current 30 mm spool, 106.67 steps/mm). The 5 mm is mechanical and must be
+   converted with the spool's steps/mm, not taken as a fraction of the
+   pre-down; a 1/16 fraction gave only 333 steps (≈3 mm) on this rig, which is
+   not enough. The margin is not optional: with the ball on the endstop a
+   full-length Measure climbs back to the stop, puts the real stop inside the
+   confirming Search prefix, and the Search lowers the level on the stop until
+   `AdjustLimit`. `SG_RESULT` is sampled every 20 ms in the armed
+   constant-speed window; the free band (min/max) accumulates from those
+   samples only. The acceleration ramp and the deceleration/slow-speed tail
+   are blanked for both the trip and the band: measured on the current rig,
+   the ramp has 34..37 samples below the trip level and the Measure's decel
+   tail collapses to 0..8 (35..37 below), while the armed window stays at
+   194..256. A DIAG in the armed window is a false trip: back down to the
+   Measure start, lower the DIAG level `2·SGTHRS` to
+   `min(level, sg_min) − band/8`, and repeat the Measure (bounded by
+   `max_adjust`).
+3. A clean Measure retracts `measure_steps` back down to the Measure start.
+   The endstop Search always starts from there, never from the top of the safe
+   region: an axis that started at the top would otherwise reach the stop
+   during the Search's acceleration ramp, where DIAG is blanked.
+4. Search up from the retracted position. The first `measure_steps` are the
+   region the Measure just traversed and are known free: a DIAG there is a
+   false trip. Lower SGTHRS, retract to the same start and repeat the Search
+   (the Measure and Search lowers together are bounded by `max_adjust`,
+   default 5). This is the verification of the first measurement against the
+   real search. Past that prefix the first usable DIAG edge is the stop. The
+   confirming Search arms immediately after the acceleration blank; the legacy
+   40 mm settle gate is not applied to it.
+5. Stop immediately, hold at the stop for `settle_ms` (default 10 s) so the
+   pendulum settles, restore SpreadCycle, retract by `backoff_mm` true
+   millimetres (default 60 mm) at the current microsteps, and mark the axis
+   ready. The reversed double-home pre-retracts toward the stop by the
+   pre-down, so keep `backoff > pre-down`.
+
+The search-only path (`measure_ms == 0`, CAN HOME) keeps the in-flight SG ring
+calibration: pre-down, then Search from the pre-down bottom, with the 40 mm
+settle gate and the delayed-mean SGTHRS write. Both paths start the endstop
+Search from the backed-down position.
 
 The threshold is measured on every home; no per-axis `SGTHRS` is stored.
+
+**Band-calibrated Measure/Adjust/Retract (2026-12-02).** The Measure is a
+bounded copy of the Search over the lower 15/16 of the pre-down region. It
+starts at the bootstrap SGTHRS and only lowers the level, by
+`min(level, sg_min) − band/8`, when a DIAG shows the free band reached it. A
+clean Measure retracts to its start before the Search. The confirming Search
+re-traverses the measured prefix; a DIAG in that prefix is a false trip
+(lower, retract, search again) and a DIAG past it is the endstop. Before this
+change the Search started at the Measure end (the top when the start was the
+top) with the remaining cap, so the acceleration ramp ran into the stop and
+the first measurement was never checked against a real search.
+
+**The Measure clearance (2026-12-03, hardware).** A home started with the ball
+on the endstop, the pre-down 5,333 steps, and the Measure the full 5,333; the
+Measure climbed back to the stop. The Search then found the stop one step
+inside its confirming prefix and treated it as a false trip, lowered the level
+five times and faulted `adjust limit (still tripping)` with the motor left
+holding against the stop. The first fix used 1/16 of the pre-down (5,333 →
+5,000, 333 steps ≈ 3.1 mm); on hardware it accepted at 5,312/5,314, i.e. only
+312–314 steps (≈3 mm) of clearance, which is not mechanically sufficient. The
+Measure is now `pre_down − 5 mm in axis steps` (5,333 → 4,800 at
+106.67 steps/mm; the same pre-down on a 64 steps/mm spool → 5,013), so the
+clearance stays 5 mm whatever the spool. Host coverage: HC17 reproduces the
+full-measure fault (known-bad), HC18 accepts the stop with the 5 mm Measure,
+HC19 checks the spool conversion. **Measured 2026-12-03:** the 5 mm build
+(`measure=4,800`) accepted from the top at 5,314 — 514 steps (≈4.8 mm) past
+the prefix — with `ok home_steps=6400` and no adjust. The earlier 1/16 build
+(`measure=5,000`) accepted at 5,312/5,314, only ≈3 mm past, which is why the
+margin was raised.
+
+**Blank windows from the recorded `SG_RESULT` (current rig, 20 ms samples).**
+The `tests/fixtures/homing/current/` files hold the Measure run and the Search
+run; `tests/test_homing_replay.cpp` splits them and checks the windows:
+
+| run | cap (steps) | ramp below trip | armed SG | decel tail below trip |
+|-----|------------:|----------------:|---------:|----------------------:|
+| AX0 Measure | 5,333 | 37 | 210..238 | 35 |
+| AX0 Search | 6,370 | 36 | 210..238 | 0 |
+| AX1 Measure | 5,333 | 37 | 210..242 | 35 |
+| AX1 Search | 6,424 | 37 | 210..242 | 0 |
+| AX2 Measure | 5,333 | 35 | 194..256 | 37 |
+| AX2 Search | 14,688 | 34 | 192..254 | 0 |
+
+At 2000 step/s and 2000 step/s² the accel blank ends at 1020 ms (1,040 steps)
+and the decel zone is `speed²/(2·accel) + 1000` = 2,000 steps. The Measure's
+decel tail drops to 0..8 while the armed window is clean; that is why the band
+and the confirming window both use only the armed window. The Search trace's
+decel tail stays in the free band because that trace is a free run, not the
+stop approach; the blank is still applied there.
 
 **Measured 2026-11-10 (M0, 300 mA, free run):** the usable window starts at
 ~750 step/s. `SG_RESULT` is stable and monotonic above it (1k: 139; 2k: 229;
@@ -1291,8 +1370,10 @@ is not a motion sensor. The hard-stop/repeatability half of G4 is still
 unmeasured (the rig is not built); do not hard-code the homing threshold yet.
 
 **Implemented 2026-11-15; adaptive threshold 2026-11-20** in
-`rp2040/src/homing.cpp`; the decision logic is the pure, host-tested
-`lib/homing_core`. The search runs at the normal run current (300 mA on the
+`rp2040/src/hw_untested/homing.cpp`; the decision logic is the pure,
+host-tested `lib/homing_core`. The notes below record the search-only path at
+their date; the current path uses the SG ring and the first latch edge as
+described above. The search runs at the normal run current (300 mA on the
 bench) in StealthChop at 2000 µstep/s with `TCOOLTHRS = 0xFFFFF`. The old
 `800000/speed_hz` gate (400 at 2000 step/s) closed StallGuard completely on
 this rig: **measured 2026-11-20**, 400 produced zero DIAG edges at the stop

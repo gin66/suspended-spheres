@@ -19,6 +19,18 @@
 // is no hold, duty count or majority test. The per-full-step torque ripple
 // pulses DIAG every ~8 ms at 2000 µstep/s, so a sustained-low test can never
 // be met.
+//
+// With the band-calibrated Measure (cfg.measure_steps > 0) the axis measures a
+// bounded, known-free up-run, retracts to its start and only then runs the
+// Search from there. Both the band and the confirming window use only the
+// armed constant-speed part: the acceleration ramp and the deceleration/
+// slow-speed tail pulse DIAG and collapse SG on their own (measured 0..8 in
+// the Measure's decel tail), so they are blanked for the trip and kept out of
+// the band. The Search prefix the Measure traversed is the confirming window:
+// a DIAG in it is a false trip that lowers SGTHRS and restarts the Search from
+// the same start, so the first measurement is checked against a real search
+// and the Search never accelerates into a stop that may be at the start
+// position.
 
 namespace homing_core {
 
@@ -185,6 +197,20 @@ int32_t derive_settle_steps(int32_t configured_steps, int32_t q16);
 // DIAG blanking after the threshold write, at the search speed.
 int32_t settle_blank_steps(uint32_t speed_hz);
 
+// The Measure must stop short of the endstop even when the ball starts on it.
+// The pre-down puts the Measure start `pre_down_steps` below that start, so a
+// full-length Measure (5333 steps on the current rig) climbs back to the stop
+// and leaves the stop inside the confirming Search prefix; the Search then
+// treats the real stop as a false trip and lowers until AdjustLimit. Keep a
+// 5 mm mechanical clearance below the stop, converted with the axis steps/mm
+// (5333 -> 4800 on the 30 mm spool, 106.67 steps/mm; 5333 -> 5013 on a
+// 64 steps/mm spool): the Measure then ends 5 mm below the stop and the Search
+// sees the stop past its known-free prefix. The clearance is in millimetres
+// because it is mechanical; the step count follows the spool. 0 disables the
+// Measure (no pre-down or no steps/mm).
+constexpr int32_t kMeasureMarginMm = 5;
+int32_t derive_measure_steps(int32_t pre_down_steps, int32_t q16);
+
 // Per-axis measured endstop-to-endstop span, in spool rotations. 0 means the
 // default cap applies. A plain store so the host can test the bounds.
 constexpr uint8_t kMaxAxes = 4;
@@ -214,8 +240,8 @@ struct Config {
     uint32_t settle_ms = 10000;   // hold at the stop before retract
     uint32_t timeout_ms = 90000;  // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
-    // Band-calibrated homing: >0 runs a bounded Measure (this many ms of free
-    // travel incl. the accel ramp) before the real search; 0 keeps the old
+    // Band-calibrated homing: >0 enables the Measure/Retract/confirming-Search
+    // path (the hw sizes the Measure from the pre-down); 0 keeps the
     // search-only path.
     uint32_t measure_ms = 0;
 };
@@ -231,7 +257,8 @@ enum class Phase : uint8_t {
     Idle,
     PreDown,
     Measure,   // bounded short search in the safe (no-endstop) region
-    Adjust,    // back down + lower SGTHRS after a false trip in Measure
+    Adjust,    // back down + lower SGTHRS after a false trip
+    Retract,   // back down to the Measure start after a clean Measure
     Search,
     RaiseWait,
     StopWait,
@@ -253,6 +280,7 @@ enum class FaultReason : uint8_t {
     MeasureStart,        // starting the bounded measurement move failed
     AdjustBackoff,       // starting the adjust back-down move failed
     AdjustLimit,         // false trips persisted after max_adjust lowers
+    RetractStart,        // starting the back-down after a clean Measure failed
     BackoffStart,        // starting the backoff move failed
     RestoreAfterHome,    // restoring normal operation before backoff failed
     RestoreFailed,       // restoring normal operation kept failing
@@ -283,8 +311,11 @@ struct PhaseConfig {
     uint16_t span_turns = 0;     // measured endstop-to-endstop span; 0 = none
     uint8_t sgthrs = 90;         // bootstrap SGTHRS for the search
     // Band-calibrated homing: >0 runs a bounded Measure in the safe (pre-down)
-    // region before the real Search; the trip level starts at cfg.sgthrs and is
-    // lowered by adjust_pct % of the measured band width per false trip.
+    // region, back down to its start (Retract) and only then run the endstop
+    // Search. The Search prefix the Measure traversed is known free, so a DIAG
+    // there is a false trip that lowers the level again. The trip level starts
+    // at cfg.sgthrs and is lowered by adjust_pct % of the measured band width
+    // per false trip.
     int32_t measure_steps = 0;   // bounded measurement run length; 0 disables
     uint16_t adjust_pct = 10;    // lower the trip by this % of band width
     uint8_t max_adjust = 5;      // give up (fault) after this many lowers
@@ -323,6 +354,8 @@ struct PhaseState {
     int16_t sg_max = 0;          // free-band maximum over the Measure run
     int32_t measure_travel = 0;  // commanded travel at the false trip
     bool measure_done = false;   // a bounded Measure completed cleanly
+    bool adjust_to_search = false; // Adjust backs down, then re-runs Search
+    int32_t confirm_steps = 0;     // Search prefix known free by a clean Measure
 };
 
 // TMC retry loops (pure over the BSP). Retry counts match the firmware.
@@ -380,11 +413,12 @@ PhaseResult startPhase(PhaseState* state, const PhaseConfig& cfg,
                        const fly_bsp::Ops* ops = nullptr, uint8_t axis = 0);
 
 // (Re)start the search move: derive the travel cap, reset timers, reset the
-// evaluate state + ring flag, clear + emit start. Current is not changed.
-// (Re)start the search move: derive the travel cap, reset timers, reset the
 // evaluate state + ring flag. Order: spread-cycle off, currents, stall guard,
 // TCOOLTHRS=0xFFFFF; a failure faults mode/current/sgthrs/tcoolthrs and does
 // not call the later operations. `ops==nullptr` skips the register setup.
+// After a clean Measure the first cfg.measure_steps of the search are set as
+// the confirming window (state->confirm_steps); the cap is not reduced because
+// the search starts at the Measure start, not at its end.
 PhaseResult startSearch(PhaseState* state, uint32_t now_ms,
                         const fly_bsp::Ops* ops = nullptr, uint8_t axis = 0);
 

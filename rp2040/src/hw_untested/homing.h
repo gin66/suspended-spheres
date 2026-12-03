@@ -11,10 +11,21 @@
 // DIAG is blanked through the acceleration ramp and the finite move's
 // deceleration tail; after that the first usable DIAG edge is the stop (the
 // per-full-step torque ripple pulses DIAG every ~8 ms at 2000 µstep/s, so no
-// sustained-low hold is possible). The latched DIAG edge is the accept. One
-// SG_RESULT read per 20 ms fills the 1 s SG ring, which sets SGTHRS once the
-// delayed mean leaves the deadband. The progress line logs the SG values. The
-// bench parameters come from
+// sustained-low hold is possible). The latched DIAG edge is the accept.
+//
+// With the band-calibrated Measure (bench `home`, measure_ms > 0) the axis
+// first moves down the pre-down, runs a bounded Measure up over it less a 5 mm
+// clearance converted with the axis steps/mm (5,333 -> 4,800 on the 30 mm
+// spool; a full-length Measure would climb back to the stop when the ball
+// starts there), retracts to the Measure start and only then runs the endstop
+// Search from there. The Search prefix the Measure traversed is known free: a
+// DIAG in it lowers SGTHRS and repeats the Search from the same start
+// (max_adjust), so the first slow measurement is verified by the real search
+// and the Search never accelerates into a stop that may be at the start.
+//
+// One SG_RESULT read per 20 ms fills the 1 s SG ring; with measure_ms == 0 the
+// delayed mean adapts SGTHRS during the search. The progress line logs the SG
+// values. The bench parameters come from
 // doc/bench/tmc2209/2026-11-15-M0-SC-300-16-01: 100 mA lifts, 30 mA slips,
 // and on that rig negative steps raise while positive steps drive into the
 // bottom stop.

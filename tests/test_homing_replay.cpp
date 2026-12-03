@@ -120,3 +120,117 @@ static int test_replay_min_based_loop(void) {
 static int reg_replay1 =
     add_test("captured SG(travel) replay: min-based adjust loop",
              test_replay_min_based_loop);
+
+/* The current-rig files hold two runs back to back: the bounded Measure
+ * (travel 0..pre-down) and the Search from the bottom (travel resets to 0).
+ * The raw rows, including sg==0, are needed here: the low SG at the ramp and
+ * in the deceleration tail is the evidence for the blanking. */
+struct RawSample {
+    int32_t travel;
+    int32_t sg;
+    int32_t thr;
+};
+
+static bool load_raw(const char* path, std::vector<RawSample>* out) {
+    std::ifstream f(path);
+    if (!f) return false;
+    std::string line;
+    std::getline(f, line);  // traveled,sg,thr
+    while (std::getline(f, line)) {
+        if (line.empty()) continue;
+        const size_t c1 = line.find(',');
+        const size_t c2 = line.find(',', c1 + 1);
+        if (c1 == std::string::npos || c2 == std::string::npos) continue;
+        out->push_back({(int32_t)std::stol(line.substr(0, c1)),
+                        (int32_t)std::stol(line.substr(c1 + 1, c2 - c1 - 1)),
+                        (int32_t)std::stol(line.substr(c2 + 1))});
+    }
+    return !out->empty();
+}
+
+// Split at a travel reset (the next run starts near 0).
+static std::vector<std::vector<RawSample>> split_runs(
+    const std::vector<RawSample>& rows) {
+    std::vector<std::vector<RawSample>> out;
+    std::vector<RawSample> run;
+    int32_t last = -1;
+    for (const RawSample& x : rows) {
+        if (!run.empty() && x.travel < last) {
+            out.push_back(run);
+            run.clear();
+        }
+        run.push_back(x);
+        last = x.travel;
+    }
+    if (!run.empty()) out.push_back(run);
+    return out;
+}
+
+// Verify the blanking windows against the measured SG_RESULT:
+//  - below the accel blank the ramp SG is at/below the trip level;
+//  - the armed constant-speed window stays above it (a clean band);
+//  - in the Measure's deceleration/slow-speed tail SG collapses to 0..8, so
+//    the decel blank must keep those samples out of both the trip and the band.
+static int test_replay_blank_windows(void) {
+    const char* files[] = {
+        "tests/fixtures/homing/current/ax0_search.csv",
+        "tests/fixtures/homing/current/ax1_search.csv",
+        "tests/fixtures/homing/current/ax2_search.csv",
+    };
+    // travelAt(1020 ms, 2000 step/s, 2000 step/s^2) and
+    // speed^2/(2*accel) + 1000, matching homing_core::makeParams.
+    constexpr int32_t kAccelTravel = 1040;
+    constexpr int32_t kDecelZone = 2000;
+    int checked = 0;
+    for (const char* p : files) {
+        std::vector<RawSample> raw;
+        if (!load_raw(p, &raw)) {
+            printf("  skip %s (missing)\n", p);
+            continue;
+        }
+        auto runs = split_runs(raw);
+        for (size_t i = 0; i < runs.size(); ++i) {
+            const auto& r = runs[i];
+            const int32_t cap = r.back().travel;
+            const int32_t thr = r.front().thr;
+            int accel_below = 0;
+            int decel_below = 0;
+            int32_t armed_min = 32767;
+            int32_t armed_max = -1;
+            int armed_n = 0;
+            for (const RawSample& x : r) {
+                if (x.travel < kAccelTravel) {
+                    if (x.sg > 0 && x.sg <= thr) ++accel_below;
+                    continue;
+                }
+                if (x.travel > cap - kDecelZone) {
+                    if (x.sg <= thr) ++decel_below;
+                    continue;
+                }
+                if (x.sg > 0) {
+                    if (x.sg < armed_min) armed_min = x.sg;
+                    if (x.sg > armed_max) armed_max = x.sg;
+                    ++armed_n;
+                }
+            }
+            printf("  %s run%zu: cap=%d thr=%d | ramp_below=%d | armed %d..%d (%d) | decel_below=%d\n",
+                   p, i, cap, thr, accel_below, armed_min, armed_max, armed_n,
+                   decel_below);
+            ASSERT(accel_below > 0);   // the ramp needs the accel blank
+            ASSERT(armed_n > 10);
+            ASSERT(armed_min > thr);   // the armed band is free
+            if (i == 0) {
+                // Measure run: the decel/slow-speed tail collapses.
+                ASSERT(decel_below > 0);
+            }
+            ++checked;
+        }
+    }
+    printf("  blanking windows checked on %d recorded runs\n", checked);
+    ASSERT(checked >= 6);  // 3 axes x (Measure + Search)
+    return 0;
+}
+
+static int reg_replay2 =
+    add_test("captured SG phases: accel/armed/decel blanking",
+             test_replay_blank_windows);

@@ -318,7 +318,6 @@ void beginAxis(uint8_t axis) {
         s_config.settle_steps, stepsPerMmQ16(axis));
     // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
     pc.settle_steps += homing_core::settle_blank_steps(s_config.speed_hz);
-    s_win_settle_steps = pc.settle_steps;
     s_win_blank_ms =
         (s_config.accel_hz2 != 0)
             ? (uint32_t)((uint64_t)s_config.speed_hz * 1000u /
@@ -327,16 +326,22 @@ void beginAxis(uint8_t axis) {
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
     pc.sgthrs = s_config.sgthrs;
-    // Band-calibrated homing: size the bounded Measure from measure_ms. Clamp
-    // it to the pre-down so the run stays inside the safe, just-traversed
-    // region (it never climbs back above the start).
+    // Band-calibrated homing: size the bounded Measure from measure_ms. It
+    // must stay below the pre-down end: with the ball on the endstop, a
+    // full-length Measure climbs back to the stop, puts the stop inside the
+    // confirming Search prefix and trips until AdjustLimit. Keep 5 mm of
+    // mechanical clearance, converted with this axis' steps/mm (5333 -> 4800
+    // on the 30 mm spool).
     pc.measure_steps = 0;
-    if (s_config.measure_ms > 0 && pc.pre_down_steps > 0) {
-        // Use the whole pre-down as the safe measurement run: it must be long
-        // enough that, after the accel blank and the decel-tail blank, an armed
-        // window remains to catch a real false trip.
-        pc.measure_steps = pc.pre_down_steps;
+    if (s_config.measure_ms > 0) {
+        pc.measure_steps = homing_core::derive_measure_steps(
+            pc.pre_down_steps, stepsPerMmQ16(axis));
     }
+    // The band-calibrated path arms the confirming Search right after the
+    // acceleration blank: the Measure already set SGTHRS and its prefix is
+    // known free, so the legacy settle distance would hide the false trips the
+    // confirmation exists to catch.
+    s_win_settle_steps = (pc.measure_steps > 0) ? 0 : pc.settle_steps;
 
     // The pure sequencer decides; apply its effects through the BSP.
     const homing_core::PhaseResult r = homing_core::startPhase(
@@ -355,6 +360,8 @@ void beginAxis(uint8_t axis) {
         printPrefix(axis);
         Serial.print("pre_down steps=");
         Serial.print(pc.pre_down_steps);
+        Serial.print(" measure=");
+        Serial.print(pc.measure_steps);
         Serial.print(" settle=");
         Serial.println(pc.settle_steps);
     } else {

@@ -136,15 +136,22 @@ static int test_hc7_sgthrs_floor(void) {
     return 0;
 }
 
-// HC8 — a Measure longer than the travel cap leaves no room and faults.
-static int test_hc8_search_cap_underflow(void) {
+// HC8 — the confirming Search arms right after the acceleration blank, not
+// after the legacy settle distance: the Measure already set the level and its
+// prefix is known free. A DIAG inside the old settle distance is still a false
+// trip when it lies inside the confirmed prefix.
+static int test_hc8_confirm_arms_after_accel_blank(void) {
     PhaseState st;
     PhaseConfig c = cfg(1000, 6000);
-    c.max_travel_steps = 2000;  // < measure_steps
+    c.settle_steps = 5000;  // the legacy Search would ignore travel < 5000
     homing_core::startPhase(&st, c, 0, 300);
-    homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
-    PhaseResult r = homing_core::stepPhase(&st, poll(4000, true, false, false, 0));
-    ASSERT(r.faulted && r.fault == FaultReason::TravelLimit);
+    homing_core::stepPhase(&st, poll(100, true, false, false, 0));   // -> Measure
+    homing_core::stepPhase(&st, poll(4000, true, false, false, 0));  // -> Retract
+    homing_core::stepPhase(&st, poll(5000, true, false, false, 0));  // -> Search
+    PhaseResult r = homing_core::stepPhase(&st,
+                                           poll(6100, false, true, false, 0));
+    ASSERT(r.phase == Phase::Adjust && st.phase == Phase::Adjust);
+    ASSERT(st.adjust_count == 1);
     return 0;
 }
 
@@ -205,19 +212,48 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     return 0;
 }
 
-// HC3 — a clean bounded run (move finished, no edge) validates and starts the
-// real search with only the remaining travel.
-static int test_hc3_clean_measure_then_search(void) {
+// HC3 — a clean bounded run retracts to the Measure start and starts the full
+// endstop Search from there; the measured prefix is the confirming window. A
+// DIAG in that prefix lowers the level and repeats the Search from the start;
+// past the prefix the first usable DIAG is the endstop.
+static int test_hc3_clean_measure_retracts_then_search(void) {
     PhaseState st;
     homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
     homing_core::stepPhase(&st, poll(100, true, false, false, 0));  // -> Measure
     homing_core::stepPhase(&st, poll(1200, false, false, true, 210));
+
     PhaseResult r = homing_core::stepPhase(&st, poll(4000, true, false, false, 0));
-    ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
+    ASSERT(r.phase == Phase::Retract && st.phase == Phase::Retract);
+    ASSERT(r.fx.stepper_start);
+    ASSERT(r.fx.start_steps == -6000);  // -up_sign * measure_steps
+    ASSERT(r.fx.start_fault == FaultReason::RetractStart);
     ASSERT(st.measure_done);
-    ASSERT(st.search_cap == 128000 - 6000);  // remaining travel
-    ASSERT(r.fx.start_steps == st.search_cap);
+
+    // The retract finishes -> Search from the bottom with the FULL cap and the
+    // measured prefix as the confirming window.
+    r = homing_core::stepPhase(&st, poll(6000, true, false, false, 0));
+    ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
+    ASSERT(st.search_cap == 128000);  // not reduced by the Measure
+    ASSERT(r.fx.start_steps == 128000);
+    ASSERT(st.confirm_steps == 6000);
     ASSERT(st.sgthrs_cur == 90);  // unchanged; the level was safe
+
+    // A DIAG in the confirmed-free prefix is a false trip: lower the level,
+    // back down by the trip travel and Search again from the start.
+    r = homing_core::stepPhase(&st, poll(7100, false, true, false, 0));
+    ASSERT(r.phase == Phase::Adjust && st.phase == Phase::Adjust);
+    ASSERT(st.adjust_count == 1);
+    ASSERT(st.sgthrs_cur == 89);
+    ASSERT(r.fx.stepper_abort);
+    ASSERT(r.fx.start_steps == -1200);  // travelAt(1100) = 1200 steps
+    r = homing_core::stepPhase(&st, poll(8000, true, false, false, 0));
+    ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
+    ASSERT(r.fx.start_steps == 128000);
+    ASSERT(st.confirm_steps == 6000);
+
+    // Past the confirmed prefix the first usable DIAG is the endstop.
+    r = homing_core::stepPhase(&st, poll(11600, false, true, false, 0));
+    ASSERT(r.accepted && r.phase == Phase::StopWait);
     return 0;
 }
 
@@ -335,14 +371,197 @@ static int test_hc12_no_samples_min_step(void) {
     return 0;
 }
 
+// Run the Measure/Retract prologue and enter the confirming Search at 5000 ms.
+static void enterConfirmSearch(PhaseState* st, PhaseConfig c) {
+    homing_core::startPhase(st, c, 0, 300);
+    homing_core::stepPhase(st, poll(100, true, false, false, 0));   // -> Measure
+    homing_core::stepPhase(st, poll(4000, true, false, false, 0));  // -> Retract
+    homing_core::stepPhase(st, poll(5000, true, false, false, 0));  // -> Search
+}
+
+// HC13 — a DIAG after the confirmed-free prefix is the endstop, not an adjust.
+static int test_hc13_confirm_edge_after_prefix_accepts(void) {
+    PhaseState st;
+    enterConfirmSearch(&st, cfg(1000, 6000));
+    PhaseResult r = homing_core::stepPhase(&st,
+                                           poll(8600, false, true, false, 0));
+    // travelAt(3600) = 6200 >= confirm_steps (6000)
+    ASSERT(r.accepted && r.phase == Phase::StopWait);
+    ASSERT(st.adjust_count == 0);
+    return 0;
+}
+
+// HC14 — repeated false trips in the confirming prefix respect max_adjust.
+static int test_hc14_confirm_limit(void) {
+    PhaseState st;
+    PhaseConfig c = cfg(1000, 6000);
+    c.max_adjust = 2;
+    enterConfirmSearch(&st, c);
+
+    PhaseResult r = homing_core::stepPhase(&st,
+                                           poll(6100, false, true, false, 0));
+    ASSERT(r.phase == Phase::Adjust && st.adjust_count == 1);
+    homing_core::stepPhase(&st, poll(7000, true, false, false, 0));  // -> Search
+
+    r = homing_core::stepPhase(&st, poll(8100, false, true, false, 0));
+    ASSERT(r.phase == Phase::Adjust && st.adjust_count == 2);
+    homing_core::stepPhase(&st, poll(9000, true, false, false, 0));  // -> Search
+
+    r = homing_core::stepPhase(&st, poll(10100, false, true, false, 0));
+    ASSERT(r.faulted && r.fault == FaultReason::AdjustLimit);
+    return 0;
+}
+
+// HC15 — the Measure band ignores the deceleration/slow-speed tail. The
+// recorded SG collapses to 0..8 there; those samples must not poison sg_min
+// even though the DIAG blank already hides the trip.
+static int test_hc15_band_ignores_decel_tail(void) {
+    PhaseState st;
+    homing_core::startPhase(&st, cfg(1000, 6000), 0, 300);
+    homing_core::stepPhase(&st, poll(100, true, false, false, 0));   // -> Measure
+    homing_core::stepPhase(&st, poll(1200, false, false, true, 200)); // travel 1200
+    homing_core::stepPhase(&st, poll(1300, false, false, true, 190)); // travel 1400
+    // cap 6000, decel zone 2000 -> the band closes above travel 4000.
+    homing_core::stepPhase(&st, poll(2700, false, false, true, 50));  // travel 4200
+    ASSERT(st.sg_min == 190 && st.sg_max == 200);
+    PhaseResult r =
+        homing_core::stepPhase(&st, poll(2800, false, true, true, 50));
+    ASSERT(r.phase == Phase::Measure);  // the tail DIAG is blanked
+    ASSERT(st.adjust_count == 0);
+    return 0;
+}
+
+// HC16 — a DIAG in the confirming window's deceleration tail is blanked, not
+// read as a false trip, even though it is inside the measured prefix.
+static int test_hc16_confirm_ignores_decel_tail(void) {
+    PhaseState st;
+    PhaseConfig c = cfg(1000, 6000);
+    c.max_travel_steps = 5000;  // the decel tail starts at travel 3000
+    enterConfirmSearch(&st, c);
+    // travel 3500 at elapsed 2250 ms: decel tail, and < confirm_steps (6000).
+    PhaseResult r = homing_core::stepPhase(&st, poll(7250, false, true, false, 0));
+    ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
+    ASSERT(st.adjust_count == 0);
+    return 0;
+}
+
+// Drive a home that starts on the endstop. With no pre-existing position the
+// stop is `stop_travel` from the Measure start (the pre-down bottom); the test
+// injects the stop DIAG at that Search travel on every attempt. A DIAG inside
+// the confirming prefix lowers the level, backs down and searches again; past
+// it the stop is accepted.
+static uint32_t elapsed_for_travel(int32_t travel) {
+    // 2000 step/s, 2000 step/s^2: 1,000 steps in the 1,000 ms ramp, then
+    // 2 steps/ms.
+    if (travel <= 1000) return (uint32_t)(travel / 2);
+    return 1000u + (uint32_t)(travel - 1000) / 2u;
+}
+
+static int home_from_endstop(int32_t pre_down, int32_t measure,
+                             int32_t stop_travel, uint8_t max_adjust,
+                             uint8_t* adjusts, PhaseResult* out) {
+    PhaseConfig c = cfg(0, 0);
+    c.pre_down_steps = pre_down;
+    c.measure_steps = measure;
+    c.backoff_steps = 500;
+    c.max_adjust = max_adjust;
+
+    PhaseState st;
+    homing_core::startPhase(&st, c, 0, 300);
+    homing_core::stepPhase(&st, poll(100, true, false, false, 0));    // -> Measure
+    homing_core::stepPhase(&st, poll(1500, false, false, true, 220)); // band
+    PhaseResult r =
+        homing_core::stepPhase(&st, poll(4000, true, false, false, 0));
+    ASSERT(r.phase == Phase::Retract);
+    r = homing_core::stepPhase(&st, poll(5000, true, false, false, 0));
+    ASSERT(r.phase == Phase::Search);
+
+    const uint32_t to_stop = elapsed_for_travel(stop_travel);
+    uint32_t search_start = 5000;
+    for (int i = 0; i < 8; ++i) {
+        r = homing_core::stepPhase(
+            &st, poll(search_start + to_stop, false, true, false, 0));
+        if (r.accepted || r.faulted) break;
+        ASSERT(r.phase == Phase::Adjust);
+        const uint32_t down = search_start + to_stop + 2000;
+        r = homing_core::stepPhase(&st, poll(down, true, false, false, 0));
+        ASSERT(r.phase == Phase::Search);
+        search_start = down;
+    }
+    if (adjusts != nullptr) *adjusts = st.adjust_count;
+    if (out != nullptr) *out = r;
+    return 0;
+}
+
+// HC17 — the faulty full-pre-down Measure starting on the endstop. The stop is
+// one step inside the confirming prefix (the park/tolerance the hardware
+// showed), so every Search treats the real stop as a false trip and the loop
+// ends in AdjustLimit. This is the recorded failure, on the host.
+static int test_hc17_full_measure_from_endstop_faults(void) {
+    const int32_t pre = 5333;
+    const int32_t stop = pre - 1;  // one park/tolerance step inside the prefix
+    uint8_t adjusts = 0;
+    PhaseResult r;
+    ASSERT(home_from_endstop(pre, pre, stop, 5, &adjusts, &r) == 0);
+    ASSERT(r.faulted && r.fault == FaultReason::AdjustLimit);
+    ASSERT(adjusts == 5);
+    return 0;
+}
+
+// HC18 — the same start with the derived Measure (5 mm clearance: 5333 ->
+// 4800 at 106.67 steps/mm): the Measure ends below the stop, so the Search
+// accepts it past the prefix with no adjust. This is the fix the next hardware
+// test must confirm.
+static int test_hc18_measure_margin_from_endstop_accepts(void) {
+    const int32_t pre = 5333;
+    const int32_t q16 = 6986138;  // 106.67 steps/mm, the current 30 mm spool
+    ASSERT(homing_core::steps_for_mm(5, q16) == 533);
+    const int32_t measure = homing_core::derive_measure_steps(pre, q16);
+    ASSERT(measure == 4800);
+    ASSERT(measure < pre - 1);  // below the stop even with the 1-step park
+    uint8_t adjusts = 0;
+    PhaseResult r;
+    ASSERT(home_from_endstop(pre, measure, pre - 1, 5, &adjusts, &r) == 0);
+    ASSERT(r.accepted && !r.faulted);
+    ASSERT(adjusts == 0);
+    return 0;
+}
+
+// HC19 — the Measure derivation is a 5 mm mechanical clearance converted with
+// the axis steps/mm, so the same millimetres give different step margins per
+// spool; a pre-down at or below the margin disables the Measure.
+static int test_hc19_measure_derivation(void) {
+    const int32_t c30 = 6986138;   // 106.67 steps/mm -> 5 mm = 533 steps
+    const int32_t c50 = 64 << 16;  // 64 steps/mm    -> 5 mm = 320 steps
+    ASSERT(homing_core::steps_for_mm(5, c30) == 533);
+    ASSERT(homing_core::steps_for_mm(5, c50) == 320);
+    ASSERT(homing_core::derive_measure_steps(5333, c30) == 4800);
+    ASSERT(homing_core::derive_measure_steps(6400, c30) == 5867);
+    ASSERT(homing_core::derive_measure_steps(5333, c50) == 5013);
+    ASSERT(homing_core::derive_measure_steps(533, c30) == 0);
+    ASSERT(homing_core::derive_measure_steps(534, c30) == 1);
+    ASSERT(homing_core::derive_measure_steps(0, c30) == 0);
+    ASSERT(homing_core::derive_measure_steps(-5, c30) == 0);
+    ASSERT(homing_core::derive_measure_steps(5333, 0) == 0);
+    ASSERT(homing_core::derive_measure_steps(5333, -1) == 0);
+    return 0;
+}
+
 static int reg_hc1 = add_test("HC1 pre-down then bounded measure", test_hc1_pre_down_then_measure);
 static int reg_hc2 = add_test("HC2 false trip lowers SGTHRS and backs down", test_hc2_false_trip_adjust_lowers);
-static int reg_hc3 = add_test("HC3 clean measure starts reduced search", test_hc3_clean_measure_then_search);
+static int reg_hc3 = add_test("HC3 clean measure retracts then confirming search", test_hc3_clean_measure_retracts_then_search);
 static int reg_hc4 = add_test("HC4 adjust limit faults", test_hc4_adjust_limit);
 static int reg_hc5 = add_test("HC5 recorded band stays below free minimum", test_hc5_recorded_band);
 static int reg_hc6 = add_test("HC6 measure setup faults per TMC step", test_hc6_measure_setup_faults);
 static int reg_hc7 = add_test("HC7 adjust clamps SGTHRS to 1", test_hc7_sgthrs_floor);
-static int reg_hc8 = add_test("HC8 measure longer than cap faults", test_hc8_search_cap_underflow);
+static int reg_hc8 = add_test("HC8 confirming search arms after accel blank", test_hc8_confirm_arms_after_accel_blank);
 static int reg_hc9 = add_test("HC9 raise-current counts as false trip", test_hc9_raise_current_false_trip);
 static int reg_hc10 = add_test("HC10 min-based jump and band accumulation", test_hc10_min_based_jump_and_accumulate);
 static int reg_hc12 = add_test("HC12 no-sample trip lowers minimally", test_hc12_no_samples_min_step);
+static int reg_hc13 = add_test("HC13 confirm edge after prefix accepts", test_hc13_confirm_edge_after_prefix_accepts);
+static int reg_hc14 = add_test("HC14 confirm adjust limit faults", test_hc14_confirm_limit);
+static int reg_hc15 = add_test("HC15 measure band ignores decel tail", test_hc15_band_ignores_decel_tail);
+static int reg_hc16 = add_test("HC16 confirm ignores decel tail", test_hc16_confirm_ignores_decel_tail);
+static int reg_hc17 = add_test("HC17 full measure from endstop faults (known bad)", test_hc17_full_measure_from_endstop_faults);
+static int reg_hc18 = add_test("HC18 measure margin from endstop accepts", test_hc18_measure_margin_from_endstop_accepts);
+static int reg_hc19 = add_test("HC19 measure margin derivation", test_hc19_measure_derivation);

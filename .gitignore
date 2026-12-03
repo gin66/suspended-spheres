@@ -2,6 +2,8 @@
 easyEDA_backup
 __pycache__
 .pio/
+# Host-local PlatformIO core (symlinks to the machine's install); never portable
+.pio-core/
 build/
 rp2040/build/
 rp2040/.pio/
@@ -30,3 +32,4 @@ private_sha.h
 # Local SD-card staging folder
 sd/
 .vscode/settings.json
+lib
