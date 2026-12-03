@@ -3,6 +3,9 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <string.h>
+#include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <esp_http_client.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -24,7 +27,7 @@ extern "C" void bench_ui_press(const char *name);
 
 namespace {
 
-char s_line[160];
+char s_line[1400];
 unsigned s_len = 0;
 
 int hex_nibble(char c) {
@@ -86,6 +89,62 @@ void wait_github(unsigned ms) {
     }
     vTaskDelay(pdMS_TO_TICKS(200));
   }
+}
+
+/* Bench: stream any HTTPS URL and report where it stops.  Used to separate a
+ * mbedTLS/esp-tls limit from a GitHub CDN behaviour. */
+void https_get(const char *url) {
+  esp_http_client_config_t cfg = {};
+  cfg.url = url;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  cfg.timeout_ms = 20000;
+  cfg.buffer_size = 4096;
+  cfg.buffer_size_tx = 2048;
+  cfg.disable_auto_redirect = true;
+  cfg.addr_type = HTTP_ADDR_TYPE_INET;
+  esp_http_client_handle_t c = esp_http_client_init(&cfg);
+  if (c == nullptr) {
+    Serial.println("httpsget: init failed");
+    return;
+  }
+  esp_err_t err = esp_http_client_open(c, 0);
+  if (err != ESP_OK) {
+    Serial.printf("httpsget: open %s\n", esp_err_to_name(err));
+    esp_http_client_cleanup(c);
+    return;
+  }
+  int64_t len = esp_http_client_fetch_headers(c);
+  Serial.printf("httpsget: status %d len %lld free %u largest %u\n",
+                esp_http_client_get_status_code(c), (long long)len,
+                (unsigned)ESP.getFreeHeap(),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  if (len <= 0 || len > 2 * 1024 * 1024) {
+    Serial.println("httpsget: bad length");
+    esp_http_client_close(c);
+    esp_http_client_cleanup(c);
+    return;
+  }
+  uint8_t *buf = (uint8_t *)heap_caps_malloc((size_t)len, MALLOC_CAP_SPIRAM);
+  int64_t off = 0;
+  const uint32_t t0 = millis();
+  while (off < len && (uint32_t)(millis() - t0) < 120000u) {
+    /* Deliberately the whole remainder, like fetch() did. */
+    int r = esp_http_client_read(c, (char *)buf + off, (int)(len - off));
+    if (r <= 0) {
+      Serial.printf("httpsget: read %d at %lld free %u largest %u\n", r,
+                    (long long)off, (unsigned)ESP.getFreeHeap(),
+                    (unsigned)heap_caps_get_largest_free_block(
+                        MALLOC_CAP_INTERNAL));
+      break;
+    }
+    off += r;
+    Serial.printf("httpsget: +%d total %lld\n", r, (long long)off);
+  }
+  Serial.printf("httpsget: done %lld/%lld in %lu ms\n", (long long)off,
+                (long long)len, (unsigned long)(millis() - t0));
+  heap_caps_free(buf);
+  esp_http_client_close(c);
+  esp_http_client_cleanup(c);
 }
 
 void print_help(void) {
@@ -312,6 +371,10 @@ void execute(char *line) {
   } else if (strcmp(cmd, "webget") == 0) {
     char *arg = strtok(nullptr, " ");
     web_get(arg != nullptr ? arg : "/api/status");
+  } else if (strcmp(cmd, "httpsget") == 0) {
+    char *arg = strtok(nullptr, " ");
+    if (arg != nullptr) https_get(arg);
+    else Serial.println("usage: httpsget <url>");
   } else if (strcmp(cmd, "service") == 0) {
     char *arg = strtok(nullptr, " ");
     if (arg != nullptr) {

@@ -1299,12 +1299,11 @@ extern "C" void net_manager_init(void) {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   register_handlers();
-  /* 32 KiB: TLS, release.json parsing and the panel/Fly manifests all run on
-   * this task.  Install runs one manifest and one binary fetch more than
-   * CHECK; an 8 KiB stack reset the panel on CHECK, and INSTALL later failed
-   * inside a TLS read.  Keep a wide margin and log the high-water mark with a
-   * failed download. */
-  if (xTaskCreatePinnedToCore(net_task, "net", 32768, nullptr, 2, nullptr, 0) !=
+  /* 16 KiB: TLS, release.json parsing and the panel/Fly manifests all run
+   * on this task; the measured high-water use is ~6.5 KiB.  Keep it small:
+   * the ESP-IDF TLS stack needs the internal heap for the 4096-bit RSA
+   * certificate verify, which failed with MPI_ALLOC_FAILED at 32 KiB. */
+  if (xTaskCreatePinnedToCore(net_task, "net", 16384, nullptr, 2, nullptr, 0) !=
       pdPASS) {
     SS_LOGE("net", "network task not started");
   }

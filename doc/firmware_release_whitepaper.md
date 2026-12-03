@@ -648,6 +648,14 @@ Flow:
 5. A failed network fetch, TLS error, rate limit, missing asset or hash
    mismatch leaves the current image and the rollback slot untouched.
 
+The panel implementation uses ESP-IDF `esp_http_client` with the certificate
+bundle, IPv4 and one manually resolved redirect per pinned host. A body with a
+known length above 32 KiB is pulled as 32 KiB `Range` requests: on this panel a
+single long GitHub TLS response stops after a few records, while the range
+requests complete (verified for the 124 KiB node bundle). The network task
+stack is 16 KiB; the high-water use is about 6.5 KiB, and the larger stack
+starved the 4096-bit RSA certificate verify of internal heap.
+
 The tag is for humans. The `build` id is the order. A release that is pulled
 from GitHub is not automatically selected for a board queue; the operator
 selects the image, then runs `UPGRADE ALL OUTDATED`. A `katapult_rp2040` asset

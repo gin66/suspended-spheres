@@ -1,15 +1,16 @@
 #include "github_client.h"
 
 #include <Arduino.h>
-#include <HTTPClient.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
+#include <esp_http_client.h>
 #include <esp_system.h>
 #include <time.h>
 
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 
 #include "app_log.h"
 #include "firmware_image.h"
@@ -44,33 +45,67 @@ rc_release_t s_release_meta;
 
 bool sntp_valid(void) { return time(nullptr) > 1700000000; }
 
+/* esp_http_client keeps the response header list private; the Location of a
+ * redirect has to be taken from the header event. */
+struct hop_location_t {
+  char location[1200];
+};
+
+esp_err_t hop_event(esp_http_client_event_t *e) {
+  if (e->event_id == HTTP_EVENT_ON_HEADER && e->header_key != nullptr &&
+      e->header_value != nullptr && e->user_data != nullptr &&
+      strcasecmp(e->header_key, "Location") == 0) {
+    auto *h = (hop_location_t *)e->user_data;
+    std::snprintf(h->location, sizeof(h->location), "%s", e->header_value);
+  }
+  return ESP_OK;
+}
+
 bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
-  /* GitHub answers /releases/... with a 302 to release-assets.  HTTPClient's
-   * redirect handling reuses (and with reuse off, stops and reconnects) the
-   * same WiFiClientSecure; that left a stale TLS context behind.  Resolve the
-   * redirects here and give every hop a brand-new client and context. */
+  /* GitHub answers /releases/... with a 302 to release-assets.  Resolve the
+   * redirects here (each hop is checked against the pinned hosts) and use
+   * ESP-IDF's client.  Arduino's NetworkClientSecure polls with
+   * mbedtls_ssl_read(NULL, 0); a TLS 1.3 post-handshake message arriving in a
+   * long download makes that poll fail with MBEDTLS_ERR_SSL_BAD_INPUT_DATA
+   * (seen at ~64 KB of a 124 KB asset).  Small JSON responses finish first,
+   * which is why only install failed.  Pin TLS 1.2 only if a future bundle
+   * verifies GitHub's TLS 1.2 chain; forcing it made the bundle reject it. */
   String target(url);
-  int retried = 0;
   for (int hop = 0; hop < 6; ++hop) {
-    WiFiClientSecure client;
-    client.useBuiltinCACertBundle();
-    client.setTimeout(15);
-    HTTPClient http;
-    http.setTimeout(20000);
-    http.setReuse(false);
-    http.addHeader("Cache-Control", "no-cache");
-    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-    if (!http.begin(client, target)) {
-      std::snprintf(s_status, sizeof(s_status), "error: cannot open URL");
+    hop_location_t loc;
+    loc.location[0] = '\0';
+    esp_http_client_config_t cfg = {};
+    cfg.url = target.c_str();
+    cfg.crt_bundle_attach = esp_crt_bundle_attach;
+    cfg.disable_auto_redirect = true;
+    cfg.addr_type = HTTP_ADDR_TYPE_INET;
+    cfg.timeout_ms = 20000;
+    cfg.buffer_size = 4096;
+    cfg.buffer_size_tx = 2048;
+    cfg.user_agent = "suspended-spheres";
+    cfg.event_handler = hop_event;
+    cfg.user_data = &loc;
+    esp_http_client_handle_t cli = esp_http_client_init(&cfg);
+    if (cli == nullptr) {
+      std::snprintf(s_status, sizeof(s_status), "error: client init");
       SS_LOGW("github", "%s", s_status);
       return false;
     }
-    const int code = http.GET();
-    if (code == HTTP_CODE_MOVED_PERMANENTLY || code == HTTP_CODE_FOUND ||
-        code == HTTP_CODE_SEE_OTHER || code == HTTP_CODE_TEMPORARY_REDIRECT ||
-        code == HTTP_CODE_PERMANENT_REDIRECT) {
-      const String location = http.getLocation();
-      http.end();
+    esp_err_t err = esp_http_client_open(cli, 0);
+    if (err != ESP_OK) {
+      std::snprintf(s_status, sizeof(s_status), "error: connect %s",
+                    esp_err_to_name(err));
+      SS_LOGW("github", "%s", s_status);
+      esp_http_client_cleanup(cli);
+      return false;
+    }
+    const int64_t size = esp_http_client_fetch_headers(cli);
+    const int code = esp_http_client_get_status_code(cli);
+    if (code == 301 || code == 302 || code == 303 || code == 307 ||
+        code == 308) {
+      String location(loc.location);
+      esp_http_client_close(cli);
+      esp_http_client_cleanup(cli);
       if (location.length() == 0) {
         std::snprintf(s_status, sizeof(s_status), "error: bad redirect");
         SS_LOGW("github", "%s", s_status);
@@ -85,21 +120,22 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
       target = location;
       continue;
     }
-    if (code != HTTP_CODE_OK) {
+    if (code != 200) {
       std::snprintf(s_status, sizeof(s_status), "error: HTTP %d", code);
       SS_LOGW("github", "%s", s_status);
-      http.end();
+      esp_http_client_close(cli);
+      esp_http_client_cleanup(cli);
       return false;
     }
-    const int size = http.getSize();
     if (size <= 0 || (size_t)size > max) {
-      std::snprintf(s_status, sizeof(s_status), "error: bad size %d", size);
+      std::snprintf(s_status, sizeof(s_status), "error: bad size %d",
+                    (int)size);
       SS_LOGW("github", "%s", s_status);
-      http.end();
+      esp_http_client_close(cli);
+      esp_http_client_cleanup(cli);
       return false;
     }
-    SS_LOGI("github", "hop %d HTTP %d size %d fd %d", hop, code, size,
-            client.fd());
+    SS_LOGI("github", "hop %d HTTP %d size %d", hop, code, (int)size);
     /* One spare byte: fetch_manifest parses the buffer as a C string. */
     uint8_t *buf =
         (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_SPIRAM);
@@ -108,49 +144,92 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
     if (buf == nullptr) {
       std::snprintf(s_status, sizeof(s_status), "error: no memory");
       SS_LOGW("github", "%s", s_status);
-      http.end();
-      return false;
-    }
-    /* getStreamPtr() returns null once the connection has failed; calling
-     * available() on that null pointer is the crash that ended the install. */
-    WiFiClient *stream = http.getStreamPtr();
-    if (stream == nullptr) {
-      heap_caps_free(buf);
-      std::snprintf(s_status, sizeof(s_status), "error: connection lost");
-      SS_LOGW("github", "%s (hop %d, stack %u B)", s_status, hop,
-              (unsigned)(uxTaskGetStackHighWaterMark(nullptr) *
-                         sizeof(StackType_t)));
-      http.end();
-      if (retried++ == 0) {
-        vTaskDelay(pdMS_TO_TICKS(200));
-        --hop;
-        continue;
-      }
+      esp_http_client_close(cli);
+      esp_http_client_cleanup(cli);
       return false;
     }
     size_t off = 0;
     const uint32_t start = millis();
     panel_update_progress(0);
-    while (off < (size_t)size && (uint32_t)(millis() - start) < 120000u) {
-      const size_t avail = stream->available();
-      if (avail == 0) {
-        if (!http.connected()) break;
-        vTaskDelay(pdMS_TO_TICKS(10));
-        continue;
+    if ((size_t)size > 32768u) {
+      /* GitHub's edge closes a long TLS response on this panel after a few
+       * records.  Pull the body as 32 KiB ranges instead; every connection
+       * stays short, and the signed asset URL supports them. */
+      esp_http_client_close(cli);
+      esp_http_client_cleanup(cli);
+      while (off < (size_t)size && (uint32_t)(millis() - start) < 300000u) {
+        size_t want = (size_t)size - off;
+        if (want > 32768u) want = 32768u;
+        char range[48];
+        std::snprintf(range, sizeof(range), "bytes=%u-%u", (unsigned)off,
+                      (unsigned)(off + want - 1u));
+        esp_http_client_config_t rcfg = {};
+        rcfg.url = target.c_str();
+        rcfg.crt_bundle_attach = esp_crt_bundle_attach;
+        rcfg.disable_auto_redirect = true;
+        rcfg.addr_type = HTTP_ADDR_TYPE_INET;
+        rcfg.timeout_ms = 20000;
+        rcfg.buffer_size = 4096;
+        rcfg.buffer_size_tx = 2048;
+        rcfg.user_agent = "suspended-spheres";
+        esp_http_client_handle_t rc = esp_http_client_init(&rcfg);
+        if (rc == nullptr) {
+          std::snprintf(s_status, sizeof(s_status), "error: range init");
+          break;
+        }
+        esp_http_client_set_header(rc, "Range", range);
+        esp_err_t rerr = esp_http_client_open(rc, 0);
+        if (rerr == ESP_OK) esp_http_client_fetch_headers(rc);
+        const int rcode =
+            rerr == ESP_OK ? esp_http_client_get_status_code(rc) : 0;
+        if (rcode != 206) {
+          std::snprintf(s_status, sizeof(s_status), "error: range %d", rcode);
+          esp_http_client_close(rc);
+          esp_http_client_cleanup(rc);
+          break;
+        }
+        size_t got = 0;
+        while (got < want) {
+          size_t part = want - got;
+          if (part > 16384u) part = 16384u;
+          const int r = esp_http_client_read(rc, (char *)buf + off + got,
+                                            (int)part);
+          if (r <= 0) break;
+          got += (size_t)r;
+        }
+        esp_http_client_close(rc);
+        esp_http_client_cleanup(rc);
+        if (got != want) {
+          std::snprintf(s_status, sizeof(s_status), "error: range read %u/%u",
+                        (unsigned)got, (unsigned)want);
+          break;
+        }
+        off += want;
+        panel_update_progress((int)((off * 100u) / (size_t)size));
       }
-      size_t take = (size_t)size - off;
-      if (take > avail) take = avail;
-      const size_t got = stream->readBytes(buf + off, take);
-      if (got == 0) break;
-      off += got;
-      panel_update_progress((int)((off * 100u) / (size_t)size));
+    } else {
+      while (off < (size_t)size && (uint32_t)(millis() - start) < 120000u) {
+        size_t want = (size_t)size - off;
+        if (want > 16384u) want = 16384u;
+        const int got = esp_http_client_read(cli, (char *)buf + off, (int)want);
+        if (got <= 0) {
+          if (esp_http_client_is_complete_data_received(cli)) break;
+          if (got < 0) break;
+          vTaskDelay(pdMS_TO_TICKS(10));
+          continue;
+        }
+        off += (size_t)got;
+        panel_update_progress((int)((off * 100u) / (size_t)size));
+      }
+      esp_http_client_close(cli);
+      esp_http_client_cleanup(cli);
     }
-    http.end();
     buf[off] = '\0';
     if (off != (size_t)size) {
       heap_caps_free(buf);
-      std::snprintf(s_status, sizeof(s_status), "error: short read %u/%d",
-                    (unsigned)off, size);
+      if (std::strncmp(s_status, "error", 5) != 0)
+        std::snprintf(s_status, sizeof(s_status), "error: short read %u/%d",
+                      (unsigned)off, (int)size);
       SS_LOGW("github", "%s", s_status);
       return false;
     }
