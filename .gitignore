@@ -33,3 +33,6 @@ private_sha.h
 sd/
 .vscode/settings.json
 lib
+
+# local host build trees
+build-verify/
