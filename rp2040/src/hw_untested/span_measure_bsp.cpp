@@ -54,8 +54,6 @@ HomingDefaults op_homing_defaults(uint8_t axis) {
         (uint32_t)(((int64_t)hc.fast_accel_mm_s2 * q) / 65536LL);
     if (d.fast_speed_hz < 1000u) d.fast_speed_hz = 1000u;
     if (d.fast_accel_hz2 < 1000u) d.fast_accel_hz2 = 1000u;
-    d.fast_margin_steps = (int32_t)((100LL * q) / 65536LL);  /* 100 mm */
-    if (d.fast_margin_steps < 1) d.fast_margin_steps = 1;
     d.microsteps = tmc2209::microsteps(axis);
     d.settle_ms = 1000;  /* two short homes per double-home */
     d.up_sign = homing::upSign(axis);

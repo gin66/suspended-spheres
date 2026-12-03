@@ -18,7 +18,6 @@ uint32_t settle_ms = 1000;
 homing_core::Config start_cfg;
 uint32_t fast_speed_hz = 10000;
 uint32_t fast_accel_hz2 = 100000;
-int32_t fast_margin_steps = 3200;
 int32_t backoff = 100;
 int32_t predown = 50;
 uint32_t speed_hz = 2000;
@@ -62,7 +61,6 @@ void reset() {
     last_accept = 0;
     microsteps = 16;
     settle_ms = 1000;
-    fast_margin_steps = 3200;
     backoff = 100;
     predown = 50;
     speed_hz = 2000;
@@ -135,7 +133,6 @@ HomingDefaults op_defaults(uint8_t) {
     d.accel_hz2 = span_fake::accel_hz2;
     d.fast_speed_hz = span_fake::fast_speed_hz;
     d.fast_accel_hz2 = span_fake::fast_accel_hz2;
-    d.fast_margin_steps = span_fake::fast_margin_steps;
     d.microsteps = span_fake::microsteps;
     d.settle_ms = span_fake::settle_ms;
     d.up_sign = span_fake::up_sign;

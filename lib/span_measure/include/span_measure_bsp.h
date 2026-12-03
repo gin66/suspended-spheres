@@ -17,7 +17,6 @@ struct HomingDefaults {
     uint32_t accel_hz2;
     uint32_t fast_speed_hz;   /* nominal fast move, not the search speed */
     uint32_t fast_accel_hz2;
-    int32_t fast_margin_steps; /* stop this far short of the top */
     uint16_t microsteps;
     uint32_t settle_ms;
     int8_t up_sign;   /* mechanical step sign toward the top stop */

@@ -17,7 +17,6 @@ extern int32_t last_accept;
 extern int8_t up_sign;
 extern uint32_t fast_speed_hz;
 extern uint32_t fast_accel_hz2;
-extern int32_t fast_margin_steps;
 extern uint16_t microsteps;
 extern uint32_t settle_ms;
 extern homing_core::Config start_cfg;
