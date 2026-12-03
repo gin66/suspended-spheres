@@ -293,3 +293,55 @@ static int test_span_axis_direction(void) {
 }
 static int reg_axis_direction = add_test("span axis direction",
                                          test_span_axis_direction);
+
+/* Physical sequence check on the doubled drive: model the ball height as a
+ * triangle over one full motor excursion (top at 0 and N, bottom at N/2).
+ * The stored moves must leave the axis at the bottom, rise to pre-down below
+ * the top, and the final search must take the short route to the top. */
+static int32_t height_steps(int32_t s, int32_t n_steps) {
+    int32_t r = s % n_steps;
+    if (r < 0) r += n_steps;
+    const int32_t up = n_steps - r;
+    return r < up ? r : up;
+}
+
+static int test_span_sequence_height(void) {
+    reset();
+    const int32_t per_turn = (int32_t)kPerTurn;
+    const int32_t n_steps = 10 * per_turn;      /* 10-turn full excursion */
+    span_fake::up_sign = -1;
+    span_fake::predown = per_turn;              /* 1 turn below the top */
+    span_fake::backoff = 2 * per_turn;
+    ASSERT(span_measure::start(0, 10));
+    ASSERT(span_fake::start_up == -1);          /* forward = mechanical up */
+    span_fake::now_ms = 1000;
+    span_measure::poll();                        /* HomeA -> HomeB */
+    const int8_t up_b = span_fake::start_up;
+    ASSERT(up_b == 1);
+
+    /* HomeB completes a full excursion and lands on the top again. */
+    int32_t s = up_b * n_steps;
+    ASSERT(height_steps(s, n_steps) == 0);
+
+    span_fake::last_accept = up_b * n_steps;
+    span_measure::poll();                        /* HomeB -> fast down */
+    s += span_fake::move_steps;
+    ASSERT(height_steps(s, n_steps) == n_steps / 2);
+
+    span_measure::poll();                        /* fast down -> fast up */
+    s += span_fake::move_steps;
+    ASSERT(height_steps(s, n_steps) == span_fake::predown);
+
+    span_measure::poll();                        /* fast up -> final home */
+    const int8_t final_up = span_fake::final_up;
+    const int32_t r = ((s % n_steps) + n_steps) % n_steps;
+    const int32_t short_route =
+        final_up > 0 ? n_steps - r : r;
+    ASSERT(short_route <= span_fake::predown);
+
+    span_measure::poll();                        /* final home done */
+    ASSERT(span_fake::span_sets == 1);
+    return 0;
+}
+static int reg_sequence_height =
+    add_test("span sequence height", test_span_sequence_height);

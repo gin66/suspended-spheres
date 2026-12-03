@@ -72,12 +72,12 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
 ## 3. Development Environment
 
 - **Host build (CMake).** The PC harness has no Pico SDK, no PIO and no CAN.
-  `release_pack` is built beside `pattern_check`:
+  Run it through the script, which builds first and refuses to execute a stale
+  binary when the build fails:
   ```sh
-  cmake -S tests -B build
-  cmake --build build
-  ./build/motion_core_tests
+  ./tests/run.sh
   ```
+  It runs `cmake -S tests -B build`, builds, then `./build/motion_core_tests`.
   The binary exits 0 when all host assertions pass. There is no hardware attached; no test uploads or runs on a board.
   Host tests exercise the production code. A test double may model only a hardware boundary (BSP, TMC wire/UART, CAN transport, clock); a double that reimplements application behavior is forbidden. If a behavior is untestable on the host, extract it into a shared core instead of adding a double.
 - **Firmware build (PlatformIO).** `rp2040/` is firmware-only:

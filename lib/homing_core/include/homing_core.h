@@ -240,6 +240,10 @@ struct Config {
     uint32_t settle_ms = 10000;   // hold at the stop before retract
     uint32_t timeout_ms = 180000; // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
+    /* Span-measurement fast moves; conservative because the ball is caught
+     * at the bottom turnaround and the smaller spools lose torque. */
+    uint16_t fast_speed_mm_s = 300;
+    uint16_t fast_accel_mm_s2 = 500;
 };
 
 // ---------------------------------------------------------------------------
