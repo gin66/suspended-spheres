@@ -54,19 +54,27 @@ void web_get(const char *path) {
   Serial.println();
 }
 
-/* Queue a GitHub command on the net task and print each status change, so a
- * bench session exercises the same task and state as the UI. */
+/* Queue a GitHub command on the net task and follow its status without
+ * blocking the UI loop: the deadline is checked from panel_console_poll(). */
+uint32_t s_gh_wait_until = 0;
+char s_gh_last[96] = "";
+
 void wait_github(unsigned ms) {
-  char last[96] = "";
-  const uint32_t start = millis();
-  while ((uint32_t)(millis() - start) < ms) {
-    char now[96];
-    github_client_status(now, sizeof(now));
-    if (strcmp(now, last) != 0) {
-      snprintf(last, sizeof(last), "%s", now);
-      Serial.printf("  github: %s\n", now);
-    }
-    vTaskDelay(pdMS_TO_TICKS(200));
+  s_gh_wait_until = millis() + ms;
+  s_gh_last[0] = '\0';
+}
+
+void wait_github_poll(void) {
+  if (s_gh_wait_until == 0) return;
+  if ((int32_t)(millis() - s_gh_wait_until) >= 0) {
+    s_gh_wait_until = 0;
+    return;
+  }
+  char now[96];
+  github_client_status(now, sizeof(now));
+  if (strcmp(now, s_gh_last) != 0) {
+    snprintf(s_gh_last, sizeof(s_gh_last), "%s", now);
+    Serial.printf("  github: %s\n", now);
   }
 }
 
@@ -301,6 +309,7 @@ void execute(char *line) {
 extern "C" void panel_console_begin(void) { s_len = 0; }
 
 extern "C" void panel_console_poll(void) {
+  wait_github_poll();
   while (Serial.available() > 0) {
     const int c = Serial.read();
     if (c < 0) break;

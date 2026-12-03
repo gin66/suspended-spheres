@@ -171,62 +171,72 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
     const uint32_t start = millis();
     panel_update_progress(0);
     if ((size_t)size > 32768u) {
-      /* GitHub's edge closes a long TLS response on this panel after a few
-       * records.  Pull the body as 32 KiB ranges instead; every connection
-       * stays short, and the signed asset URL supports them. */
+      /* GitHub's edge can close a long TLS response on this panel after a few
+       * records. Pull the body in 64 KiB ranges, but keep the partial bytes:
+       * a short read or socket EAGAIN retries from the exact offset in a fresh
+       * connection. */
+      constexpr size_t kRange = 512u * 1024u;
+      constexpr int kRangeTries = 20;
       esp_http_client_close(cli);
       esp_http_client_cleanup(cli);
-      while (off < (size_t)size && (uint32_t)(millis() - start) < 300000u) {
-        size_t want = (size_t)size - off;
-        if (want > 32768u) want = 32768u;
-        char range[48];
-        std::snprintf(range, sizeof(range), "bytes=%u-%u", (unsigned)off,
-                      (unsigned)(off + want - 1u));
-        SS_LOGI("github", "range free=%u largest=%u", (unsigned)ESP.getFreeHeap(),
-                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-        esp_http_client_config_t rcfg = {};
-        rcfg.url = target.c_str();
-        rcfg.crt_bundle_attach = esp_crt_bundle_attach;
-        rcfg.disable_auto_redirect = true;
-        rcfg.addr_type = HTTP_ADDR_TYPE_INET;
-        rcfg.timeout_ms = 20000;
-        rcfg.buffer_size = 4096;
-        rcfg.buffer_size_tx = 2048;
-        rcfg.user_agent = "suspended-spheres";
-        esp_http_client_handle_t rc = esp_http_client_init(&rcfg);
-        if (rc == nullptr) {
-          std::snprintf(s_status, sizeof(s_status), "error: range init");
-          break;
-        }
-        esp_http_client_set_header(rc, "Range", range);
-        esp_err_t rerr = esp_http_client_open(rc, 0);
-        if (rerr == ESP_OK) esp_http_client_fetch_headers(rc);
-        const int rcode =
-            rerr == ESP_OK ? esp_http_client_get_status_code(rc) : 0;
-        if (rcode != 206) {
-          std::snprintf(s_status, sizeof(s_status), "error: range %d", rcode);
+      while (off < (size_t)size && (uint32_t)(millis() - start) < 600000u) {
+        const size_t chunk_end =
+            (size_t)size - off > kRange ? off + kRange : (size_t)size;
+        int tries = 0;
+        while (off < chunk_end && tries < kRangeTries &&
+               (uint32_t)(millis() - start) < 600000u) {
+          char range[48];
+          std::snprintf(range, sizeof(range), "bytes=%u-%u", (unsigned)off,
+                        (unsigned)(chunk_end - 1u));
+          esp_http_client_config_t rcfg = {};
+          rcfg.url = target.c_str();
+          rcfg.crt_bundle_attach = esp_crt_bundle_attach;
+          rcfg.disable_auto_redirect = true;
+          rcfg.addr_type = HTTP_ADDR_TYPE_INET;
+          rcfg.timeout_ms = 30000;
+          rcfg.buffer_size = 4096;
+          rcfg.buffer_size_tx = 2048;
+          rcfg.user_agent = "suspended-spheres";
+          esp_http_client_handle_t rc = esp_http_client_init(&rcfg);
+          if (rc == nullptr) {
+            std::snprintf(s_status, sizeof(s_status), "error: range init");
+            break;
+          }
+          esp_http_client_set_header(rc, "Range", range);
+          esp_err_t rerr = esp_http_client_open(rc, 0);
+          if (rerr == ESP_OK) esp_http_client_fetch_headers(rc);
+          const int rcode =
+              rerr == ESP_OK ? esp_http_client_get_status_code(rc) : 0;
+          if (rcode == 206) {
+            while (off < chunk_end) {
+              size_t part = chunk_end - off;
+              if (part > 16384u) part = 16384u;
+              const int r = esp_http_client_read(rc, (char *)buf + off,
+                                                (int)part);
+              if (r <= 0) break;
+              off += (size_t)r;
+              panel_update_progress((int)((off * 100u) / (size_t)size));
+            }
+          } else {
+            std::snprintf(s_status, sizeof(s_status), "error: range %d",
+                          rcode);
+          }
           esp_http_client_close(rc);
           esp_http_client_cleanup(rc);
+          if (off < chunk_end) {
+            ++tries;
+            SS_LOGW("github", "range retry %d at %u/%u", tries,
+                    (unsigned)off, (unsigned)size);
+            vTaskDelay(pdMS_TO_TICKS(500));
+          }
+        }
+        if (off < chunk_end) {
+          if (std::strncmp(s_status, "error", 5) != 0)
+            std::snprintf(s_status, sizeof(s_status),
+                          "error: range read %u/%u", (unsigned)off,
+                          (unsigned)size);
           break;
         }
-        size_t got = 0;
-        while (got < want) {
-          size_t part = want - got;
-          if (part > 16384u) part = 16384u;
-          const int r = esp_http_client_read(rc, (char *)buf + off + got,
-                                            (int)part);
-          if (r <= 0) break;
-          got += (size_t)r;
-        }
-        esp_http_client_close(rc);
-        esp_http_client_cleanup(rc);
-        if (got != want) {
-          std::snprintf(s_status, sizeof(s_status), "error: range read %u/%u",
-                        (unsigned)got, (unsigned)want);
-          break;
-        }
-        off += want;
-        panel_update_progress((int)((off * 100u) / (size_t)size));
       }
     } else {
       while (off < (size_t)size && (uint32_t)(millis() - start) < 120000u) {

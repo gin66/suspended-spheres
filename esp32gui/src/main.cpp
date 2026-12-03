@@ -889,16 +889,22 @@ static void snapshot_task(void *arg) {
       xSemaphoreTake(s_snapshot_mux, portMAX_DELAY);
     build_snapshot(s_snapshot);
     xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
+#if defined(SS_BENCH_CONSOLE)
     const uint32_t u0 = millis();
+#endif
     ui_update(s_snapshot);
+#if defined(SS_BENCH_CONSOLE)
     const uint32_t udt = (uint32_t)(millis() - u0);
+#endif
     static bool s_canvases_primed = false;
     if (!s_canvases_primed && millis() >= 2000u) {
       s_canvases_primed = true;
       ui_prime_canvases();
     }
     xSemaphoreGive(s_lvgl_mux);
+#if defined(SS_BENCH_CONSOLE)
     if (udt >= 20) SS_LOGI("bench", "ui_update %lu ms", (unsigned long)udt);
+#endif
     if (s_snapshot_mux != nullptr) xSemaphoreGive(s_snapshot_mux);
     /* The SPIFFS write blocks for ~0.6 s.  Do it here, not in the main loop,
      * so touch/render keep running on the other core. */
@@ -1194,11 +1200,17 @@ void loop() {
       xSemaphoreTake(s_snapshot_mux, portMAX_DELAY);
     build_snapshot(s_snapshot);
     if (s_lvgl_mux != nullptr) xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
+#if defined(SS_BENCH_CONSOLE)
     const uint32_t u0 = millis();
+#endif
     ui_update(s_snapshot);
+#if defined(SS_BENCH_CONSOLE)
     const uint32_t udt = (uint32_t)(millis() - u0);
+#endif
     if (s_lvgl_mux != nullptr) xSemaphoreGive(s_lvgl_mux);
+#if defined(SS_BENCH_CONSOLE)
     if (udt >= 20) SS_LOGI("bench", "ui_update %lu ms", (unsigned long)udt);
+#endif
     if (s_snapshot_mux != nullptr) xSemaphoreGive(s_snapshot_mux);
     mark_render_start("update");
   }
