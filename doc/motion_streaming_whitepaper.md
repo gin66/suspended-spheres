@@ -1462,7 +1462,7 @@ prints `sg`, `sg_ema`, `thr = 2·SGTHRS`, `sg_min`, `sg_max`, `sg_fail`,
 `pin`, `ev`, `sgs`, `diag` and the `cal` line; the accept prints
 `src=pin|ev|sg`.
 
-The finite move is capped at 128,000 steps (40 turns) and 90 s by default;
+The finite move is capped at 256,000 steps (80 turns) and 180 s by default;
 the per-axis span `N` (endstop-to-endstop rotations, set by the panel or
 `span <axis> <turns>`) overrides the cap to `(N + 1) × 200 × microsteps`
 (3200 steps per turn at the default 16 microsteps) and the timeout to the
@@ -1494,9 +1494,13 @@ one full excursion, i.e. `N` directly; the pre-down and backoff need no
 correction. Store it as the per-axis span, move down `N/2` turns to the bottom
 and send a type-1 span report. The direction of the first home does not matter
 because the doubled drive reaches the single top stop from either side. The
-panel stores the reported turns in NVS and passes `ceil(N)` back in the
-`max_turns` field of every later HOME, so a normal home keeps the cap that
-covers the full excursion.
+panel stores the reported turns in NVS (`ssspan` key `n`, per board and axis)
+and passes `ceil(N)` back in the `max_turns` field of every later HOME, so a
+normal home keeps the cap that covers the full excursion. The Motor screen
+shows the last `SPAN AXn` turns and thread length. A zero (no successful
+double-home for that axis) is shown by the panel as `turns 0` and the node
+uses its default 80-turn / 180 s cap; the log line
+`no stored span, default search cap` marks that case.
 
 **Doubled-drive span and the bottom origin (measured 2026-11-22).** The upper
 stop is the only hard reference. From it, running in one direction lowers the

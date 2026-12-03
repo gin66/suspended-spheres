@@ -232,13 +232,13 @@ struct Config {
     uint32_t speed_hz = 2000;
     uint32_t accel_hz2 = 2000;
     uint16_t microsteps = 16;
-    int32_t  max_travel_steps = 128000;
+    int32_t  max_travel_steps = 256000;
     int32_t  backoff_steps = 0;   // 0 derives 60 mm from the calibration
     int8_t   up_sign = 0;         // 0 = per-axis bench default; else +/-1
     int32_t  pre_down_steps = -1; // -1 derives 50 mm; 0 disables
     int32_t  settle_steps = -1;   // -1 derives 40 mm; 0 disables
     uint32_t settle_ms = 10000;   // hold at the stop before retract
-    uint32_t timeout_ms = 90000;  // search timeout
+    uint32_t timeout_ms = 180000; // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
 };
 
@@ -295,8 +295,8 @@ struct PhaseConfig {
     uint32_t speed_hz = 2000;
     uint32_t accel_hz2 = 2000;
     uint16_t microsteps = 16;
-    int32_t max_travel_steps = 128000;
-    uint32_t timeout_ms = 90000;
+    int32_t max_travel_steps = 256000;
+    uint32_t timeout_ms = 180000;
     uint32_t settle_ms = 10000;  // hold at the stop before restore + backoff
     uint16_t step_ma = 25;       // current escalation step on RaiseCurrent
     uint16_t run_ma = 0;         // normal run current; escalation clamp

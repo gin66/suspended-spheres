@@ -1037,6 +1037,11 @@ bool commission_home(const uint8_t uuid[8], uint8_t axis,
     SS_LOGW("commission", "HOME board %d axis %u send failed", node.board_id,
             (unsigned)axis);
   } else {
+    if (max_turns == 0) {
+      SS_LOGW("commission",
+              "HOME board %d axis %u: no stored span, default search cap",
+              node.board_id, (unsigned)axis);
+    }
     SS_LOGI("commission", "HOME board %d axis %u turns %u backoff %u mm",
             node.board_id, (unsigned)axis, (unsigned)max_turns,
             (unsigned)backoff_mm);
@@ -1335,7 +1340,7 @@ void commission_home_all_poll(void) {
     }
     s_ha_sent = true;
     s_ha_axis_ms = now;
-    s_ha_deadline_ms = now + (s_ha_mode ? 300000u : 120000u);
+    s_ha_deadline_ms = now + (s_ha_mode ? 300000u : 240000u);
     if (sent == 0) {
       ++s_ha_axis;
       s_ha_sent = false;
