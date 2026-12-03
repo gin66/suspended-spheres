@@ -241,7 +241,9 @@ struct Config {
     uint32_t timeout_ms = 180000; // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
     /* Span-measurement fast moves; conservative because the ball is caught
-     * at the bottom turnaround and the smaller spools lose torque. */
+     * at the bottom turnaround. The larger spool has the larger load torque
+     * (T = F × r) and the smaller detent margin, so it is the first to lose
+     * steps at a given acceleration. */
     uint16_t fast_speed_mm_s = 300;
     uint16_t fast_accel_mm_s2 = 500;
 };
