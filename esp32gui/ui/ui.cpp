@@ -229,6 +229,7 @@ lv_obj_t *s_upgrade_summary;
 lv_obj_t *s_upgrade_status;
 lv_obj_t *s_upgrade_progress;
 lv_obj_t *s_upgrade_stop;
+lv_obj_t *s_upgrade_selected;
 
 /* Board overview / HOME ALL */
 lv_obj_t *s_home_tiles;
@@ -2328,6 +2329,7 @@ void build_upgrade(void) {
   lv_obj_set_pos(all, 132, 0);
   lv_obj_t *sel = make_button(controls, "UPGRADE SELECTED", 180, 40,
                               on_upgrade_start, nullptr);
+  s_upgrade_selected = sel;
   lv_obj_set_style_bg_color(sel, C_ACCENT, 0);
   lv_obj_set_style_border_color(sel, C_ACCENT, 0);
   lv_obj_set_pos(sel, 340, 0);
@@ -3770,6 +3772,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
   up_hash = (up_hash ^ s_snap->upgrade_image_build) * 16777619u;
   up_hash = (up_hash ^ (uint32_t)s_snap->upgrade_done) * 16777619u;
   up_hash = (up_hash ^ (uint32_t)s_snap->upgrade_yellow_board) * 16777619u;
+  /* Selection is only visible on this screen; rebuild when it moves. */
+  up_hash = (up_hash ^ (uint32_t)s_snap->selected_node) * 16777619u;
   for (const char *p = s_snap->upgrade_image_version; *p != '\0'; ++p)
     up_hash = (up_hash ^ (uint8_t)*p) * 16777619u;
   for (int i = 0; i < s_snap->node_count; ++i) {
@@ -3859,6 +3863,14 @@ void ui_update(const ui_snapshot_t *snapshot) {
       }
       lv_obj_set_style_bg_color(tile, bg, 0);
       lv_obj_set_style_border_color(tile, border, 0);
+      /* The tile is the board selector: mark the selected one with the
+       * accent ring so a tap on the list has a visible effect. */
+      const bool is_selected =
+          (n != nullptr && slot == s_snap->selected_node);
+      if (is_selected) {
+        lv_obj_set_style_border_color(tile, C_ACCENT, 0);
+        lv_obj_set_style_border_width(tile, 3, 0);
+      }
       char id[8];
       if (n != nullptr && n->board_id >= 0)
         std::snprintf(id, sizeof(id), "%02d", n->board_id);
@@ -3941,6 +3953,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (s_upgrade_stop != nullptr) {
     if (s_snap->upgrade_active) lv_obj_clear_state(s_upgrade_stop, LV_STATE_DISABLED);
     else lv_obj_add_state(s_upgrade_stop, LV_STATE_DISABLED);
+  }
+  if (s_upgrade_selected != nullptr) {
+    if (s_snap->node_count > 0 && !s_snap->upgrade_active)
+      lv_obj_clear_state(s_upgrade_selected, LV_STATE_DISABLED);
+    else
+      lv_obj_add_state(s_upgrade_selected, LV_STATE_DISABLED);
   }
 
   /* Panel image source, next to the node image: one firmware screen owns

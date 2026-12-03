@@ -73,7 +73,10 @@ dead end.
 **SERVICE**
 
 1. **FIRMWARE** — node image versions and fleet upgrade, the panel image
-   (SD and GitHub), and the GitHub release check.
+   (SD and GitHub), and the GitHub release check. Tapping a tile selects
+   that board; the selected tile carries the accent border. `UPGRADE
+   SELECTED` acts on it and is disabled with no board or while an upgrade
+   runs. The first board is selected by default.
 2. **CAN SCOPE** — live traffic by identifier.
 3. **LOG** — boot, CAN and commissioning events.
 4. **SYSTEM** — build/runtime, SD card state and display timeout.
