@@ -35,13 +35,29 @@
 namespace {
 
 char s_status[96] = "not queried";
-char s_release[4096];
+/* release.json and its parse are ~7 KiB.  Keep them in PSRAM: the TLS
+ * handshake needs the internal heap for the certificate verify, and the
+ * precompiled mbedTLS library allocates there. */
+constexpr size_t kReleaseCap = 4096;
+char *s_release = nullptr;
+rc_release_t *s_release_meta = nullptr;
 net_github_result_t s_result;
 bool s_have_release = false;
 bool s_fly_update = false;
-/* Parsed into a static: rc_release_t is ~3 KiB and the net task stack is
- * shared with the TLS client. */
-rc_release_t s_release_meta;
+
+bool ensure_buffers(void) {
+  if (s_release == nullptr)
+    s_release = (char *)heap_caps_malloc(kReleaseCap, MALLOC_CAP_SPIRAM);
+  if (s_release_meta == nullptr)
+    s_release_meta =
+        (rc_release_t *)heap_caps_malloc(sizeof(rc_release_t), MALLOC_CAP_SPIRAM);
+  if (s_release == nullptr)
+    s_release = (char *)heap_caps_malloc(kReleaseCap, MALLOC_CAP_INTERNAL);
+  if (s_release_meta == nullptr)
+    s_release_meta =
+        (rc_release_t *)heap_caps_malloc(sizeof(rc_release_t), MALLOC_CAP_INTERNAL);
+  return s_release != nullptr && s_release_meta != nullptr;
+}
 
 bool sntp_valid(void) { return time(nullptr) > 1700000000; }
 
@@ -74,6 +90,9 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
   for (int hop = 0; hop < 6; ++hop) {
     hop_location_t loc;
     loc.location[0] = '\0';
+    SS_LOGI("github", "hop %d free=%u largest=%u", hop,
+            (unsigned)ESP.getFreeHeap(),
+            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     esp_http_client_config_t cfg = {};
     cfg.url = target.c_str();
     cfg.crt_bundle_attach = esp_crt_bundle_attach;
@@ -163,6 +182,8 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
         char range[48];
         std::snprintf(range, sizeof(range), "bytes=%u-%u", (unsigned)off,
                       (unsigned)(off + want - 1u));
+        SS_LOGI("github", "range free=%u largest=%u", (unsigned)ESP.getFreeHeap(),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         esp_http_client_config_t rcfg = {};
         rcfg.url = target.c_str();
         rcfg.crt_bundle_attach = esp_crt_bundle_attach;
@@ -411,6 +432,11 @@ extern "C" void github_client_check(void) {
     std::snprintf(s_status, sizeof(s_status), "error: WiFi off");
     return;
   }
+  if (!ensure_buffers()) {
+    std::snprintf(s_status, sizeof(s_status), "error: no memory");
+    SS_LOGW("github", "%s", s_status);
+    return;
+  }
   char reason[80];
   if (!net_github_enabled(sntp_valid(), reason, sizeof(reason))) {
     std::snprintf(s_status, sizeof(s_status), "error: %s", reason);
@@ -424,10 +450,10 @@ extern "C" void github_client_check(void) {
                 SS_GITHUB_OWNER, SS_GITHUB_REPO,
                 (unsigned long)time(nullptr));
   std::snprintf(s_status, sizeof(s_status), "checking...");
-  if (!fetch_text(url, s_release, sizeof(s_release))) return;
+  if (!fetch_text(url, s_release, kReleaseCap)) return;
 
-  rc_release_t &rel = s_release_meta;
-  if (rc_release_parse(s_release, &rel) != 0) {
+  rc_release_t &rel = *s_release_meta;
+  if (rc_release_parse(s_release, s_release_meta) != 0) {
     std::snprintf(s_status, sizeof(s_status), "error: invalid release.json");
     s_have_release = false;
     return;
@@ -465,8 +491,8 @@ extern "C" void github_client_install(void) {
     return;
   }
   panel_update_clear();
-  rc_release_t &rel = s_release_meta;
-  if (rc_release_parse(s_release, &rel) != 0) {
+  rc_release_t &rel = *s_release_meta;
+  if (rc_release_parse(s_release, s_release_meta) != 0) {
     std::snprintf(s_status, sizeof(s_status), "bad release.json");
     SS_LOGW("github", "%s", s_status);
     return;

@@ -7,6 +7,8 @@
 #include <atomic>
 #include <cstring>
 
+#include <esp_heap_caps.h>
+
 #include "app_log.h"
 
 namespace {
@@ -15,14 +17,14 @@ struct RingFrame {
   ss_can_frame_t frame;
 };
 
-RingFrame s_ring[SS_CAN_MONITOR_RING_SLOTS];
+RingFrame *s_ring = nullptr;
 std::atomic<uint8_t> s_head{0};
 std::atomic<uint8_t> s_tail{0};
 std::atomic<uint32_t> s_dropped{0};
 std::atomic<uint32_t> s_rx_frames{0};
 
 portMUX_TYPE s_data_lock = portMUX_INITIALIZER_UNLOCKED;
-ss_can_id_entry_t s_table[SS_CAN_MONITOR_MAX_IDS];
+ss_can_id_entry_t *s_table = nullptr;
 int s_count = 0;
 ss_can_monitor_counters_t s_counters;
 TaskHandle_t s_task = nullptr;
@@ -100,7 +102,9 @@ void monitor_task(void *) {
       s_dropped.store(0, std::memory_order_relaxed);
       last_rate_frames = 0;
       portENTER_CRITICAL(&s_data_lock);
-      std::memset(s_table, 0, sizeof(s_table));
+      if (s_table != nullptr)
+        std::memset(s_table, 0,
+                    sizeof(ss_can_id_entry_t) * SS_CAN_MONITOR_MAX_IDS);
       std::memset(&s_counters, 0, sizeof(s_counters));
       s_count = 0;
       portEXIT_CRITICAL(&s_data_lock);
@@ -128,6 +132,20 @@ void monitor_task(void *) {
 
 void can_monitor_start(void) {
   if (s_task != nullptr) return;
+  /* The scope is diagnostic; keep its 17 KiB out of internal DRAM so TLS has
+   * room for the certificate verify and handshake. */
+  s_ring = (RingFrame *)heap_caps_malloc(
+      sizeof(RingFrame) * SS_CAN_MONITOR_RING_SLOTS, MALLOC_CAP_SPIRAM);
+  s_table = (ss_can_id_entry_t *)heap_caps_malloc(
+      sizeof(ss_can_id_entry_t) * SS_CAN_MONITOR_MAX_IDS, MALLOC_CAP_SPIRAM);
+  if (s_ring == nullptr || s_table == nullptr) {
+    SS_LOGE("can_mon", "PSRAM allocation failed; scope disabled");
+    if (s_ring != nullptr) heap_caps_free(s_ring);
+    s_ring = nullptr;
+    if (s_table != nullptr) heap_caps_free(s_table);
+    s_table = nullptr;
+    return;
+  }
   if (xTaskCreatePinnedToCore(monitor_task, "can_mon", 4096, nullptr, 2,
                               &s_task, 0) != pdPASS) {
     SS_LOGE("can_mon", "consumer task creation failed");
@@ -136,7 +154,7 @@ void can_monitor_start(void) {
 }
 
 void can_monitor_push(const ss_can_frame_t *frame) {
-  if (frame == nullptr) return;
+  if (frame == nullptr || s_ring == nullptr) return;
   const uint8_t head = s_head.load(std::memory_order_relaxed);
   const uint8_t next = (uint8_t)((head + 1u) % SS_CAN_MONITOR_RING_SLOTS);
   if (next == s_tail.load(std::memory_order_acquire)) {
@@ -152,7 +170,8 @@ bool can_monitor_get_entry(int index, ss_can_id_entry_t *out) {
   if (out == nullptr) return false;
   bool ok = false;
   portENTER_CRITICAL(&s_data_lock);
-  if (index >= 0 && index < s_count && s_table[index].used) {
+  if (s_table != nullptr && index >= 0 && index < s_count &&
+      s_table[index].used) {
     *out = s_table[index];
     ok = true;
   }
@@ -164,6 +183,10 @@ int can_monitor_copy(ss_can_id_entry_t *out, int max) {
   if (out == nullptr || max <= 0) return 0;
   int n = 0;
   portENTER_CRITICAL(&s_data_lock);
+  if (s_table == nullptr) {
+    portEXIT_CRITICAL(&s_data_lock);
+    return 0;
+  }
   for (int i = 0; i < s_count && n < max; ++i) {
     if (s_table[i].used) out[n++] = s_table[i];
   }

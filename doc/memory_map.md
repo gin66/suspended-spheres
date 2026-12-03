@@ -77,22 +77,25 @@ The largest internal-RAM objects in this build:
 | `s_draw_buf` | 32 000 | LVGL partial RGB565 draw buffer, 20 lines |
 | Upgrade worker stack | 16 384 | static 4 096-word stack, created on UPGRADE |
 | Network task stack | 16 384 | dynamic; TLS, `release.json`, panel/Fly manifests |
-| Release metadata | ~3 200 | static `rc_release_t`, one per task, not on the net stack |
+| Release metadata | ~3 200 | PSRAM (`rc_release_t`) |
 | Animation library | ~1 800 | 32 cached `.hbp` rows, copied under a critical section |
-| `s_can_buf` | 24 576 | CAN scope text snapshot, 256 × 96 B |
 | Show task stack | 8 192 | `show_player`, core 0, dynamic internal heap |
 | UI snapshot | 18 952 | PSRAM (`s_snapshot`) and LVGL copy (`s_snap`) |
-| CAN monitor table | 14 336 | 256 × 56 B identifier rows |
-| CAN snapshot scratch | 14 336 | 256 × 56 B copy before the UI snapshot |
+| CAN monitor table | 14 336 | PSRAM, 256 × 56 B identifier rows |
+| CAN snapshot scratch | 14 336 | PSRAM, 256 × 56 B copy before the UI snapshot |
 | Commission node registry | 2 640 | 30 nodes, including health |
-| CAN monitor ring | 2 560 | 128 queued RX frames |
+| CAN monitor ring | 2 560 | PSRAM, 128 queued RX frames |
 | SPIFFS config | 2 060 | `/config.bin`, version 2 keyed by UUID |
 | Config test order | 480 | 120 positions |
 
-The CAN scope costs about 54 KiB of internal RAM (table + scratch + text
-buffer). That is the main reason `.bss` rose when the scope was added. A
-smaller scope limit would free it again, but 256 IDs leave room for a running
-show plus commissioning and version traffic.
+The CAN scope table, ring and snapshot scratch now live in PSRAM, and the
+GitHub `release.json`/parse block moved there too. The mbedTLS port allocates
+its 2 × 16 KiB TLS buffers from PSRAM (`esp32gui/src/mbedtls_mem.cpp`): the
+precompiled library is internal-only, and a GitHub connect failed with
+`MBEDTLS_ERR_SSL_ALLOC_FAILED` when the internal heap was fragmented. The
+static-RAM figures above are from before those moves; re-measure the table
+with `xtensa-esp32s3-elf-size firmware.elf` and the map after the next
+release.
 
 Runtime heap must also hold the Arduino/FreeRTOS task stacks, LVGL object
 memory and the SPIFFS cache. Keep at least ~64 KiB of DIRAM free at runtime;
