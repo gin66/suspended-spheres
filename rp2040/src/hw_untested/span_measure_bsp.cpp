@@ -36,15 +36,7 @@ void op_set_accel(uint8_t axis, uint32_t hz2) {
 bool op_homing_faulted() { return homing::faulted(); }
 bool op_homing_busy() { return homing::busy(); }
 void op_homing_cancel() { homing::cancel(); }
-bool op_homing_start(uint8_t axis, int8_t up_sign,
-                     int32_t max_travel_steps) {
-    homing::Config cfg = homing::defaults();
-    cfg.use_span_cap = false;
-    cfg.up_sign = up_sign;
-    cfg.max_travel_steps = max_travel_steps;
-    // The span measurement only needs the accept positions, not a long hold;
-    // keep each of the two homes short so a double-home does not sit 2x10 s.
-    cfg.settle_ms = 1000;
+bool op_homing_start(uint8_t axis, const homing_core::Config& cfg) {
     return homing::start((uint8_t)(1u << axis), &cfg);
 }
 int32_t op_last_accept() { return homing::lastAcceptPositionSteps(); }
@@ -62,6 +54,8 @@ HomingDefaults op_homing_defaults(uint8_t axis) {
         (uint32_t)(((int64_t)hc.fast_accel_mm_s2 * q) / 65536LL);
     if (d.fast_speed_hz < 1000u) d.fast_speed_hz = 1000u;
     if (d.fast_accel_hz2 < 1000u) d.fast_accel_hz2 = 1000u;
+    d.microsteps = tmc2209::microsteps(axis);
+    d.settle_ms = 1000;  /* two short homes per double-home */
     d.up_sign = homing::upSign(axis);
     return d;
 }

@@ -13,6 +13,9 @@ bool faulted = false;
 bool homing_busy = false;
 int32_t last_accept = 0;
 int8_t up_sign = -1;
+uint16_t microsteps = 16;
+uint32_t settle_ms = 1000;
+homing_core::Config start_cfg;
 uint32_t fast_speed_hz = 10000;
 uint32_t fast_accel_hz2 = 100000;
 int32_t backoff = 100;
@@ -56,6 +59,8 @@ void reset() {
     faulted = false;
     homing_busy = false;
     last_accept = 0;
+    microsteps = 16;
+    settle_ms = 1000;
     backoff = 100;
     predown = 50;
     speed_hz = 2000;
@@ -111,11 +116,12 @@ void op_set_accel(uint8_t, uint32_t hz2) {
 bool op_faulted() { return span_fake::faulted; }
 bool op_busy() { return span_fake::homing_busy; }
 void op_cancel() { ++span_fake::cancels; }
-bool op_start(uint8_t axis, int8_t up, int32_t cap) {
+bool op_start(uint8_t axis, const homing_core::Config& cfg) {
     ++span_fake::starts;
     span_fake::start_axis = axis;
-    span_fake::start_up = up;
-    span_fake::start_cap = cap;
+    span_fake::start_up = cfg.up_sign;
+    span_fake::start_cap = cfg.max_travel_steps;
+    span_fake::start_cfg = cfg;
     return span_fake::start_ok;
 }
 int32_t op_last() { return span_fake::last_accept; }
@@ -127,6 +133,8 @@ HomingDefaults op_defaults(uint8_t) {
     d.accel_hz2 = span_fake::accel_hz2;
     d.fast_speed_hz = span_fake::fast_speed_hz;
     d.fast_accel_hz2 = span_fake::fast_accel_hz2;
+    d.microsteps = span_fake::microsteps;
+    d.settle_ms = span_fake::settle_ms;
     d.up_sign = span_fake::up_sign;
     return d;
 }

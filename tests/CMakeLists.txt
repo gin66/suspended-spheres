@@ -186,6 +186,8 @@ add_library(span_measure STATIC
 )
 target_include_directories(span_measure PUBLIC
     "${SPAN_MEASURE_DIR}/include"
+    "${HOMING_CORE_DIR}/include"
+    "${FLY_BSP_DIR}/include"
 )
 
 add_library(sine STATIC

@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "homing_core.h"
+
 // Platform boundary for the span-measurement module. rp2040 implements it
 // with homing, FastAccelStepper and the CAN span report; the host tests
 // implement it with a fake.
@@ -15,6 +17,8 @@ struct HomingDefaults {
     uint32_t accel_hz2;
     uint32_t fast_speed_hz;   /* nominal fast move, not the search speed */
     uint32_t fast_accel_hz2;
+    uint16_t microsteps;
+    uint32_t settle_ms;
     int8_t up_sign;   /* mechanical step sign toward the top stop */
 };
 
@@ -32,7 +36,7 @@ struct Ops {
     bool (*homing_faulted)();
     bool (*homing_busy)();
     void (*homing_cancel)();
-    bool (*homing_start)(uint8_t axis, int8_t up_sign, int32_t max_travel_steps);
+    bool (*homing_start)(uint8_t axis, const homing_core::Config& cfg);
     int32_t (*homing_last_accept_position)();
     HomingDefaults (*homing_defaults)(uint8_t axis);
     bool (*homing_set_span_turns)(uint8_t axis, uint16_t turns);

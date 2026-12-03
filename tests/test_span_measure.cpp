@@ -344,3 +344,37 @@ static int test_span_sequence_height(void) {
 }
 static int reg_sequence_height =
     add_test("span sequence height", test_span_sequence_height);
+
+/* Every span home carries the full band-calibrated configuration. This is
+ * the host guard against a search-only final phase: pre-down must be > 0. */
+static int test_span_home_config(void) {
+    reset();
+    span_fake::predown = 3200;
+    span_fake::backoff = 6400;
+    ASSERT(span_measure::start(0, 10));
+    homing_core::Config a = span_fake::start_cfg;
+    ASSERT(a.pre_down_steps == 3200);
+    ASSERT(a.backoff_steps == 6400);
+    ASSERT(!a.use_span_cap);
+
+    span_fake::now_ms = 1000;
+    span_measure::poll();  /* HomeA -> HomeB */
+    homing_core::Config b = span_fake::start_cfg;
+    ASSERT(b.pre_down_steps == 3200);
+    ASSERT(b.up_sign == -a.up_sign);
+
+    span_fake::last_accept = (int32_t)(10 * kPerTurn);
+    span_measure::poll();  /* fast down */
+    span_measure::poll();  /* fast up */
+    span_measure::poll();  /* final home */
+    homing_core::Config f = span_fake::start_cfg;
+    ASSERT(f.pre_down_steps == 3200);
+    ASSERT(f.backoff_steps == 6400);
+    ASSERT(f.settle_ms == span_fake::settle_ms);
+    ASSERT(!f.use_span_cap);
+
+    span_measure::poll();  /* done */
+    ASSERT(span_fake::span_sets == 1);
+    return 0;
+}
+static int reg_home_config = add_test("span home config", test_span_home_config);

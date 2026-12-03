@@ -86,13 +86,26 @@ void finish(uint8_t status) {
 void start_home(int8_t up_sign) {
     const uint32_t per_turn = steps_per_turn(s_axis);
     const int32_t cap = travel_cap(per_turn, s_max_turns);
-    if (!span_measure_bsp::ops().homing_start(s_axis, up_sign, cap)) {
+    const span_measure_bsp::HomingDefaults d =
+        span_measure_bsp::ops().homing_defaults(s_axis);
+    /* Build the full homing configuration here, in shared code, so the host
+     * test can assert that each span home includes the pre-down/Measure
+     * phases. The BSP only maps it to hardware. */
+    homing_core::Config cfg;
+    cfg.up_sign = up_sign;
+    cfg.speed_hz = d.speed_hz;
+    cfg.accel_hz2 = d.accel_hz2;
+    cfg.microsteps = d.microsteps;
+    cfg.max_travel_steps = cap;
+    cfg.backoff_steps = d.backoff_steps;
+    cfg.pre_down_steps = d.pre_down_steps;
+    cfg.settle_ms = d.settle_ms;
+    cfg.use_span_cap = false;
+    if (!span_measure_bsp::ops().homing_start(s_axis, cfg)) {
         finish(1);
         return;
     }
     s_started_ms = span_measure_bsp::ops().now_ms();
-    const span_measure_bsp::HomingDefaults d =
-        span_measure_bsp::ops().homing_defaults(s_axis);
     s_timeout_ms = (uint32_t)((uint64_t)cap * 1000u / d.speed_hz) + 30000u;
 }
 
