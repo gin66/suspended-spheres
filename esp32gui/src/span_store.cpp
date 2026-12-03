@@ -34,17 +34,22 @@ void span_store_init(void) {
   std::memset(s_span, 0, sizeof(s_span));
   Preferences prefs;
   if (prefs.begin("ssspan", true)) {
-    const size_t n = prefs.getBytesLength("n");
-    if (n == sizeof(s_span)) {
-      prefs.getBytes("n", s_span, sizeof(s_span));
+    /* isKey() first: getBytesLength() logs an error for a missing key. */
+    if (prefs.isKey("n")) {
+      const size_t n = prefs.getBytesLength("n");
+      if (n == sizeof(s_span)) {
+        prefs.getBytes("n", s_span, sizeof(s_span));
+      }
     }
     uint16_t geo[3] = {0, 0, 0};
-    const size_t gn = prefs.getBytesLength("geo");
-    if (gn == sizeof(geo) || gn == 2 * sizeof(uint16_t)) {
-      prefs.getBytes("geo", geo, gn);
-      if (geo[0] >= 100 && geo[0] <= 4000) s_span_mm = geo[0];
-      if (geo[1] <= 100) s_margin_mm = geo[1];
-      if (gn == sizeof(geo) && geo[2] <= 1000) s_bottom_margin_mm = geo[2];
+    if (prefs.isKey("geo")) {
+      const size_t gn = prefs.getBytesLength("geo");
+      if (gn == sizeof(geo) || gn == 2 * sizeof(uint16_t)) {
+        prefs.getBytes("geo", geo, gn);
+        if (geo[0] >= 100 && geo[0] <= 4000) s_span_mm = geo[0];
+        if (geo[1] <= 100) s_margin_mm = geo[1];
+        if (gn == sizeof(geo) && geo[2] <= 1000) s_bottom_margin_mm = geo[2];
+      }
     }
     prefs.end();
   }

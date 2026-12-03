@@ -76,7 +76,7 @@ The largest internal-RAM objects in this build:
 |--------|-------|-------|
 | `s_draw_buf` | 32 000 | LVGL partial RGB565 draw buffer, 20 lines |
 | Upgrade worker stack | 16 384 | static 4 096-word stack, created on UPGRADE |
-| Network task stack | 20 480 | dynamic; TLS, `release.json`, panel/Fly manifests |
+| Network task stack | 24 576 | dynamic; TLS, `release.json`, panel/Fly manifests |
 | Release metadata | ~3 200 | static `rc_release_t`, one per task, not on the net stack |
 | Animation library | ~1 800 | 32 cached `.hbp` rows, copied under a critical section |
 | `s_can_buf` | 24 576 | CAN scope text snapshot, 256 × 96 B |

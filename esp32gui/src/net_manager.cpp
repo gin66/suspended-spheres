@@ -139,16 +139,26 @@ void load_nvs(void) {
     SS_LOGE("net", "NVS namespace open failed");
     return;
   }
-  const String ssid = s_prefs.getString("ssid", "");
-  const String pass = s_prefs.getString("pass", "");
-  std::snprintf(s_ssid, sizeof(s_ssid), "%s", ssid.c_str());
-  std::snprintf(s_pass, sizeof(s_pass), "%s", pass.c_str());
+  /* Optional keys: Preferences logs an error for a missing key even when a
+   * default is supplied, so probe with isKey() first. */
+  if (s_prefs.isKey("ssid")) {
+    const String ssid = s_prefs.getString("ssid", "");
+    std::snprintf(s_ssid, sizeof(s_ssid), "%s", ssid.c_str());
+  }
+  if (s_prefs.isKey("pass")) {
+    const String pass = s_prefs.getString("pass", "");
+    std::snprintf(s_pass, sizeof(s_pass), "%s", pass.c_str());
+  }
   s_have_cred = s_ssid[0] != '\0';
 
-  const String salt = s_prefs.getString("adm_salt", "");
-  const String hash = s_prefs.getString("adm_hash", "");
-  std::snprintf(s_admin_salt, sizeof(s_admin_salt), "%s", salt.c_str());
-  std::snprintf(s_admin_hash, sizeof(s_admin_hash), "%s", hash.c_str());
+  if (s_prefs.isKey("adm_salt")) {
+    const String salt = s_prefs.getString("adm_salt", "");
+    std::snprintf(s_admin_salt, sizeof(s_admin_salt), "%s", salt.c_str());
+  }
+  if (s_prefs.isKey("adm_hash")) {
+    const String hash = s_prefs.getString("adm_hash", "");
+    std::snprintf(s_admin_hash, sizeof(s_admin_hash), "%s", hash.c_str());
+  }
   if (s_admin_salt[0] == '\0') {
     random_hex(s_admin_salt, 16);
     s_prefs.putString("adm_salt", s_admin_salt);
@@ -158,8 +168,10 @@ void load_nvs(void) {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   std::snprintf(s_ap_ssid, sizeof(s_ap_ssid), "SuspendedSpheres-%02X%02X",
                 mac[4], mac[5]);
-  const String ap = s_prefs.getString("ap_pass", "");
-  std::snprintf(s_ap_pass, sizeof(s_ap_pass), "%s", ap.c_str());
+  if (s_prefs.isKey("ap_pass")) {
+    const String ap = s_prefs.getString("ap_pass", "");
+    std::snprintf(s_ap_pass, sizeof(s_ap_pass), "%s", ap.c_str());
+  }
   if (s_ap_pass[0] == '\0') {
     random_password(s_ap_pass, 10);
     s_prefs.putString("ap_pass", s_ap_pass);
@@ -1283,10 +1295,12 @@ extern "C" void net_manager_init(void) {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   register_handlers();
-  /* 20 KiB: TLS, release.json parsing and the panel/Fly manifests all run on
-   * this task.  The old 8 KiB stack reset the panel on CHECK with a stack
-   * canary fault in the net task. */
-  if (xTaskCreatePinnedToCore(net_task, "net", 20480, nullptr, 2, nullptr, 0) !=
+  /* 24 KiB: TLS, release.json parsing and the panel/Fly manifests all run on
+   * this task.  Install runs one manifest and one binary fetch more than
+   * CHECK; an 8 KiB stack reset the panel on CHECK, and a 20 KiB stack with
+   * the manifest's 4 KiB text buffer overflowed into the TLS context on
+   * INSTALL. */
+  if (xTaskCreatePinnedToCore(net_task, "net", 24576, nullptr, 2, nullptr, 0) !=
       pdPASS) {
     SS_LOGE("net", "network task not started");
   }

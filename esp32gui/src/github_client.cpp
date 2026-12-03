@@ -50,37 +50,57 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
   client.setTimeout(15);
   HTTPClient http;
   http.setTimeout(15000);
+  /* GitHub answers /releases/... with a 302 to release-assets.  With reuse
+   * enabled HTTPClient sends the next hop over the old TLS connection even
+   * though the host changed; give every hop its own connection. */
+  http.setReuse(false);
   http.addHeader("Cache-Control", "no-cache");
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   if (!http.begin(client, url)) {
     std::snprintf(s_status, sizeof(s_status), "error: cannot open URL");
+    SS_LOGW("github", "%s", s_status);
     return false;
   }
   const int code = http.GET();
   if (code != HTTP_CODE_OK) {
     std::snprintf(s_status, sizeof(s_status), "error: HTTP %d", code);
+    SS_LOGW("github", "%s", s_status);
     http.end();
     return false;
   }
   const int size = http.getSize();
   if (size <= 0 || (size_t)size > max) {
     std::snprintf(s_status, sizeof(s_status), "error: bad size %d", size);
+    SS_LOGW("github", "%s", s_status);
     http.end();
     return false;
   }
-  uint8_t *buf = (uint8_t *)heap_caps_malloc((size_t)size, MALLOC_CAP_SPIRAM);
-  if (buf == nullptr) buf = (uint8_t *)heap_caps_malloc((size_t)size,
-                                                         MALLOC_CAP_INTERNAL);
+  /* One spare byte: fetch_manifest parses the buffer as a C string. */
+  uint8_t *buf =
+      (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_SPIRAM);
+  if (buf == nullptr)
+    buf = (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_INTERNAL);
   if (buf == nullptr) {
     std::snprintf(s_status, sizeof(s_status), "error: no memory");
+    SS_LOGW("github", "%s", s_status);
     http.end();
     return false;
   }
+  /* getStreamPtr() returns null once the connection has failed; calling
+   * available() on that null pointer is the crash that ended the install. */
   WiFiClient *stream = http.getStreamPtr();
+  if (stream == nullptr) {
+    heap_caps_free(buf);
+    std::snprintf(s_status, sizeof(s_status), "error: connection lost");
+    SS_LOGW("github", "%s", s_status);
+    http.end();
+    return false;
+  }
   size_t off = 0;
   const uint32_t start = millis();
   panel_update_progress(0);
   while (off < (size_t)size && (uint32_t)(millis() - start) < 20000u) {
+    if (!http.connected()) break;
     const size_t avail = stream->available();
     if (avail == 0) {
       vTaskDelay(pdMS_TO_TICKS(10));
@@ -94,10 +114,12 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
     panel_update_progress((int)((off * 100u) / (size_t)size));
   }
   http.end();
+  buf[off] = '\0';
   if (off != (size_t)size) {
     heap_caps_free(buf);
     std::snprintf(s_status, sizeof(s_status), "error: short read %u/%d",
                   (unsigned)off, size);
+    SS_LOGW("github", "%s", s_status);
     return false;
   }
   *out = buf;
@@ -128,16 +150,24 @@ bool fetch_manifest(const rc_release_t *rel, const char *asset,
                 SS_GITHUB_OWNER, SS_GITHUB_REPO, rel->tag, asset);
   if (!net_github_url_ok(url, SS_GITHUB_OWNER, SS_GITHUB_REPO)) {
     std::snprintf(s_status, sizeof(s_status), "error: asset host");
+    SS_LOGW("github", "%s", s_status);
     return false;
   }
-  char text[4096];
-  if (!fetch_text(url, text, sizeof(text))) return false;
-  if (rc_manifest_parse(text, m) != 0) {
+  /* Parse straight from the fetched buffer: a 4 KiB local here was what
+   * pushed the install path over the net task stack while TLS was running. */
+  uint8_t *data = nullptr;
+  size_t len = 0;
+  if (!fetch(url, 4095u, &data, &len)) return false;
+  const int parsed = rc_manifest_parse((const char *)data, m);
+  heap_caps_free(data);
+  if (parsed != 0) {
     std::snprintf(s_status, sizeof(s_status), "error: bad manifest");
+    SS_LOGW("github", "%s", s_status);
     return false;
   }
   if (std::strcmp(m->target, target) != 0 || std::strcmp(m->kind, "app") != 0) {
     std::snprintf(s_status, sizeof(s_status), "error: wrong target/kind");
+    SS_LOGW("github", "%s", s_status);
     return false;
   }
   return true;
@@ -224,13 +254,14 @@ void install_release(const rc_release_t *rel) {
   }
   if (!panel_ok) {
     std::snprintf(s_status, sizeof(s_status), "panel asset unavailable");
+    SS_LOGW("github", "%s", s_status);
     return;
   }
   panel_update_begin("panel image");
   uint8_t *panel_bin = nullptr;
   size_t panel_len = 0;
   if (!fetch_bin(rel, &panel_m, 6u * 1024u * 1024u, &panel_bin, &panel_len)) {
-    panel_update_error("panel download failed");
+    panel_update_error(s_status);
     return;
   }
   panel_update_begin_write();
@@ -315,12 +346,14 @@ extern "C" void github_client_check(void) {
 extern "C" void github_client_install(void) {
   if (!s_have_release || (!s_result.update_available && !s_fly_update)) {
     std::snprintf(s_status, sizeof(s_status), "no update checked");
+    SS_LOGW("github", "%s", s_status);
     return;
   }
   panel_update_clear();
   rc_release_t &rel = s_release_meta;
   if (rc_release_parse(s_release, &rel) != 0) {
     std::snprintf(s_status, sizeof(s_status), "bad release.json");
+    SS_LOGW("github", "%s", s_status);
     return;
   }
   install_release(&rel);

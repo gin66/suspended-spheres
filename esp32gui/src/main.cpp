@@ -963,8 +963,9 @@ void setup() {
   firmware_image_init();
   animation_store_init();
   if (s_ui_prefs.begin("ssui", true)) {
-    s_ui_prefs.getString("anim", s_animation_restore,
-                        sizeof(s_animation_restore));
+    if (s_ui_prefs.isKey("anim"))
+      s_ui_prefs.getString("anim", s_animation_restore,
+                          sizeof(s_animation_restore));
     s_ui_prefs.end();
     s_animation_restore_pending = s_animation_restore[0] != '\0';
   }
