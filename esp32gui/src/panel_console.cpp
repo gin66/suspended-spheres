@@ -72,6 +72,22 @@ void web_get(const char *path) {
   Serial.println();
 }
 
+/* Queue a GitHub command on the net task and print each status change, so a
+ * bench session exercises the same task and state as the UI. */
+void wait_github(unsigned ms) {
+  char last[96] = "";
+  const uint32_t start = millis();
+  while ((uint32_t)(millis() - start) < ms) {
+    char now[96];
+    github_client_status(now, sizeof(now));
+    if (strcmp(now, last) != 0) {
+      snprintf(last, sizeof(last), "%s", now);
+      Serial.printf("  github: %s\n", now);
+    }
+    vTaskDelay(pdMS_TO_TICKS(200));
+  }
+}
+
 void print_help(void) {
   Serial.println("panel commands:");
   Serial.println("  status                      nodes, build and image size");
@@ -86,6 +102,7 @@ void print_help(void) {
   Serial.println("  wifi list                   last scan results");
   Serial.println("  webget <path>               loopback HTTP GET for the bench");
   Serial.println("  github check|install|status GitHub release client (pinned repo)");
+  Serial.println("  github netcheck|netinstall same, queued on the net task");
   Serial.println("  service on|off              HTTP service for this power cycle");
   Serial.println("  image                       embedded Fly image size");
   Serial.println("  can                         USB_SEL/CAN state and counters");
@@ -282,6 +299,12 @@ void execute(char *line) {
       github_client_check();
     } else if (arg != nullptr && strcmp(arg, "install") == 0) {
       github_client_install();
+    } else if (arg != nullptr && strcmp(arg, "netcheck") == 0) {
+      net_manager_github_check();
+      wait_github(30000u);
+    } else if (arg != nullptr && strcmp(arg, "netinstall") == 0) {
+      net_manager_github_install();
+      wait_github(60000u);
     }
     char text[96];
     github_client_status(text, sizeof(text));

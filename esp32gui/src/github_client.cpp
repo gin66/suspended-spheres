@@ -50,6 +50,7 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
    * same WiFiClientSecure; that left a stale TLS context behind.  Resolve the
    * redirects here and give every hop a brand-new client and context. */
   String target(url);
+  int retried = 0;
   for (int hop = 0; hop < 6; ++hop) {
     WiFiClientSecure client;
     client.useBuiltinCACertBundle();
@@ -97,6 +98,8 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
       http.end();
       return false;
     }
+    SS_LOGI("github", "hop %d HTTP %d size %d fd %d", hop, code, size,
+            client.fd());
     /* One spare byte: fetch_manifest parses the buffer as a C string. */
     uint8_t *buf =
         (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_SPIRAM);
@@ -114,10 +117,15 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
     if (stream == nullptr) {
       heap_caps_free(buf);
       std::snprintf(s_status, sizeof(s_status), "error: connection lost");
-      SS_LOGW("github", "%s (stack %u B)", s_status,
+      SS_LOGW("github", "%s (hop %d, stack %u B)", s_status, hop,
               (unsigned)(uxTaskGetStackHighWaterMark(nullptr) *
                          sizeof(StackType_t)));
       http.end();
+      if (retried++ == 0) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+        --hop;
+        continue;
+      }
       return false;
     }
     size_t off = 0;
