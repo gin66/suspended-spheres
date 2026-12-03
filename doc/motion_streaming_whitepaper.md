@@ -1489,20 +1489,24 @@ about 7.7 s after play.  The rp2040 `playback::set_posmap()` call from
 **Panel double-home.** A HOME frame with mode 1 runs the same measurement on
 one axis: home to the top (position zeroed), home again from the opposite
 winding direction, and read the commanded position at the second accept
-before it is zeroed. Because the first home zeroed the stop, that position is
-one full excursion, i.e. `N` directly; the pre-down and backoff need no
-correction. The first home starts in the axis mechanical `up_sign` direction
+before it is zeroed. Because the first home zeroed the stop, that position
+plus the reverse home's pre-down is one full excursion, i.e. `N`. The first
+home starts in the axis mechanical `up_sign` direction
 (toward the top) and the second uses the opposite winding; the old hard-coded
 `-1/+1` pair only matched axes wired with `up_sign = -1` and produced a
-near-zero span on the others. The node then drops fast (`N/2` turns) to the
-bottom and stands still, rises fast to a short distance below the top
-(`N/2 − pre_down`), and runs one final full band-calibrated home from there:
+near-zero span on the others. The reverse home pre-downs along its search
+direction (away from the top), so its accept travel is `N − pre_down`; the
+node adds the pre-down back to recover `N`. It then drops fast (`N/2` turns)
+to the bottom and stands still, rises fast to
+`N/2 − pre_down − 100 mm` (a 100 mm margin below the top for the larger
+spools), and runs one final full band-calibrated home from there:
 pre-down, Measure, retract, then the forward Search. The final Search
 direction is forward; the pre-down/retract are the normal calibration moves,
 not a second reverse home. That leaves the axis at
 the normal post-home backoff with a well-defined reference, not at the bottom,
 and only then stores `N` and sends the type-1 span report. The fast moves use
-0.6 m/s and 1.5 m/s² converted with the axis steps/mm. The
+0.3 m/s and 0.5 m/s² converted with the axis steps/mm; the larger spool has
+the larger load torque, so these stay conservative.
 panel stores the reported turns in NVS (`ssspan` key `n`, per board and axis)
 and passes `ceil(N)` back in the `max_turns` field of every later HOME, so a
 normal home keeps the cap that covers the full excursion. The Motor screen

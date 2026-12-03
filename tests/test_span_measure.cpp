@@ -137,7 +137,7 @@ static int test_poll_timeout_cancels(void) {
 static int test_home_b_full_excursion(void) {
     reset();
     ASSERT(reach_home_b() == 0);
-    span_fake::last_accept = -(int32_t)(10 * kPerTurn);
+    span_fake::last_accept = -(int32_t)(10 * kPerTurn - span_fake::predown);
     span_fake::now_ms = 1000;
     span_measure::poll();  // HomeB branch -> fast down
     ASSERT(span_fake::span_sets == 0);
@@ -149,7 +149,7 @@ static int test_home_b_full_excursion(void) {
 
     span_measure::poll();  // fast down done -> fast up
     ASSERT(span_fake::moves == 2);
-    ASSERT(span_fake::move_steps == -15950);
+    ASSERT(span_fake::move_steps == -12750);
     ASSERT(span_fake::set_hz == 10000);
     ASSERT(span_measure::busy());
 
@@ -323,14 +323,15 @@ static int test_span_sequence_height(void) {
     int32_t s = up_b * n_steps;
     ASSERT(height_steps(s, n_steps) == 0);
 
-    span_fake::last_accept = up_b * n_steps;
+    span_fake::last_accept = up_b * n_steps - span_fake::predown;
     span_measure::poll();                        /* HomeB -> fast down */
     s += span_fake::move_steps;
     ASSERT(height_steps(s, n_steps) == n_steps / 2);
 
     span_measure::poll();                        /* fast down -> fast up */
     s += span_fake::move_steps;
-    ASSERT(height_steps(s, n_steps) == span_fake::predown);
+    ASSERT(height_steps(s, n_steps) ==
+           span_fake::predown + span_fake::fast_margin_steps);
 
     span_measure::poll();                        /* fast up -> final home */
     /* The final phase is the full band-calibrated home (pre-down, Measure,
@@ -362,6 +363,7 @@ static int test_span_home_config(void) {
     homing_core::Config b = span_fake::start_cfg;
     ASSERT(b.pre_down_steps == 3200);
     ASSERT(b.up_sign == -a.up_sign);
+    ASSERT(b.pre_down_along_search);  /* reverse home: pre-down away from top */
 
     span_fake::last_accept = (int32_t)(10 * kPerTurn);
     span_measure::poll();  /* fast down */
@@ -372,6 +374,7 @@ static int test_span_home_config(void) {
     ASSERT(f.backoff_steps == 6400);
     ASSERT(f.settle_ms == span_fake::settle_ms);
     ASSERT(!f.use_span_cap);
+    ASSERT(!f.pre_down_along_search);  /* final home is normal */
 
     span_measure::poll();  /* done */
     ASSERT(span_fake::span_sets == 1);

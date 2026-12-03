@@ -236,6 +236,9 @@ struct Config {
     int32_t  backoff_steps = 0;   // 0 derives 60 mm from the calibration
     int8_t   up_sign = 0;         // 0 = per-axis bench default; else +/-1
     int32_t  pre_down_steps = -1; // -1 derives 50 mm; 0 disables
+    /* Pre-down direction: false = away from the search stop (normal home),
+     * true = along the search (reverse span home from the top). */
+    bool     pre_down_along_search = false;
     int32_t  settle_steps = -1;   // -1 derives 40 mm; 0 disables
     uint32_t settle_ms = 10000;   // hold at the stop before retract
     uint32_t timeout_ms = 180000; // search timeout
@@ -307,6 +310,7 @@ struct PhaseConfig {
     uint16_t step_ma = 25;       // current escalation step on RaiseCurrent
     uint16_t run_ma = 0;         // normal run current; escalation clamp
     int32_t pre_down_steps = 0;  // free path down before the search; 0 disables
+    bool pre_down_along_search = false;  // pre-down in the search direction
     int32_t backoff_steps = 1;   // backoff below the stop after accept
     int32_t settle_steps = 0;    // ignore DIAG until this commanded travel
     bool use_span_cap = true;    // derive the cap/timeout from span_turns

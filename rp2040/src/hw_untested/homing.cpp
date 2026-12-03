@@ -301,6 +301,7 @@ void beginAxis(uint8_t axis) {
     pc.run_ma = s_phase.restore.run_ma;
     pc.pre_down_steps = homing_core::derive_pre_down_steps(
         s_config.pre_down_steps, stepsPerMmQ16(axis));
+    pc.pre_down_along_search = s_config.pre_down_along_search;
     // Keep the derived default per axis local: s_config is shared across the
     // queued axes and must not be overwritten by the first axis.
     pc.backoff_steps = homing_core::derive_backoff_steps(

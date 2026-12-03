@@ -529,7 +529,9 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
         st->phase = Phase::PreDown;
         r.phase = Phase::PreDown;
         r.fx.stepper_start = true;
-        r.fx.start_steps = -cfg.up_sign * cfg.pre_down_steps;
+        r.fx.start_steps = (cfg.pre_down_along_search ? cfg.up_sign
+                                                      : -cfg.up_sign) *
+                           cfg.pre_down_steps;
         r.fx.start_fault = FaultReason::PreDownStart;
         return r;
     }

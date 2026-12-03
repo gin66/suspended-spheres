@@ -83,7 +83,7 @@ void finish(uint8_t status) {
     s_axis = 0xFF;
 }
 
-void start_home(int8_t up_sign) {
+void start_home(int8_t up_sign, bool reverse) {
     const uint32_t per_turn = steps_per_turn(s_axis);
     const int32_t cap = travel_cap(per_turn, s_max_turns);
     const span_measure_bsp::HomingDefaults d =
@@ -99,6 +99,7 @@ void start_home(int8_t up_sign) {
     cfg.max_travel_steps = cap;
     cfg.backoff_steps = d.backoff_steps;
     cfg.pre_down_steps = d.pre_down_steps;
+    cfg.pre_down_along_search = reverse;
     cfg.settle_ms = d.settle_ms;
     cfg.use_span_cap = false;
     if (!span_measure_bsp::ops().homing_start(s_axis, cfg)) {
@@ -164,7 +165,7 @@ bool start(uint8_t axis, uint16_t max_turns) {
     s_turns_x100 = 0;
     s_accept_steps = 0;
     s_state = State::HomeA;
-    start_home(s_up_a);
+    start_home(s_up_a, false);
     return s_state != State::Idle;
 }
 
@@ -186,14 +187,19 @@ void poll() {
 
     if (s_state == State::HomeA) {
         s_state = State::HomeB;
-        start_home(s_up_b);
+        start_home(s_up_b, true);
         return;
     }
 
     if (s_state == State::HomeB) {
         const int32_t n_steps =
             span_measure_bsp::ops().homing_last_accept_position();
-        const int32_t excursion = n_steps < 0 ? -n_steps : n_steps;
+        int32_t excursion = n_steps < 0 ? -n_steps : n_steps;
+        /* HomeB pre-downs along the search (away from the top); the accept
+         * travel is that much short of the full excursion. */
+        const span_measure_bsp::HomingDefaults hb =
+            span_measure_bsp::ops().homing_defaults(s_axis);
+        if (excursion > 0) excursion += hb.pre_down_steps;
         s_accept_steps = excursion;
         const uint32_t per_turn = steps_per_turn(s_axis);
         if (excursion > 0) {
@@ -232,7 +238,8 @@ void poll() {
         if (span_measure_bsp::ops().stepper_running(s_axis)) return;
         const span_measure_bsp::HomingDefaults d =
             span_measure_bsp::ops().homing_defaults(s_axis);
-        const int32_t steps_up = s_half_steps - s_pre_down_steps;
+        const int32_t steps_up = s_half_steps - s_pre_down_steps -
+                                 d.fast_margin_steps;
         if (steps_up <= 0) {
             finish(1);
             return;
@@ -258,7 +265,7 @@ void poll() {
         const span_measure_bsp::HomingDefaults d =
             span_measure_bsp::ops().homing_defaults(s_axis);
         s_state = State::FinalHome;
-        start_home(d.up_sign == 0 ? -1 : d.up_sign);
+        start_home(d.up_sign == 0 ? -1 : d.up_sign, false);
         return;
     }
 
