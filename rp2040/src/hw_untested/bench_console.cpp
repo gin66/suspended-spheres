@@ -79,6 +79,7 @@ void print_help() {
     Serial.println("  cosine stop|status         stop or report local cosine playback (sine alias)");
     Serial.println("  move <axis> <steps> <hz>   finite move (requires enable)");
     Serial.println("  run <axis> <hz> [0|1]      continuous, 1 = forward (requires enable)");
+    Serial.println("  pos [axis]                 commanded step position; no arg = all axes");
     Serial.println("  stop [axis]");
     Serial.println("  enable <axis> <0|1>");
     Serial.println("  diag [clear]");
