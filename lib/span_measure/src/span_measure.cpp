@@ -226,7 +226,10 @@ void poll() {
         }
         span_measure_bsp::ops().stepper_set_speed(s_axis, d.fast_speed_hz);
         span_measure_bsp::ops().stepper_set_accel(s_axis, d.fast_accel_hz2);
-        if (!span_measure_bsp::ops().stepper_move(s_axis, -s_down * steps_up)) {
+        /* Continue in the same motor direction as the drop: past the bottom
+         * turnaround it raises the load, and the final home then continues
+         * forward. */
+        if (!span_measure_bsp::ops().stepper_move(s_axis, s_down * steps_up)) {
             finish(1);
             return;
         }
@@ -242,7 +245,16 @@ void poll() {
         const span_measure_bsp::HomingDefaults d =
             span_measure_bsp::ops().homing_defaults(s_axis);
         s_state = State::FinalHome;
-        start_home(d.up_sign == 0 ? -1 : d.up_sign);
+        const uint32_t per_turn = steps_per_turn(s_axis);
+        const int32_t cap = travel_cap(per_turn, s_max_turns);
+        if (!span_measure_bsp::ops().homing_start_final(
+                s_axis, d.up_sign == 0 ? -1 : d.up_sign, cap)) {
+            finish(1);
+            return;
+        }
+        s_started_ms = span_measure_bsp::ops().now_ms();
+        s_timeout_ms =
+            (uint32_t)((uint64_t)cap * 1000u / d.speed_hz) + 30000u;
         return;
     }
 

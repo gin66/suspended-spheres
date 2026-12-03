@@ -428,6 +428,11 @@ const Config& defaults() {
     return s_defaults;
 }
 
+uint8_t lastSgthrs() {
+    return s_phase.sgthrs_cur != 0 ? (uint8_t)s_phase.sgthrs_cur
+                                   : s_defaults.sgthrs;
+}
+
 int32_t defaultPreDownSteps(uint8_t axis) {
     return homing_core::derive_pre_down_steps(s_defaults.pre_down_steps,
                                               stepsPerMmQ16(axis));

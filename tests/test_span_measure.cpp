@@ -149,13 +149,13 @@ static int test_home_b_full_excursion(void) {
 
     span_measure::poll();  // fast down done -> fast up
     ASSERT(span_fake::moves == 2);
-    ASSERT(span_fake::move_steps == 15950);
+    ASSERT(span_fake::move_steps == -15950);
     ASSERT(span_fake::set_hz == 10000);
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast up done -> final home
-    ASSERT(span_fake::starts == 3);
-    ASSERT(span_fake::start_up == -1);
+    ASSERT(span_fake::final_starts == 1);
+    ASSERT(span_fake::final_up == -1);
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // final home done -> store and report

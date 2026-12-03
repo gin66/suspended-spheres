@@ -36,6 +36,16 @@ void op_set_accel(uint8_t axis, uint32_t hz2) {
 bool op_homing_faulted() { return homing::faulted(); }
 bool op_homing_busy() { return homing::busy(); }
 void op_homing_cancel() { homing::cancel(); }
+bool op_homing_start_final(uint8_t axis, int8_t up_sign,
+                           int32_t max_travel_steps) {
+    homing::Config cfg = homing::defaults();
+    cfg.pre_down_steps = 0;          /* already positioned below the top */
+    cfg.use_span_cap = false;
+    cfg.up_sign = up_sign;
+    cfg.max_travel_steps = max_travel_steps;
+    cfg.sgthrs = homing::lastSgthrs();
+    return homing::start((uint8_t)(1u << axis), &cfg);
+}
 bool op_homing_start(uint8_t axis, int8_t up_sign,
                      int32_t max_travel_steps) {
     homing::Config cfg = homing::defaults();
@@ -105,6 +115,7 @@ const Ops& ops() {
         op_homing_busy,
         op_homing_cancel,
         op_homing_start,
+        op_homing_start_final,
         op_last_accept,
         op_homing_defaults,
         op_set_span,
