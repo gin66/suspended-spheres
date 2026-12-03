@@ -13,6 +13,8 @@ bool faulted = false;
 bool homing_busy = false;
 int32_t last_accept = 0;
 int8_t up_sign = -1;
+uint32_t fast_speed_hz = 10000;
+uint32_t fast_accel_hz2 = 100000;
 int32_t backoff = 100;
 int32_t predown = 50;
 uint32_t speed_hz = 2000;
@@ -123,6 +125,8 @@ HomingDefaults op_defaults(uint8_t) {
     d.pre_down_steps = span_fake::predown;
     d.speed_hz = span_fake::speed_hz;
     d.accel_hz2 = span_fake::accel_hz2;
+    d.fast_speed_hz = span_fake::fast_speed_hz;
+    d.fast_accel_hz2 = span_fake::fast_accel_hz2;
     d.up_sign = span_fake::up_sign;
     return d;
 }

@@ -1491,11 +1491,15 @@ one axis: home to the top (position zeroed), home again from the opposite
 winding direction, and read the commanded position at the second accept
 before it is zeroed. Because the first home zeroed the stop, that position is
 one full excursion, i.e. `N` directly; the pre-down and backoff need no
-correction. Store it as the per-axis span, move down `N/2` turns to the bottom
-and send a type-1 span report. The first home starts in the axis mechanical
-`up_sign` direction (toward the top) and the second uses the opposite winding;
-the old hard-coded `-1/+1` pair only matched axes wired with `up_sign = -1`
-and produced a near-zero span on the others. The
+correction. The first home starts in the axis mechanical `up_sign` direction
+(toward the top) and the second uses the opposite winding; the old hard-coded
+`-1/+1` pair only matched axes wired with `up_sign = -1` and produced a
+near-zero span on the others. The node then drops fast (`N/2` turns) to the
+bottom and stands still, rises fast to a short distance below the top
+(`N/2 − pre_down`), and runs one final forward home. That leaves the axis at
+the normal post-home backoff with a well-defined reference, not at the bottom,
+and only then stores `N` and sends the type-1 span report. The fast moves use
+0.6 m/s and 1.5 m/s² converted with the axis steps/mm. The
 panel stores the reported turns in NVS (`ssspan` key `n`, per board and axis)
 and passes `ceil(N)` back in the `max_turns` field of every later HOME, so a
 normal home keeps the cap that covers the full excursion. The Motor screen

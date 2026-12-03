@@ -139,22 +139,30 @@ static int test_home_b_full_excursion(void) {
     ASSERT(reach_home_b() == 0);
     span_fake::last_accept = -(int32_t)(10 * kPerTurn);
     span_fake::now_ms = 1000;
-    span_measure::poll();  // HomeB branch
+    span_measure::poll();  // HomeB branch -> fast down
+    ASSERT(span_fake::span_sets == 0);
+    ASSERT(span_fake::moves == 1);
+    ASSERT(span_fake::move_steps == -16000);
+    ASSERT(span_fake::set_hz == 10000);
+    ASSERT(span_fake::set_hz2 == 100000);
+    ASSERT(span_measure::busy());
+
+    span_measure::poll();  // fast down done -> fast up
+    ASSERT(span_fake::moves == 2);
+    ASSERT(span_fake::move_steps == 15950);
+    ASSERT(span_fake::set_hz == 10000);
+    ASSERT(span_measure::busy());
+
+    span_measure::poll();  // fast up done -> final home
+    ASSERT(span_fake::starts == 3);
+    ASSERT(span_fake::start_up == -1);
+    ASSERT(span_measure::busy());
+
+    span_measure::poll();  // final home done -> store and report
+    ASSERT(!span_measure::busy());
     ASSERT(span_fake::span_sets == 1);
     ASSERT(span_fake::span_axis == 0);
     ASSERT(span_fake::span_turns == 10);
-    ASSERT(span_fake::moves == 1);
-    ASSERT(span_fake::move_steps == -15900);
-    ASSERT(span_fake::set_hz == 2000);
-    ASSERT(span_fake::set_hz2 == 3000);
-    ASSERT(span_measure::busy());
-
-    span_fake::running[0] = true;
-    span_measure::poll();
-    ASSERT(span_measure::busy());
-    span_fake::running[0] = false;
-    span_measure::poll();
-    ASSERT(!span_measure::busy());
     ASSERT(span_fake::rep_status == 0);
     ASSERT(span_fake::rep_turns == 1000);
     ASSERT(span_fake::rep_accept == (int32_t)(10 * kPerTurn));
@@ -177,10 +185,11 @@ static int test_home_b_short_excursion(void) {
     ASSERT(reach_home_b() == 0);
     span_fake::last_accept = 100;
     span_fake::now_ms = 1000;
-    span_measure::poll();
-    ASSERT(span_fake::moves == 0);
-    ASSERT(span_fake::rep_status == 0);
-    ASSERT(span_fake::rep_turns == 3);
+    span_measure::poll();  // fast down
+    ASSERT(span_fake::moves == 1);
+    span_measure::poll();  // half <= pre_down: cannot make the short rise
+    ASSERT(span_fake::rep_status == 1);
+    ASSERT(!span_measure::busy());
     return 0;
 }
 
@@ -201,9 +210,11 @@ static int test_home_b_turn_clamp(void) {
     ASSERT(reach_home_b() == 0);
     span_fake::micro[0] = 0;         // per_turn = 200
     span_fake::last_accept = 200000000;
-    span_fake::backoff = 200000000;  // half <= backoff: finish
     span_fake::now_ms = 1000;
-    span_measure::poll();
+    span_measure::poll();            // fast down
+    span_measure::poll();            // fast up
+    span_measure::poll();            // final home
+    span_measure::poll();            // store + report
     ASSERT(span_fake::span_turns == 0xFFFF);
     ASSERT(span_fake::rep_turns == 0xFFFF);
     ASSERT(span_fake::rep_status == 0);

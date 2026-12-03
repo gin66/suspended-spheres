@@ -54,6 +54,12 @@ HomingDefaults op_homing_defaults(uint8_t axis) {
     d.pre_down_steps = homing::defaultPreDownSteps(axis);
     d.speed_hz = homing::defaults().speed_hz;
     d.accel_hz2 = homing::defaults().accel_hz2;
+    const int32_t q = mc_axis_steps_per_mm_q16(axis);
+    d.fast_speed_hz = (uint32_t)((600LL * q) / 65536LL);  /* 0.6 m/s */
+    d.fast_accel_hz2 =
+        (uint32_t)((1500LL * q) / 65536LL);               /* 1.5 m/s² */
+    if (d.fast_speed_hz < 1000u) d.fast_speed_hz = 1000u;
+    if (d.fast_accel_hz2 < 1000u) d.fast_accel_hz2 = 1000u;
     d.up_sign = homing::upSign(axis);
     return d;
 }

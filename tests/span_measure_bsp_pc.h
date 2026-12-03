@@ -13,6 +13,8 @@ extern bool faulted;
 extern bool homing_busy;
 extern int32_t last_accept;
 extern int8_t up_sign;
+extern uint32_t fast_speed_hz;
+extern uint32_t fast_accel_hz2;
 extern int32_t backoff;
 extern int32_t predown;
 extern uint32_t speed_hz;

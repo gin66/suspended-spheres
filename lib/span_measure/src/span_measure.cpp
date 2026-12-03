@@ -8,9 +8,11 @@ namespace {
 
 enum class State : uint8_t {
     Idle,
-    HomeA,
-    HomeB,
-    MoveBottom,
+    HomeA,      /* forward home to the top */
+    HomeB,      /* opposite winding, full excursion to the top */
+    FastDown,   /* fast drop to the bottom and standstill */
+    FastUp,     /* fast rise to a short distance below the top */
+    FinalHome,  /* forward home again for a defined position */
 };
 
 State s_state = State::Idle;
@@ -22,6 +24,9 @@ uint32_t s_started_ms = 0;
 uint32_t s_timeout_ms = 0;
 uint32_t s_turns_x100 = 0;
 int32_t s_accept_steps = 0;
+int32_t s_half_steps = 0;
+int32_t s_pre_down_steps = 0;
+int8_t s_down = -1;
 
 constexpr uint32_t kStepsPerTurn = 200u;
 constexpr uint16_t kMaxTurns = 0xFFFFu;
@@ -187,36 +192,72 @@ void poll() {
             finish(1);
             return;
         }
-        uint32_t turns = (s_turns_x100 + 99u) / 100u;
-        if (turns > kMaxTurns) turns = kMaxTurns;
-        span_measure_bsp::ops().homing_set_span_turns(s_axis, (uint16_t)turns);
-
-        const int8_t down = (int8_t)-s_up_b;
-        const span_measure_bsp::HomingDefaults d =
-            span_measure_bsp::ops().homing_defaults(s_axis);
-        const int32_t backoff = d.backoff_steps;
-        const int32_t half = excursion / 2;
-        const int32_t steps = half > backoff ? (half - backoff) : 0;
-        if (steps <= 0) {
-            finish(0);
-            return;
-        }
-        span_measure_bsp::ops().stepper_set_speed(s_axis, d.speed_hz);
-        span_measure_bsp::ops().stepper_set_accel(s_axis, d.accel_hz2);
-        if (!span_measure_bsp::ops().stepper_move(s_axis, down * steps)) {
+        s_half_steps = excursion / 2;
+        if (s_half_steps <= 0) {
             finish(1);
             return;
         }
-        s_state = State::MoveBottom;
+        const span_measure_bsp::HomingDefaults d =
+            span_measure_bsp::ops().homing_defaults(s_axis);
+        s_pre_down_steps = d.pre_down_steps;
+        s_down = (int8_t)-s_up_b;
+        span_measure_bsp::ops().stepper_set_speed(s_axis, d.fast_speed_hz);
+        span_measure_bsp::ops().stepper_set_accel(s_axis, d.fast_accel_hz2);
+        if (!span_measure_bsp::ops().stepper_move(s_axis,
+                                                  s_down * s_half_steps)) {
+            finish(1);
+            return;
+        }
+        s_state = State::FastDown;
         s_started_ms = span_measure_bsp::ops().now_ms();
-        s_timeout_ms =
-            (uint32_t)((uint64_t)steps * 1000u / d.speed_hz) + 15000u;
+        s_timeout_ms = (uint32_t)((uint64_t)s_half_steps * 1000u /
+                                  d.fast_speed_hz) + 15000u;
         return;
     }
 
-    // MoveBottom (Idle already returned above).
-    if (!span_measure_bsp::ops().stepper_running(s_axis)) {
+    if (s_state == State::FastDown) {
+        if (span_measure_bsp::ops().stepper_running(s_axis)) return;
+        const span_measure_bsp::HomingDefaults d =
+            span_measure_bsp::ops().homing_defaults(s_axis);
+        const int32_t steps_up = s_half_steps - s_pre_down_steps;
+        if (steps_up <= 0) {
+            finish(1);
+            return;
+        }
+        span_measure_bsp::ops().stepper_set_speed(s_axis, d.fast_speed_hz);
+        span_measure_bsp::ops().stepper_set_accel(s_axis, d.fast_accel_hz2);
+        if (!span_measure_bsp::ops().stepper_move(s_axis, -s_down * steps_up)) {
+            finish(1);
+            return;
+        }
+        s_state = State::FastUp;
+        s_started_ms = span_measure_bsp::ops().now_ms();
+        s_timeout_ms =
+            (uint32_t)((uint64_t)steps_up * 1000u / d.fast_speed_hz) + 15000u;
+        return;
+    }
+
+    if (s_state == State::FastUp) {
+        if (span_measure_bsp::ops().stepper_running(s_axis)) return;
+        const span_measure_bsp::HomingDefaults d =
+            span_measure_bsp::ops().homing_defaults(s_axis);
+        s_state = State::FinalHome;
+        start_home(d.up_sign == 0 ? -1 : d.up_sign);
+        return;
+    }
+
+    if (s_state == State::FinalHome) {
+        if (span_measure_bsp::ops().homing_faulted()) {
+            finish(1);
+            return;
+        }
+        if (span_measure_bsp::ops().homing_busy()) return;
+        uint32_t turns = (s_turns_x100 + 99u) / 100u;
+        if (turns > kMaxTurns) turns = kMaxTurns;
+        span_measure_bsp::ops().homing_set_span_turns(s_axis,
+                                                      (uint16_t)turns);
         finish(0);
+        return;
     }
 }
 
