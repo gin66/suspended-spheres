@@ -79,6 +79,7 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   ./build/motion_core_tests
   ```
   The binary exits 0 when all host assertions pass. There is no hardware attached; no test uploads or runs on a board.
+  Host tests exercise the production code. A test double may model only a hardware boundary (BSP, TMC wire/UART, CAN transport, clock); a double that reimplements application behavior is forbidden. If a behavior is untestable on the host, extract it into a shared core instead of adding a double.
 - **Firmware build (PlatformIO).** `rp2040/` is firmware-only:
   ```sh
   cd rp2040 && pio run

@@ -29,27 +29,24 @@ from `main`. Catch2 and GoogleTest are not dependencies.
 compiles the same sources and compares bytes with the native binary. Node
 runs the WASM side. This phase is last.
 
-**Clock.** Tests never sleep and never read the operating-system clock. One
-type, in the test support code:
+**Clock.** Tests never sleep and never read the operating-system clock. The
+node clock is production code: `show_node_sync` measures the master offset
+from a sync frame and `mc_sync_time_unwrap` rebuilds the 64-bit timeline.
+A test passes `local_us` (the node's free-running 1 MHz clock) explicitly and
+reads `show_node_master_us`. There is no test clock type:
 
 ```cpp
-struct PlaybackClock {
-  void set_crystal_ppm(int32_t ppm);   // 0, or ±35 for the drift test
-  void advance_us(int64_t dt_us);      // dt_us >= 0; moves master time by dt_us
-  int64_t master_us() const;           // sync-frame timeline, int64 microseconds
-  int64_t local_us() const;            // master time scaled by the crystal
-  void on_sync(int64_t master_us);     // may change the correction rate
-  int64_t eval_us() const;             // time passed to mc_eval
-  int32_t correction_ppm() const;
-  bool sync_lost(int64_t timeout_us) const;
-};
+int  show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us);
+int64_t show_node_master_us(const show_node_t *node, int64_t local_us);
 ```
 
-`advance_us`, `local_us`, `on_sync`, `eval_us`, and `correction_ppm` follow
-the integer rules in the whitepaper §4.9. `mc_eval` is called with
-`eval_us()`. `sync_lost(timeout_us)` is true before the first sync, and true
-again when local time since the last sync exceeds `timeout_us`. Phase 1 does
-not implement this type. It is first required by the node tests in §8.
+A test that models a crystal offset computes
+`local_us = master_us + master_us · ppm / 1 000 000` before calling the node.
+The sync timeout is
+`SHOW_SYNC_TIMEOUT_US`, enforced inside `show_node_tick`; a test checks it by
+advancing `local_us`, not by modelling a clock. The former
+`tests/playback_clock.h` reimplemented this and only tested itself, so it is
+gone.
 
 The file watcher does not own a clock. Its calls take `now_us` from the
 test: `on_change(now_us, bytes)` and `poll(now_us)`. The debounce interval
@@ -86,33 +83,36 @@ in that order:
    from §0.1. `rp2040/` stays firmware-only and gets the PlatformIO target later.
 3. Write H1–H4, then U1–U8. One failing test, then the code that passes it.
 
-That session stops there. It does not add `PlaybackClock`, the identifier
-tests (§3), the frame codecs beyond the endian check in U7, the golden
-file, the Python fixture, or the WASM build.
+That session stops there. It does not add the node playback tests, the
+identifier tests (§3), the frame codecs beyond the endian check in U7, the
+golden file, the Python fixture, or the WASM build.
 
 **Progress note (2026-11-03, sixth slice).** §1–§12 are implemented and
 passing. The identifier rules match the volatile board-ID model:
 motor fields 0–119, board IDs 0–29, board 31 for all boards, and `ASK` /
 `DISC` / `ASSIGN`. P4–P8 lock the sync, status and discovery payloads.
-The host node double in `tests/node_sim.h` covers N1–N14 with
-`PlaybackClock`, and `tests/commission_sim.h` covers M1–M7. Pattern parse,
-bake, limits, report, `.hbp` export and live file state live in
-`lib/pattern_core/` and are exercised by `tests/test_pattern.cpp` and
-`tests/test_live.cpp`. Native/WASM parity (§12) also passes with Emscripten
-6.0.13: `tests/wasm_parity.sh` compares the native and Node/WASM transcripts
-byte for byte. The browser viewer imports the generated module, so built-in
-shows and loaded files both evaluate through `pc::evaluate`.
+The node playback tests in `tests/test_node.cpp` drive the production
+`show_core` / `motion_core` code for N1–N14, and `tests/test_commission.cpp`
+drives the production `panel_core` config/allocator and `can_core` classifier
+for M1–M7. Pattern parse, bake, limits, report, `.hbp` export and live
+file state live in `lib/pattern_core/` and are exercised by
+`tests/test_pattern.cpp` and `tests/test_live.cpp`. Native/WASM parity (§12)
+also passes with Emscripten 6.0.13: `tests/wasm_parity.sh` compares the
+native and Node/WASM transcripts byte for byte. The browser viewer imports
+the generated module, so built-in shows and loaded files both evaluate
+through `pc::evaluate`.
 
 Later byte layouts are the Markdown tables in the whitepaper §4.5 and in
 `Fly_Micro4_addressing.md` §3. There is no separate schema file. A test
 copies those offsets.
 
-`set_crystal_ppm` and `on_sync` are independent. From a zeroed clock,
-`set_crystal_ppm(35)` then `advance_us(100000)` returns `master_us() == 100000`
-and `local_us() == 100003`, with residual `500000`. `on_sync` does not read
-the crystal value. It sets `correction_ppm` from the measured intervals in
-the whitepaper §4.9. That type now lives in `tests/playback_clock.h` and is
-exercised by the §8 tests.
+The node's clock correction is production code. `show_node_sync` derives the
+master offset and rate correction from the sync arrival; it follows the
+integer rules in the whitepaper §4.9. A test supplies the node's `local_us`
+explicitly (a +35 ppm crystal is `local_us = master_us + master_us · 35 /
+1 000 000`) and reads `show_node_master_us`. There is no test clock type;
+`tests/test_node.cpp` (N6, N7), `tests/test_show.cpp` (S9, S11, S19) and
+`tests/test_system.cpp` (SYS1) exercise the production path.
 
 ---
 
@@ -121,7 +121,8 @@ exercised by the §8 tests.
 - The shared core is C++ with the integer types in the whitepaper §5.4.
   Host tests and the WASM build call that core. The renderer may use
   floating point; the core may not.
-- Timed tests use `PlaybackClock` from §0.1 and an in-memory frame log.
+- Timed tests pass explicit `local_us` values as §0.1 describes and keep an
+  in-memory frame log.
   No PIO, no can2040, no GPIO, no serial port, no operating-system clock.
 - The host executable and the `ASSERT` macro are §0.1.
 - Tests live in the host harness (`tests/`), not inside the shared core, as in
@@ -385,49 +386,93 @@ Whitepaper §4.7, §5.3, §5.4, Appendix A.
 
 ## 8. Node playback
 
-Whitepaper §4.8, §4.9, §5.5. One simulated node, four axes, a frame log,
-and a clock the test advances.
+Whitepaper §4.8, §4.9, §5.5, and §12.1 for the show path that carries the
+same segments. The tests run production code only: `lib/show_core`
+(`show_node_*`) over the `lib/motion_core` trajectory (`mc_trajectory_push`,
+`mc_eval`, `mc_step_chunk`) plus `lib/fly_safety` for the stop/fault policy.
+`tests/test_node.cpp` passes explicit `local_us` values, so there is no host
+node model and no test clock type. The former `tests/node_sim.h` (a
+two-segment queue, a receive ring and a deceleration ramp that production
+does not contain) has been deleted; it tested itself, not the shipped node.
+`[~]` means the host test covers the production part and the item names the
+open part; `[ ]` means hardware-only, with the host-runnable part named.
 
 - [x] **N1** In the normal case the node keeps the active and the next
   segment and evaluates on the sync timeline, not on the arrival time.
-  The previous segment is consulted only for the join check (C6).
+  The previous segment is consulted only for the join check (C6). The
+  host test feeds a frame 20 ms early, gets no chunk before `T`, and
+  matches a pending frame by tag rather than by arrival order.
 - [x] **N2** A missing segment: at the end of the active segment the axis
   decelerates to rest within the configured acceleration and then holds.
   It does not jump. At 1.2 m/s the jump that must not happen is 36 mm
-  over a 30 ms gap and 72 mm over a 60 ms gap.
-- [x] **N3** The next absolute segment after N2 becomes the new anchor.
-  Position error does not accumulate across the gap.
+  over a 30 ms gap and 72 mm over a 60 ms gap. `show_node_tick` reports
+  `MC_STATUS_FAULT_UNDERRUN` and never extrapolates; `lib/playback::fail()`
+  requests the driver's decelerating stop with `mc_stop_decel_steps_s2`
+  (the shared 1.5 m/s² cap) and keeps the position. The host test covers
+  the report and the no-jump hold; the ramp itself is the driver's stopMove
+  and is bench-verified with T-SMOOTH-001.
+- [x] **N3** The next absolute segment after a gap becomes the new anchor.
+  Position error does not accumulate across the gap: a reset plus an
+  absolute frame seeds the step counter from the new `p0`.
 - [x] **N4** If the following segment is still absent when the queue
   empties, the axis decelerates along its last velocity within the
-  acceleration limit, holds, and raises a fault.
+  acceleration limit, holds, and raises a fault. The host test covers the
+  hold, the report (`UNDERRUN`, no step on any later poll) and the decel
+  request from `playback::fail()`; the ramp is the driver's stopMove
+  (T-SMOOTH-001).
 - [x] **N5** A segment whose `p0` or `p(Tseg)` is outside `0 … 2 000 mm`
   is rejected. The axis holds and raises a fault. The stored position is
-  unchanged.
+  unchanged. `show_node_tick` maps the rejected `mc_trajectory_push` to
+  `MC_STATUS_FAULT_FOLLOWING`; the core records `MC_FAULT_RANGE`.
 - [x] **N6** While sync frames arrive every 20–100 ms, a 35 ppm clock
   error (0.7 µs per 20 ms, 3.5 µs per 100 ms) stays under 1 ms
   (`FR-SYNC-001`). The corrector changes the rate. It does not add a
-  position step.
+  position step. The host test also requires `windows × window_ms / 2`
+  chunks in total and a zero step total on a constant-position take.
 - [x] **N7** After the sync timeout the node holds. Free-running without
-  a timeout fails the test.
+  a timeout fails the test. Exactly `SHOW_SYNC_TIMEOUT_US` is still
+  accepted; one microsecond more faults. A finished show is not a fault.
 - [x] **N8** A CAN fault or a segment timeout decelerates to rest, holds,
-  and reports. The simulated hardwired E-stop is a separate input; a
-  type-7 CAN frame does not clear it and does not replace it.
-- [x] **N9** The receive ring stores bytes and a timestamp. Parsing runs
-  in the motion task. A test producer fills the ring; the motion step
-  observes no parse call inside the producer.
+  and reports. The hardwired E-stop is a separate input; a type-7 CAN
+  frame does not clear it. **Host coverage:** the production stop/fault
+  policy is `fly_safety::guard_on_diag` (only a stepping axis is aborted,
+  its home reference is invalidated, the generators stop, the node
+  faults), and type 7 is a reserved identifier that `mc_id_valid` rejects,
+  so no CAN frame can reach a fault handler. A lost frame/master uses the
+  decelerating stop path from N2. The E-stop itself is a board input.
+- [ ] **N9** The receive ring stores bytes and a timestamp. Parsing runs
+  in the motion task. **Hardware-only:** the ring and its timestamp are
+  the can2040 IRQ path in `rp2040/`. The only host-runnable production
+  part is the receive policy `can_core::classify` (an owned motion frame
+  is queued without being parsed), covered by CC6 in
+  `tests/test_can_core.cpp`. No host test remains for the ring itself.
 - [x] **N10** A frame for another board's motor never updates this
-  board's segment buffer (I9, applied to the live node).
-- [x] **N11** A following-error injected on the step counter raises a
-  fault and leaves the evaluated curve unchanged (C9).
+  board's segment buffer (I9, applied to the live node). The node filters
+  on the POSMAP; a foreign position's `p0` never becomes a command.
+- [~] **N11** A following-error injected on the step counter raises a
+  fault and leaves the evaluated curve unchanged (C9). **Open:** the
+  shared core has no step-counter following-error input; `fly_node`
+  reports `following_error = 0`. The host test covers the closest
+  production fault: a rejected join raises `MC_STATUS_FAULT_FOLLOWING`
+  and the curve is held at the last good end without a jump.
 - [x] **N12** One board at fault does not change the segment buffers of
-  a second simulated board (`NFR-REL-003`).
+  a second simulated board (`NFR-REL-003`). The node's pending ring,
+  active flags and fault are per instance and are tested that way. The
+  trajectory core is one process-global four-axis set (see SYS1), so
+  cross-board motion isolation is a firmware property (one MCU per board),
+  not something one host process can run.
 - [x] **N13** When the simulated master stops sending, each board
-  decelerates within its limit and keeps its step position. The test
-  does not require a re-home (`NFR-REL-006`). A simulated reset requires
-  a new segment before motion.
+  decelerates within its limit and keeps its step position. The test does
+  not require a re-home (`NFR-REL-006`). A simulated reset requires a new
+  segment before motion. The host test covers the position retention (no
+  chunk and no step after the stop), the POSMAP surviving
+  `show_node_reset`, the absolute `p0` reseeding the step counter, and the
+  decel request on sync loss; the ramp is the driver's stopMove.
 - [x] **N14** **Property.** Across 1 000 random dropouts of a single
   motor's frame, position stays continuous and inside the travel, and
-  the following good segment restores the absolute `p0`.
+  the following good segment restores the absolute `p0`. Every chunk is
+  inside `MC_MAX_STEPS_PER_CHUNK`; a dropped frame faults instead of
+  extrapolating.
 
 ---
 
@@ -619,7 +664,7 @@ tests are `tests/test_show.cpp`.
   end point within one step.
 
 **Status (2026-11-27).** S1–S20, P1–P16, T11 and SYS1 pass as part of
-`./build/motion_core_tests` (216 tests). The v3 config migration is R6-G3 in
+`./build/motion_core_tests` (499 tests). The v3 config migration is R6-G3 in
 `test_panel_core.cpp`.
 
 ---
@@ -633,7 +678,8 @@ After that:
 1. Identifiers (§3).
 2. Motion payloads P1, P2, P3, P10 (§4) and the bus budget B1–B5, B7 (§5).
 3. Playback polynomial C1–C10 (§6) and steps S1–S10 (§7). **Done.**
-4. Node playback N1–N14 (§8) and payloads P4–P8 (§4). **Done.**
+4. Node playback N1–N14 (§8) and payloads P4–P8 (§4). **Production-covered;
+   N2/N4/N8/N11/N13 name the open deceleration and following-error items.**
 5. Commissioning M1–M7 (§9). **Done.**
 6. Pattern bake (§10) and live file state (§11). **Done.**
 7. Native/WASM parity (§12). **Done.**

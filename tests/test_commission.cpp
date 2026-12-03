@@ -1,188 +1,240 @@
-/* test_commission.cpp — §9 items M1–M7 of motion_streaming_tdd.md. */
+/* test_commission.cpp — §9 items M1–M7 of motion_streaming_tdd.md.
+ *
+ * The host side runs the production panel config (lib/panel_core): the
+ * (uuid, axis) -> position map, the uuid -> board_id map and the board-ID
+ * allocator. The board side runs the production node classifier
+ * (lib/can_core): ASK/DISC, ASSIGN and REIDENTIFY. There is no host double.
+ */
 
 #include "assert.h"
-#include "commission_sim.h"
+#include "can_core.h"
 #include "motion_core.h"
+#include "panel_core.h"
 #include "test_list.h"
 
-static void make_flash(uint8_t out[8], int seed) {
-    for (int i = 0; i < 8; ++i)
+#include <string.h>
+
+static void make_uuid(uint8_t out[PC_UUID_LEN], int seed) {
+    for (int i = 0; i < PC_UUID_LEN; ++i)
         out[i] = (uint8_t)(seed * 17 + i * 3 + 1);
 }
 
-/* M1 — the host table is (flash_id, axis) -> position, plus flash_id ->
- * board_id, exact for 30 entries.  The board has no position value. */
+static can_core::State state_with(int board_id) {
+    can_core::State s;
+    s.board_id = board_id;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s.position_field[i] = -1;
+    return s;
+}
+
+/* M1 — the production panel config maps (uuid, axis) -> position and
+ * uuid -> board_id, exact for 30 boards and 120 positions. */
 static int test_m1_host_table(void) {
-    HostTable host;
-    uint8_t flash[30][8];
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    ASSERT(cfg.grid_cols * cfg.grid_rows >= PC_MAX_POSITIONS);
 
-    for (int i = 0; i < 30; ++i) {
-        make_flash(flash[i], i);
-        ASSERT(host.add(flash[i], i * 4) == i);
-        ASSERT(host.board_for(flash[i]) == i);
-        for (int axis = 0; axis < 4; ++axis)
-            ASSERT(host.position_for(flash[i], axis) == i * 4 + axis);
+    uint8_t uuid[PC_MAX_BOARDS][PC_UUID_LEN];
+    for (int i = 0; i < PC_MAX_BOARDS; ++i) {
+        make_uuid(uuid[i], i);
+        ASSERT(pc_config_v2_set_board(&cfg, uuid[i], i, 0, 0, ""));
+        ASSERT(pc_config_v2_get_board_id(&cfg, uuid[i]) == i);
     }
-    ASSERT(host.count == 30);
-    ASSERT(host.position_for(flash[0], 4) == -1);
+
+    for (int i = 0; i < PC_MAX_POSITIONS; ++i) {
+        cfg.positions[i].assigned = true;
+        memcpy(cfg.positions[i].uuid, uuid[i / MC_AXES_PER_NODE],
+               PC_UUID_LEN);
+        cfg.positions[i].axis = (uint8_t)(i % MC_AXES_PER_NODE);
+    }
+    for (int i = 0; i < PC_MAX_BOARDS; ++i) {
+        for (uint8_t axis = 0; axis < MC_AXES_PER_NODE; ++axis) {
+            ASSERT(pc_config_v2_find_position(&cfg, uuid[i], axis) ==
+                   i * MC_AXES_PER_NODE + axis);
+        }
+    }
+    ASSERT(pc_config_v2_find_position(&cfg, uuid[0], MC_AXES_PER_NODE) == -1);
     return 0;
 }
 
-/* M2 — a known flash ID keeps its board ID.  A second flash does not get
- * an occupied board ID. */
+/* M2 — a repeated UUID keeps its board ID; the production allocator never
+ * hands out an ID that is already in the live table or the config. */
 static int test_m2_no_duplicate_board(void) {
-    HostTable host;
-    uint8_t a[8], b[8];
-    make_flash(a, 1);
-    make_flash(b, 2);
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    uint8_t a[PC_UUID_LEN], b[PC_UUID_LEN];
+    make_uuid(a, 1);
+    make_uuid(b, 2);
 
-    int board_a = host.add(a, 0);
-    ASSERT(board_a == 0);
-    ASSERT(host.add(a, 0) == board_a);      /* repeated advertisement */
-    ASSERT(host.count == 1);
+    bool taken[PC_MAX_BOARDS] = {false};
+    ASSERT(pc_config_v2_next_free_board_id(&cfg, taken) == 0);
+    ASSERT(pc_config_v2_set_board(&cfg, a, 0, 0, 0, ""));
+    ASSERT(pc_config_v2_get_board_id(&cfg, a) == 0);
+    ASSERT(pc_config_v2_next_free_board_id(&cfg, taken) == 1);
 
-    int board_b = host.add(b, 4);
-    ASSERT(board_b >= 0 && board_b != board_a);
-    ASSERT(host.count == 2);
-    ASSERT(host.board_for(a) == board_a);
-    ASSERT(host.board_for(b) == board_b);
+    /* A board already live with ID 2 must be skipped even before the config
+     * is written. */
+    taken[2] = true;
+    ASSERT(pc_config_v2_next_free_board_id(&cfg, taken) == 1);
+    ASSERT(pc_config_v2_set_board(&cfg, b, 1, 0, 0, ""));
+    ASSERT(pc_config_v2_get_board_id(&cfg, b) == 1);
+    ASSERT(pc_config_v2_get_board_id(&cfg, a) == 0);
     return 0;
 }
 
-/* M3 — an unidentified board answers ASK with one DISC; an identified
- * board stays silent. */
+/* M3 — an unidentified board answers ASK with one DISC request; an
+ * identified board is silent (production can_core classifier). */
 static int test_m3_ask_disc(void) {
-    uint8_t flash[8];
-    make_flash(flash, 3);
+    uint8_t uuid[PC_UUID_LEN];
+    make_uuid(uuid, 3);
+    uint8_t data[8] = {0};
+    mc_pack_ask(data);
+    const uint16_t ask = (uint16_t)mc_id_make(0, MC_TYPE_ASK);
 
-    BoardSim b;
-    b.set_flash(flash);
-    b.on_ask(0);
-    ASSERT(b.disc_due(0) == false);
-    ASSERT(b.emit_disc(b.advertise_delay_us()) == mc_id_make(0, 8));
-    ASSERT(b.disc_emitted == 1);
-
-    ASSERT(b.on_assign(3, flash) == 0);
-    ASSERT(b.board_id == 3);
-    b.on_ask(1000000);
-    ASSERT(b.disc_due(2000000) == false);
-    ASSERT(b.emit_disc(2000000) == -1);
-    ASSERT(b.disc_emitted == 1);
+    can_core::Decision d =
+        can_core::classify(ask, 8, data, state_with(-1), uuid);
+    ASSERT(d.action == can_core::Action::RequestDisc);
+    d = can_core::classify(ask, 8, data, state_with(3), uuid);
+    ASSERT(d.action == can_core::Action::None);
     return 0;
 }
 
-/* M4 — the advertise delay is 1 ms × (flash_id byte 0 mod 10), under
- * 10 ms, and deterministic.  DISC is field 0, type 8. */
+/* M4 — the advertise delay is uuid[0] % 10 ms and DISC is field 0, type 8. */
 static int test_m4_backoff(void) {
-    uint8_t f1[8], f2[8], f3[8];
-    make_flash(f1, 4);
-    make_flash(f2, 5);
+    uint8_t f1[PC_UUID_LEN], f2[PC_UUID_LEN];
+    make_uuid(f1, 4);
+    make_uuid(f2, 5);
     f1[0] = 7;
-    f2[0] = 7;
-    f3[0] = 10;
+    f2[0] = 10;
+    uint8_t data[8] = {0};
+    mc_pack_ask(data);
+    const uint16_t ask = (uint16_t)mc_id_make(0, MC_TYPE_ASK);
 
-    BoardSim a, b, c;
-    a.set_flash(f1);
-    b.set_flash(f2);
-    c.set_flash(f3);
-    ASSERT(a.advertise_delay_us() == 7000);
-    ASSERT(b.advertise_delay_us() == 7000);
-    ASSERT(c.advertise_delay_us() == 0);
-    ASSERT(a.advertise_delay_us() < 10000);
-
-    a.on_ask(0);
-    int id = a.emit_disc(a.advertise_delay_us());
-    ASSERT(id == mc_id_make(0, 8));
-    ASSERT(mc_id_field(id) == 0);
-    ASSERT(mc_id_type(id) == 8);
+    can_core::Decision d =
+        can_core::classify(ask, 8, data, state_with(-1), f1);
+    ASSERT(d.action == can_core::Action::RequestDisc);
+    ASSERT(d.stagger_ms == 7);
+    d = can_core::classify(ask, 8, data, state_with(-1), f2);
+    ASSERT(d.stagger_ms == 0);
+    ASSERT(mc_id_field(mc_id_make(0, 8)) == 0);
+    ASSERT(mc_id_type(mc_id_make(0, 8)) == 8);
     return 0;
 }
 
-/* M5 — one ASSIGN frame: the field becomes the board ID only when the
- * payload matches the board's own flash ID; the next ASK is silent. */
+/* M5 — ASSIGN becomes the board ID only when the payload matches this
+ * board's UUID; the next ASK draws no DISC. */
 static int test_m5_assign(void) {
-    uint8_t own[8], other[8];
-    make_flash(own, 6);
-    make_flash(other, 7);
+    uint8_t own[PC_UUID_LEN], other[PC_UUID_LEN];
+    make_uuid(own, 6);
+    make_uuid(other, 7);
+    uint8_t payload[8] = {0};
+    ASSERT(mc_pack_uuid(own, payload) == 0);
+    const uint16_t assign = (uint16_t)mc_id_make(4, MC_TYPE_ASSIGN);
 
-    BoardSim b;
-    b.set_flash(own);
-    ASSERT(b.on_assign(4, other) == -1);
-    ASSERT(b.board_id == -1);
-    ASSERT(b.on_assign(4, own) == 0);
-    ASSERT(b.board_id == 4);
+    can_core::State s = state_with(-1);
+    can_core::Decision d = can_core::classify(assign, 8, payload, s, other);
+    ASSERT(d.action == can_core::Action::None);
+    ASSERT(d.board_id == -1);
 
-    b.on_ask(0);
-    ASSERT(b.emit_disc(1000000) == -1);
-    ASSERT(b.disc_emitted == 0);
+    d = can_core::classify(assign, 8, payload, s, own);
+    ASSERT(d.action == can_core::Action::Assigned);
+    ASSERT(d.board_id == 4);
+    s.board_id = d.board_id;
+
+    uint8_t ask_data[8] = {0};
+    mc_pack_ask(ask_data);
+    d = can_core::classify((uint16_t)mc_id_make(0, MC_TYPE_ASK), 8, ask_data,
+                           s, own);
+    ASSERT(d.action == can_core::Action::None);
     return 0;
 }
 
-/* M6 — clearing the RAM ID makes the board unidentified again; the host
- * reassigns the board ID stored for that flash ID and keeps its map. */
+/* M6 — REIDENTIFY clears the RAM ID; the next ASK produces DISC and the
+ * panel reassigns the board ID already stored for that UUID. The position
+ * map is unchanged. */
 static int test_m6_reassign_after_clear(void) {
-    uint8_t flash[8];
-    make_flash(flash, 8);
+    uint8_t uuid[PC_UUID_LEN];
+    make_uuid(uuid, 8);
 
-    HostTable host;
-    int board = host.add(flash, 20);
-    ASSERT(board >= 0);
-    int pos0 = host.position_for(flash, 0);
-    int pos3 = host.position_for(flash, 3);
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    ASSERT(pc_config_v2_set_board(&cfg, uuid, 5, 0, 0, ""));
+    cfg.positions[20].assigned = true;
+    memcpy(cfg.positions[20].uuid, uuid, PC_UUID_LEN);
+    cfg.positions[20].axis = 0;
+    cfg.positions[23].assigned = true;
+    memcpy(cfg.positions[23].uuid, uuid, PC_UUID_LEN);
+    cfg.positions[23].axis = 3;
 
-    BoardSim b;
-    b.set_flash(flash);
-    ASSERT(b.on_assign(board, flash) == 0);
-    b.clear_ram_id();
-    ASSERT(b.board_id == -1);
+    can_core::State s = state_with(5);
+    uint8_t cmd[8] = {0};
+    cmd[0] = MC_CMD_REIDENTIFY;
+    can_core::Decision d = can_core::classify(
+        (uint16_t)mc_id_make(MC_BOARD_ALL, MC_TYPE_COMMAND), 8, cmd, s,
+        uuid);
+    ASSERT(d.action == can_core::Action::Reidentify);
+    ASSERT(d.board_id == -1);
+    s.board_id = d.board_id;
 
-    b.on_ask(5000000);
-    ASSERT(b.emit_disc(5000000 + b.advertise_delay_us()) == mc_id_make(0, 8));
-    ASSERT(b.disc_emitted == 1);
+    uint8_t ask[8] = {0};
+    mc_pack_ask(ask);
+    d = can_core::classify((uint16_t)mc_id_make(0, MC_TYPE_ASK), 8, ask, s,
+                           uuid);
+    ASSERT(d.action == can_core::Action::RequestDisc);
 
-    ASSERT(host.board_for(flash) == board);
-    ASSERT(host.position_for(flash, 0) == pos0);
-    ASSERT(host.position_for(flash, 3) == pos3);
-    ASSERT(b.on_assign(host.board_for(flash), flash) == 0);
-    ASSERT(b.board_id == board);
+    const int stored = pc_config_v2_get_board_id(&cfg, uuid);
+    ASSERT(stored == 5);
+    ASSERT(pc_config_v2_find_position(&cfg, uuid, 0) == 20);
+    ASSERT(pc_config_v2_find_position(&cfg, uuid, 3) == 23);
+
+    uint8_t payload[8] = {0};
+    ASSERT(mc_pack_uuid(uuid, payload) == 0);
+    d = can_core::classify((uint16_t)mc_id_make(stored, MC_TYPE_ASSIGN), 8,
+                           payload, s, uuid);
+    ASSERT(d.action == can_core::Action::Assigned);
+    ASSERT(d.board_id == stored);
     return 0;
 }
 
-/* M7 — ASK runs every 5 s during a pattern; identified boards stay
- * silent, and an ASK with no DISC ends the startup loop. */
+/* M7 — periodic ASK: identified boards stay silent, an unidentified board
+ * answers, and an ASK with no DISC ends the startup loop. All decisions come
+ * from the production classifier. */
 static int test_m7_periodic_ask(void) {
-    uint8_t f1[8], f2[8];
-    make_flash(f1, 9);
-    make_flash(f2, 10);
+    uint8_t f1[PC_UUID_LEN], f2[PC_UUID_LEN];
+    make_uuid(f1, 9);
+    make_uuid(f2, 10);
+    can_core::State boards[2] = {state_with(0), state_with(1)};
+    uint8_t ask[8] = {0};
+    mc_pack_ask(ask);
+    const uint16_t ask_id = (uint16_t)mc_id_make(0, MC_TYPE_ASK);
 
-    HostTable host;
-    int b1 = host.add(f1, 0);
-    int b2 = host.add(f2, 4);
-
-    BoardSim boards[2];
-    boards[0].set_flash(f1);
-    boards[1].set_flash(f2);
-    ASSERT(boards[0].on_assign(b1, f1) == 0);
-    ASSERT(boards[1].on_assign(b2, f2) == 0);
-
-    /* Three 5 s rounds while a pattern is playing: no DISC. */
-    int64_t now = 0;
-    for (int i = 0; i < 3; ++i) {
-        now += 5000000;
-        ASSERT(ask_round(boards, 2, now, 10000) == 0);
+    for (int round = 0; round < 3; ++round) {
+        int emitted = 0;
+        for (int i = 0; i < 2; ++i) {
+            can_core::Decision d =
+                can_core::classify(ask_id, 8, ask, boards[i],
+                                   i == 0 ? f1 : f2);
+            if (d.action == can_core::Action::RequestDisc) ++emitted;
+        }
+        ASSERT(emitted == 0);
     }
-    ASSERT(boards[0].disc_emitted == 0);
-    ASSERT(boards[1].disc_emitted == 0);
 
-    /* One board loses its RAM ID: it answers the next ASK. */
-    boards[1].clear_ram_id();
-    ASSERT(ask_round(boards, 2, now + 5000000, 10000) == 1);
-    ASSERT(boards[1].disc_emitted == 1);
+    boards[1].board_id = -1;
+    int emitted = 0;
+    for (int i = 0; i < 2; ++i) {
+        can_core::Decision d = can_core::classify(
+            ask_id, 8, ask, boards[i], i == 0 ? f1 : f2);
+        if (d.action == can_core::Action::RequestDisc) ++emitted;
+    }
+    ASSERT(emitted == 1);
 
-    /* The master reassigns the same board ID; the following ASK is the
-     * end of the startup loop (no DISC). */
-    ASSERT(boards[1].on_assign(host.board_for(f2), f2) == 0);
-    ASSERT(ask_round(boards, 2, now + 10000000, 10000) == 0);
+    uint8_t payload[8] = {0};
+    ASSERT(mc_pack_uuid(f2, payload) == 0);
+    can_core::Decision d = can_core::classify(
+        (uint16_t)mc_id_make(1, MC_TYPE_ASSIGN), 8, payload, boards[1], f2);
+    ASSERT(d.action == can_core::Action::Assigned);
+    boards[1].board_id = d.board_id;
+    d = can_core::classify(ask_id, 8, ask, boards[1], f2);
+    ASSERT(d.action == can_core::Action::None);
     return 0;
 }
 

@@ -106,21 +106,18 @@ int known_lookup_locked(const uint8_t uuid[SS_UUID_LEN]) {
   return -1;
 }
 
-bool board_id_used_locked(int id) {
+int free_board_id_locked(void) {
+  bool taken[SS_MAX_BOARDS] = {};
   for (const auto &k : s_known) {
-    if (k.board_id == id) return true;
+    if (k.board_id >= 0 && k.board_id < SS_MAX_BOARDS) {
+      taken[k.board_id] = true;
+    }
   }
   for (int i = 0; i < s_count; ++i) {
-    if (s_nodes[i].used && s_nodes[i].board_id == id) return true;
+    const int id = s_nodes[i].board_id;
+    if (s_nodes[i].used && id >= 0 && id < SS_MAX_BOARDS) taken[id] = true;
   }
-  return false;
-}
-
-int free_board_id_locked(void) {
-  for (int id = 0; id < SS_MAX_BOARDS; ++id) {
-    if (!board_id_used_locked(id)) return id;
-  }
-  return -1;
+  return pc_config_v2_next_free_board_id(config_store_get(), taken);
 }
 
 void known_add_locked(const uint8_t uuid[SS_UUID_LEN], int board_id) {

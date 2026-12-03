@@ -57,7 +57,7 @@ static int test_begin_and_stop(void) {
     ASSERT(playback::buffer_depth() == 1);
 
     playback::stop();
-    ASSERT(playback_fake::abort_calls == 1);
+    ASSERT(playback_fake::decel_calls == 1);
     ASSERT(playback::buffer_depth() == 0);
     ASSERT(playback::fault_flags() == 0);
     return 0;
@@ -138,7 +138,7 @@ static int test_poll_timed_chunk_failure(void) {
     playback::poll();
     ASSERT(!playback::active());
     ASSERT(playback::fault_flags() == MC_STATUS_FAULT_UNDERRUN);
-    ASSERT(playback_fake::abort_calls == 1);
+    ASSERT(playback_fake::decel_calls == 1);
     return 0;
 }
 
@@ -158,6 +158,7 @@ static int test_poll_sync_lost(void) {
     playback::poll();
     ASSERT(!playback::active());
     ASSERT(playback::fault_flags() == MC_STATUS_FAULT_SYNC_LOST);
+    ASSERT(playback_fake::decel_calls == 1);
     return 0;
 }
 
@@ -195,7 +196,7 @@ static int test_invalid_sync_faults(void) {
     bad.dt_us = 0;  // show_node_sync rejects this
     playback::on_sync(bad);
     ASSERT(playback::fault_flags() == MC_STATUS_FAULT_UNDERRUN);
-    ASSERT(playback_fake::abort_calls == 1);
+    ASSERT(playback_fake::decel_calls == 1);
     return 0;
 }
 
@@ -209,9 +210,9 @@ static int test_motion_overflow_faults_and_poll_noop(void) {
     playback::on_motion(0, 3, zero_seg());  // one past the ring
     ASSERT(playback::fault_flags() == MC_STATUS_FAULT_UNDERRUN);
 
-    playback_fake::abort_calls = 0;
-    playback::poll();  // faulted: early return, no abort
-    ASSERT(playback_fake::abort_calls == 0);
+    playback_fake::decel_calls = 0;
+    playback::poll();  // faulted: early return, no stop request
+    ASSERT(playback_fake::decel_calls == 0);
     return 0;
 }
 

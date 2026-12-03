@@ -34,7 +34,10 @@ void reset_miss() {
 }
 
 void fail() {
-    playback_bsp::ops().abort_all();
+    /* A lost frame/master is not an emergency stop: decelerate within the
+     * configured limit and keep the position reference (FR-MOT-015,
+     * NFR-REL-006). */
+    playback_bsp::ops().decelerate_all();
     s_fault = s_node.fault != 0 ? (uint8_t)s_node.fault
                                 : MC_STATUS_FAULT_UNDERRUN;
     s_faulted = true;
@@ -77,7 +80,9 @@ void begin() {
 }
 
 void stop() {
-    playback_bsp::ops().abort_all();
+    /* FR-MOT-015: an operational stop decelerates within the configured
+     * limit and keeps the position reference; no re-home. */
+    playback_bsp::ops().decelerate_all();
     show_node_reset(&s_node);
     s_active = false;
     s_faulted = false;

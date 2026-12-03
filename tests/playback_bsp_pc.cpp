@@ -6,7 +6,7 @@
 
 namespace playback_fake {
 
-int abort_calls = 0;
+int decel_calls = 0;
 bool enabled[4] = {false, false, false, false};
 int enable_calls = 0;
 int timed_calls = 0;
@@ -20,7 +20,7 @@ int sine_stops = 0;
 int64_t now_us = 0;
 
 void reset() {
-    abort_calls = 0;
+    decel_calls = 0;
     for (int i = 0; i < 4; ++i) enabled[i] = false;
     enable_calls = 0;
     timed_calls = 0;
@@ -39,7 +39,6 @@ void reset() {
 namespace playback_bsp {
 namespace {
 
-void op_abort_all() { ++playback_fake::abort_calls; }
 bool op_axis_enabled(uint8_t axis) { return playback_fake::enabled[axis]; }
 void op_set_axis_enabled(uint8_t axis, bool enable) {
     playback_fake::enabled[axis] = enable;
@@ -61,12 +60,12 @@ bool op_send_miss(const uint8_t out[8]) {
 }
 void op_sine_stop() { ++playback_fake::sine_stops; }
 int64_t op_now_us() { return playback_fake::now_us; }
+void op_decelerate_all() { ++playback_fake::decel_calls; }
 
 }  // namespace
 
 const Ops& ops() {
     static const Ops s_ops = {
-        op_abort_all,
         op_axis_enabled,
         op_set_axis_enabled,
         op_timed_chunk,
@@ -74,6 +73,7 @@ const Ops& ops() {
         op_send_miss,
         op_sine_stop,
         op_now_us,
+        op_decelerate_all,
     };
     return s_ops;
 }

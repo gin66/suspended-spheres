@@ -135,6 +135,26 @@ int pc_config_v2_get_board_id(const pc_config_v2_t *cfg,
     return -1;
 }
 
+int pc_config_v2_next_free_board_id(const pc_config_v2_t *cfg,
+                                    const bool taken[PC_MAX_BOARDS]) {
+    if (cfg == 0)
+        return -1;
+    for (int id = 0; id < PC_MAX_BOARDS; ++id) {
+        if (taken != 0 && taken[id])
+            continue;
+        bool used = false;
+        for (int i = 0; i < PC_MAX_BOARDS; ++i) {
+            if (cfg->boards[i].board_id == id) {
+                used = true;
+                break;
+            }
+        }
+        if (!used)
+            return id;
+    }
+    return -1;
+}
+
 bool pc_config_v2_set_board(pc_config_v2_t *cfg,
                             const uint8_t uuid[PC_UUID_LEN], int board_id,
                             uint32_t build, uint8_t flags,

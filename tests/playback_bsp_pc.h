@@ -7,7 +7,7 @@
 
 namespace playback_fake {
 
-extern int abort_calls;
+extern int decel_calls;
 extern bool enabled[4];
 extern int enable_calls;
 extern int timed_calls;

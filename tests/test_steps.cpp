@@ -461,3 +461,22 @@ static int test_cov_chunk_extreme(void) {
     return 0;
 }
 static int reg_cov_chunk = add_test("cov chunk extreme", test_cov_chunk_extreme);
+
+/* The lost-master stop limit converts the shared 1.5 m/s² cap with the axis
+ * calibration: 1.5 m/s² at the default 25.46 steps/mm is ~38 190 steps/s². */
+static int test_stop_decel_limit(void) {
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16) == 0);
+    const int32_t q = mc_stop_decel_steps_s2(0);
+    ASSERT(q > 38000 && q < 38400);
+    ASSERT(mc_stop_decel_steps_s2(-1) == 0);
+    ASSERT(mc_stop_decel_steps_s2(MC_AXIS_COUNT) == 0);
+
+    /* Half the steps/mm halves the step acceleration for the same physical
+     * limit. */
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16 / 2) == 0);
+    const int32_t half = mc_stop_decel_steps_s2(0);
+    ASSERT(half > 19000 && half < 19200);
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16) == 0);
+    return 0;
+}
+static int reg_stop_decel = add_test("stop decel limit", test_stop_decel_limit);

@@ -643,6 +643,13 @@ int32_t mc_steps_per_mm_q16(void);
 int mc_set_axis_steps_per_mm_q16(int axis, int32_t q16);
 int32_t mc_axis_steps_per_mm_q16(int axis);
 
+/* Stop deceleration cap for a lost master/frame, in steps/s². The shared
+ * limit is MC_STOP_DECEL_UM_S2 converted with the axis calibration, so the
+ * driver's decelerating stop is bounded by the configured mechanical limit.
+ */
+#define MC_STOP_DECEL_UM_S2 1500000
+int32_t mc_stop_decel_steps_s2(int axis);
+
 /* Convert a drum circumference (0.1 mm) to Q16.16 steps/mm at 200 steps/rev
  * and 1/16 microstepping.  0 returns the firmware default; an out-of-range
  * circumference returns 0 so the caller can fall back. */

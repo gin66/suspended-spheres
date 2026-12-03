@@ -14,6 +14,10 @@ bool isAxisEnabled(uint8_t index);
 bool isRunning(uint8_t index);
 void setSpeed(uint8_t index, uint32_t speed_hz);
 void setAcceleration(uint8_t index, uint32_t accel_steps_s2);
+/* Decelerating stop that applies `accel_steps_s2` to this stop. FastAccelStepper
+ * only adopts a new acceleration on the next move, so setAcceleration() alone
+ * would leave stopMove() on the old ramp. */
+void decelerate(uint8_t index, uint32_t accel_steps_s2);
 bool move(uint8_t index, int32_t steps);
 bool run(uint8_t index, bool forward);
 void stop(uint8_t index);

@@ -1,339 +1,655 @@
 /* test_node.cpp — §8 items N1–N14 of motion_streaming_tdd.md.
  *
- * One simulated node with four axes, a two-segment queue, a receive
- * ring, and the playback clock.  No hardware and no operating-system
- * clock are used.
+ * These tests run the production node: `lib/show_core` (`show_node_*`) over
+ * `lib/motion_core` trajectories (`mc_trajectory_push`, `mc_eval`,
+ * `mc_step_chunk`) and the production stop/fault policy in
+ * `lib/fly_safety`.  There is no host double: a former `tests/node_sim.h`
+ * modelled a two-segment queue, a receive ring and a deceleration ramp that
+ * the production code does not contain, so its results said nothing about
+ * the shipped node.
+ *
+ * Mapping and limits, recorded here because the test list stays N1–N14:
+ *
+ *   N1  show_node_sync/motion/tick: buffered frames, timeline at T, tag match
+ *   N2  show_node_tick: a missing frame faults, never extrapolates the last
+ *       segment.  `lib/playback::fail()` then requests a decelerating stop at
+ *       `mc_stop_decel_steps_s2` (the shared 1.5 m/s² cap) and keeps the
+ *       position; the driver ramp is bench item T-SMOOTH-001.
+ *   N3  show_node_reset + an absolute frame: the new `p0` is the anchor
+ *   N4  show_node_tick: a missing window reports UNDERRUN, holds, adds no step
+ *   N5  show_node_tick + mc_trajectory_push range check: rejected, held
+ *   N6  show_node_sync: 35 ppm corrected without adding a position step
+ *   N7  show_node_tick: sync timeout faults; a finished show does not
+ *   N8  fly_safety::guard_on_diag + reserved type 7 (no CAN fault frame can
+ *       reach the node, so it cannot clear a hardwired E-stop)
+ *   N9  REMOVED — the receive ring and its timestamp are can2040/PIO hardware;
+ *       the only host-runnable production part is the receive policy
+ *       (`can_core::classify`, already covered by CC6 in test_can_core.cpp).
+ *       The main-loop drain lives in rp2040/src.
+ *   N10 show_node_motion posmap filter: a foreign position never becomes the
+ *       commanded position
+ *   N11 show_node_tick: a rejected join (MC_STATUS_FAULT_FOLLOWING) freezes
+ *       the curve at the last good end.  The core has no step-counter
+ *       following-error input to inject; that is `fly_node`/hardware.
+ *   N12 per-instance node state (pending ring, fault) is isolated.  The
+ *       trajectory core is one process-global set of four axes (SYS1), so
+ *       cross-board motion isolation is a firmware property, not host-tested.
+ *   N13 show_node_tick sync loss + show_node_reset: no step after the stop,
+ *       posmap kept, and a new absolute frame seeds the step counter
+ *   N14 property: 1000 random frame dropouts never extrapolate, and the next
+ *       good absolute window restores `p0`
+ *
+ * The former `tests/playback_clock.h` / `test_clock.cpp` (N6a–N6d) was a host
+ * model of the node clock that only tested itself.  The clock correction is
+ * production `show_node_sync` / `mc_sync_time_unwrap`, exercised by N6, N7 and
+ * S9/S11/S19.
  */
 
 #include "assert.h"
+#include "fly_safety.h"
 #include "motion_core.h"
-#include "node_sim.h"
+#include "show_core/show_core.h"
 #include "test_list.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 
-static mc_segment_t const_speed(uint16_t p0_code, int16_t v0_code) {
-    mc_segment_t s = {p0_code, v0_code, 0, 0};
+namespace {
+
+const int64_t kT0 = 1000000;
+const int64_t kWinUs = 30000;   /* n = 3, dt = 10 ms */
+
+int32_t abs_i32(int32_t v) { return v < 0 ? -v : v; }
+
+void default_calibration(void) {
+    for (int i = 0; i < MC_AXIS_COUNT; ++i)
+        (void)mc_set_axis_steps_per_mm_q16(i, MC_STEPS_PER_MM_Q16);
+}
+
+mc_sync_t make_sync(int64_t t_us, uint16_t dt_us, uint8_t n, uint8_t seq) {
+    mc_sync_t s;
+    s.t_us_low = (uint32_t)t_us;
+    s.dt_us = dt_us;
+    s.n = n;
+    s.seq = seq;
     return s;
 }
 
-static int32_t abs_i32(int32_t v) {
-    return v < 0 ? -v : v;
+mc_segment_t segment_um(int32_t p_um, int32_t v_um_s) {
+    mc_segment_t s;
+    s.p0 = mc_um_to_code(p_um);
+    s.v0 = mc_speed_encode(v_um_s);
+    s.a0 = 0;
+    s.j = 0;
+    return s;
 }
 
-/* N1 — active and next segment; evaluation follows the sync timeline, not
- * the arrival order. */
+/* Step target the production chunker must reach for a segment sample. */
+int32_t step_target(int axis, const mc_segment_t *seg, int64_t tau_us) {
+    return mc_um_to_steps_axis(axis, mc_segment_eval_um(seg, tau_us));
+}
+
+/* The node's position ring is addressed by grid position; this test owns
+ * position 0 on local axis 0. */
+int init_one_axis(show_node_t *node) {
+    show_node_init(node);
+    mc_posmap_t map;
+    map.position[0] = 0;
+    map.position[1] = MC_POS_UNASSIGNED;
+    map.position[2] = MC_POS_UNASSIGNED;
+    map.position[3] = MC_POS_UNASSIGNED;
+    map.seq = 1;
+    return show_node_set_posmap(node, &map);
+}
+
+/* Drive the node like the firmware main loop: poll in 500 µs steps and drain
+ * one 2 ms chunk per call.  Returns -1 on a node fault, -2 when a chunk would
+ * exceed the production per-chunk step limit (MC_MAX_STEPS_PER_CHUNK). */
+int pump(show_node_t *node, int64_t from_us, int64_t to_us,
+         int32_t total[MC_AXES_PER_NODE], int *chunks) {
+    for (int64_t t = from_us; t <= to_us; t += 500) {
+        for (;;) {
+            show_chunk_t chunk;
+            const int r = show_node_tick(node, t, &chunk);
+            if (r < 0) return -1;
+            if (r == 0) break;
+            if (chunks != 0) ++*chunks;
+            for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+                if (chunk.steps[i] > MC_MAX_STEPS_PER_CHUNK ||
+                    chunk.steps[i] < -MC_MAX_STEPS_PER_CHUNK)
+                    return -2;
+                if (total != 0) total[i] += chunk.steps[i];
+            }
+        }
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  N1 — the sync timeline, not the arrival order, sets the position    */
+/* ------------------------------------------------------------------ */
+
 static int test_n1_timeline_not_arrival(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
+    const int64_t T = kT0;
+    mc_segment_t a = segment_um(1000000, 15000);   /* 1 m, 0.6 m/s */
+    mc_sync_t s = make_sync(T, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    /* The frame is 20 ms early; it must still play at T, not on arrival. */
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
+                            T - SHOW_SYNC_LEAD_US) == 0);
 
-    /* The next segment arrives early, but must not play before its start. */
-    int32_t end_a = mc_segment_eval_um(&a, 30000);
-    mc_segment_t b = const_speed((uint16_t)mc_um_to_code(end_a), 15000);
-    ASSERT(n.push(0, 0, 30000, 30000, &b) == 0);
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T - 1000, &chunk) == 0);
+    ASSERT(chunk.ticks == 0 && chunk.mask == 0);
 
-    ASSERT(n.eval(0, 15000) == mc_segment_eval_um(&a, 15000));
-    ASSERT(n.eval(0, 29999) == mc_segment_eval_um(&a, 29999));
-    ASSERT(n.eval(0, 30000) == mc_segment_eval_um(&b, 0));
-    ASSERT(n.eval(0, 45000) == mc_segment_eval_um(&b, 15000));
+    ASSERT(show_node_tick(&node, T, &chunk) == 1);
+    ASSERT(chunk.ticks == 2 * MC_TICKS_PER_S / 1000);
+    ASSERT(chunk.mask == 0x01);
+    ASSERT(chunk.steps[0] ==
+           step_target(0, &a, 2000) - step_target(0, &a, 0));
+
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    total[0] = chunk.steps[0];
+    int chunks = 1;
+    ASSERT(pump(&node, T + 500, T + kWinUs, total, &chunks) == 0);
+    ASSERT(chunks == kWinUs / SHOW_CHUNK_US);
+    ASSERT(total[0] == step_target(0, &a, kWinUs) - step_target(0, &a, 0));
+
+    /* Arrival order is not the match key: tag 2 is already pending when the
+     * tag-1 window starts, and only the announced tag may play. */
+    show_node_t m;
+    ASSERT(init_one_axis(&m) == 0);
+    const int64_t T2 = kT0;
+    mc_sync_t s2 = make_sync(T2, 10000, 3, 1);
+    ASSERT(show_node_sync(&m, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t older = segment_um(1200000, 0);
+    mc_segment_t mine = segment_um(1000000, 15000);
+    ASSERT(show_node_motion(&m, mc_position_field(0), 2, &older, T2) == 0);
+    ASSERT(show_node_motion(&m, mc_position_field(0), 1, &mine, T2) == 0);
+    ASSERT(show_node_tick(&m, T2, &chunk) == 1);
+    ASSERT(chunk.steps[0] ==
+           step_target(0, &mine, 2000) - step_target(0, &mine, 0));
+    /* The unmatched tag stays buffered for the window that carries it. */
+    ASSERT(m.pending_count[0] == 1);
     return 0;
 }
 
-/* N2 — a missing segment decelerates to rest and holds; it does not jump. */
+/* ------------------------------------------------------------------ */
+/*  N2 — a missing frame is reported, never extrapolated               */
+/* ------------------------------------------------------------------ */
+
 static int test_n2_missing_segment(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 30000); /* 1.2 m/s */
-    ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
-    int32_t end_a = mc_segment_eval_um(&a, 30000);
+    const int64_t T1 = kT0;
+    mc_segment_t a = segment_um(1000000, 30000);   /* 1.2 m/s */
+    mc_sync_t s1 = make_sync(T1, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s1, T1 - SHOW_SYNC_LEAD_US) == 0);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
+                            T1 - SHOW_SYNC_LEAD_US) == 0);
 
-    int32_t prev = n.eval(0, 0);
-    for (int64_t t = 2000; t <= 1200000; t += 2000) {
-        int32_t p = n.eval(0, t);
-        ASSERT(p >= 0 && p <= 2000000);
-        ASSERT(abs_i32(p - prev) < 5000);   /* no 36 mm jump */
-        prev = p;
-    }
-    ASSERT(n.eval(0, 30000) == end_a);
-    ASSERT(n.holding(0));
-    ASSERT((n.fault(0) & MC_STATUS_FAULT_SAMPLE_TIMEOUT) != 0);
-    ASSERT(abs_i32(n.speed(0, 1200000)) < 1000);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    ASSERT(pump(&node, T1, T1 + kWinUs, total, &chunks) == 0);
+    ASSERT(chunks == kWinUs / SHOW_CHUNK_US);
+    ASSERT(total[0] == step_target(0, &a, kWinUs) - step_target(0, &a, 0));
+
+    /* Window 2 is announced and its frame never arrives.  Production reports
+     * and queues nothing: the last segment is not continued past its end. */
+    const int64_t T2 = T1 + kWinUs;
+    mc_sync_t s2 = make_sync(T2, 10000, 3, 2);
+    ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T2, &chunk) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
+    /* The 36 mm / 72 mm jump the TDD forbids cannot occur: the core is still
+     * clamped to the authored segment end. */
+    ASSERT(mc_eval(0, T2 + 1000000) == mc_segment_eval_um(&a, kWinUs));
     return 0;
 }
 
-/* N3 — the next absolute segment after a gap becomes the new anchor. */
+/* ------------------------------------------------------------------ */
+/*  N3 — the next absolute segment is the new anchor                   */
+/* ------------------------------------------------------------------ */
+
 static int test_n3_reanchor(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
+    /* A take that faults leaves an old held position behind. */
+    const int64_t T1 = kT0;
+    mc_sync_t s1 = make_sync(T1, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s1, T1 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t a = segment_um(1500000, 15000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
+                            T1 - SHOW_SYNC_LEAD_US) == 0);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    ASSERT(pump(&node, T1, T1 + kWinUs, total, &chunks) == 0);
+    show_chunk_t chunk;
+    const int64_t T2 = T1 + kWinUs;
+    mc_sync_t s2 = make_sync(T2, 10000, 3, 2);   /* announced, never filled */
+    ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    ASSERT(show_node_tick(&node, T2, &chunk) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
 
-    /* Leave a 470 ms hole, then send the absolute position at that time. */
-    const int64_t resume_us = 500000;
-    (void)n.eval(0, resume_us);
-    mc_segment_t b = const_speed(mc_um_to_code(1300000), 15000);
-    ASSERT(n.push(0, 0, resume_us, 30000, &b) == 0);
-    ASSERT(n.eval(0, resume_us) == mc_code_to_um(b.p0));
-    ASSERT(n.eval(0, resume_us + 10000) ==
-           mc_segment_eval_um(&b, 10000));
+    /* Recovery is a reset plus an absolute frame.  The new p0 is the anchor:
+     * the step counter is seeded from it, not from the old position. */
+    show_node_reset(&node);
+    const int64_t T3 = T2 + 500000;
+    mc_sync_t s3 = make_sync(T3, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s3, T3 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t b = segment_um(1300000, 15000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &b,
+                            T3 - SHOW_SYNC_LEAD_US) == 0);
+    ASSERT(show_node_tick(&node, T3, &chunk) == 1);
+    ASSERT(mc_eval(0, T3) == mc_code_to_um(b.p0));
+    ASSERT(chunk.steps[0] ==
+           step_target(0, &b, 2000) - step_target(0, &b, 0));
     return 0;
 }
 
-/* N4 — if the next segment is still absent when the queue empties, the
- * axis holds and raises a fault. */
+/* ------------------------------------------------------------------ */
+/*  N4 — an empty window reports and holds without a step              */
+/* ------------------------------------------------------------------ */
+
 static int test_n4_queue_empty_fault(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
+    const int64_t T = kT0;
+    mc_sync_t s = make_sync(T, 10000, 3, 3);
+    ASSERT(show_node_sync(&node, &s, T - SHOW_SYNC_LEAD_US) == 0);
+    /* Nothing was buffered for the announced window. */
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T, &chunk) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
 
-    for (int64_t t = 2000; t <= 600000; t += 2000)
-        (void)n.eval(0, t);
-
-    ASSERT(n.holding(0));
-    ASSERT((n.fault(0) & MC_STATUS_FAULT_SAMPLE_TIMEOUT) != 0);
-    ASSERT(abs_i32(n.speed(0, 600000)) < 1000);
+    /* The report is not a one-off sample: every later poll in the same window
+     * still holds, and none of them adds a step. */
+    for (int i = 1; i <= 5; ++i) {
+        ASSERT(show_node_tick(&node, T + (int64_t)i * 2000, &chunk) == -1);
+        ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
+        ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+    }
+    ASSERT(node.active[0] == 0);
     return 0;
 }
 
-/* N5 — an out-of-range segment is rejected; the stored position is
- * unchanged and a fault is raised. */
+/* ------------------------------------------------------------------ */
+/*  N5 — an out-of-range segment is rejected, the hold is unchanged    */
+/* ------------------------------------------------------------------ */
+
 static int test_n5_out_of_range(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
-    int32_t held = n.held_um(0);
+    const int64_t T1 = kT0;
+    mc_sync_t s1 = make_sync(T1, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s1, T1 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t a = segment_um(1000000, 15000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
+                            T1 - SHOW_SYNC_LEAD_US) == 0);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    ASSERT(pump(&node, T1, T1 + kWinUs, total, &chunks) == 0);
 
-    mc_segment_t bad = const_speed(mc_um_to_code(1999000), 32767);
-    ASSERT(n.push(0, 0, 30000, 1000, &bad) == -1);
-    ASSERT((n.fault(0) & MC_STATUS_FAULT_OUT_OF_RANGE) != 0);
-    ASSERT(n.held_um(0) == held);
-    ASSERT(n.holding(0));
+    const int32_t held = mc_axis_held_um(0);
+    ASSERT(held == mc_segment_eval_um(&a, kWinUs));
+
+    /* p0 is inside the wire range but p(Tseg) leaves it.  The node buffers
+     * the frame, and activation rejects it through mc_trajectory_push. */
+    const int64_t T2 = T1 + kWinUs;
+    mc_sync_t s2 = make_sync(T2, 10000, 3, 2);
+    ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t bad = segment_um(1999000, 1310000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 2, &bad,
+                            T2 - SHOW_SYNC_LEAD_US) == 0);
+    ASSERT(node.pending_count[0] == 1);
+
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T2, &chunk) == -1);
+    /* The node reports a failed push as FOLLOWING; the core records RANGE. */
+    ASSERT((node.fault & MC_STATUS_FAULT_FOLLOWING) != 0);
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_RANGE) != 0);
+    ASSERT(mc_axis_held_um(0) == held);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
     return 0;
 }
 
-/* N6 — a 35 ppm clock corrected by 20 ms syncs stays under 1 ms and does
- * not add a position step. */
+/* ------------------------------------------------------------------ */
+/*  N6 — a 35 ppm clock is corrected without adding a position step    */
+/* ------------------------------------------------------------------ */
+
 static int test_n6_clock_in_node(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.clock.set_crystal_ppm(35);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(500000), 15000);
-    ASSERT(n.push(0, 0, 0, 2000000, &a) == 0);
+    const int64_t ppm = 35;
+    const int windows = 2000;                /* 60 s: 2100 µs of free drift */
+    const int64_t window_us = kWinUs;
+    mc_segment_t hold = segment_um(500000, 0);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    int64_t worst_us = 0;
 
-    int32_t prev = n.eval(0, 0);
-    for (int i = 0; i < 100; ++i) {
-        n.clock.advance_us(20000);
-        n.sync(n.clock.master_us());
-        int64_t t = n.clock.eval_us();
-        int32_t p = n.eval(0, t);
-        ASSERT(p >= prev);
-        ASSERT(p - prev < 20000);       /* 0.6 m/s over 20 ms = 12 mm */
-        ASSERT(abs_i32((int32_t)(t - n.clock.master_us())) < 1000);
-        prev = p;
+    for (int w = 0; w < windows; ++w) {
+        const int64_t T = (int64_t)w * window_us;
+        const int64_t real = T - SHOW_SYNC_LEAD_US;   /* master send time */
+        const int64_t local = real + real * ppm / 1000000;
+        mc_sync_t s = make_sync(T, 10000, 3, (uint8_t)w);
+        ASSERT(show_node_sync(&node, &s, local) == 0);
+        ASSERT(show_node_motion(&node, mc_position_field(0),
+                                (uint8_t)(w & 7), &hold, local) == 0);
+
+        int64_t to;
+        if (w + 1 < windows) {
+            const int64_t next_real = (int64_t)(w + 1) * window_us -
+                                      SHOW_SYNC_LEAD_US;
+            to = next_real + next_real * ppm / 1000000;
+        } else {
+            to = T + window_us;
+        }
+        ASSERT(pump(&node, local, to, total, &chunks) == 0);
+
+        const int64_t local_at_T = T + T * ppm / 1000000;
+        int64_t err = show_node_master_us(&node, local_at_T) - T;
+        if (err < 0) err = -err;
+        if (err > worst_us) worst_us = err;
     }
+
+    /* The corrector changes the rate, never the position: a constant-position
+     * take must command exactly zero steps over the whole run. */
+    ASSERT(total[0] == 0);
+    ASSERT(chunks == windows * (int)(window_us / SHOW_CHUNK_US));
+    ASSERT(worst_us < 1000);                 /* FR-SYNC-001 */
     return 0;
 }
 
-/* N7 — after the sync timeout the node holds. */
+/* ------------------------------------------------------------------ */
+/*  N7 — after the sync timeout the node reports and holds             */
+/* ------------------------------------------------------------------ */
+
 static int test_n7_sync_timeout(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 1000000, &a) == 0);
+    const int64_t T = kT0;
+    const int64_t local_sync = T - SHOW_SYNC_LEAD_US;
+    mc_sync_t s = make_sync(T, 10000, 40, 5);          /* 400 ms window */
+    ASSERT(show_node_sync(&node, &s, local_sync) == 0);
+    mc_segment_t a = segment_um(1000000, 15000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 5, &a, local_sync) == 0);
 
-    n.clock.advance_us(100001);
-    int16_t steps[4] = {0, 0, 0, 0};
-    uint16_t ticks = 0;
-    ASSERT(n.step(2000, steps, &ticks) == -1);
-    ASSERT(n.holding(0));
-    ASSERT((n.fault(0) & MC_STATUS_FAULT_SYNC_LOST) != 0);
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T, &chunk) == 1);
+    /* Exactly at the timeout is still fine; one microsecond past it is not. */
+    ASSERT(show_node_tick(&node, local_sync + SHOW_SYNC_TIMEOUT_US,
+                          &chunk) == 1);
+    ASSERT(show_node_tick(&node, local_sync + SHOW_SYNC_TIMEOUT_US + 1,
+                          &chunk) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_SYNC_LOST) != 0);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
+
+    /* A finished show has nothing to hold: silence after the last chunk is
+     * not a fault. */
+    show_node_t done;
+    ASSERT(init_one_axis(&done) == 0);
+    mc_sync_t s2 = make_sync(T, 10000, 3, 1);
+    ASSERT(show_node_sync(&done, &s2, T - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t b = segment_um(1000000, 0);
+    ASSERT(show_node_motion(&done, mc_position_field(0), 1, &b,
+                            T - SHOW_SYNC_LEAD_US) == 0);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    ASSERT(pump(&done, T, T + kWinUs, total, &chunks) == 0);
+    ASSERT(done.active[0] == 0 && done.pending_count[0] == 0);
+    ASSERT(show_node_tick(&done, T + 2 * SHOW_SYNC_TIMEOUT_US, &chunk) == 0);
+    ASSERT(done.fault == 0);
     return 0;
 }
 
-/* N8 — CAN fault or segment timeout decelerates to rest, holds and
- * reports; a type-7 CAN frame does not clear the hardwired E-stop. */
+/* ------------------------------------------------------------------ */
+/*  N8 — the stop/fault policy, and why no CAN frame can clear E-stop  */
+/* ------------------------------------------------------------------ */
+
 static int test_n8_fault_paths(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
-    n.sync_timeout_us = 10000000;
+    /* The production stop/fault policy is fly_safety::guard_on_diag over the
+     * BSP: only an axis that is actually stepping can be aborted, and the
+     * abort invalidates its home reference and stops the generators. */
+    fly_safety::GuardAction a = fly_safety::guard_on_diag(0x02, 0x02);
+    ASSERT(a.abort_mask == 0x02);
+    ASSERT(a.invalidate_mask == 0x02);
+    ASSERT(a.stop_generators && a.fault);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 1000000, &a) == 0);
+    /* A latch on a stopped axis is not an abort. */
+    a = fly_safety::guard_on_diag(0x02, 0x00);
+    ASSERT(a.abort_mask == 0 && a.invalidate_mask == 0);
+    ASSERT(!a.stop_generators && !a.fault);
 
-    n.clock.advance_us(10000);
-    n.request_stop(MC_STATUS_FAULT_SAMPLE_TIMEOUT);
+    /* The mask is four axes, whatever the caller passes. */
+    a = fly_safety::guard_on_diag(0xFF, 0xFF);
+    ASSERT(a.abort_mask == 0x0F && a.invalidate_mask == 0x0F);
 
-    int16_t steps[4];
-    uint16_t ticks = 0;
-    for (int i = 0; i < 500; ++i) {
-        n.clock.advance_us(2000);
-        (void)n.step(2000, steps, &ticks);
-    }
-    ASSERT(n.holding(0));
-    ASSERT((n.fault(0) & MC_STATUS_FAULT_SAMPLE_TIMEOUT) != 0);
-    ASSERT(abs_i32(n.speed(0, n.clock.eval_us())) < 1000);
-
-    /* The hardwired E-stop is independent of any CAN stop. */
-    n.estop = true;
-    n.can_fault = true;
-    n.clock.advance_us(2000);
-    ASSERT(n.step(2000, steps, &ticks) == -1);
-    ASSERT(n.estop == true);
+    /* Type 7 is a reserved identifier, so there is no CAN "fault" frame that
+     * could reach the node and clear the hardwired E-stop: the filter drops
+     * it before any handler.  (The E-stop itself is a board input, not a
+     * shared-core function.) */
+    ASSERT(mc_id_make(0, MC_TYPE_FAULT) == -1);
+    ASSERT(mc_id_make(0, 15) == -1);
+    const uint16_t type7 = (uint16_t)(MC_TYPE_FAULT << 6);
+    ASSERT(mc_id_valid(type7) == 0);
+    ASSERT(mc_id_type(type7) == MC_TYPE_FAULT);   /* decoded, then rejected */
     return 0;
 }
 
-/* N9 — the receive ring stores bytes and a timestamp; parsing happens in
- * the motion task, not in the producer. */
-static int test_n9_receive_ring(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+/* ------------------------------------------------------------------ */
+/*  N9 — removed: the receive ring is hardware, see the file header.   */
+/* ------------------------------------------------------------------ */
 
-    mc_segment_t seg = const_speed(mc_um_to_code(1000000), 15000);
-    uint8_t data[8];
-    ASSERT(mc_pack_frame(0, &seg, data) == 0);
+/* ------------------------------------------------------------------ */
+/*  N10 — a foreign position never updates this node                   */
+/* ------------------------------------------------------------------ */
 
-    int before = n.parse_count;
-    ASSERT(n.rx_push(mc_id_make(0, 0), data, 1000, 0, 30000) == 1);
-    ASSERT(n.parse_count == before);
-    ASSERT(n.rx_head != n.rx_tail);
-
-    ASSERT(n.drain() == 1);
-    ASSERT(n.parse_count == before + 1);
-    ASSERT(n.first_p0_code(0) == seg.p0);
-    return 0;
-}
-
-/* N10 — a frame for another board's motor never updates this board. */
 static int test_n10_foreign_motor(void) {
-    NodeSim n;
-    n.set_board(3);
-    n.sync(0);
+    show_node_t node;
+    show_node_init(&node);
+    mc_posmap_t map;
+    map.position[0] = 0;
+    map.position[1] = 2;                       /* local axis 1 -> position 2 */
+    map.position[2] = MC_POS_UNASSIGNED;
+    map.position[3] = MC_POS_UNASSIGNED;
+    map.seq = 1;
+    ASSERT(show_node_set_posmap(&node, &map) == 0);
 
-    mc_segment_t mine = const_speed(mc_um_to_code(1000000), 15000);
-    uint8_t data[8];
-    ASSERT(mc_pack_frame(0, &mine, data) == 0);
-    ASSERT(n.apply_frame(mc_id_make(12, 0), data, 0, 30000) == 0);
-    int32_t p0 = n.first_p0_code(0);
-    ASSERT(p0 == mine.p0);
+    const int64_t T = kT0;
+    const int64_t local = T - SHOW_SYNC_LEAD_US;
+    mc_sync_t s = make_sync(T, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s, local) == 0);
 
-    mc_segment_t other = const_speed(mc_um_to_code(1200000), 15000);
-    ASSERT(mc_pack_frame(0, &other, data) == 0);
-    ASSERT(n.apply_frame(mc_id_make(16, 0), data, 0, 30000) == -1);
-    ASSERT(n.first_p0_code(0) == p0);
+    mc_segment_t mine = segment_um(1000000, 0);
+    mc_segment_t foreign = segment_um(1200000, 0);
+    ASSERT(show_node_motion(&node, mc_position_field(1), 1, &foreign,
+                            local) == 0);
+    ASSERT(node.pending_count[0] == 0 && node.pending_count[1] == 0);
+    ASSERT(show_node_motion(&node, mc_position_field(2), 1, &mine,
+                            local) == 0);
+    ASSERT(node.pending_count[1] == 1);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &mine,
+                            local) == 0);
+    ASSERT(node.pending_count[0] == 1);
+
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T, &chunk) == 1);
+    /* Both driven axes start at the accepted 1.0 m p0; the 1.2 m frame for
+     * position 1 never becomes a command. */
+    ASSERT(mc_eval(0, T) == mc_code_to_um(mine.p0));
+    ASSERT(mc_eval(1, T) == mc_code_to_um(mine.p0));
+    ASSERT(mc_eval(0, T + kWinUs) == mc_code_to_um(mine.p0));
     return 0;
 }
 
-/* N11 — an injected following error raises a fault and leaves the
- * evaluated curve unchanged. */
+/* ------------------------------------------------------------------ */
+/*  N11 — a following/join fault freezes the curve, it does not jump   */
+/* ------------------------------------------------------------------ */
+
 static int test_n11_following_error(void) {
-    NodeSim n;
-    n.set_board(0);
-    n.sync(0);
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
-    int32_t before = n.eval(0, 10000);
+    const int64_t T1 = kT0;
+    mc_sync_t s1 = make_sync(T1, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s1, T1 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t a = segment_um(1000000, 100000);      /* 1 m, 0.1 m/s */
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
+                            T1 - SHOW_SYNC_LEAD_US) == 0);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    ASSERT(pump(&node, T1, T1 + kWinUs, total, &chunks) == 0);
 
-    n.inject_following_error(0, 5);
-    ASSERT((n.fault(0) & MC_STATUS_FAULT_FOLLOWING) != 0);
-    ASSERT(n.eval(0, 10000) == before);
+    const int32_t end_a = mc_segment_eval_um(&a, kWinUs);
+    ASSERT(mc_axis_held_um(0) == end_a);
+
+    /* The next window's p0 is far from the running end: the join check
+     * rejects it and the node reports FOLLOWING. */
+    const int64_t T2 = T1 + kWinUs;
+    mc_sync_t s2 = make_sync(T2, 10000, 3, 2);
+    ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t jump = segment_um(1100000, 100000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 2, &jump,
+                            T2 - SHOW_SYNC_LEAD_US) == 0);
+
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, T2, &chunk) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_FOLLOWING) != 0);
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_JOIN) != 0);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
+    /* The curve is held at the last good end, at every later time. */
+    ASSERT(mc_axis_held_um(0) == end_a);
+    ASSERT(mc_eval(0, T2 + 10000) == end_a);
+    ASSERT(mc_eval(0, T2 + 1000000) == end_a);
     return 0;
 }
 
-/* N12 — one node at fault does not change a second node. */
+/* ------------------------------------------------------------------ */
+/*  N12 — node state is per instance                                   */
+/* ------------------------------------------------------------------ */
+
 static int test_n12_isolation(void) {
-    NodeSim a;
-    NodeSim b;
-    a.set_board(0);
-    b.set_board(1);
-    a.sync(0);
-    b.sync(0);
+    show_node_t a;
+    show_node_t b;
+    ASSERT(init_one_axis(&a) == 0);
+    ASSERT(init_one_axis(&b) == 0);
 
-    mc_segment_t s = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(a.push(0, 0, 0, 30000, &s) == 0);
-    ASSERT(b.push(0, 0, 0, 30000, &s) == 0);
-    int32_t b_before = b.eval(0, 10000);
+    const int64_t T = kT0;
+    const int64_t local = T - SHOW_SYNC_LEAD_US;
+    mc_sync_t s = make_sync(T, 10000, 3, 1);
+    ASSERT(show_node_sync(&a, &s, local) == 0);
+    ASSERT(show_node_sync(&b, &s, local) == 0);
 
-    a.inject_following_error(0, 10);
-    a.request_stop(MC_STATUS_FAULT_SAMPLE_TIMEOUT);
-    ASSERT(b.eval(0, 10000) == b_before);
-    ASSERT((b.fault(0) & MC_STATUS_FAULT_FOLLOWING) == 0);
+    mc_segment_t seg = segment_um(1000000, 0);
+    ASSERT(show_node_motion(&b, mc_position_field(0), 1, &seg, local) == 0);
+    ASSERT(b.pending_count[0] == 1);
+
+    /* A never received its frame and faults at its window start. */
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&a, T, &chunk) == -1);
+    ASSERT((a.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+
+    /* B's position ring, sync and fault flags are untouched. */
+    ASSERT(b.fault == 0);
+    ASSERT(b.pending_count[0] == 1);
+    ASSERT(b.synced == 1);
+    ASSERT(b.window_start_us == T);
+    /* The trajectory core is one process-global four-axis set (SYS1), so
+     * cross-board motion isolation is a firmware property (one MCU per
+     * board), not something one host process can run. */
     return 0;
 }
 
-/* N13 — master stops: both nodes decelerate and keep their step position;
- * a reset requires a new segment before motion. */
+/* ------------------------------------------------------------------ */
+/*  N13 — master stop keeps the position; a reset needs a new frame    */
+/* ------------------------------------------------------------------ */
+
 static int test_n13_master_stop_and_reset(void) {
-    NodeSim a;
-    NodeSim b;
-    a.set_board(0);
-    b.set_board(1);
-    a.sync(0);
-    b.sync(0);
-    a.sync_timeout_us = 10000000;
-    b.sync_timeout_us = 10000000;
+    default_calibration();
+    show_node_t node;
+    ASSERT(init_one_axis(&node) == 0);
 
-    mc_segment_t s = const_speed(mc_um_to_code(1000000), 15000);
-    ASSERT(a.push(0, 0, 0, 30000, &s) == 0);
-    ASSERT(b.push(0, 0, 0, 30000, &s) == 0);
+    const int64_t T = kT0;
+    const int64_t local_sync = T - SHOW_SYNC_LEAD_US;
+    mc_sync_t s = make_sync(T, 10000, 40, 7);          /* 400 ms window */
+    ASSERT(show_node_sync(&node, &s, local_sync) == 0);
+    mc_segment_t a = segment_um(1000000, 15000);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 7, &a,
+                            local_sync) == 0);
 
-    int16_t steps_a[4];
-    int16_t steps_b[4];
-    uint16_t ticks = 0;
-    for (int i = 0; i < 300; ++i) {
-        a.clock.advance_us(2000);
-        b.clock.advance_us(2000);
-        (void)a.step(2000, steps_a, &ticks);
-        (void)b.step(2000, steps_b, &ticks);
-    }
-    ASSERT(a.holding(0) && b.holding(0));
-    ASSERT(a.step_pos(0) >= 0 && b.step_pos(0) >= 0);
+    int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+    int chunks = 0;
+    ASSERT(pump(&node, local_sync, T + 40000, total, &chunks) == 0);
+    /* The lookahead fills past the pumped time; the step total must match the
+     * chunk end the node actually reached. */
+    const int64_t reached_us = node.last_tick_us - T;
+    ASSERT(reached_us > 0 && reached_us % SHOW_CHUNK_US == 0);
+    ASSERT(chunks == reached_us / SHOW_CHUNK_US);
+    ASSERT(total[0] == step_target(0, &a, reached_us) - step_target(0, &a, 0));
 
-    /* The held step position does not move while no segment arrives. */
-    int32_t pa = a.step_pos(0);
-    int32_t pb = b.step_pos(0);
-    a.clock.advance_us(2000);
-    b.clock.advance_us(2000);
-    (void)a.step(2000, steps_a, &ticks);
-    (void)b.step(2000, steps_b, &ticks);
-    ASSERT(a.step_pos(0) == pa);
-    ASSERT(b.step_pos(0) == pb);
+    /* The master stops.  Production holds the commanded position: no chunk,
+     * no step, and the report is latched on every later poll. */
+    show_chunk_t chunk;
+    ASSERT(show_node_tick(&node, local_sync + SHOW_SYNC_TIMEOUT_US + 1,
+                          &chunk) == -1);
+    ASSERT((node.fault & MC_STATUS_FAULT_SYNC_LOST) != 0);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
+    ASSERT(node.last_tick_us == T + reached_us);
+    ASSERT(show_node_tick(&node, local_sync + SHOW_SYNC_TIMEOUT_US + 2001,
+                          &chunk) == -1);
+    ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
+    ASSERT(node.last_tick_us == T + reached_us);
 
-    a.reset();
-    ASSERT(a.state(0) == MC_STATUS_IDLE);
-    ASSERT(a.eval(0, 0) == -1);
-    mc_segment_t resume = const_speed(mc_um_to_code(1200000), 0);
-    ASSERT(a.push(0, 0, 0, 30000, &resume) == 0);
-    ASSERT(a.state(0) != MC_STATUS_IDLE);
+    /* Reset drops the timeline but keeps the POSMAP, and no motion resumes
+     * without a new segment. */
+    show_node_reset(&node);
+    ASSERT(node.positions_valid == 1);
+    ASSERT(node.position[0] == 0);
+    ASSERT(node.pending_count[0] == 0 && node.active[0] == 0);
+    ASSERT(node.synced == 0);
+    ASSERT(show_node_tick(&node, T + 60000000, &chunk) == 0);
+
+    const int64_t T2 = T + 2000000;
+    mc_sync_t s2 = make_sync(T2, 10000, 3, 1);
+    ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+    mc_segment_t resume = segment_um(1200000, 0);
+    ASSERT(show_node_motion(&node, mc_position_field(0), 1, &resume,
+                            T2 - SHOW_SYNC_LEAD_US) == 0);
+    ASSERT(show_node_tick(&node, T2, &chunk) == 1);
+    /* Absolute p0 seeds the step counter: the first chunk is zero, not the
+     * 1.2 m jump that a stale step position would command (and which
+     * mc_step_chunk would refuse as CHUNK anyway). */
+    ASSERT(chunk.steps[0] == 0);
     return 0;
 }
 
-/* N14 — property: random dropouts keep position continuous and inside
- * travel; the next good segment restores the absolute p0. */
-static uint32_t g_xs_state;
+/* ------------------------------------------------------------------ */
+/*  N14 — property: random dropouts, then an absolute restart          */
+/* ------------------------------------------------------------------ */
 
-static uint32_t xorshift32(void) {
+uint32_t g_xs_state;
+
+uint32_t xorshift32(void) {
     uint32_t x = g_xs_state;
     x ^= x << 13;
     x ^= x >> 17;
@@ -347,35 +663,69 @@ static int test_n14_dropout_property(void) {
     g_xs_state = seed;
 
     for (int k = 0; k < 1000; ++k) {
-        NodeSim n;
-        n.set_board(0);
-        n.sync(0);
+        default_calibration();
+        show_node_t node;
+        if (init_one_axis(&node) != 0) return 1;
 
-        mc_segment_t a = const_speed(mc_um_to_code(1000000), 15000);
-        ASSERT(n.push(0, 0, 0, 30000, &a) == 0);
+        const int64_t T = kT0;
+        const int64_t local = T - SHOW_SYNC_LEAD_US;
+        mc_sync_t s = make_sync(T, 10000, 3, 1);
+        ASSERT(show_node_sync(&node, &s, local) == 0);
 
-        int gap_chunks = (int)(xorshift32() % 21);   /* 0…40 ms */
-        int64_t t_end = 30000 + (int64_t)gap_chunks * 2000;
+        mc_segment_t a = segment_um(1000000, 15000);
+        const int drop = (int)(xorshift32() % 5);   /* 0 = frame dropped */
+        show_chunk_t chunk;
 
-        int32_t prev = n.eval(0, 0);
-        for (int64_t t = 2000; t <= t_end; t += 2000) {
-            int32_t p = n.eval(0, t);
-            if (p < 0 || p > 2000000 || abs_i32(p - prev) >= 5000) {
+        if (drop != 0) {
+            ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
+                                    local) == 0);
+            int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+            int chunks = 0;
+            ASSERT(pump(&node, T, T + kWinUs, total, &chunks) == 0);
+            ASSERT(chunks == kWinUs / SHOW_CHUNK_US);
+            /* Every chunk stayed inside the per-chunk limit (pump) and the
+             * total is exactly the authored movement. */
+            const int32_t want =
+                step_target(0, &a, kWinUs) - step_target(0, &a, 0);
+            if (total[0] != want) {
                 fprintf(stderr,
-                        "N14 seed=0x%08X case=%d t=%lld p=%d prev=%d\n",
-                        seed, k, (long long)t, (int)p, (int)prev);
+                        "N14 seed=0x%08X case=%d drop=%d total=%d want=%d\n",
+                        (unsigned)seed, k, drop, (int)total[0], (int)want);
                 return 1;
             }
-            prev = p;
+        } else {
+            ASSERT(show_node_tick(&node, T, &chunk) == -1);
+            ASSERT((node.fault & MC_STATUS_FAULT_UNDERRUN) != 0);
+            ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
         }
 
-        int32_t p_now = n.eval(0, t_end);
-        mc_segment_t b = const_speed((uint16_t)mc_um_to_code(p_now), 15000);
-        ASSERT(n.push(0, 0, t_end, 30000, &b) == 0);
-        ASSERT(n.eval(0, t_end) == mc_code_to_um(b.p0));
+        /* The following good window is a fresh absolute take: `p0` is
+         * restored from the frame, not carried from the dropped one. */
+        const int64_t T2 = T + kWinUs;
+        show_node_reset(&node);
+        mc_sync_t s2 = make_sync(T2, 10000, 3, 2);
+        ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
+        const int32_t p_new = 800000 + (int32_t)(xorshift32() % 400000);
+        mc_segment_t b = segment_um(p_new, 15000);
+        ASSERT(show_node_motion(&node, mc_position_field(0), 2, &b,
+                                T2 - SHOW_SYNC_LEAD_US) == 0);
+        ASSERT(show_node_tick(&node, T2, &chunk) == 1);
+        ASSERT(mc_eval(0, T2) == mc_code_to_um(b.p0));
+        ASSERT(chunk.steps[0] ==
+               step_target(0, &b, 2000) - step_target(0, &b, 0));
+        ASSERT(abs_i32(chunk.steps[0]) <= MC_MAX_STEPS_PER_CHUNK);
+        const int32_t p_end = mc_eval(0, T2 + kWinUs);
+        if (p_end < 0 || p_end > 2000000) {
+            fprintf(stderr,
+                    "N14 seed=0x%08X case=%d drop=%d p_end=%d\n",
+                    (unsigned)seed, k, drop, (int)p_end);
+            return 1;
+        }
     }
     return 0;
 }
+
+}  // namespace
 
 static int reg_n1 = add_test("N1", test_n1_timeline_not_arrival);
 static int reg_n2 = add_test("N2", test_n2_missing_segment);
@@ -385,7 +735,6 @@ static int reg_n5 = add_test("N5", test_n5_out_of_range);
 static int reg_n6 = add_test("N6", test_n6_clock_in_node);
 static int reg_n7 = add_test("N7", test_n7_sync_timeout);
 static int reg_n8 = add_test("N8", test_n8_fault_paths);
-static int reg_n9 = add_test("N9", test_n9_receive_ring);
 static int reg_n10 = add_test("N10", test_n10_foreign_motor);
 static int reg_n11 = add_test("N11", test_n11_following_error);
 static int reg_n12 = add_test("N12", test_n12_isolation);

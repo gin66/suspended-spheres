@@ -92,6 +92,10 @@ int  pc_config_v2_find_position(const pc_config_v2_t *cfg,
                                 const uint8_t uuid[PC_UUID_LEN], uint8_t axis);
 int  pc_config_v2_get_board_id(const pc_config_v2_t *cfg,
                                const uint8_t uuid[PC_UUID_LEN]);
+/* Lowest board id in 0…PC_MAX_BOARDS-1 that is neither in cfg->boards nor
+ * marked in `taken` (the live node table). -1 when the bus is full. */
+int  pc_config_v2_next_free_board_id(const pc_config_v2_t *cfg,
+                                     const bool taken[PC_MAX_BOARDS]);
 bool pc_config_v2_set_board(pc_config_v2_t *cfg,
                             const uint8_t uuid[PC_UUID_LEN], int board_id,
                             uint32_t build, uint8_t flags,

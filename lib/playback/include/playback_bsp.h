@@ -13,7 +13,6 @@ namespace playback_bsp {
 
 struct Ops {
     // FastAccelStepper (through stepper_axes).
-    void (*abort_all)();
     bool (*axis_enabled)(uint8_t axis);
     void (*set_axis_enabled)(uint8_t axis, bool enable);
     int (*timed_chunk)(uint8_t axis, int16_t steps, uint16_t ticks);
@@ -26,6 +25,11 @@ struct Ops {
     void (*sine_stop)();
 
     int64_t (*now_us)();
+
+    /* Bring every axis to rest with a decelerating stop. Used on a lost
+     * frame/master so the node stops within the configured acceleration and
+     * keeps its position reference. */
+    void (*decelerate_all)();
 };
 
 const Ops& ops();

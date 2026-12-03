@@ -258,7 +258,6 @@ add_executable(motion_core_tests
     test_bus.cpp
     test_playback.cpp
     test_steps.cpp
-    test_clock.cpp
     test_node.cpp
     test_show.cpp
     test_system.cpp

@@ -726,7 +726,7 @@ coefficients it is given.
 | One message lost | The next message starts `N·Δt` later; there is no overlap. Decelerate at the end of the known segment and hold; the next absolute message re-anchors. A lost message affects one motor. can2040 auto-retransmits a failed frame, so a loss usually means the bus is disturbed |
 | Next message absent before the buffer empties | Decelerate along the last velocity within the accel limit, then hold; flag fault |
 | New master epoch | A large backward sync-sequence jump clears the stale pending ring and re-anchors; a lost STOP does not leave the node rejecting the new show until the ring overflows |
-| Sync lost | Free-run on the local clock; after a timeout, stop or hold |
+| Sync lost | Free-run on the local clock; after a timeout, request a decelerating stop within the 1.5 m/s² cap, hold, and flag `SYNC_LOST` |
 | Sample out of range | Reject, hold, flag; do not clamp silently into another ball's range |
 | Node reset | Drivers disable (EN pull-up), balls descend or hold by detent; master re-homes that node |
 | CAN bus-off / wiring fault | can2040 does not implement automatic bus-off; detect error counters/timeouts and hold/stop. can2040 does auto-retransmit failed frames |
@@ -734,7 +734,13 @@ coefficients it is given.
 
 The deceleration path is essential: at 1.2 m/s, one missing message is a
 36–72 mm gap for `N·Δt` of 30–60 ms. A jump to the next sample would be
-visible; a controlled stop is not.
+visible; a controlled stop is not. A lost frame or master uses
+`playback::fail()` → `stepper_axes::decelerate()` with
+`mc_stop_decel_steps_s2()` (a 1.5 m/s² physical cap at the axis calibration)
+and keeps the position reference. An operator STOP uses the same decelerating
+path (`playback::stop()`, FR-MOT-015); only the hardwired E-stop removes
+power. The ramp is the driver's `stopMove()`; T-SMOOTH-001 verifies it on the
+rig.
 
 A node failure affects only its four balls; the other nodes continue
 (`NFR-REL-002`/`NFR-REL-003`). The master should enter degraded mode, log the

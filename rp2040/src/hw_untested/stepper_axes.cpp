@@ -121,6 +121,14 @@ void setAcceleration(uint8_t index, uint32_t accel_steps_s2) {
     }
 }
 
+void decelerate(uint8_t index, uint32_t accel_steps_s2) {
+    FastAccelStepper* stepper = axis(index);
+    if (stepper != nullptr) {
+        /* Negative: apply this acceleration, then stopMove(). */
+        (void)stepper->moveByAcceleration(-(int32_t)accel_steps_s2, false);
+    }
+}
+
 bool forceStopAndSetPosition(uint8_t index, int32_t position) {
     FastAccelStepper* stepper = axis(index);
     if (stepper == nullptr) {

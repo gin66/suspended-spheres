@@ -15,7 +15,6 @@
 namespace playback_bsp {
 namespace {
 
-void op_abort_all() { stepper_axes::abortAll(); }
 bool op_axis_enabled(uint8_t axis) { return stepper_axes::isAxisEnabled(axis); }
 void op_set_axis_enabled(uint8_t axis, bool enable) {
     stepper_axes::setAxisEnabled(axis, enable);
@@ -37,12 +36,16 @@ void op_sine_stop() { sine::stop(); }
 void op_sine_stop() {}
 #endif
 int64_t op_now_us() { return time_us_64(); }
+void op_decelerate_all() {
+    for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
+        stepper_axes::decelerate(i, (uint32_t)mc_stop_decel_steps_s2(i));
+    }
+}
 
 }  // namespace
 
 const Ops& ops() {
     static const Ops s_ops = {
-        op_abort_all,
         op_axis_enabled,
         op_set_axis_enabled,
         op_timed_chunk,
@@ -50,6 +53,7 @@ const Ops& ops() {
         op_send_miss,
         op_sine_stop,
         op_now_us,
+        op_decelerate_all,
     };
     return s_ops;
 }

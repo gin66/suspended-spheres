@@ -1311,6 +1311,17 @@ int32_t mc_axis_steps_per_mm_q16(int axis) {
     return g_steps_per_mm_q16[axis];
 }
 
+int32_t mc_stop_decel_steps_s2(int axis) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 0;
+    /* steps/s² = (µm/s² / 1000 µm/mm) × steps/mm
+     *           = a × q16 / (65536 × 1000). */
+    const int64_t num = (int64_t)MC_STOP_DECEL_UM_S2
+                        * (int64_t)g_steps_per_mm_q16[axis];
+    const int64_t den = 65536LL * 1000LL;
+    return (int32_t)((num + den / 2) / den);
+}
+
 int32_t mc_um_to_steps_axis(int axis, int32_t um) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
