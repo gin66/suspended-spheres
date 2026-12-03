@@ -1376,8 +1376,23 @@ void commission_home_all_poll(void) {
     if (failed) s_nodes[i].axis_failed |= bit;
     portEXIT_CRITICAL(&s_lock);
     if (failed && n.board_id >= 0) send_stop_board(n.board_id);
-    SS_LOGI("home", "ALL board %d axis %u %s", n.board_id,
-            (unsigned)s_ha_axis, failed ? "failed" : "done");
+    if (failed) {
+      const uint16_t span = n.board_id >= 0
+                                ? span_store_get(n.board_id, s_ha_axis)
+                                : 0;
+      SS_LOGW("home",
+              "ALL board %d axis %u failed state=%u fault=0x%02x homed=0x%02x "
+              "online=%d span=%u deadline=%ldms",
+              n.board_id, (unsigned)s_ha_axis, (unsigned)n.state,
+              (unsigned)n.fault_flags, (unsigned)n.homed_mask, online ? 1 : 0,
+              (unsigned)span, (long)((int32_t)(now - s_ha_deadline_ms)));
+    } else {
+      SS_LOGI("home", "ALL board %d axis %u done span=%u", n.board_id,
+              (unsigned)s_ha_axis,
+              (unsigned)(n.board_id >= 0
+                             ? span_store_get(n.board_id, s_ha_axis)
+                             : 0));
+    }
   }
   if (pending == 0) {
     ++s_ha_axis;
