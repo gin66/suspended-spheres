@@ -521,11 +521,12 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   `0 → 1900 → 1910 → 1900 → 0` mm when the spool keeps turning one way through
   the bottom. `T`, `B` and the configured `L_min` are global
   (`press "span L_min top bottom"` on the bench). The MOTOR screen shows `p`
-  under each axis button. The frame is at-rest: `getCurrentPosition()` blocks
-  while a move runs, so a moving axis repeats its last stopped value. The
-  show player still uses the physical HBP range `[T, T+L_min]`; moving the
-  animation to `0…L_min` and adding `T` to the motion frames and `MOVE_TO`
-  is the next change, not part of this frame.
+  under each axis button. The frame is live: FastAccelStepper 2.0.2's
+  `getCurrentPosition()` drops at most four stale RX words and samples the
+  current count, so it no longer blocks for the move (the old homing note
+  predates 2.0.2); the value leads the step pin by the driver pipeline, which
+  is irrelevant at 1 Hz. The HBP values stay as authored; the mapping from
+  them to `0…L_min` plus `T` belongs in the fly, not in the panel.
 
 - **Missing-frame report** (node → master, type 9, board = answering ID
   0–29). One 8-byte frame per rolling-tag group, little-endian:

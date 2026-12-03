@@ -82,10 +82,10 @@ void op_stepper_abort(void*, uint8_t axis) {
         // queue still holds the (large) finite search move, and resumeCommands
         // then re-enables it, so the motor runs on. Empty the queue with
         // forceStopAndNewPosition(), then re-enable commands for the next
-        // move. Do NOT call getCurrentPosition() here: reading the executed
-        // position while the move is running blocks on the PIO RX for the
-        // whole move (this froze the main loop). The homing stop zeroes the
-        // position anyway, so 0 is the right target.
+        // move. The homing stop zeroes the position anyway, so 0 is the right
+        // target. (FastAccelStepper 2.0.2 no longer blocks in
+        // getCurrentPosition(), but there is nothing to read here: the new
+        // position is 0.)
         stepper->forceStopAndNewPosition(0);
         stepper->resumeCommands();
     }

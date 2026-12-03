@@ -105,14 +105,11 @@ void send_health(int board_id) {
     }
 }
 
-/* 1 Hz position from the endstop in 0.1 mm.  getCurrentPosition() must not be
- * called while an axis is running: it drains the PIO RX FIFO and blocks for
- * the rest of the move (see homing.cpp).  The frame therefore samples the
- * executed position when the axis is stopped and repeats the last value while
- * it runs; the MOTOR screen is a commissioning view, and the next stopped
- * sample refreshes it after a jog/home. */
-int32_t s_last_position[board::kDriveCount] = {0, 0, 0, 0};
-
+/* 1 Hz position from the endstop in 0.1 mm.  FastAccelStepper 2.0.2's
+ * getCurrentPosition() discards at most four stale PIO RX words and then reads
+ * a current sample; it no longer blocks for the rest of the move (the old
+ * homing note predates 2.0.2).  The value leads the step pin by the driver
+ * pipeline, which is irrelevant at 1 Hz. */
 void send_position(int board_id) {
     mc_position_t p = {};
     const uint8_t homed = homing::homedMask();
@@ -121,11 +118,8 @@ void send_position(int board_id) {
             p.payout_0p1mm[i] = MC_POSITION_UNHOMED;
             continue;
         }
-        if (!stepper_axes::isRunning(i)) {
-            s_last_position[i] = stepper_axes::currentPosition(i);
-        }
         p.payout_0p1mm[i] = mc_position_payout_0p1mm(
-            s_last_position[i], mc_axis_steps_per_mm_q16(i),
+            stepper_axes::currentPosition(i), mc_axis_steps_per_mm_q16(i),
             homing::upSign(i));
     }
     uint8_t payload[8];

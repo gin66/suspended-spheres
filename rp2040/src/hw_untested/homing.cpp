@@ -667,9 +667,11 @@ void poll(uint32_t now_ms) {
     in.now_ms = now_ms;
     in.stepper_stopped = stopped(s_axis);
     in.diag = diag_for_step;
-    // getCurrentPosition() is only needed on accept (for the span N). Do not
-    // call it every poll: it drains the PIO RX FIFO each time. It is read once
-    // below, before any effect is applied.
+    // The commanded travel from travelAt is the search model; the executed
+    // position is not read every poll. FastAccelStepper 2.0.2's
+    // getCurrentPosition() no longer blocks for the move (it drops at most four
+    // stale FIFO words and samples the current count), but the accept still
+    // uses the commanded travel, which is also how N is defined.
     in.stepper_position = 0;
     in.ops = &bsp;
     in.axis = s_axis;
@@ -678,12 +680,11 @@ void poll(uint32_t now_ms) {
 
     homing_core::PhaseResult r = homing_core::stepPhase(&s_phase, in);
 
-    // Accept bookkeeping: read the position before the abort/zero effect.
+    // Accept bookkeeping: the commanded position before the abort/zero effect.
     if (r.accepted) {
-        // Do not call getCurrentPosition() here: the finite search move is
-        // still running and reading the executed position blocks on the PIO
-        // RX for the whole move (this froze the main loop). The commanded
-        // travel is enough; the stepper is zeroed at the stop anyway.
+        // N is the commanded travel.  The executed position leads the step
+        // pin by the driver pipeline (FastAccelStepper.h) and would add that
+        // lead to N; the stepper is zeroed at the stop anyway.
         r.accept_position = (int32_t)s_config.up_sign * s_detect_travel;
         s_phase.accept_position = r.accept_position;
         s_detected = true;
