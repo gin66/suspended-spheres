@@ -12,6 +12,7 @@ bool running[4] = {false, false, false, false};
 bool faulted = false;
 bool homing_busy = false;
 int32_t last_accept = 0;
+int8_t up_sign = -1;
 int32_t backoff = 100;
 int32_t predown = 50;
 uint32_t speed_hz = 2000;
@@ -122,6 +123,7 @@ HomingDefaults op_defaults(uint8_t) {
     d.pre_down_steps = span_fake::predown;
     d.speed_hz = span_fake::speed_hz;
     d.accel_hz2 = span_fake::accel_hz2;
+    d.up_sign = span_fake::up_sign;
     return d;
 }
 bool op_span(uint8_t axis, uint16_t turns) {

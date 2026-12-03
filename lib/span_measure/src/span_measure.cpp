@@ -138,8 +138,11 @@ bool start(uint8_t axis, uint16_t max_turns) {
 
     s_axis = axis;
     s_max_turns = max_turns;
-    s_up_a = -1;
-    s_up_b = 1;
+    /* First home toward the top (mechanical sign), then the opposite
+     * winding for the full excursion. Hard-coding -1/+1 only worked for the
+     * axes whose up sign is -1. */
+    s_up_a = d.up_sign == 0 ? -1 : d.up_sign;
+    s_up_b = (int8_t)-s_up_a;
     s_turns_x100 = 0;
     s_accept_steps = 0;
     s_state = State::HomeA;

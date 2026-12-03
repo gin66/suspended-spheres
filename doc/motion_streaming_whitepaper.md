@@ -1492,8 +1492,10 @@ winding direction, and read the commanded position at the second accept
 before it is zeroed. Because the first home zeroed the stop, that position is
 one full excursion, i.e. `N` directly; the pre-down and backoff need no
 correction. Store it as the per-axis span, move down `N/2` turns to the bottom
-and send a type-1 span report. The direction of the first home does not matter
-because the doubled drive reaches the single top stop from either side. The
+and send a type-1 span report. The first home starts in the axis mechanical
+`up_sign` direction (toward the top) and the second uses the opposite winding;
+the old hard-coded `-1/+1` pair only matched axes wired with `up_sign = -1`
+and produced a near-zero span on the others. The
 panel stores the reported turns in NVS (`ssspan` key `n`, per board and axis)
 and passes `ceil(N)` back in the `max_turns` field of every later HOME, so a
 normal home keeps the cap that covers the full excursion. The Motor screen

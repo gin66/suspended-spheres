@@ -764,7 +764,9 @@ int32_t homePositionSteps() {
 }
 
 int8_t upSign(uint8_t axis) {
-    if (s_up_sign_override != 0) return s_up_sign_override;
+    /* Mechanical wiring, not the last search direction: a span's reverse home
+     * must not flip every later position report. The per-home override only
+     * changes the search direction inside start(). */
     if (axis >= tmc2209::kDriverCount) return -1;
     return kAxisUpSign[axis];
 }

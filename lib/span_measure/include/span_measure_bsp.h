@@ -13,6 +13,7 @@ struct HomingDefaults {
     int32_t pre_down_steps;
     uint32_t speed_hz;
     uint32_t accel_hz2;
+    int8_t up_sign;   /* mechanical step sign toward the top stop */
 };
 
 struct Ops {

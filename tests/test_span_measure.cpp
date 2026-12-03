@@ -264,3 +264,21 @@ static int test_format_report(void) {
 }
 
 static int reg_sm14 = add_test("SM14", test_format_report);
+
+/* The first home follows the axis mechanical up sign, not a hard-coded -1:
+ * an axis whose up sign is +1 starts HomeA at +1 and HomeB at -1. */
+static int test_span_axis_direction(void) {
+    reset();
+    span_fake::up_sign = 1;
+    ASSERT(span_measure::start(0, 10));
+    ASSERT(span_fake::start_up == 1);
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // HomeA -> HomeB
+    ASSERT(span_fake::starts == 2);
+    ASSERT(span_fake::start_up == -1);
+    span_measure::cancel();
+    reset();
+    return 0;
+}
+static int reg_axis_direction = add_test("span axis direction",
+                                         test_span_axis_direction);

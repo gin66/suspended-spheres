@@ -54,6 +54,7 @@ HomingDefaults op_homing_defaults(uint8_t axis) {
     d.pre_down_steps = homing::defaultPreDownSteps(axis);
     d.speed_hz = homing::defaults().speed_hz;
     d.accel_hz2 = homing::defaults().accel_hz2;
+    d.up_sign = homing::upSign(axis);
     return d;
 }
 bool op_set_span(uint8_t axis, uint16_t turns) {
