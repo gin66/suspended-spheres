@@ -91,6 +91,9 @@ typedef struct {
   bool position_seen;
   uint8_t axis_pos_valid;
   int32_t axis_pos_0p1mm[4];
+  /* Stored endstop-to-endstop span per local axis, turns × 100 (0 = none).
+   * Read from the persisted span store, not from the last SPAN_REPORT. */
+  uint16_t axis_span_turns_x100[4];
   uint8_t upgrade_state;   /* fleet_core fl_state_t */
   uint8_t upgrade_color;   /* fleet_core fl_color_t */
   uint8_t upgrade_progress;

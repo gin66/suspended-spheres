@@ -170,6 +170,7 @@ lv_obj_t *s_motor_flash;
 lv_obj_t *s_motor_board;
 lv_obj_t *s_motor_axis_btn[4];
 lv_obj_t *s_motor_pos[4];   /* position from the endstop, mm */
+lv_obj_t *s_motor_span[4];  /* stored end-to-end span, turns */
 lv_obj_t *s_motor_result;
 lv_obj_t *s_motor_assign_pos;
 lv_obj_t *s_motor_grid;
@@ -1939,13 +1940,18 @@ void build_motor(void) {
   for (int i = 0; i < 4; ++i) {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "AX %d", i);
-    s_motor_axis_btn[i] = make_button(axis, buf, 68, 40, on_axis,
+    s_motor_axis_btn[i] = make_button(axis, buf, 68, 36, on_axis,
                                       (void *)(intptr_t)i);
-    lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 36);
+    lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 18);
     s_motor_pos[i] = make_label(axis, "--", &lv_font_montserrat_12, C_TEXT);
-    lv_obj_set_pos(s_motor_pos[i], 8 + i * 75, 82);
+    lv_obj_set_pos(s_motor_pos[i], 8 + i * 75, 60);
     lv_obj_set_width(s_motor_pos[i], 68);
     lv_obj_set_style_text_align(s_motor_pos[i], LV_TEXT_ALIGN_CENTER, 0);
+    s_motor_span[i] = make_label(axis, "--", &lv_font_montserrat_10,
+                                 C_MUTED);
+    lv_obj_set_pos(s_motor_span[i], 8 + i * 75, 74);
+    lv_obj_set_width(s_motor_span[i], 68);
+    lv_obj_set_style_text_align(s_motor_span[i], LV_TEXT_ALIGN_CENTER, 0);
   }
 
   lv_obj_t *jog = make_panel(s, 356, 80, 344, 112);
@@ -3564,6 +3570,19 @@ void ui_update(const ui_snapshot_t *snapshot) {
       std::snprintf(pos, sizeof(pos), "--");
     }
     set_label_text(s_motor_pos[i], pos);
+    char span_txt[16];
+    const uint16_t turns = (sel != nullptr)
+                               ? sel->axis_span_turns_x100[i]
+                               : 0;
+    if (turns != 0) {
+      std::snprintf(span_txt, sizeof(span_txt), "%u.%02u tr",
+                    (unsigned)(turns / 100u), (unsigned)(turns % 100u));
+    } else {
+      std::snprintf(span_txt, sizeof(span_txt), "-- tr");
+    }
+    set_label_text(s_motor_span[i], span_txt);
+    lv_obj_set_style_text_color(s_motor_span[i],
+                                turns != 0 ? C_OK : C_MUTED, 0);
   }
   if (sel != nullptr) {
     char flash[24];

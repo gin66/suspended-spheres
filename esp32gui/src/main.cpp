@@ -788,7 +788,11 @@ void build_snapshot(ui_snapshot_t *snap) {
                          : 0u;
     u->position_seen = n.position_seen;
     u->axis_pos_valid = 0;
-    for (int a = 0; a < 4; ++a) u->axis_pos_0p1mm[a] = 0;
+    for (int a = 0; a < 4; ++a) {
+      u->axis_pos_0p1mm[a] = 0;
+      u->axis_span_turns_x100[a] =
+          n.board_id >= 0 ? span_store_get(n.board_id, (uint8_t)a) : 0;
+    }
     if (n.position_seen) {
       /* The node sends the folded physical position; subtract T for the
        * displayed position p = -T … L_i+B … -T. */

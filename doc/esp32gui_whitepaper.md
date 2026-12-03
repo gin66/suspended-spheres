@@ -272,7 +272,7 @@ in `esp32gui/host/png/`.
 | Build hub | Grid & Layout, Boards, Align Motors, Test & Config |
 | Grid | Read-only one cell per ball: assigned, free, thermal warning, fault; the grid size is set on Test & Config |
 | Nodes | Discovered boards by 6-byte UUID, board ID, online state, running `sw` version, assigned positions, MCU temperature, TMC OTPW/OT, health age |
-| Motor | Selected board and axis (assigned axes are green); board health; HOME, HOME x2, press-and-hold FWD/BACK, STOP; the last double-home span; tap a grid cell to choose the position, then assign/unassign |
+| Motor | Selected board and axis (assigned axes are green); under each AX button the live position and the stored end-to-end span (turns); board health; HOME, HOME x2, press-and-hold FWD/BACK, STOP; the last double-home span; tap a grid cell to choose the position, then assign/unassign |
 | Axis home | 30 board tiles, four per-axis flags (green homed, red failed, yellow homing, blue assigned, grey never homed and unassigned); HOME ALL / HOME ALL x2 / STOP; homes every online board one axis at a time, with no grid assignment required |
 | Config | Grid size, test-run drop/speed/gap, serpentine, save/reset/clear, SPIFFS state |
 | Connect | Explicit OFF / CONNECT / AP, scan with security and RSSI, password keypad with SHOW/HIDE, service, AP password/rotate/edit, join/browser QR, disconnect reason |
