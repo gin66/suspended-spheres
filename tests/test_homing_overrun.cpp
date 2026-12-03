@@ -262,3 +262,61 @@ static int reg_ovr4 = add_test("OVR4 cap below window", test_ovr4_cap_below_wind
 static int reg_ovr5 = add_test("OVR5 threshold bounds", test_ovr5_threshold_bounds);
 static int reg_ovr7 = add_test("OVR7 sample cadence", test_ovr7_sample_cadence);
 static int reg_ovr8 = add_test("OVR8 window clears pre-window edge", test_ovr8_window_clear);
+
+/* The span final home is a full band-calibrated home. With a DIAG at the
+ * endstop it accepts at the stop and never reaches the travel cap. This is
+ * the host counterpart of the search-only final phase that ran into the stop
+ * without a Measure/accept path. */
+static int test_ovr_span_final_full_home(void) {
+    PhaseConfig c;
+    c.up_sign = 1;
+    c.speed_hz = 2000;
+    c.accel_hz2 = 4000;
+    c.microsteps = 16;
+    c.max_travel_steps = 20000;
+    c.timeout_ms = 90000;
+    c.settle_ms = 0;
+    c.step_ma = 25;
+    c.run_ma = 300;
+    c.pre_down_steps = 1000;
+    c.backoff_steps = 500;
+    c.settle_steps = 0;
+    c.use_span_cap = false;
+    c.span_turns = 0;
+    c.sgthrs = 90;
+    c.measure_steps = 1000;
+
+    PhaseState st;
+    PhaseResult r = homing_core::startPhase(&st, c, 0, 300, nullptr, 0);
+    ASSERT(r.phase == Phase::PreDown);
+
+    PhaseInput in;
+    in.now_ms = 1000;          /* pre-down 1000 steps done */
+    in.stepper_stopped = true;
+    r = homing_core::stepPhase(&st, in);
+    ASSERT(r.phase == Phase::Measure);
+
+    in.now_ms = 2000;          /* Measure done, free SG in range */
+    in.sg_valid = true;
+    in.sg = 220;
+    r = homing_core::stepPhase(&st, in);
+    ASSERT(r.phase == Phase::Retract);
+
+    in.now_ms = 3000;          /* Retract done */
+    in.sg_valid = false;
+    r = homing_core::stepPhase(&st, in);
+    ASSERT(r.phase == Phase::Search);
+
+    /* 1000 steps at 2000 Hz / 4000 Hz² takes ~750 ms; DIAG at the stop. */
+    in.now_ms = 3800;
+    in.stepper_stopped = false;
+    in.diag = true;
+    in.stepper_position = 1000;
+    r = homing_core::stepPhase(&st, in);
+    ASSERT(r.accepted);
+    ASSERT(r.accept_position == 1000);
+    ASSERT(!r.faulted);
+    return 0;
+}
+static int reg_span_final = add_test("span final full home",
+                                     test_ovr_span_final_full_home);
