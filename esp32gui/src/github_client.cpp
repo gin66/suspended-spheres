@@ -56,7 +56,7 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
     client.useBuiltinCACertBundle();
     client.setTimeout(15);
     HTTPClient http;
-    http.setTimeout(15000);
+    http.setTimeout(20000);
     http.setReuse(false);
     http.addHeader("Cache-Control", "no-cache");
     http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
@@ -131,7 +131,7 @@ bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
     size_t off = 0;
     const uint32_t start = millis();
     panel_update_progress(0);
-    while (off < (size_t)size && (uint32_t)(millis() - start) < 20000u) {
+    while (off < (size_t)size && (uint32_t)(millis() - start) < 120000u) {
       const size_t avail = stream->available();
       if (avail == 0) {
         if (!http.connected()) break;

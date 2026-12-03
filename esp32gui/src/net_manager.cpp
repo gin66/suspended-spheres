@@ -305,6 +305,10 @@ void connect_sta(void) {
     WiFi.mode(WIFI_STA);
     vTaskDelay(pdMS_TO_TICKS(100));
   }
+  /* Modem sleep makes DNS replies and TLS records time out on this panel:
+   * GitHub CHECK intermittently failed with EAI_FAIL, and an asset download
+   * lost the connection before the headers.  Mains powered, so no reason. */
+  WiFi.setSleep(false);
   wl_status_t begin_status = WiFi.begin(s_ssid, s_pass);
   if (begin_status == WL_CONNECT_FAILED) {
     /* The first set_config after WIFI_OFF can race the STA start. */

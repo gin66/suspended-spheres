@@ -313,6 +313,9 @@ The Network screen is fed from the snapshot. WiFi is off after reset; CONNECT
 joins a selected or stored network and retries without AP fallback; AP is an
 explicit upload mode. Actions that need a network are disabled with a reason.
 There is no language switch: labels are short and the log is English-only.
+STA connects with modem sleep disabled: with the default power save the panel
+missed DNS replies (`EAI_FAIL`) and GitHub closed a stalled asset connection.
+The panel is mains powered, so the extra receive time costs nothing.
 
 With WiFi connected to a network and the HTTP service on, `/` serves the SD
 animation page in STA mode: the animation list, **STORE ANIMATION** and a
