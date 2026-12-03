@@ -23,8 +23,6 @@ extern bool start_ok;
 extern bool move_ok;
 
 extern int starts;
-extern int final_starts;
-extern int8_t final_up;
 extern int cancels;
 extern int stops;
 extern int moves;

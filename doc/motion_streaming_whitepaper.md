@@ -1496,9 +1496,10 @@ correction. The first home starts in the axis mechanical `up_sign` direction
 `-1/+1` pair only matched axes wired with `up_sign = -1` and produced a
 near-zero span on the others. The node then drops fast (`N/2` turns) to the
 bottom and stands still, rises fast to a short distance below the top
-(`N/2 − pre_down`), and runs one final forward search from there using the
-SGTHRS calibrated by the reverse home (no second pre-down/Measure cycle), so
-the final approach is forward and short. That leaves the axis at
+(`N/2 − pre_down`), and runs one final full band-calibrated home from there:
+pre-down, Measure, retract, then the forward Search. The final Search
+direction is forward; the pre-down/retract are the normal calibration moves,
+not a second reverse home. That leaves the axis at
 the normal post-home backoff with a well-defined reference, not at the bottom,
 and only then stores `N` and sends the type-1 span report. The fast moves use
 0.6 m/s and 1.5 m/s² converted with the axis steps/mm. The

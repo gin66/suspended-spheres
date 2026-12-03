@@ -154,8 +154,8 @@ static int test_home_b_full_excursion(void) {
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast up done -> final home
-    ASSERT(span_fake::final_starts == 1);
-    ASSERT(span_fake::final_up == -1);
+    ASSERT(span_fake::starts == 3);
+    ASSERT(span_fake::start_up == -1);
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // final home done -> store and report
@@ -333,11 +333,10 @@ static int test_span_sequence_height(void) {
     ASSERT(height_steps(s, n_steps) == span_fake::predown);
 
     span_measure::poll();                        /* fast up -> final home */
-    const int8_t final_up = span_fake::final_up;
-    const int32_t r = ((s % n_steps) + n_steps) % n_steps;
-    const int32_t short_route =
-        final_up > 0 ? n_steps - r : r;
-    ASSERT(short_route <= span_fake::predown);
+    /* The final phase is the full band-calibrated home (pre-down, Measure,
+     * retract, forward search), not a raw search. */
+    ASSERT(span_fake::starts == 3);
+    ASSERT(span_fake::start_up == -1);
 
     span_measure::poll();                        /* final home done */
     ASSERT(span_fake::span_sets == 1);

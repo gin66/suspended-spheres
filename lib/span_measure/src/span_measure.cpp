@@ -245,16 +245,7 @@ void poll() {
         const span_measure_bsp::HomingDefaults d =
             span_measure_bsp::ops().homing_defaults(s_axis);
         s_state = State::FinalHome;
-        const uint32_t per_turn = steps_per_turn(s_axis);
-        const int32_t cap = travel_cap(per_turn, s_max_turns);
-        if (!span_measure_bsp::ops().homing_start_final(
-                s_axis, d.up_sign == 0 ? -1 : d.up_sign, cap)) {
-            finish(1);
-            return;
-        }
-        s_started_ms = span_measure_bsp::ops().now_ms();
-        s_timeout_ms =
-            (uint32_t)((uint64_t)cap * 1000u / d.speed_hz) + 30000u;
+        start_home(d.up_sign == 0 ? -1 : d.up_sign);
         return;
     }
 

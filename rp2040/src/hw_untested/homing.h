@@ -51,9 +51,6 @@ using Config = homing_core::Config;
 
 const Config& defaults();
 
-/* SGTHRS calibrated by the last completed search (bootstrap if none). */
-uint8_t lastSgthrs();
-
 /* Derived default geometry in steps for this axis: r = 50 mm pre-down and
  * b = 60 mm backoff unless the Config overrides them. The double-home check
  * requires b > r. */

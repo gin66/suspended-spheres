@@ -23,8 +23,6 @@ bool start_ok = true;
 bool move_ok = true;
 
 int starts = 0;
-int final_starts = 0;
-int8_t final_up = 0;
 int cancels = 0;
 int stops = 0;
 int moves = 0;
@@ -65,8 +63,6 @@ void reset() {
     start_ok = true;
     move_ok = true;
     starts = 0;
-    final_starts = 0;
-    final_up = 0;
     cancels = 0;
     stops = 0;
     moves = 0;
@@ -115,11 +111,6 @@ void op_set_accel(uint8_t, uint32_t hz2) {
 bool op_faulted() { return span_fake::faulted; }
 bool op_busy() { return span_fake::homing_busy; }
 void op_cancel() { ++span_fake::cancels; }
-bool op_start_final(uint8_t axis, int8_t up, int32_t cap) {
-    ++span_fake::final_starts;
-    span_fake::final_up = up;
-    return span_fake::start_ok;
-}
 bool op_start(uint8_t axis, int8_t up, int32_t cap) {
     ++span_fake::starts;
     span_fake::start_axis = axis;
@@ -159,8 +150,8 @@ const Ops& ops() {
     static const Ops s_ops = {
         op_now,       op_micro,   op_ready,  op_valid,  op_running,
         op_stop,      op_move,    op_set_speed, op_set_accel,
-        op_faulted,   op_busy,    op_cancel, op_start,  op_start_final,
-        op_last,      op_defaults, op_span,  op_report,
+        op_faulted,   op_busy,    op_cancel, op_start,  op_last,
+        op_defaults,  op_span,    op_report,
     };
     return s_ops;
 }

@@ -33,10 +33,6 @@ struct Ops {
     bool (*homing_busy)();
     void (*homing_cancel)();
     bool (*homing_start)(uint8_t axis, int8_t up_sign, int32_t max_travel_steps);
-    /* Final forward search from just below the top: no pre-down/Measure, the
-     * SGTHRS calibrated by the preceding reverse home. */
-    bool (*homing_start_final)(uint8_t axis, int8_t up_sign,
-                               int32_t max_travel_steps);
     int32_t (*homing_last_accept_position)();
     HomingDefaults (*homing_defaults)(uint8_t axis);
     bool (*homing_set_span_turns)(uint8_t axis, uint16_t turns);
