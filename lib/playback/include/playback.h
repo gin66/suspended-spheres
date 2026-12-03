@@ -22,6 +22,11 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg);
 // keeps its own copy and must receive the same map.
 void set_posmap(const mc_posmap_t& map);
 
+// Global geometry from the panel (PARAM/GEOMETRY).  The HBP values stay as
+// authored; the node maps each segment into T + HBP * L_min / 2000 mm before
+// buffering it.
+void set_geometry(uint16_t top_margin_0p1mm, uint16_t l_min_0p1mm);
+
 // Called from the main loop: emits at most a few 2 ms chunks when due.
 void poll();
 

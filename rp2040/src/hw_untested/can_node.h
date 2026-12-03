@@ -50,4 +50,8 @@ bool owns_motion_field(int field);
 int motor_for_field(int field);
 int position_for_axis(int axis);
 
+// Global geometry from PARAM/GEOMETRY and PARAM/GEOMETRY_L; defaults until
+// the panel sends it.
+const mc_geometry_t& geometry();
+
 }  // namespace can_node

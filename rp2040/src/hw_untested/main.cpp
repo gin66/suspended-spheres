@@ -111,26 +111,33 @@ void send_health(int board_id) {
  * homing note predates 2.0.2).  The value leads the step pin by the driver
  * pipeline, which is irrelevant at 1 Hz. */
 void send_position(int board_id) {
-    mc_position_t p = {};
+    mc_position_bits_t b = {};
+    b.sub = MC_PARAM_POSITION;
+    const mc_geometry_t& g = can_node::geometry();
     const uint8_t homed = homing::homedMask();
     for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-        if ((homed & (uint8_t)(1u << i)) == 0) {
-            p.payout_0p1mm[i] = MC_POSITION_UNHOMED;
-            continue;
+        uint16_t v = MC_POSITION_BITS_UNHOMED;
+        if ((homed & (uint8_t)(1u << i)) != 0) {
+            const uint16_t payout = mc_position_payout_0p1mm(
+                stepper_axes::currentPosition(i), mc_axis_steps_per_mm_q16(i),
+                homing::upSign(i));
+            v = mc_folded_position_0p1mm(payout, g.top_margin_0p1mm,
+                                         g.l_axis_0p1mm[i],
+                                         g.bottom_margin_0p1mm);
         }
-        p.payout_0p1mm[i] = mc_position_payout_0p1mm(
-            stepper_axes::currentPosition(i), mc_axis_steps_per_mm_q16(i),
-            homing::upSign(i));
+        switch (i) {
+            case 0: b.axis0 = v; break;
+            case 1: b.axis1 = v; break;
+            case 2: b.axis2 = v; break;
+            default: b.axis3 = v; break;
+        }
     }
     uint8_t payload[8];
-    const int id = mc_id_make(board_id, MC_TYPE_PARAM);
-    if (id < 0) {
+    if (mc_pack_position_bits(&b, payload) != 0) {
         return;
     }
-    if (mc_pack_position_pair(&p, MC_PARAM_POSITION_A, payload) == 0) {
-        can_node::send((uint16_t)id, payload, 8);
-    }
-    if (mc_pack_position_pair(&p, MC_PARAM_POSITION_B, payload) == 0) {
+    const int id = mc_id_make(board_id, MC_TYPE_PARAM);
+    if (id >= 0) {
         can_node::send((uint16_t)id, payload, 8);
     }
 }

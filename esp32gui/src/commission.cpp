@@ -685,21 +685,83 @@ void commission_reload_config(void) {
 void handle_position(const ss_can_frame_t *frame) {
   const int board_id = mc_id_field((int)frame->id);
   if (board_id < 0 || board_id >= SS_MAX_BOARDS || frame->len != 8) return;
-  mc_position_t p = {};
-  uint8_t sub = 0;
-  if (mc_unpack_position_pair(frame->data, frame->len, &p, &sub) != 0) return;
-  const int first = (sub == MC_PARAM_POSITION_A) ? 0 : 2;
+  mc_position_bits_t b;
+  if (mc_unpack_position_bits(frame->data, &b) != 0) return;
+  if (b.sub != MC_PARAM_POSITION) return;
   const uint32_t now = millis();
   portENTER_CRITICAL(&s_lock);
   const int idx = find_board_locked(board_id);
   if (idx >= 0) {
     ss_node_t *node = &s_nodes[idx];
-    node->position_payout_0p1mm[first] = p.payout_0p1mm[first];
-    node->position_payout_0p1mm[first + 1] = p.payout_0p1mm[first + 1];
+    node->position_folded_0p1mm[0] = (uint16_t)b.axis0;
+    node->position_folded_0p1mm[1] = (uint16_t)b.axis1;
+    node->position_folded_0p1mm[2] = (uint16_t)b.axis2;
+    node->position_folded_0p1mm[3] = (uint16_t)b.axis3;
     node->position_seen = true;
     node->last_position_ms = now;
   }
   portEXIT_CRITICAL(&s_lock);
+}
+
+bool commission_send_geometry(int board_id) {
+  if (board_id < 0 || board_id >= SS_MAX_BOARDS) return false;
+  mc_geometry_t g = {};
+  g.top_margin_0p1mm = (uint16_t)(span_store_margin_mm() * 10u);
+  g.l_min_0p1mm = (uint16_t)(span_store_span_mm() * 10u);
+  g.bottom_margin_0p1mm = (uint16_t)(span_store_bottom_margin_mm() * 10u);
+  uint8_t pos[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
+                    MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
+  commission_positions_for_board(board_id, pos);
+  for (int a = 0; a < 4; ++a) {
+    uint16_t circ = 0;
+    if (pos[a] != MC_POS_UNASSIGNED) {
+      circ = config_store_drum_circumference((uint8_t)pos[a]);
+    }
+    if (circ < 200 || circ > 4000) circ = 1257;
+    const int32_t l = span_store_usable_0p1mm(span_store_get(board_id, (uint8_t)a), circ);
+    g.l_axis_0p1mm[a] = l > 0 ? (uint16_t)l : g.l_min_0p1mm;
+  }
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return false;
+  uint8_t data[8];
+  bool ok = true;
+  if (mc_pack_geometry(&g, data) == 0) {
+    ss_can_frame_t f;
+    std::memset(&f, 0, sizeof(f));
+    f.len = 8;
+    f.id = (uint32_t)id;
+    std::memcpy(f.data, data, 8);
+    ok = can_transport_send(&f) && ok;
+  } else {
+    ok = false;
+  }
+  mc_position_bits_t lb = {};
+  lb.sub = MC_PARAM_GEOMETRY_L;
+  lb.axis0 = g.l_axis_0p1mm[0];
+  lb.axis1 = g.l_axis_0p1mm[1];
+  lb.axis2 = g.l_axis_0p1mm[2];
+  lb.axis3 = g.l_axis_0p1mm[3];
+  if (mc_pack_position_bits(&lb, data) == 0) {
+    ss_can_frame_t f;
+    std::memset(&f, 0, sizeof(f));
+    f.len = 8;
+    f.id = (uint32_t)id;
+    std::memcpy(f.data, data, 8);
+    ok = can_transport_send(&f) && ok;
+  } else {
+    ok = false;
+  }
+  return ok;
+}
+
+void commission_send_geometry_all(void) {
+  for (int i = 0; i < SS_MAX_BOARDS; ++i) {
+    int bid;
+    portENTER_CRITICAL(&s_lock);
+    bid = s_nodes[i].used ? s_nodes[i].board_id : -1;
+    portEXIT_CRITICAL(&s_lock);
+    if (bid >= 0) commission_send_geometry(bid);
+  }
 }
 
 void commission_on_frame(const ss_can_frame_t *frame, void *ctx) {

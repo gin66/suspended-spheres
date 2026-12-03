@@ -7,6 +7,8 @@
 
 #include "motion_core.h"
 
+#include <string.h>
+
 /* ------------------------------------------------------------------ */
 /*  Compile-time limits (H2)                                           */
 /* ------------------------------------------------------------------ */
@@ -711,36 +713,72 @@ int mc_unpack_health(const uint8_t buf[8], mc_health_t *h) {
     return 0;
 }
 
-int mc_pack_position_pair(const mc_position_t *p, uint8_t sub, uint8_t buf[8]) {
+static_assert(sizeof(mc_position_bits_t) == 8,
+              "the position frame must stay one CAN payload");
+
+int mc_pack_position_bits(const mc_position_bits_t *p, uint8_t buf[8]) {
     if (p == 0 || buf == 0) {
         return -1;
     }
-    if (sub != MC_PARAM_POSITION_A && sub != MC_PARAM_POSITION_B) {
+    memcpy(buf, p, 8);
+    return 0;
+}
+
+int mc_unpack_position_bits(const uint8_t buf[8], mc_position_bits_t *p) {
+    if (buf == 0 || p == 0) {
+        return -1;
+    }
+    memcpy(p, buf, 8);
+    return 0;
+}
+
+int mc_pack_geometry(const mc_geometry_t *g, uint8_t buf[8]) {
+    if (g == 0 || buf == 0) {
         return -1;
     }
     for (int i = 0; i < 8; ++i)
         buf[i] = 0;
-    buf[0] = sub;
-    const int first = (sub == MC_PARAM_POSITION_A) ? 0 : 2;
-    put_u16le(buf + 1, p->payout_0p1mm[first]);
-    put_u16le(buf + 3, p->payout_0p1mm[first + 1]);
+    buf[0] = MC_PARAM_GEOMETRY;
+    put_u16le(buf + 1, g->top_margin_0p1mm);
+    put_u16le(buf + 3, g->l_min_0p1mm);
+    put_u16le(buf + 5, g->bottom_margin_0p1mm);
     return 0;
 }
 
-int mc_unpack_position_pair(const uint8_t buf[8], int len, mc_position_t *p,
-                            uint8_t *sub) {
-    if (buf == 0 || p == 0 || sub == 0 || len != 8) {
+int mc_unpack_geometry(const uint8_t buf[8], int len, mc_geometry_t *g) {
+    if (buf == 0 || g == 0 || len != 8 || buf[0] != MC_PARAM_GEOMETRY) {
         return -1;
     }
-    const uint8_t s = buf[0];
-    if (s != MC_PARAM_POSITION_A && s != MC_PARAM_POSITION_B) {
-        return -1;
-    }
-    const int first = (s == MC_PARAM_POSITION_A) ? 0 : 2;
-    p->payout_0p1mm[first] = get_u16le(buf + 1);
-    p->payout_0p1mm[first + 1] = get_u16le(buf + 3);
-    *sub = s;
+    g->top_margin_0p1mm = get_u16le(buf + 1);
+    g->l_min_0p1mm = get_u16le(buf + 3);
+    g->bottom_margin_0p1mm = get_u16le(buf + 5);
     return 0;
+}
+
+int32_t mc_hbp_to_physical_um(int32_t hbp_um, uint16_t top_margin_0p1mm,
+                               uint16_t l_min_0p1mm) {
+    if (hbp_um < 0)
+        hbp_um = 0;
+    if (hbp_um > 2000000)
+        hbp_um = 2000000;
+    const int64_t top_um = (int64_t)top_margin_0p1mm * 100;
+    const int64_t l_um = (int64_t)l_min_0p1mm * 100;
+    return (int32_t)(top_um + (int64_t)hbp_um * l_um / 2000000);
+}
+
+void mc_hbp_segment_to_physical(mc_segment_t *seg, uint16_t top_margin_0p1mm,
+                                uint16_t l_min_0p1mm) {
+    if (seg == 0)
+        return;
+    const int32_t p_um = mc_code_to_um(seg->p0);
+    seg->p0 = (uint16_t)mc_um_to_code(
+        mc_hbp_to_physical_um(p_um, top_margin_0p1mm, l_min_0p1mm));
+    /* The segment time is unchanged; the scale applies to p, v, a and j. */
+    const int64_t s_num = l_min_0p1mm;
+    const int64_t s_den = 20000;  /* 2000 mm in 0.1 mm units */
+    seg->v0 = (int16_t)((int64_t)seg->v0 * s_num / s_den);
+    seg->a0 = (int16_t)((int64_t)seg->a0 * s_num / s_den);
+    seg->j = (int16_t)((int64_t)seg->j * s_num / s_den);
 }
 
 uint16_t mc_position_payout_0p1mm(int32_t current_steps,
@@ -776,6 +814,22 @@ int32_t mc_position_from_endstop_0p1mm(uint16_t payout_0p1mm,
         phase += period;
     const int64_t height = phase <= total ? phase : period - phase;
     return (int32_t)(height - top);
+}
+
+uint16_t mc_folded_position_0p1mm(uint16_t payout_0p1mm,
+                                  uint16_t top_margin_0p1mm,
+                                  uint16_t span_0p1mm,
+                                  uint16_t bottom_margin_0p1mm) {
+    const int32_t p = mc_position_from_endstop_0p1mm(
+        payout_0p1mm, top_margin_0p1mm, span_0p1mm, bottom_margin_0p1mm);
+    if (p == MC_POSITION_POS_UNHOMED)
+        return MC_POSITION_BITS_UNHOMED;
+    const int32_t folded = p + (int32_t)top_margin_0p1mm;
+    if (folded < 0)
+        return 0;
+    if (folded > 0x7FFE)
+        return MC_POSITION_BITS_UNHOMED;
+    return (uint16_t)folded;
 }
 
 static uint64_t fh_mix(uint64_t h) {

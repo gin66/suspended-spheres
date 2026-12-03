@@ -73,6 +73,14 @@ Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
                data[0] == MC_PARAM_DRUM &&
                (field == MC_BOARD_ALL || field == state.board_id)) {
         d.action = Action::CopyDrum;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               data[0] == MC_PARAM_GEOMETRY &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopyGeometry;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               (data[0] & 0x0Fu) == MC_PARAM_GEOMETRY_L &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopyGeometryL;
     } else if (type == MC_TYPE_COMMAND && dlc >= 8 && data != nullptr &&
                data[0] == MC_CMD_REIDENTIFY &&
                (field == MC_BOARD_ALL || field == state.board_id)) {

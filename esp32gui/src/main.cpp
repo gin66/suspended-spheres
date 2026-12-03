@@ -214,6 +214,7 @@ void action_assign_position(int position, int axis) {
   if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
   if (assigned) {
     commission_sync_posmaps();
+    commission_send_geometry(node.board_id);
     schedule_config_save();
     s_ui_refresh_now = true;
     SS_LOGI("motor", "position %d <- board %d axis %d", position,
@@ -780,33 +781,12 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->axis_pos_valid = 0;
     for (int a = 0; a < 4; ++a) u->axis_pos_0p1mm[a] = 0;
     if (n.position_seen) {
-      const uint16_t top = (uint16_t)(span_store_margin_mm() * 10u);
-      const uint16_t lmin = (uint16_t)(span_store_span_mm() * 10u);
-      const uint16_t bottom =
-          (uint16_t)(span_store_bottom_margin_mm() * 10u);
-      uint8_t posmap[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
-                           MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
-      commission_positions_for_board(n.board_id, posmap);
+      /* The node sends the folded physical position; subtract T for the
+       * displayed position p = -T … L_i+B … -T. */
+      const int32_t top = (int32_t)span_store_margin_mm() * 10;
       for (int a = 0; a < 4; ++a) {
-        if (n.position_payout_0p1mm[a] == MC_POSITION_UNHOMED) continue;
-        /* The motor's own double-home stroke L_i = turns · C / 2, less the
-         * top and bottom margins.  Fall back to the configured L_min when the
-         * axis has no span yet. */
-        uint16_t L = lmin;
-        const uint16_t turns = span_store_get(n.board_id, (uint8_t)a);
-        if (turns != 0) {
-          uint16_t circ = 0;
-          if (posmap[a] != MC_POS_UNASSIGNED) {
-            circ = config_store_drum_circumference(posmap[a]);
-          }
-          if (circ < 200 || circ > 4000) circ = 1257;
-          const int32_t Li = span_store_usable_0p1mm(turns, circ);
-          if (Li > 0) L = (uint16_t)Li;
-        }
-        const int32_t pos = mc_position_from_endstop_0p1mm(
-            n.position_payout_0p1mm[a], top, L, bottom);
-        if (pos == MC_POSITION_POS_UNHOMED) continue;
-        u->axis_pos_0p1mm[a] = pos;
+        if (n.position_folded_0p1mm[a] == MC_POSITION_BITS_UNHOMED) continue;
+        u->axis_pos_0p1mm[a] = (int32_t)n.position_folded_0p1mm[a] - top;
         u->axis_pos_valid |= (uint8_t)(1u << a);
       }
     }
@@ -1133,6 +1113,7 @@ void loop() {
         span_store_set_span_mm((uint16_t)mm);
         if (top) span_store_set_margin_mm((uint16_t)top);
         if (bottom) span_store_set_bottom_margin_mm((uint16_t)bottom);
+        commission_send_geometry_all();
         SS_LOGI("bench", "span L=%u mm top=%u mm bottom=%u mm",
                 (unsigned)span_store_span_mm(),
                 (unsigned)span_store_margin_mm(),
@@ -1246,6 +1227,7 @@ void loop() {
                                     &span_turns)) {
       if (span_status == 0 && span_board >= 0) {
         span_store_set(span_board, span_axis, span_turns);
+        commission_send_geometry(span_board);
         SS_LOGI("span", "board %d axis %u: %u.%02u turns stored", span_board,
                 (unsigned)span_axis, (unsigned)(span_turns / 100u),
                 (unsigned)(span_turns % 100u));

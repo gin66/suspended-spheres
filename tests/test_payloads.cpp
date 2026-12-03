@@ -423,33 +423,56 @@ static int reg_p16 = add_test("P16", test_p16_move_to_payload);
  * 0.1 mm payout from the endstop, folded with top margin T, one-way usable
  * stroke L and bottom margin B into the position -T … L+B … -T. */
 static int test_p17_position_payload(void) {
-    const mc_position_t in = {{0, 1234, MC_POSITION_UNHOMED, 65534}};
+    mc_position_bits_t in = {};
+    in.sub = MC_PARAM_POSITION;
+    in.axis0 = 0;
+    in.axis1 = 1234;
+    in.axis2 = MC_POSITION_BITS_UNHOMED;
+    in.axis3 = 32766;
     uint8_t buf[8];
-    const uint8_t expect_a[8] = {3, 0x00, 0x00, 0xD2, 0x04, 0, 0, 0};
-    const uint8_t expect_b[8] = {4, 0xFF, 0xFF, 0xFE, 0xFF, 0, 0, 0};
-    ASSERT(mc_pack_position_pair(&in, MC_PARAM_POSITION_A, buf) == 0);
-    for (int i = 0; i < 8; ++i) ASSERT(buf[i] == expect_a[i]);
-    ASSERT(mc_pack_position_pair(&in, MC_PARAM_POSITION_B, buf) == 0);
-    for (int i = 0; i < 8; ++i) ASSERT(buf[i] == expect_b[i]);
+    ASSERT(mc_pack_position_bits(&in, buf) == 0);
+    mc_position_bits_t out = {};
+    ASSERT(mc_unpack_position_bits(buf, &out) == 0);
+    ASSERT(out.sub == MC_PARAM_POSITION);
+    ASSERT(out.axis0 == 0);
+    ASSERT(out.axis1 == 1234);
+    ASSERT(out.axis2 == MC_POSITION_BITS_UNHOMED);
+    ASSERT(out.axis3 == 32766);
+    ASSERT(mc_pack_position_bits(0, buf) == -1);
+    ASSERT(mc_unpack_position_bits(0, &out) == -1);
 
-    mc_position_t out = {};
-    uint8_t sub = 0;
-    ASSERT(mc_unpack_position_pair(buf, 8, &out, &sub) == 0);
-    ASSERT(sub == MC_PARAM_POSITION_B);
-    ASSERT(out.payout_0p1mm[2] == MC_POSITION_UNHOMED);
-    ASSERT(out.payout_0p1mm[3] == 65534);
-    ASSERT(out.payout_0p1mm[0] == 0);  /* pair B does not touch axes 0–1 */
+    /* Geometry: T = 10 mm, L_min = 1900 mm, B = 20 mm. */
+    const uint16_t T = 100, L = 19000, B = 200;
+    const mc_geometry_t geom = {T, L, B, {L, L, L, L}};
+    ASSERT(mc_pack_geometry(&geom, buf) == 0);
+    ASSERT(buf[0] == MC_PARAM_GEOMETRY);
+    mc_geometry_t g2 = {};
+    ASSERT(mc_unpack_geometry(buf, 8, &g2) == 0);
+    ASSERT(g2.top_margin_0p1mm == T);
+    ASSERT(g2.l_min_0p1mm == L);
+    ASSERT(g2.bottom_margin_0p1mm == B);
+    ASSERT(mc_unpack_geometry(buf, 7, &g2) == -1);
+    buf[0] = 9;
+    ASSERT(mc_unpack_geometry(buf, 8, &g2) == -1);
 
-    ASSERT(mc_pack_position_pair(&in, MC_PARAM_POSITION_A, buf) == 0);
-    ASSERT(mc_unpack_position_pair(buf, 8, &out, &sub) == 0);
-    ASSERT(sub == MC_PARAM_POSITION_A);
-    ASSERT(out.payout_0p1mm[0] == 0);
-    ASSERT(out.payout_0p1mm[1] == 1234);
+    /* HBP 0…2000 mm → T … T+L_min, and the segment scale. */
+    ASSERT(mc_hbp_to_physical_um(0, T, L) == 10000);         /* 10.0 mm */
+    ASSERT(mc_hbp_to_physical_um(2000000, T, L) == 1910000); /* 1910.0 mm */
+    ASSERT(mc_hbp_to_physical_um(1000000, T, L) == 960000);  /* 960.0 mm */
+    mc_segment_t seg = {32767, 100, 50, -20};
+    mc_hbp_segment_to_physical(&seg, T, L);
+    ASSERT(seg.v0 == 95);  /* 100 · 19000 / 20000 */
+    ASSERT(seg.a0 == 47);
+    ASSERT(seg.j == -19);
 
-    ASSERT(mc_pack_position_pair(0, MC_PARAM_POSITION_A, buf) == -1);
-    ASSERT(mc_pack_position_pair(&in, 2, buf) == -1);
-    ASSERT(mc_unpack_position_pair(0, 8, &out, &sub) == -1);
-    ASSERT(mc_unpack_position_pair(buf, 7, &out, &sub) == -1);
+    /* Folded physical position for the 15-bit frame. */
+    ASSERT(mc_folded_position_0p1mm(0, T, L, B) == 0);
+    ASSERT(mc_folded_position_0p1mm(100, T, L, B) == 100);
+    ASSERT(mc_folded_position_0p1mm(19100, T, L, B) == 19100);
+    ASSERT(mc_folded_position_0p1mm(19300, T, L, B) == 19300);
+    ASSERT(mc_folded_position_0p1mm(19400, T, L, B) == 19200);
+    ASSERT(mc_folded_position_0p1mm(MC_POSITION_UNHOMED, T, L, B) ==
+           MC_POSITION_BITS_UNHOMED);
 
     /* Commanded steps → unfolded payout. 106.67 steps/mm; AX0 down = +steps,
      * AX1 down = -steps. */
@@ -462,7 +485,6 @@ static int test_p17_position_payload(void) {
     ASSERT(mc_position_payout_0p1mm(0, q16, 0) == MC_POSITION_UNHOMED);
 
     /* Position from the endstop: T = 10 mm, L = 1900 mm, B = 20 mm. */
-    const uint16_t T = 100, L = 19000, B = 200;
     ASSERT(mc_position_from_endstop_0p1mm(0, T, L, B) == -100);
     ASSERT(mc_position_from_endstop_0p1mm(100, T, L, B) == 0);
     ASSERT(mc_position_from_endstop_0p1mm(1000, T, L, B) == 900);

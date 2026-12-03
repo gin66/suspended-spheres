@@ -5,6 +5,12 @@
 
 namespace playback {
 
+/* Global geometry; the panel's PARAM/GEOMETRY updates these.  The defaults
+ * are the identity mapping (scale 1, no offset) until the panel's
+ * PARAM/GEOMETRY arrives on assign or after a span. */
+static uint16_t s_top_0p1mm = 0;
+static uint16_t s_l_min_0p1mm = 20000;
+
 namespace {
 
 show_node_t s_node;
@@ -87,6 +93,11 @@ void on_sync(const mc_sync_t& sync) {
     }
 }
 
+void set_geometry(uint16_t top_margin_0p1mm, uint16_t l_min_0p1mm) {
+    s_top_0p1mm = top_margin_0p1mm;
+    s_l_min_0p1mm = l_min_0p1mm;
+}
+
 void set_posmap(const mc_posmap_t& map) {
     show_node_set_posmap(&s_node, &map);
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_position[i] = map.position[i];
@@ -109,7 +120,11 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
         }
     }
     s_rx[motor] |= (uint8_t)(1u << (tag & 7));
-    if (show_node_motion_motor(&s_node, motor, tag, &seg,
+    /* HBP stays as authored; the fly maps the segment into the physical
+     * 0..L_min from the usable top (T + HBP * L_min / 2000 mm). */
+    mc_segment_t mapped = seg;
+    mc_hbp_segment_to_physical(&mapped, s_top_0p1mm, s_l_min_0p1mm);
+    if (show_node_motion_motor(&s_node, motor, tag, &mapped,
                                playback_bsp::ops().now_us()) != 0) {
         fail();
     }

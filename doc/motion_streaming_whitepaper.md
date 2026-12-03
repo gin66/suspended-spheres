@@ -481,52 +481,61 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   panel’s thermal display. It is sent only after the board has a board ID.
 - **Position** (node → master, 1 Hz, field = board 0–29). The control type
   field is full (type 15 is reserved to keep Katapult's `0x3F0/0x3F1`
-  invalid), so the four **unfolded payouts from the endstop** in 0.1 mm travel
-  as two `PARAM` (type 6) sub-commands, each with two axes:
+  invalid), so the update is one `PARAM` (type 6) frame with a 4-bit
+  sub-command in the low nibble and four **15-bit folded physical positions**
+  in 0.1 mm:
 
-  | Offset | Type | Field |
-  |--------|------|--------|
-  | 0 | `uint8` | `3` = axes 0–1, `4` = axes 2–3 |
-  | 1–2 | `uint16` | first axis payout, 0.1 mm |
-  | 3–4 | `uint16` | second axis payout |
-  | 5–7 | `uint8` × 3 | reserved, 0 |
+  | Bits | Type | Field |
+  |------|------|--------|
+  | 0–3 | `unsigned` | sub-command `5` = position |
+  | 4–18 | `unsigned` | axis 0 folded position, 0.1 mm |
+  | 19–33 | `unsigned` | axis 1 |
+  | 34–48 | `unsigned` | axis 2 |
+  | 49–63 | `unsigned` | axis 3 |
 
-  `0xFFFF` means the axis has no home reference. The payout is the physical
-  commanded distance from the endstop, 0 at the stop and increasing downward;
-  it does not wrap. The node samples `getCurrentPosition()` **only while the
-  axis is stopped** (that call blocks on the PIO RX while a move runs) and
-  repeats the last stopped sample while the axis is running, so the frame is
-  an at-rest/commissioning position.
+  The 64-bit struct is `uint64_t sub:4` + four `uint64_t` 15-bit fields. The
+  storage-unit type must be 64-bit: with `uint16_t`/`uint32_t` units the
+  compiler starts new units and the frame becomes 10/12 bytes. The values are
+  15-bit; a read is one 64-bit load/mask at 1 Hz. 15 bits give 0…3276.7 mm,
+  which covers the at most `T+L_i+B` ≈ 2.03 m of one travel; the unfolded
+  doubled-drive payout (~3.9 m) does not fit, so the **node folds before
+  sending**. `0x7FFF` means the axis has no home reference.
+
+  The node is open-loop and reports the commanded position. It is live:
+  FastAccelStepper 2.0.2's `getCurrentPosition()` drops at most four stale RX
+  words and samples the current count, so it no longer blocks for the move.
+  The value leads the step pin by the driver pipeline, which is irrelevant at
+  1 Hz.
+
+  **Geometry** (master → node, PARAM sub-commands 6 and 7; sent on assign,
+  after a span and after `press "span L_min top bottom"`):
+
+  - sub `6`: `[1..2] T`, `[3..4] L_min`, `[5..6] B`, all 0.1 mm;
+  - sub `7`: four 15-bit `L_i` in the same 64-bit struct as the position.
 
   The **mechanical endstop is the precise common origin**; thread lengths
-  differ per motor. The display geometry is:
+  differ per motor. `T` is the unusable top (default 10 mm), `B` the unusable
+  bottom (default 20 mm), `L_min` the common animation stroke (configured or
+  the smallest double-home result), and `L_i` the motor's own usable stroke
+  (`turns × C / 2 − T − B`). The animation maps its `0…max` (e.g. `0…2047`) to
+  `0…L_min`; every motor must satisfy `L_i >= L_min + B`.
 
-  - `T` top margin, unusable below the endstop (default 10 mm);
-  - `L_min` common usable stroke for the animation (configured, or the
-    smallest double-home result over all motors);
-  - `B` bottom margin, unusable above the bottom stop (default 20 mm);
-  - `L_i` is the individual motor's usable stroke from its double-home
-    (`turns × C / 2 − T − B`).
-
-  The animation maps its `0…max` (e.g. `0…2047`) to `0…L_min`. Every motor
-  must satisfy `L_i >= L_min + B` (2 cm); otherwise the panel logs the short
-  axis and the animation would enter its bottom margin. The position shown for
-  a motor is its own folded payout minus `T`:
+  The **HBP stays as authored**; the fly maps each type-0 segment:
 
   ```
-  p = triangle(payout mod 2·(T+L_i+B)) − T
+  physical = T + HBP · L_min / 2000 mm
   ```
 
-  so `p` runs `−T … L_i+B … −T` and the double-home reads e.g.
-  `0 → 1900 → 1910 → 1900 → 0` mm when the spool keeps turning one way through
-  the bottom. `T`, `B` and the configured `L_min` are global
-  (`press "span L_min top bottom"` on the bench). The MOTOR screen shows `p`
-  under each axis button. The frame is live: FastAccelStepper 2.0.2's
-  `getCurrentPosition()` drops at most four stale RX words and samples the
-  current count, so it no longer blocks for the move (the old homing note
-  predates 2.0.2); the value leads the step pin by the driver pipeline, which
-  is irrelevant at 1 Hz. The HBP values stay as authored; the mapping from
-  them to `0…L_min` plus `T` belongs in the fly, not in the panel.
+  and folds its own payout at the bottom, sending the folded physical:
+
+  ```
+  folded = triangle(payout mod 2·(T+L_i+B))   0 … T+L_i+B
+  ```
+
+  The panel shows `p = folded − T`, so `p` runs `−T … L_i+B … −T` and the
+  double-home reads e.g. `0 → 1900 → 1910 → 1900 → 0` mm. The MOTOR screen
+  shows `p` under each axis button; the correction is in the node, not in the
+  HBP file.
 
 - **Missing-frame report** (node → master, type 9, board = answering ID
   0–29). One 8-byte frame per rolling-tag group, little-endian:

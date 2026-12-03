@@ -79,10 +79,10 @@ typedef struct {
   uint16_t span_turns_x100;
   int32_t span_accept_steps;
   uint32_t last_span_ms;
-  /* Last position frame (type 15): unfolded payout from the endstop, 0.1 mm.
-   * 0xFFFF means that axis has no home reference. */
+  /* Last PARAM/POSITION frame: folded physical position from the endstop,
+   * 0.1 mm.  MC_POSITION_BITS_UNHOMED means no home reference. */
   bool position_seen;
-  uint16_t position_payout_0p1mm[4];
+  uint16_t position_folded_0p1mm[4];
   uint32_t last_position_ms;
   /* Last missing-frame report (4 × 10 windows). */
   uint16_t miss_mask[4];
@@ -176,6 +176,13 @@ bool commission_send_posmap(int board_id);
 /* Grid positions for a board's local motors 0–3 (0xFF = unassigned). */
 bool commission_positions_for_board(int board_id, uint8_t position[4]);
 void commission_sync_posmaps(void);
+
+/* Send the global geometry (T/L_min/B) and the four per-axis L_i to one
+ * board or every assigned board.  The node applies it to the HBP mapping and
+ * the folded position frame.  Call after a span report, a drum or geometry
+ * change, and after an assign. */
+bool commission_send_geometry(int board_id);
+void commission_send_geometry_all(void);
 
 /* Panel-orchestrated HOME ALL: the panel sends one axis at a time to every
  * assigned board (mode 0 normal, 1 double-home span). The node never homes a

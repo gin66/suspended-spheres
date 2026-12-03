@@ -412,44 +412,83 @@ typedef struct {
 int mc_pack_health(const mc_health_t *h, uint8_t buf[8]);
 int mc_unpack_health(const uint8_t buf[8], mc_health_t *h);
 
-/* Position update, node → master, 1 Hz.  The control type field is full
- * (type 15 is reserved to keep Katapult's 0x3F0/0x3F1 invalid), so the four
- * payouts travel as two PARAM (type 6) sub-commands, field = board 0…29:
- *   [0] 3  [1..2] axis 0 payout  [3..4] axis 1 payout  [5..7] 0
- *   [0] 4  [1..2] axis 2 payout  [3..4] axis 3 payout  [5..7] 0
- * The payout is the commanded distance from the endstop in 0.1 mm (0 =
- * endstop, downward positive), before the double-home fold.  0xFFFF means the
- * axis has no home reference. */
-#define MC_PARAM_POSITION_A 3
-#define MC_PARAM_POSITION_B 4
-#define MC_POSITION_UNHOMED 0xFFFFu
+/* Position update, node → master, 1 Hz.  PARAM (type 6) with a 4-bit
+ * sub-command in the low nibble and four 15-bit **folded physical positions**
+ * in 0.1 mm.  The node folds its payout at the bottom before sending, so 15
+ * bits (0…3276.7 mm) covers the at most T+L_i+B ≈ 2.03 m of one travel; the
+ * unfolded doubled-drive payout (~3.9 m) would not fit.  The bit layout is a
+ * 64-bit struct: sub 4, then axes 0…3 at 15 bits each, LSB-first.
+ * 0x7FFF means the axis has no home reference. */
+#define MC_PARAM_POSITION 5
+#define MC_POSITION_BITS_UNHOMED 0x7FFFu
 
 typedef struct {
-    uint16_t payout_0p1mm[MC_AXES_PER_NODE];
-} mc_position_t;
+    /* The storage unit is uint64_t deliberately: the fields are 4+15·4 = 64
+     * bits.  With a uint16_t or uint32_t unit the compiler starts a new unit
+     * (sizeof 10 or 12 B); only uint64_t packs the frame into 8 B.  The
+     * values are 15-bit; a read is one 64-bit load/mask, once per frame. */
+    uint64_t sub : 4;
+    uint64_t axis0 : 15;
+    uint64_t axis1 : 15;
+    uint64_t axis2 : 15;
+    uint64_t axis3 : 15;
+} mc_position_bits_t;
 
-int mc_pack_position_pair(const mc_position_t *p, uint8_t sub, uint8_t buf[8]);
-int mc_unpack_position_pair(const uint8_t buf[8], int len, mc_position_t *p,
-                            uint8_t *sub);
+int mc_pack_position_bits(const mc_position_bits_t *p, uint8_t buf[8]);
+int mc_unpack_position_bits(const uint8_t buf[8], mc_position_bits_t *p);
+
+/* Global machine geometry, master → node, PARAM sub-commands 6 and 7:
+ *   [0] 6  [1..2] T  [3..4] L_min  [5..6] B  [7] 0     (0.1 mm)
+ *   [0] 7  + four 15-bit L_i (same 64-bit struct as the position frame)
+ * L_i is this motor's usable stroke, turns × C / 2 − T − B.  The animation
+ * uses 0…L_min; every motor must satisfy L_i >= L_min + B. */
+#define MC_PARAM_GEOMETRY 6
+#define MC_PARAM_GEOMETRY_L 7
+
+typedef struct {
+    uint16_t top_margin_0p1mm;
+    uint16_t l_min_0p1mm;
+    uint16_t bottom_margin_0p1mm;
+    uint16_t l_axis_0p1mm[MC_AXES_PER_NODE];
+} mc_geometry_t;
+
+int mc_pack_geometry(const mc_geometry_t *g, uint8_t buf[8]);
+int mc_unpack_geometry(const uint8_t buf[8], int len, mc_geometry_t *g);
+
+/* HBP value (µm; 0 = 0 mm, 2,000,000 = the 2000 mm wire full scale) mapped
+ * into the physical position from the endstop: T + HBP · L_min / 2000 mm. */
+int32_t mc_hbp_to_physical_um(int32_t hbp_um, uint16_t top_margin_0p1mm,
+                               uint16_t l_min_0p1mm);
+
+/* Apply the same mapping to a type-0 cubic segment: p0 is offset by T and
+ * p0/v0/a0/j are scaled by L_min / 2000 mm. */
+void mc_hbp_segment_to_physical(mc_segment_t *seg, uint16_t top_margin_0p1mm,
+                                uint16_t l_min_0p1mm);
 
 /* Commanded step position → unfolded top-origin payout in 0.1 mm.  The step
  * sign toward the top is `up_sign`; un-homed is the caller's sentinel and a
  * missing steps/mm or bad sign returns MC_POSITION_UNHOMED. */
+#define MC_POSITION_UNHOMED 0xFFFFu
 uint16_t mc_position_payout_0p1mm(int32_t current_steps,
                                   int32_t steps_per_mm_q16, int8_t up_sign);
 
 /* Position from the endstop in 0.1 mm for the doubled drive.  Per-motor
- * mechanical geometry: top margin T, this motor's usable stroke L, bottom
- * margin B.  The physical payout from the endstop runs
- *   0 (endstop) → T (usable top) → T+L (usable bottom) → T+L+B (bottom stop)
- * and folds at the bottom stop.  The returned position is the folded payout
- * minus T, so it runs -T … L+B … -T; the animation maps its 0…max to the
- * global 0…L_min, and every motor must have L >= L_min + B. */
+ * geometry: top margin T, usable stroke L, bottom margin B.  The payout runs
+ * 0 (endstop) → T (usable top) → T+L (usable bottom) → T+L+B (bottom stop) and
+ * folds; the returned position is the folded payout minus T, so it runs
+ * -T … L+B … -T. */
 #define MC_POSITION_POS_UNHOMED INT32_MIN
 int32_t mc_position_from_endstop_0p1mm(uint16_t payout_0p1mm,
                                        uint16_t top_margin_0p1mm,
                                        uint16_t span_0p1mm,
                                        uint16_t bottom_margin_0p1mm);
+
+/* Folded physical position (0 = endstop, T+L+B at the bottom) for the 15-bit
+ * position frame; MC_POSITION_BITS_UNHOMED when the payout is un-homed. */
+uint16_t mc_folded_position_0p1mm(uint16_t payout_0p1mm,
+                                  uint16_t top_margin_0p1mm,
+                                  uint16_t span_0p1mm,
+                                  uint16_t bottom_margin_0p1mm);
 
 /* DISC and ASSIGN carry the 6-byte Katapult/Klipper UUID followed by two
  * zero bytes; ASK is eight zero bytes.  The UUID is derived from the 8-byte

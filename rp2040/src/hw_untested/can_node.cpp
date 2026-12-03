@@ -67,6 +67,14 @@ volatile uint32_t s_posmap_seq = 0;
 volatile bool s_drum_pending = false;
 volatile uint8_t s_drum_data[8];
 
+/* Global geometry: PARAM/GEOMETRY (T/L_min/B) and PARAM/GEOMETRY_L (four
+ * 15-bit L_i).  The IRQ copies; tick() unpacks and applies. */
+mc_geometry_t s_geometry = {100, 20000, 200, {20000, 20000, 20000, 20000}};
+volatile bool s_geometry_pending = false;
+volatile uint8_t s_geometry_data[8];
+volatile bool s_geometry_l_pending = false;
+volatile uint8_t s_geometry_l_data[8];
+
 void parse_version(void) {
     if (mc_version_parse(SS_FW_VERSION, &own_version) != 0) {
         own_version.major = 0;
@@ -124,6 +132,16 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                 for (uint8_t i = 0; i < 8; i++)
                     s_drum_data[i] = msg->data[i];
                 s_drum_pending = true;
+                break;
+            case can_core::Action::CopyGeometry:
+                for (uint8_t i = 0; i < 8; i++)
+                    s_geometry_data[i] = msg->data[i];
+                s_geometry_pending = true;
+                break;
+            case can_core::Action::CopyGeometryL:
+                for (uint8_t i = 0; i < 8; i++)
+                    s_geometry_l_data[i] = msg->data[i];
+                s_geometry_l_pending = true;
                 break;
             case can_core::Action::Reidentify:
                 /* The master reboots into an empty node table, or has a board
@@ -284,9 +302,40 @@ void apply_drum(void) {
     }
 }
 
+void apply_geometry(void) {
+    bool changed = false;
+    if (s_geometry_pending) {
+        uint8_t data[8];
+        for (uint8_t i = 0; i < 8; ++i) data[i] = s_geometry_data[i];
+        __dmb();
+        s_geometry_pending = false;
+        if (mc_unpack_geometry(data, 8, &s_geometry) == 0) changed = true;
+    }
+    if (s_geometry_l_pending) {
+        uint8_t data[8];
+        for (uint8_t i = 0; i < 8; ++i) data[i] = s_geometry_l_data[i];
+        __dmb();
+        s_geometry_l_pending = false;
+        mc_position_bits_t b;
+        if (mc_unpack_position_bits(data, &b) == 0 &&
+            b.sub == MC_PARAM_GEOMETRY_L) {
+            s_geometry.l_axis_0p1mm[0] = (uint16_t)b.axis0;
+            s_geometry.l_axis_0p1mm[1] = (uint16_t)b.axis1;
+            s_geometry.l_axis_0p1mm[2] = (uint16_t)b.axis2;
+            s_geometry.l_axis_0p1mm[3] = (uint16_t)b.axis3;
+            changed = true;
+        }
+    }
+    if (changed) {
+        playback::set_geometry(s_geometry.top_margin_0p1mm,
+                               s_geometry.l_min_0p1mm);
+    }
+}
+
 void tick() {
     apply_posmap();
     apply_drum();
+    apply_geometry();
     if (version_pending) {
         int bid = board_id;
         if (can_core::due(time_us_32(), version_due_us)) {
@@ -337,5 +386,7 @@ Stats stats() {
     s.dropped = drop_count;
     return s;
 }
+
+const mc_geometry_t& geometry() { return s_geometry; }
 
 }  // namespace can_node
