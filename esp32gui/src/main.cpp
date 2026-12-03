@@ -559,6 +559,12 @@ void action_version_query_all(void) {
   upgrade_manager_refresh();
 }
 
+void action_motor_power(int enable, int board_id) {
+  if (!commission_motor_power(enable != 0, board_id)) {
+    SS_LOGW("power", "MOTORS %s refused", enable ? "ON" : "OFF");
+  }
+}
+
 void action_home_all(int mode) {
   if (!commission_home_all_start((uint8_t)mode)) {
     SS_LOGW("home", "ALL start refused");
@@ -1061,6 +1067,7 @@ void setup() {
   actions.animation_cycle = action_animation_cycle;
   actions.home_all = action_home_all;
   actions.home_all_stop = action_home_all_stop;
+  actions.motor_power = action_motor_power;
   actions.version_query_all = action_version_query_all;
   actions.upgrade_selected = action_upgrade_selected;
   actions.upgrade_all_outdated = action_upgrade_all_outdated;

@@ -1095,6 +1095,24 @@ void updateMotionFlags(uint8_t index) {
         moving && ((s.cs_actual < s.irun) || (s.pwm_scale_sum >= 250));
 }
 
+uint8_t supplyLostMask() {
+    uint8_t mask = 0;
+    for (uint8_t i = 0; i < kDriverCount; ++i) {
+        uint32_t v = 0;
+        bool ok = false;
+        for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
+            ok = readDriverReg(i, kDrvStatus, &v);
+        }
+        /* A missing VM makes DRV_STATUS unreadable on this port; uv_cp is
+         * bit 1 of the register. Retry first: a single UART read failure is
+         * normal and must not drop a held ball. */
+        if (!ok || (v & (1u << 1)) != 0) {
+            mask |= (uint8_t)(1u << i);
+        }
+    }
+    return mask;
+}
+
 void refresh(uint8_t index) {
     if (index >= kDriverCount) {
         return;

@@ -205,6 +205,10 @@ bool commission_all_stopped(void);
 
 bool commission_stop_all(void);
 
+/* Enable or disable the driver outputs.  board_id < 0 broadcasts to every
+ * board (field 127); axis_mask 0 selects all four axes. */
+bool commission_motor_power(bool enable, int board_id);
+
 /* Commissioning cascade: requires every grid position to be assigned. Rows
  * run back to front; within a row the order is left->right, then right->left
  * on the next row. Each assigned sphere drops test_drop_mm slowly, then the

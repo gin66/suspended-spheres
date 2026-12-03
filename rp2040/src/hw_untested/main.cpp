@@ -54,6 +54,8 @@ uint8_t s_node_state = MC_STATUS_IDLE;
 uint8_t s_tmc_ready = 0;
 constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
 fly_node::TmcRetry s_tmc_retry;
+uint32_t s_supply_check_ms = 0;
+bool s_supply_lost = false;
 bool s_boot_done = false;
 bool s_bootloader_pending = false;
 uint32_t s_boot_start_ms = 0;
@@ -365,6 +367,29 @@ void handle_frame(const can_node::Frame& frame) {
                      cmd.seq);
             } else if (cmd.action == MC_CMD_MOVE_TO) {
                 move_to(cmd.axis_mask, cmd.distance_mm, cmd.seq);
+            } else if (cmd.action == MC_CMD_MOTOR_ENABLE ||
+                       cmd.action == MC_CMD_MOTOR_DISABLE) {
+                const uint8_t mask = cmd.axis_mask == 0
+                                         ? MC_AXIS_MASK_ALL
+                                         : cmd.axis_mask;
+                const bool enable = cmd.action == MC_CMD_MOTOR_ENABLE;
+                if (!enable) {
+                    homing::cancel();
+                    span_measure::cancel();
+                    playback::stop();
+                    stop_sine();
+                }
+                for (uint8_t i = 0; i < board::kDriveCount; ++i) {
+                    if (mask & (uint8_t)(1u << i)) {
+                        stepper_axes::setAxisEnabled(i, enable);
+                    }
+                }
+                if (bench_console::logs_enabled()) {
+                    Serial.print("command: MOTORS ");
+                    Serial.print(enable ? "ON" : "OFF");
+                    Serial.print(" mask=0x");
+                    Serial.println((unsigned)mask, HEX);
+                }
             } else if (cmd.action == MC_CMD_ENTER_BOOTLOADER) {
                 homing::cancel();
                 playback::stop();
@@ -530,6 +555,32 @@ void loop() {
     poll_sine();
 
     uint32_t now = millis();
+    /* VM-loss guard: with USB still powering the MCU, a 24 V brownout leaves
+     * the drivers enabled. Disable them and force a fresh TMC bring-up once
+     * the motor supply returns; the axes stay disabled until HOME/ENABLE. */
+    if (s_tmc_ready == kTmcAll && !homing::busy() && !span_measure::busy() &&
+        !playback::active() && !sine_active() && !any_axis_running() &&
+        (uint32_t)(now - s_supply_check_ms) >= 1000u) {
+        s_supply_check_ms = now;
+        const uint8_t lost = tmc2209::supplyLostMask();
+        if (lost != 0 && !s_supply_lost) {
+            s_supply_lost = true;
+            stepper_axes::setEnabled(false);
+            s_tmc_ready = 0;
+            s_node_state = MC_STATUS_WAIT_DRIVER;
+            if (bench_console::logs_enabled()) {
+                Serial.print("tmc: motor supply lost (mask=0x");
+                Serial.print(lost, HEX);
+                Serial.println("); axes disabled");
+            }
+        } else if (lost == 0 && s_supply_lost) {
+            s_supply_lost = false;
+            if (bench_console::logs_enabled()) {
+                Serial.println("tmc: motor supply present; re-init");
+            }
+            s_tmc_ready = 0;  /* tmc_idle_retry re-runs begin() */
+        }
+    }
     // Keep tmc2209::poll() out of the homing search: it only drives the
     // explicit bench monitor, and homing owns the axis.
     if (!homing::busy()) {

@@ -240,6 +240,7 @@ lv_obj_t *s_home_start;
 lv_obj_t *s_home_start_x2;
 lv_obj_t *s_home_stop;
 uint32_t s_home_shown_hash = 0;
+int s_home_selected = -1;  /* tile index for a single-board power command */
 lv_obj_t *s_upg_github_check;
 lv_obj_t *s_upg_github_install;
 lv_obj_t *s_upg_github_status;
@@ -856,6 +857,24 @@ void on_home_all_x2(lv_event_t *e) {
 void on_home_all_stop(lv_event_t *e) {
   (void)e;
   if (s_actions.home_all_stop != nullptr) s_actions.home_all_stop();
+}
+
+void on_home_tile(lv_event_t *e) {
+  const int slot = (int)(intptr_t)lv_event_get_user_data(e);
+  s_home_selected = (slot == s_home_selected) ? -1 : slot;
+  if (s_snap != nullptr) ui_update(s_snap);
+}
+
+void on_motor_power(lv_event_t *e) {
+  const int enable = (int)(intptr_t)lv_event_get_user_data(e);
+  int board_id = -1;  /* all boards */
+  if (s_snap != nullptr && s_home_selected >= 0 &&
+      s_home_selected < s_snap->node_count) {
+    const ui_node_t *n = &s_snap->nodes[s_home_selected];
+    if (n->used && n->board_id >= 0) board_id = n->board_id;
+  }
+  if (s_actions.motor_power != nullptr)
+    s_actions.motor_power(enable, board_id);
 }
 
 void on_upgrade_start(lv_event_t *e) {
@@ -2424,6 +2443,12 @@ void build_home_all(void) {
   lv_obj_set_style_bg_color(s_home_stop, C_ERR, 0);
   lv_obj_set_style_border_color(s_home_stop, C_ERR, 0);
   lv_obj_set_pos(s_home_stop, 344, 0);
+  lv_obj_t *pon = make_button(controls, "PWR ON", 92, 40, on_motor_power,
+                              (void *)(intptr_t)1);
+  lv_obj_set_pos(pon, 442, 0);
+  lv_obj_t *poff = make_button(controls, "PWR OFF", 100, 40, on_motor_power,
+                               (void *)(intptr_t)0);
+  lv_obj_set_pos(poff, 540, 0);
   s_home_status = make_label(controls, "idle", &lv_font_montserrat_12,
                              C_MUTED);
   lv_obj_set_pos(s_home_status, 8, 46);
@@ -4008,6 +4033,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   h = (h ^ (uint32_t)s_snap->home_all_active) * 16777619u;
   h = (h ^ (uint32_t)s_snap->home_all_axis) * 16777619u;
   h = (h ^ (uint32_t)s_snap->home_all_mode) * 16777619u;
+  h = (h ^ (uint32_t)s_home_selected) * 16777619u;
   for (int i = 0; i < s_snap->node_count; ++i) {
     const ui_node_t *n = &s_snap->nodes[i];
     h = (h ^ (uint32_t)n->board_id) * 16777619u;
@@ -4036,8 +4062,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_set_style_bg_color(tile, C_PANEL, 0);
       lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
       lv_obj_set_style_border_width(tile, 1, 0);
-      lv_obj_set_style_border_color(tile, C_LINE, 0);
+      const bool selected = (slot == s_home_selected);
+      lv_obj_set_style_border_color(tile, selected ? C_ACCENT : C_LINE, 0);
+      lv_obj_set_style_border_width(tile, selected ? 2 : 1, 0);
       lv_obj_set_style_pad_all(tile, 0, 0);
+      lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(tile, on_home_tile, LV_EVENT_CLICKED,
+                          (void *)(intptr_t)slot);
       lv_obj_set_style_shadow_width(tile, 0, 0);
       if (n == nullptr) {
         lv_obj_t *l = make_label(tile, "--", &lv_font_montserrat_12, C_MUTED);
@@ -4085,12 +4116,21 @@ void ui_update(const ui_snapshot_t *snapshot) {
     }
   }
   char st[64];
+  int power_board = -1;
+  if (s_home_selected >= 0 && s_home_selected < s_snap->node_count) {
+    const ui_node_t *n = &s_snap->nodes[s_home_selected];
+    if (n->used && n->board_id >= 0) power_board = n->board_id;
+  }
   if (s_snap->home_all_active) {
-    std::snprintf(st, sizeof(st), "%s: axis %u/4",
+    std::snprintf(st, sizeof(st), "%s: axis %u/4  (power %s)",
                   s_snap->home_all_mode ? "double" : "normal",
-                  (unsigned)(s_snap->home_all_axis + 1));
+                  (unsigned)(s_snap->home_all_axis + 1),
+                  power_board >= 0 ? "board" : "all");
+  } else if (power_board >= 0) {
+    std::snprintf(st, sizeof(st), "idle  power board %d (tap tile = all)",
+                  power_board);
   } else {
-    std::snprintf(st, sizeof(st), "idle");
+    std::snprintf(st, sizeof(st), "idle  power all boards");
   }
   set_label_text(s_home_status, st);
   lv_obj_set_style_text_color(s_home_status,

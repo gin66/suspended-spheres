@@ -284,6 +284,8 @@ typedef struct {
   void (*animation_cycle)(bool on);
   void (*home_all)(int mode);   /* 0 normal, 1 double-home span */
   void (*home_all_stop)(void);
+  /* enable != 0 powers the drivers; board_id < 0 = every board. */
+  void (*motor_power)(int enable, int board_id);
   void (*version_query_all)(void);
   void (*upgrade_selected)(void);
   void (*upgrade_all_outdated)(void);

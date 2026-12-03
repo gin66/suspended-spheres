@@ -92,6 +92,11 @@ static int test_classify_home_and_other(void) {
 
 static int test_accept_command_action(void) {
     ASSERT(fly_node::accept_command_action(MC_CMD_STOP, 7, 0));
+    ASSERT(fly_node::accept_command_action(MC_CMD_MOTOR_ENABLE, 31, 0, true,
+                                           MC_STATUS_HOMING));
+    ASSERT(fly_node::accept_command_action(MC_CMD_MOTOR_DISABLE, 31, 0, false,
+                                           MC_STATUS_FAULT));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_MOTOR_ENABLE, 30, 0));
     ASSERT(fly_node::accept_command_action(MC_CMD_MOVE_TO, 0, 0));
     ASSERT(!fly_node::accept_command_action(MC_CMD_MOVE_TO, 1, 0));
     ASSERT(fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 0, 0));

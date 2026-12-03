@@ -157,6 +157,10 @@ uint8_t otpwMask();
 uint8_t otMask();
 bool statusValid();
 
+/* Bit per driver: VM is absent or the charge pump reports undervoltage
+ * (DRV_STATUS.uv_cp). Reads DRV_STATUS only; call from idle. */
+uint8_t supplyLostMask();
+
 // Bench self-test: bit-bang a pattern through SIO and sample the pad at every
 // bit centre. Proves the pin function and output path, not the TMC.
 void selftest();

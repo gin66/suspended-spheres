@@ -69,8 +69,13 @@ bool accept_command_action(uint8_t action, int field, int board,
             return false;
         }
     }
-    if (action == MC_CMD_STOP) {
-        return true;
+    if (action == MC_CMD_STOP || action == MC_CMD_MOTOR_ENABLE ||
+        action == MC_CMD_MOTOR_DISABLE) {
+        /* STOP and motor power are operational/recovery actions; permit the
+         * broadcast field and do not gate them on homing. */
+        return action == MC_CMD_STOP
+                   ? true
+                   : mc_command_field_ok(action, field) != 0;
     }
     if (homing_busy || node_state == MC_STATUS_HOMING) {
         return false;

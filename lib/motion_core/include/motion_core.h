@@ -261,11 +261,13 @@ int mc_unpack_status(const uint8_t buf[8], mc_status_t *s);
 #define MC_CMD_STOP             3
 #define MC_CMD_ENTER_BOOTLOADER 4
 #define MC_CMD_MOVE_TO          5   /* distance_mm = absolute target */
+#define MC_CMD_MOTOR_ENABLE     6   /* axis_mask; field 0…29 or 31 (all) */
+#define MC_CMD_MOTOR_DISABLE    7   /* axis_mask; field 0…29 or 31 (all) */
 #define MC_CMD_REIDENTIFY       0x7F
 #define MC_AXIS_MASK_ALL        0x0F
 
-/* Field rules shared by the panel and the node. Actions 1, 2, 3 and 0x7F
- * accept a board ID 0…29 or field 127. Actions 4 and 5 accept only one
+/* Field rules shared by the panel and the node. Actions 1, 2, 3, 6, 7 and
+ * 0x7F accept a board ID 0…29 or field 31. Actions 4 and 5 accept only one
  * board ID. */
 int mc_command_field_ok(uint8_t action, int field);
 

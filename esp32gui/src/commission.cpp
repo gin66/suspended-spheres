@@ -1133,6 +1133,27 @@ bool commission_take_span_report(int *board_id, uint8_t *axis,
   return any;
 }
 
+bool commission_motor_power(bool enable, int board_id) {
+  const int field = board_id < 0 ? MC_BOARD_ALL : board_id;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)mc_id_make(field, kTypeCommand);
+  f.len = 8;
+  mc_command_t cmd = {};
+  cmd.action = enable ? MC_CMD_MOTOR_ENABLE : MC_CMD_MOTOR_DISABLE;
+  cmd.axis_mask = MC_AXIS_MASK_ALL;
+  cmd.seq = s_cmd_seq++;
+  if (mc_pack_command(&cmd, f.data) != 0) return false;
+  const bool ok = can_transport_send(&f);
+  if (ok) {
+    SS_LOGI("commission", "MOTORS %s field %d", enable ? "ON" : "OFF",
+            field);
+  } else {
+    s_stats.tx_errors++;
+  }
+  return ok;
+}
+
 bool commission_stop_all(void) {
   ss_can_frame_t f;
   std::memset(&f, 0, sizeof(f));

@@ -582,7 +582,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
 
   | Offset | Type | Field |
   |--------|------|--------|
-  | 0 | `uint8` | `action`: 1 up, 2 down, 3 stop, 4 enter bootloader, 5 move-to, `0x7F` re-identify |
+  | 0 | `uint8` | `action`: 1 up, 2 down, 3 stop, 4 enter bootloader, 5 move-to, 6 motors on, 7 motors off, `0x7F` re-identify |
   | 1 | `uint8` | `axis_mask`, bits 0–3 |
   | 2–3 | `uint16` | `distance_mm` |
   | 4–5 | `uint16` | `speed_mm_s` |
@@ -597,7 +597,9 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   acknowledgement (best effort, ≤100 ms; offline nodes are ignored). Action
   4 (`ENTER_BOOTLOADER`) is sent to one board ID only and is never broadcast
   (`katapult_whitepaper.md` §6.2). Action 5 (`MOVE_TO`) is also one
-  board ID only. `distance_mm` is the absolute target in millimetres measured
+  board ID only. Actions 6/7 enable or disable the driver outputs for the
+  axes in `axis_mask` (0 = all four) on one board or on board 31 (all boards);
+  they are allowed while homing and cancel motion before disabling. `distance_mm` is the absolute target in millimetres measured
   downward from the homed top; the node reads its current stepper position,
   moves to the target with a 2 s rest-to-rest transition and holds. It is
   refused when the axis has no valid home reference. The master uses it at

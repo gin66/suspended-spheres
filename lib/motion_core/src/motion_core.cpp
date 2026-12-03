@@ -425,7 +425,8 @@ int mc_unpack_status(const uint8_t buf[8], mc_status_t *s) {
 static int command_action_valid(uint8_t action) {
     return action == MC_CMD_UP || action == MC_CMD_DOWN ||
            action == MC_CMD_STOP || action == MC_CMD_ENTER_BOOTLOADER ||
-           action == MC_CMD_MOVE_TO || action == MC_CMD_REIDENTIFY;
+           action == MC_CMD_MOVE_TO || action == MC_CMD_MOTOR_ENABLE ||
+           action == MC_CMD_MOTOR_DISABLE || action == MC_CMD_REIDENTIFY;
 }
 
 int mc_command_field_ok(uint8_t action, int field) {
@@ -434,7 +435,8 @@ int mc_command_field_ok(uint8_t action, int field) {
     if (action == MC_CMD_ENTER_BOOTLOADER || action == MC_CMD_MOVE_TO)
         return field <= 29 ? 1 : 0;
     if (action == MC_CMD_UP || action == MC_CMD_DOWN ||
-        action == MC_CMD_STOP || action == MC_CMD_REIDENTIFY)
+        action == MC_CMD_STOP || action == MC_CMD_MOTOR_ENABLE ||
+        action == MC_CMD_MOTOR_DISABLE || action == MC_CMD_REIDENTIFY)
         return (field <= 29 || field == MC_BOARD_ALL) ? 1 : 0;
     return 0;
 }
