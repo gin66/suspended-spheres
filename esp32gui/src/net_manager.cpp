@@ -1296,7 +1296,8 @@ extern "C" void net_manager_init(void) {
       ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.persistent(false);
   WiFi.setAutoReconnect(false);
-  WiFi.disconnect(true);
+  /* The driver is not initialised yet; disconnect() would log
+   * ESP_ERR_WIFI_NOT_INIT.  WIFI_OFF is enough at boot. */
   WiFi.mode(WIFI_OFF);
   register_handlers();
   /* 16 KiB: TLS, release.json parsing and the panel/Fly manifests all run

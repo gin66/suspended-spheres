@@ -962,7 +962,7 @@ void setup() {
 
   firmware_image_init();
   animation_store_init();
-  if (s_ui_prefs.begin("ssui", true)) {
+  if (s_ui_prefs.begin("ssui", false)) {
     if (s_ui_prefs.isKey("anim"))
       s_ui_prefs.getString("anim", s_animation_restore,
                           sizeof(s_animation_restore));

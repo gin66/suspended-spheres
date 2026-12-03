@@ -33,7 +33,7 @@ void write_geo() {
 void span_store_init(void) {
   std::memset(s_span, 0, sizeof(s_span));
   Preferences prefs;
-  if (prefs.begin("ssspan", true)) {
+  if (prefs.begin("ssspan", false)) {
     /* isKey() first: getBytesLength() logs an error for a missing key. */
     if (prefs.isKey("n")) {
       const size_t n = prefs.getBytesLength("n");

@@ -422,7 +422,7 @@ extern "C" void firmware_image_init(void) {
   s_fly_psram = false;
 
   load_sd();
-  load_spiffs_fly();
+  if (!s_fly.present) load_spiffs_fly();
   if (!s_fly.present) load_embedded();
 }
 
@@ -435,7 +435,7 @@ extern "C" void firmware_image_reload(void) {
   s_panel_present = false;
   s_fly_psram = false;
   load_sd();
-  load_spiffs_fly();
+  if (!s_fly.present) load_spiffs_fly();
   if (!s_fly.present) load_embedded();
 }
 
