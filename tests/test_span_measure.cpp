@@ -142,7 +142,7 @@ static int test_home_b_full_excursion(void) {
     span_measure::poll();  // HomeB branch -> fast down
     ASSERT(span_fake::span_sets == 0);
     ASSERT(span_fake::moves == 1);
-    ASSERT(span_fake::move_steps == -16000);
+    ASSERT(span_fake::move_steps == -12800);
     ASSERT(span_fake::set_hz == 10000);
     ASSERT(span_fake::set_hz2 == 100000);
     ASSERT(span_measure::busy());
@@ -185,9 +185,8 @@ static int test_home_b_short_excursion(void) {
     ASSERT(reach_home_b() == 0);
     span_fake::last_accept = 100;
     span_fake::now_ms = 1000;
-    span_measure::poll();  // fast down
-    ASSERT(span_fake::moves == 1);
-    span_measure::poll();  // half <= pre_down: cannot make the short rise
+    span_measure::poll();  // half <= fast margin: cannot make the drop
+    ASSERT(span_fake::moves == 0);
     ASSERT(span_fake::rep_status == 1);
     ASSERT(!span_measure::busy());
     return 0;
@@ -326,12 +325,13 @@ static int test_span_sequence_height(void) {
     span_fake::last_accept = up_b * n_steps - span_fake::predown;
     span_measure::poll();                        /* HomeB -> fast down */
     s += span_fake::move_steps;
-    ASSERT(height_steps(s, n_steps) == n_steps / 2);
+    ASSERT(height_steps(s, n_steps) ==
+           n_steps / 2 - span_fake::fast_margin_steps);
 
     span_measure::poll();                        /* fast down -> fast up */
     s += span_fake::move_steps;
     ASSERT(height_steps(s, n_steps) ==
-           span_fake::predown + span_fake::fast_margin_steps);
+           span_fake::predown + 2 * span_fake::fast_margin_steps);
 
     span_measure::poll();                        /* fast up -> final home */
     /* The final phase is the full band-calibrated home (pre-down, Measure,

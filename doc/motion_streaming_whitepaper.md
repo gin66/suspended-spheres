@@ -1498,10 +1498,11 @@ home starts in the axis mechanical `up_sign` direction
 `-1/+1` pair only matched axes wired with `up_sign = -1` and produced a
 near-zero span on the others. The reverse home pre-downs along its search
 direction (away from the top), so its accept travel is `N − pre_down`; the
-node adds the pre-down back to recover `N`. It then drops fast (`N/2` turns)
-to the bottom and stands still, rises fast to
-`N/2 − pre_down − 100 mm` (a 100 mm margin below the top for the larger
-spools), and runs one final full band-calibrated home from there:
+node adds the pre-down back to recover `N`. It then drops fast to
+`N/2 − 100 mm` (100 mm above the bottom) and stands still, rises fast to
+`N/2 − pre_down − 100 mm`, and runs one final full band-calibrated home from
+there. Both fast ends keep a 100 mm mechanical margin; the c80 spool needs it
+because its larger radius gives the largest load torque.
 pre-down, Measure, retract, then the forward Search. The final Search
 direction is forward; the pre-down/retract are the normal calibration moves,
 not a second reverse home. That leaves the axis at

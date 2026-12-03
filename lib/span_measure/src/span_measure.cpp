@@ -220,16 +220,22 @@ void poll() {
             span_measure_bsp::ops().homing_defaults(s_axis);
         s_pre_down_steps = d.pre_down_steps;
         s_down = (int8_t)-s_up_b;
+        const int32_t steps_down = s_half_steps - d.fast_margin_steps;
+        if (steps_down <= 0) {
+            finish(1);
+            return;
+        }
         span_measure_bsp::ops().stepper_set_speed(s_axis, d.fast_speed_hz);
         span_measure_bsp::ops().stepper_set_accel(s_axis, d.fast_accel_hz2);
-        if (!span_measure_bsp::ops().stepper_move(s_axis,
-                                                  s_down * s_half_steps)) {
+        /* Stop the drop above the bottom as well: the turnaround is not a
+         * hard reference and a fast impact there can pulse DIAG/lose steps. */
+        if (!span_measure_bsp::ops().stepper_move(s_axis, s_down * steps_down)) {
             finish(1);
             return;
         }
         s_state = State::FastDown;
         s_started_ms = span_measure_bsp::ops().now_ms();
-        s_timeout_ms = (uint32_t)((uint64_t)s_half_steps * 1000u /
+        s_timeout_ms = (uint32_t)((uint64_t)steps_down * 1000u /
                                   d.fast_speed_hz) + 15000u;
         return;
     }
