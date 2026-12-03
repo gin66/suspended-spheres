@@ -33,8 +33,14 @@ struct FrameInput {
 // through accept_command_action; the home payload is decoded by the caller.
 Incoming classify(const FrameInput& in);
 
-// Per-action field rule for a COMMAND that classify already accepted.
-bool accept_command_action(uint8_t action, int field, int board);
+// Per-action rule for a COMMAND that classify already accepted. Motion
+// actions (UP/DOWN/MOVE_TO) are refused while another owner holds the axis:
+// homing/span busy, or the node is faulted/waiting for its drivers. STOP is
+// always allowed, and ENTER_BOOTLOADER is allowed from a fault so the node can
+// still be recovered.
+bool accept_command_action(uint8_t action, int field, int board,
+                           bool homing_busy = false,
+                           uint8_t node_state = MC_STATUS_IDLE);
 
 // Per-axis facts the movement planners read. The wiring fills them from the
 // driver state and the DRUM calibration.

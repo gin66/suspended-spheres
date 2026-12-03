@@ -25,11 +25,10 @@ browser/GitHub update path is `../doc/firmware_release_whitepaper.md`
 | Right-hand icon rail; per-ID CAN scope with TX/reject/bus-off; CAN version query (types 12/13) | CAN firmware transfer on the node |
 | Host harness renders every screen to PNG | |
 
-The bench has no CAN wiring yet, so `platformio.ini` defines `SS_CAN_MOCK=1`.
-`src/can_transport_mock.cpp` then accepts frames and lets the UI be exercised.
-When the TJA1051 and the 1 Mbit/s bus exist, remove `-D SS_CAN_MOCK=1`;
-`src/can_transport_twai.cpp` takes over and switches CH422G IO5 to the
-transceiver.
+The checked-in environments use the real TWAI transport at 1 Mbit/s.
+`src/can_transport_mock.cpp` is an opt-in test double for upper-layer tests;
+build with `-DSS_CAN_MOCK` only for that. Without it,
+`src/can_transport_twai.cpp` switches CH422G IO5 to the transceiver.
 
 ## Build
 

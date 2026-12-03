@@ -102,8 +102,9 @@ esp32gui/                  PlatformIO project
 ```
 
 The board bring-up, the commissioning model, the UI and HBP2 playback are
-implemented. The CAN transport boundary selects the mock at build time
-(`SS_CAN_MOCK`) and TWAI in the release build. WiFi onboarding, explicit
+implemented. The CAN transport boundary uses the real TWAI driver in every
+checked-in env; the mock (`SS_CAN_MOCK`) is an opt-in upper-layer test double,
+never part of the release. WiFi onboarding, explicit
 CONNECT/AP, GitHub release pull and browser upload are implemented; no
 `.private` secret is compiled. Credentials live in NVS. The panel UI contract is
 `esp32gui_ui_design.md`; the image update is
@@ -213,7 +214,7 @@ board_build.partitions = partitions_16m.csv
 -DBOARD_WS7_ROTATION=1
 -DBOARD_WS7_PCLK_HZ=12000000
 -DLV_CONF_PATH=include/lv_conf.h
--DSS_CAN_MOCK=1            ; remove when the TJA1051 bus is wired
+; the mock transport is opt-in: -DSS_CAN_MOCK for upper-layer tests only
 lib_deps = lvgl/lvgl@~9.2.0
 lib_extra_dirs = ../lib
 ```

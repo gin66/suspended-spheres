@@ -16,6 +16,7 @@
 #include "app_log.h"
 #include "firmware_image.h"
 #include "panel_core.h"
+#include "panel_update.h"
 #include "upgrade_manager.h"
 
 namespace {
@@ -183,10 +184,20 @@ extern "C" bool panel_ota_start(char *status, unsigned status_len) {
     set_status(status, status_len, "short read");
     return false;
   }
+  panel_update_begin("panel image");
+  panel_update_begin_write();
+  /* Same overlay/blank gate as the GitHub path: the main loop blanks the
+   * backlight after the overlay has been visible before the flash write. */
+  for (int i = 0; i < 40 && !panel_update_blanked(); ++i)
+    vTaskDelay(pdMS_TO_TICKS(100));
   const bool ok = panel_ota_apply(m, data, (size_t)len, status, status_len);
   heap_caps_free(data);
-  if (!ok) return false;
-  vTaskDelay(pdMS_TO_TICKS(300));
+  if (!ok) {
+    panel_update_error(status);
+    return false;
+  }
+  panel_update_done("rebooting");
+  vTaskDelay(pdMS_TO_TICKS(500));
   esp_restart();
   return true;
 }

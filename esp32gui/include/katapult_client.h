@@ -13,6 +13,11 @@ extern "C" {
  * 0x1E9 bootloader responses are stored. */
 void katapult_on_frame(const ss_can_frame_t *frame);
 
+/* Send the one ENTER_BOOTLOADER command and put the mux on the CAN side. The
+ * flashing path and the bench `jump` command both call this. Synchronous and
+ * short; does not start a Katapult session. */
+bool katapult_enter_bootloader(int board_id);
+
 /* Phase text and per-board progress.  Called from the flashing task. */
 typedef void (*katapult_progress_fn)(int board_id, const char *phase,
                                      uint8_t progress, void *ctx);

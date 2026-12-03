@@ -1,14 +1,32 @@
 Import("env")
 import os
 
+
+def has_define(name):
+    for d in env.get("CPPDEFINES", []):
+        if isinstance(d, (list, tuple)):
+            if d and d[0] == name:
+                return True
+        elif isinstance(d, str):
+            if d == name or d.startswith(name + "="):
+                return True
+    return False
+
+
+# The decision follows the compile flags of this env, not the caller's shell.
+release = has_define("SS_RELEASE")
+bench = has_define("SS_BENCH_CONSOLE")
 src = os.environ.get("SS_FLY_IMAGE", "")
-release = os.environ.get("SS_RELEASE", "")
-bench = os.environ.get("SS_BENCH_CONSOLE", "")
+fly_version = os.environ.get("SS_FLY_VERSION", "")
+fly_build = os.environ.get("SS_FLY_BUILD", "")
 out = os.path.join(env.subst("$PROJECT_DIR"), "src", "fly_image_data.h")
 data = b""
-if release and release != "0" and not (bench and bench != "0"):
+if release and not bench:
     if src:
         print("embed_image: release build; embedded Fly image disabled")
+    src = ""
+if src and not bench and not release:
+    print("embed_image: not a bench build; embedded Fly image disabled")
     src = ""
 if src:
     try:
@@ -24,9 +42,15 @@ with open(out, "w") as f:
     if data:
         f.write("static const unsigned char kFlyImage[] = {\n")
         for i in range(0, len(data), 16):
-            f.write("  " + ",".join("0x%02x" % b for b in data[i:i+16]) + ",\n")
+            f.write("  " + ",".join("0x%02x" % b for b in data[i:i + 16]) + ",\n")
         f.write("};\n")
         f.write("static const unsigned int kFlyImageLen = %d;\n" % len(data))
+        f.write('static const char kFlyImageVersion[] = "%s";\n' %
+                (fly_version.replace('"', '') if data else ""))
+        f.write("static const unsigned int kFlyImageBuild = %s;\n" %
+                (fly_build if data and fly_build.isdigit() else "0"))
     else:
         f.write("static const unsigned char kFlyImage[] = {0};\n")
         f.write("static const unsigned int kFlyImageLen = 0;\n")
+        f.write('static const char kFlyImageVersion[] = "";\n')
+        f.write("static const unsigned int kFlyImageBuild = 0;\n")

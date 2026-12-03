@@ -60,6 +60,7 @@ SemaphoreHandle_t s_snapshot_mux = nullptr;
 SemaphoreHandle_t s_cfg_mux = nullptr;
 uint32_t s_test_run_started_ms = 0;
 
+#if defined(SS_BENCH_CONSOLE)
 /* Bench timing: serial `press` -> UI action -> first completed display flush. */
 bool s_press_pending = false;
 char s_press_name[48] = "";
@@ -71,6 +72,9 @@ uint32_t s_render_ts = 0;
 uint32_t s_render_flush_before = 0;
 bool s_action_active = false;
 uint32_t s_action_ts = 0;
+#else
+bool s_ui_refresh_now = false;
+#endif
 
 Preferences s_ui_prefs;
 const uint16_t kDisplayTimeouts[] = {0, 30, 60, 300};
@@ -90,6 +94,7 @@ ss_can_id_entry_t *s_can_scratch = nullptr;
 bool s_cfg_save_pending = false;
 uint32_t s_cfg_save_due_ms = 0;
 
+#if defined(SS_BENCH_CONSOLE)
 void mark_render_start(const char *label) {
   s_render_pending = true;
   std::snprintf(s_render_label, sizeof(s_render_label), "%s",
@@ -108,6 +113,10 @@ void action_screen_changed(int index) {
   }
   mark_render_start("screen");
 }
+#else
+inline void mark_render_start(const char *) {}
+inline void action_screen_changed(int) {}
+#endif
 
 /* Do not write SPIFFS from a touch event: the erase/rename can block the
  * LVGL loop long enough to leave a button pressed and make the screen feel
@@ -908,6 +917,7 @@ static void snapshot_task(void *arg) {
 
 }  // namespace
 
+#if defined(SS_BENCH_CONSOLE)
 /* Bench hook: the serial `press <name>` command queues one simulated UI press.
  * The main loop executes it under the LVGL mutex, then logs action and flush
  * timestamps. */
@@ -917,6 +927,7 @@ extern "C" void bench_ui_press(const char *name) {
   s_press_ts = millis();
   s_press_pending = true;
 }
+#endif
 
 void setup() {
   Serial.begin(115200);
@@ -1095,6 +1106,7 @@ void setup() {
 void loop() {
   panel_console_poll();
 
+#if defined(SS_BENCH_CONSOLE)
   if (s_press_pending) {
     s_press_pending = false;
     s_action_active = true;
@@ -1175,6 +1187,7 @@ void loop() {
             (unsigned long)(millis() - s_press_ts));
   }
 
+#endif
   if (s_ui_refresh_now) {
     s_ui_refresh_now = false;
     if (s_snapshot_mux != nullptr)
@@ -1192,8 +1205,11 @@ void loop() {
 
   if (s_lvgl_mux != nullptr) xSemaphoreTake(s_lvgl_mux, portMAX_DELAY);
   board_ws7_frame_reset();
+#if defined(SS_BENCH_CONSOLE)
   const uint32_t l0 = millis();
+#endif
   lv_task_handler();
+#if defined(SS_BENCH_CONSOLE)
   const uint32_t ldt = (uint32_t)(millis() - l0);
   const uint32_t ff = board_ws7_frame_flush_count();
   const uint32_t fm = board_ws7_frame_flush_ms();
@@ -1218,6 +1234,9 @@ void loop() {
     }
     s_render_pending = false;
   }
+#else
+  if (s_lvgl_mux != nullptr) xSemaphoreGive(s_lvgl_mux);
+#endif
 
   commission_poll();
   {

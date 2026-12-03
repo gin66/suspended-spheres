@@ -1,5 +1,7 @@
 #include "bench_console.h"
 
+#if !defined(SS_RELEASE)
+
 #include <Arduino.h>
 #include <pico/bootrom.h>
 #include <string.h>
@@ -8,6 +10,8 @@
 #include "bsp.h"
 #include "bus_sweep.h"
 #include "homing.h"
+#include "motion_core.h"
+#include "playback.h"
 #include "sine.h"
 #include "span_measure.h"
 #include "stepper_axes.h"
@@ -85,7 +89,6 @@ void print_help() {
     Serial.println("  diag [clear]");
     Serial.println("  sweep [axis]                bus timing sweep (SENDDELAY x hold)");
     Serial.println("  version                     firmware tag and build id");
-    Serial.println("  sghold [0|1]                freeze the homing SGTHRS (bench)");
     print_axes();
 }
 
@@ -161,7 +164,27 @@ void command_tcool(const bench_core::TcoolArg& a) {
 }
 
 void command_micro(const bench_core::MicroArg& a) {
-    print_result(tmc2209::setMicrosteps(a.axis, a.microsteps, a.intpol));
+    if (stepper_axes::isRunning(a.axis) || homing::busy() ||
+        playback::active() || sine::active() || span_measure::busy()) {
+        Serial.println("stop motion before changing microsteps");
+        return;
+    }
+    const uint16_t old_micro = tmc2209::microsteps(a.axis);
+    if (!tmc2209::setMicrosteps(a.axis, a.microsteps, a.intpol)) {
+        print_result(false);
+        return;
+    }
+    const uint16_t new_micro = tmc2209::microsteps(a.axis);
+    if (old_micro > 0 && new_micro > 0) {
+        const int32_t old_q = mc_axis_steps_per_mm_q16(a.axis);
+        const int64_t scaled =
+            (int64_t)old_q * (int64_t)new_micro / (int64_t)old_micro;
+        if (mc_set_axis_steps_per_mm_q16(a.axis, (int32_t)scaled) != 0) {
+            Serial.println("ok; steps/mm model out of range");
+            return;
+        }
+    }
+    Serial.println("ok");
 }
 
 void command_hex(const bench_core::AxisHexArg& a, bool pwm) {
@@ -249,6 +272,8 @@ void command_span(const bench_core::SpanArg& a) {
         return;
     }
     if (a.run) {
+        playback::stop();
+        sine::stop();
         if (span_measure::start(a.axis, a.turns)) {
             Serial.println("span: start");
         } else {
@@ -293,6 +318,8 @@ void command_home(const bench_core::HomeArg& a) {
     }
     homing::Config config = bench_core::home_config(a, homing::defaults());
     config.microsteps = tmc2209::microsteps(a.axis);
+    playback::stop();
+    sine::stop();
     if (!homing::start((uint8_t)(1u << a.axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");
     }
@@ -358,6 +385,8 @@ void command_move(const bench_core::MoveArg& a) {
         Serial.println(" 1");
         return;
     }
+    playback::stop();
+    sine::stop();
     stepper_axes::setSpeed(a.axis, a.hz);
     stepper_axes::setAcceleration(a.axis, s_move_accel[a.axis]);
     if (stepper_axes::move(a.axis, a.steps)) {
@@ -386,6 +415,8 @@ void command_run(const bench_core::RunArg& a) {
     }
     stepper_axes::setSpeed(a.axis, a.hz);
     stepper_axes::setAcceleration(a.axis, s_move_accel[a.axis]);
+    playback::stop();
+    sine::stop();
     print_result(stepper_axes::run(a.axis, a.forward));
 }
 
@@ -393,6 +424,9 @@ void command_stop(const bench_core::StopArg& a) {
     if (homing::busy()) {
         homing::cancel();
     }
+    span_measure::cancel();
+    playback::stop();
+    sine::stop();
     if (a.all) {
         stepper_axes::stopAll();
         Serial.println("stopped all");
@@ -502,15 +536,6 @@ void command_sweep(const char* args) {
 }
 
 void execute(char* line) {
-    if (strncmp(line, "sghold", 6) == 0 && (line[6] == 0 || line[6] == ' ')) {
-        const char* p = line + 6;
-        while (*p == ' ') ++p;
-        const bool on = !(*p == '0');
-        homing::setSGHold(on);
-        Serial.print("sghold=");
-        Serial.println(homing::sgHold() ? 1 : 0);
-        return;
-    }
     if (strcmp(line, "version") == 0) {
         Serial.print("version ");
         Serial.print(SS_FW_VERSION);
@@ -699,3 +724,5 @@ void poll() {
 }
 
 }  // namespace bench_console
+
+#endif  // !defined(SS_RELEASE)

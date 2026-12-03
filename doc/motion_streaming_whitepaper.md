@@ -1320,7 +1320,7 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
 - The top stop and ball attachment shall be designed for the maximum homing
   force at the run-current cap.
 
-**Procedure (band-calibrated path, `measure_ms > 0`, the bench `home`)**
+**Procedure (the single homing path: CAN HOME, bench `home` and span double-home)**
 
 1. Pre-down `pre_down_steps` (default 50 mm, derived from steps/mm) at the
    homing speed. The weight keeps the thread in tension and the lower endpoint
@@ -1361,11 +1361,6 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
    millimetres (default 60 mm) at the current microsteps, and mark the axis
    ready. The reversed double-home pre-retracts toward the stop by the
    pre-down, so keep `backoff > pre-down`.
-
-The search-only path (`measure_ms == 0`, CAN HOME) keeps the in-flight SG ring
-calibration: pre-down, then Search from the pre-down bottom, with the 40 mm
-settle gate and the delayed-mean SGTHRS write. Both paths start the endstop
-Search from the backed-down position.
 
 The threshold is measured on every home; no per-axis `SGTHRS` is stored.
 
@@ -1429,31 +1424,19 @@ unmeasured (the rig is not built); do not hard-code the homing threshold yet.
 
 **Implemented 2026-11-15; adaptive threshold 2026-11-20** in
 `rp2040/src/hw_untested/homing.cpp`; the decision logic is the pure,
-host-tested `lib/homing_core`. The notes below record the search-only path at
-their date; the current path uses the SG ring and the first latch edge as
-described above. The search runs at the normal run current (300 mA on the
-bench) in StealthChop at 2000 µstep/s with `TCOOLTHRS = 0xFFFFF`. The old
-`800000/speed_hz` gate (400 at 2000 step/s) closed StallGuard completely on
-this rig: **measured 2026-11-20**, 400 produced zero DIAG edges at the stop
-while `0xFFFFF` produced 69 in 3 s.
+host-tested `lib/homing_core`. The notes below record the historical
+search-only path at their date; the current path is the single Measure/
+Retract/Search procedure above. The search runs at the normal run current
+(300 mA on the bench) in StealthChop at 2000 µstep/s with
+`TCOOLTHRS = 0xFFFFF`. The old `800000/speed_hz` gate (400 at 2000 step/s)
+closed StallGuard completely on this rig: **measured 2026-11-20**, 400
+produced zero DIAG edges at the stop while `0xFFFFF` produced 69 in 3 s.
 
-The search self-calibrates. It moves 50 mm down (free path), then up; DIAG is
-ignored for 40 mm — 20 mm to reach speed, 10 mm gap, then a 10 mm
-measurement. `SG_RESULT` is read every 20 ms over 30..40 mm; the threshold is
-`2·SGTHRS = free_min − 20 % of (free_max − free_min)`, written while moving,
-with a ~20 ms blanking. With the HOME monitor flag clear (production), the SG
-reads stop at the end of that window, so the rest of the search and the stop
-are UART-free. With the flag set, `SG_RESULT` is read for the whole search and
-recorded in the ring that `home log` dumps; a live CAN stream would need a new
-report type. After calibration a DIAG edge is the stop: the edge is
-ISR-latched and polled every ~1 ms, and the hold is 10 ms (~20 steps at
-64 steps/mm). The search runs at the run current with no escalation, stops
-immediately, holds 10 s at the stop, restores SpreadCycle and retracts the
-requested true-mm backoff at the current microsteps. The pre-down, settle,
-calibration and backoff use `steps/mm = 200·microsteps/circ_mm`; the search
-cap uses `(span + 1)·200·microsteps`. There is no free-running/early-stall
-gate: the 50 mm pre-down and the 40 mm ignored window are the free-path
-guarantee.
+The procedure above is the only homing path: CAN HOME, bench `home` and the
+span double-home all run it. Geometry uses
+`steps/mm = 200·microsteps/circ_mm`; the search cap uses
+`(span + 1)·200·microsteps`. There is no separate search-only or free-running
+mode subject to a fixed ignored window.
 
 **Measured 2026-11-20** (300 mA, 2000 step/s): AX0 cal 214..248 → thr 208,
 `SGTHRS` 104, accept 58,556; AX1 216..238 → 212/106, accept 94,010; AX2
@@ -1462,10 +1445,8 @@ the SG fallback. The old fixed 180 was wrong for AX2, whose free SG is
 48..138: it accepted at 1,308 steps. Free dips during long searches (AX1 82,
 AX2 44) are shorter than the 10 ms hold. The lower endpoint is free: the 3 cm
 pre-down lowers the weight and the up search raises it, so the thread stays
-in tension under the weight throughout. The calibration still needs 40 mm of
-free path; a home started less
-than ~43 mm below the top has no window, and the AX1 retry moved down 10,000
-steps first.
+in tension under the weight throughout. The Measure is bounded by
+`pre_down − 5 mm`, so the 5 mm clearance holds whatever the start distance.
 
 The TMC2209 `SG_RESULT` read still fails a few percent of the time while
 stepping (58 of 1,440 reads on the c100 home, 0 in 1,393 at AX0 after the
@@ -1477,17 +1458,19 @@ prints `sg`, `sg_ema`, `thr = 2·SGTHRS`, `sg_min`, `sg_max`, `sg_fail`,
 
 The finite move is capped at 128,000 steps (40 turns) and 90 s by default;
 the per-axis span `N` (endstop-to-endstop rotations, set by the panel or
-`span <axis> <turns>`) overrides the cap to `(N + 1) × 3200` steps and the
-timeout to the search time plus 10 s. It is a `FastAccelStepper::move()`, not
+`span <axis> <turns>`) overrides the cap to `(N + 1) × 200 × microsteps`
+(3200 steps per turn at the default 16 microsteps) and the timeout to the
+search time plus 10 s. It is a `FastAccelStepper::move()`, not
 a continuous run, so the PIO stops at the cap even if the CPU wedges.
 Commanded travel comes from the trapezoid (`homing_core::travelAt`);
 `getCurrentPosition()` is not called in the search loop because it drains the
 Pico PIO RX FIFO and stalls the loop. On a valid stop
 `forceStopAndNewPosition(0)` stops the pulse generator immediately and sets
 the top; the normal current and SpreadCycle are restored and the axis backs
-off 60 mm. A CAN HOME mask is homed sequentially. The bench direction is
-`up_sign = -1` for AX0/AX2 and +1 for AX1. The bench procedure parks at the
-bottom before a flash: drive down, then disable.
+off 60 mm. A CAN HOME mask is homed sequentially. The direction is
+`up_sign = {-1, +1, +1, -1}` for AX0..AX3 (`homing.cpp`); AX3 follows AX0's
+wiring until measured. The bench procedure parks at the bottom before a flash:
+drive down, then disable.
 
 **POSMAP has two consumers.**  The PARAM/POSMAP frame feeds both the node's
 RX filter (which motion fields this board owns) and the show engine's

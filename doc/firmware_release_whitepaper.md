@@ -377,22 +377,24 @@ image.
 
 ### 3.1 Retire the bench software first
 
-The panel is currently allowed to contain one of two bench images:
+The panel can contain one of two bench images:
 
 | Bench image | Why it exists | Field status |
 |-------------|---------------|--------------|
 | `esp32cantx` | TX-only 1 Mbit/s transmitter for an RX-only RP2040 capture | Never released |
-| `esp32gui` with `SS_CAN_MOCK=1` | UI and CAN task exercised without the TJA1051 | Never released |
+| `esp32can_bench` | Serial console and an embedded Fly image for bring-up | Never released |
 
-The field image is `esp32gui` built with the real TWAI transport, no
-`SS_CAN_MOCK`, `SS_RELEASE=1` and a release build id. The `esp32can`
-environment is the release environment; `esp32usb` and any `SS_CAN_MOCK`
-combination are bench builds. The release build fails at compile time if the
-mock is present:
+The field image is `esp32can` built with `SS_RELEASE=1`, no
+`SS_BENCH_CONSOLE` and a release build id. `esp32usb` and `esp32can_bench`
+are bench builds. The release build fails at compile time if the bench
+console or the mock transport is present:
 
 ```c
 #if defined(SS_CAN_MOCK) && defined(SS_RELEASE)
 #error "release image must not contain the mock CAN transport"
+#endif
+#if defined(SS_BENCH_CONSOLE) && defined(SS_RELEASE)
+#error "release image must not contain the bench console or its embedded image"
 #endif
 ```
 

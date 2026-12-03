@@ -23,8 +23,9 @@ Tests do not sleep, do not read the wall clock and do not open a socket. A
 queue test advances time by passing `now_ms`. A GitHub response test reads a
 fixture string.
 
-`SS_RELEASE` combined with `SS_CAN_MOCK` is a compile failure. The release
-workflow passes `SS_RELEASE` and does not pass `SS_CAN_MOCK`.
+`SS_RELEASE` combined with `SS_CAN_MOCK` or `SS_BENCH_CONSOLE` is a compile
+failure. The release workflow passes `SS_RELEASE` and does not pass either
+bench flag; `esp32can_bench` must not inherit `SS_RELEASE`.
 
 ---
 

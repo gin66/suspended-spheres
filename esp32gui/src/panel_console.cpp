@@ -3,9 +3,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <string.h>
-#include <esp_crt_bundle.h>
-#include <esp_heap_caps.h>
-#include <esp_http_client.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -29,24 +26,6 @@ namespace {
 
 char s_line[1400];
 unsigned s_len = 0;
-
-int hex_nibble(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-bool parse_uuid(const char *s, uint8_t uuid[6]) {
-  if (s == nullptr || strlen(s) != 12) return false;
-  for (int i = 0; i < 6; ++i) {
-    int hi = hex_nibble(s[i * 2]);
-    int lo = hex_nibble(s[i * 2 + 1]);
-    if (hi < 0 || lo < 0) return false;
-    uuid[i] = (uint8_t)((hi << 4) | lo);
-  }
-  return true;
-}
 
 int node_index_for_board(int board_id) {
   ss_node_t n;
@@ -91,68 +70,12 @@ void wait_github(unsigned ms) {
   }
 }
 
-/* Bench: stream any HTTPS URL and report where it stops.  Used to separate a
- * mbedTLS/esp-tls limit from a GitHub CDN behaviour. */
-void https_get(const char *url) {
-  esp_http_client_config_t cfg = {};
-  cfg.url = url;
-  cfg.crt_bundle_attach = esp_crt_bundle_attach;
-  cfg.timeout_ms = 20000;
-  cfg.buffer_size = 4096;
-  cfg.buffer_size_tx = 2048;
-  cfg.disable_auto_redirect = true;
-  cfg.addr_type = HTTP_ADDR_TYPE_INET;
-  esp_http_client_handle_t c = esp_http_client_init(&cfg);
-  if (c == nullptr) {
-    Serial.println("httpsget: init failed");
-    return;
-  }
-  esp_err_t err = esp_http_client_open(c, 0);
-  if (err != ESP_OK) {
-    Serial.printf("httpsget: open %s\n", esp_err_to_name(err));
-    esp_http_client_cleanup(c);
-    return;
-  }
-  int64_t len = esp_http_client_fetch_headers(c);
-  Serial.printf("httpsget: status %d len %lld free %u largest %u\n",
-                esp_http_client_get_status_code(c), (long long)len,
-                (unsigned)ESP.getFreeHeap(),
-                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-  if (len <= 0 || len > 2 * 1024 * 1024) {
-    Serial.println("httpsget: bad length");
-    esp_http_client_close(c);
-    esp_http_client_cleanup(c);
-    return;
-  }
-  uint8_t *buf = (uint8_t *)heap_caps_malloc((size_t)len, MALLOC_CAP_SPIRAM);
-  int64_t off = 0;
-  const uint32_t t0 = millis();
-  while (off < len && (uint32_t)(millis() - t0) < 120000u) {
-    /* Deliberately the whole remainder, like fetch() did. */
-    int r = esp_http_client_read(c, (char *)buf + off, (int)(len - off));
-    if (r <= 0) {
-      Serial.printf("httpsget: read %d at %lld free %u largest %u\n", r,
-                    (long long)off, (unsigned)ESP.getFreeHeap(),
-                    (unsigned)heap_caps_get_largest_free_block(
-                        MALLOC_CAP_INTERNAL));
-      break;
-    }
-    off += r;
-    Serial.printf("httpsget: +%d total %lld\n", r, (long long)off);
-  }
-  Serial.printf("httpsget: done %lld/%lld in %lu ms\n", (long long)off,
-                (long long)len, (unsigned long)(millis() - t0));
-  heap_caps_free(buf);
-  esp_http_client_close(c);
-  esp_http_client_cleanup(c);
-}
-
 void print_help(void) {
   Serial.println("panel commands:");
   Serial.println("  status                      nodes, build and image size");
   Serial.println("  query                       VERSION_REQ to every board");
-  Serial.println("  jump <board>                COMMAND action 4 only");
-  Serial.println("  flash <board> <uuidhex>     Katapult the embedded Fly image");
+  Serial.println("  jump <board>                ENTER_BOOTLOADER through the shared encoder");
+  Serial.println("  flash <board>               Katapult the selected image through the upgrade queue");
   Serial.println("  upgrade all|sel             Run the fleet queue from the embedded image");
   Serial.println("  upstatus                    Queue state and last result");
   Serial.println("  panelota                    Write the SD panel image and reboot");
@@ -160,12 +83,10 @@ void print_help(void) {
   Serial.println("  wifi key                    setup AP key (bench only)");
   Serial.println("  wifi list                   last scan results");
   Serial.println("  webget <path>               loopback HTTP GET for the bench");
-  Serial.println("  github check|install|status GitHub release client (pinned repo)");
-  Serial.println("  github netcheck|netinstall same, queued on the net task");
+  Serial.println("  github check|install|status GitHub release client, queued on the net task");
   Serial.println("  service on|off              HTTP service for this power cycle");
   Serial.println("  image                       embedded Fly image size");
   Serial.println("  can                         USB_SEL/CAN state and counters");
-  Serial.println("  canon                       force USB_SEL to CAN and print state");
   Serial.println("  canstop                     stop TWAI and route USB_SEL to USB");
   Serial.println("  press <name>                simulate a UI press and time it");
 }
@@ -203,66 +124,31 @@ void print_status(void) {
   }
 }
 
-bool send_enter(int board) {
-  if (board < 0 || board >= MC_BOARD_COUNT) return false;
-  mc_command_t enter;
-  memset(&enter, 0, sizeof(enter));
-  enter.action = MC_CMD_ENTER_BOOTLOADER;
-  uint8_t payload[8];
-  if (mc_pack_command(&enter, payload) != 0) return false;
-  ss_can_frame_t f;
-  memset(&f, 0, sizeof(f));
-  f.id = (uint32_t)mc_id_make(board, 4);
-  f.len = 8;
-  memcpy(f.data, payload, 8);
-  return can_transport_send(&f);
-}
-
 void command_flash(char *args) {
   if (upgrade_manager_active()) {
     Serial.println("upgrade queue is running; wait or stop it");
     return;
   }
   char *board_s = strtok(args, " ");
-  char *uuid_s = strtok(nullptr, " ");
   if (board_s == nullptr) {
-    Serial.println("usage: flash <board> <uuidhex>");
+    Serial.println("usage: flash <board>");
     return;
   }
   const int board = atoi(board_s);
-  uint8_t uuid[6];
-  if (uuid_s != nullptr) {
-    if (!parse_uuid(uuid_s, uuid)) {
-      Serial.println("bad uuid; expected 12 hex characters");
-      return;
-    }
-  } else {
-    int idx = node_index_for_board(board);
-    ss_node_t n;
-    const ss_board_map_t *b = nullptr;
-    const ss_config_t *cfg = config_store_get();
-    for (int i = 0; i < SS_MAX_BOARDS; ++i)
-      if (cfg->boards[i].board_id == board) b = &cfg->boards[i];
-    if (idx >= 0 && commission_get_node(idx, &n)) {
-      memcpy(uuid, n.uuid, 6);
-    } else if (b != nullptr) {
-      memcpy(uuid, b->uuid, 6);
-    } else {
-      Serial.println("unknown UUID; pass it explicitly");
-      return;
-    }
-  }
-  const ss_fw_image_t *img = firmware_image_fly();
-  if (img == nullptr || img->data == nullptr || img->size == 0) {
-    Serial.println("no Fly image; insert SD or rebuild with SS_FLY_IMAGE=...");
+  const int idx = node_index_for_board(board);
+  if (idx < 0) {
+    Serial.println("board not discovered; use `status` first");
     return;
   }
-  char status[80] = "idle";
-  Serial.printf("flashing board %d, %u bytes from %s...\n", board,
-                (unsigned)img->size, img->path);
-  const bool ok = katapult_flash(board, uuid, img->data, img->size,
-                                 status, sizeof(status));
-  Serial.printf("flash %s: %s\n", ok ? "OK" : "FAILED", status);
+  /* Same selection and queue the UI uses: stop test run, flash, wait for
+   * ASSIGN, query the version, persist the result. */
+  commission_select(idx);
+  Serial.printf("flashing board %d through the upgrade queue...\n", board);
+  if (!upgrade_manager_start_selected()) {
+    char text[96];
+    upgrade_manager_status(text, sizeof(text));
+    Serial.printf("flash refused: %s\n", text);
+  }
 }
 
 void execute(char *line) {
@@ -286,14 +172,6 @@ void execute(char *line) {
                   st.state, (unsigned long)st.tec, (unsigned long)st.rec,
                   (unsigned long)st.rx_frames, (unsigned long)st.tx_frames,
                   (unsigned long)st.bus_errors);
-  } else if (strcmp(cmd, "canon") == 0) {
-    const esp_err_t e = board_ws7_set_usb_mode(false);
-    vTaskDelay(pdMS_TO_TICKS(5));
-    bool can = false;
-    board_ws7_read_can_available(&can);
-    Serial.printf("USB_SEL->CAN: write %s, read can_mux=%d shadow=%d\n",
-                  esp_err_to_name(e), can ? 1 : 0,
-                  board_ws7_can_available() ? 1 : 0);
   } else if (strcmp(cmd, "press") == 0) {
     /* Pass the whole remainder so `press play sine_30s.hbp` works. */
     char *name = strtok(nullptr, "");
@@ -355,13 +233,9 @@ void execute(char *line) {
   } else if (strcmp(cmd, "github") == 0) {
     char *arg = strtok(nullptr, " ");
     if (arg != nullptr && strcmp(arg, "check") == 0) {
-      github_client_check();
-    } else if (arg != nullptr && strcmp(arg, "install") == 0) {
-      github_client_install();
-    } else if (arg != nullptr && strcmp(arg, "netcheck") == 0) {
       net_manager_github_check();
       wait_github(30000u);
-    } else if (arg != nullptr && strcmp(arg, "netinstall") == 0) {
+    } else if (arg != nullptr && strcmp(arg, "install") == 0) {
       net_manager_github_install();
       wait_github(60000u);
     }
@@ -371,10 +245,6 @@ void execute(char *line) {
   } else if (strcmp(cmd, "webget") == 0) {
     char *arg = strtok(nullptr, " ");
     web_get(arg != nullptr ? arg : "/api/status");
-  } else if (strcmp(cmd, "httpsget") == 0) {
-    char *arg = strtok(nullptr, " ");
-    if (arg != nullptr) https_get(arg);
-    else Serial.println("usage: httpsget <url>");
   } else if (strcmp(cmd, "service") == 0) {
     char *arg = strtok(nullptr, " ");
     if (arg != nullptr) {
@@ -419,8 +289,8 @@ void execute(char *line) {
       Serial.println("usage: jump <board>");
       return;
     }
-    Serial.println(send_enter(atoi(board_s)) ? "enter sent"
-                                              : "enter failed");
+    Serial.println(katapult_enter_bootloader(atoi(board_s)) ? "enter sent"
+                                                           : "enter failed");
   } else {
     Serial.println("unknown command; try help");
   }

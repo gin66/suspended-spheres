@@ -27,6 +27,7 @@
 #include "net_core.h"
 #include "panel_core.h"
 #include "panel_ota.h"
+#include "panel_update.h"
 #include "release_core.h"
 #include "upgrade_manager.h"
 
@@ -1127,7 +1128,13 @@ void handle_upload_final(void) {
     ok = firmware_image_store_fly(&m, s_up_bin, s_up_bin_len, status,
                                   sizeof(status));
   } else {
+    panel_update_begin("panel image");
+    panel_update_begin_write();
+    for (int i = 0; i < 40 && !panel_update_blanked(); ++i)
+      vTaskDelay(pdMS_TO_TICKS(100));
     ok = panel_ota_apply(&m, s_up_bin, s_up_bin_len, status, sizeof(status));
+    if (ok) panel_update_done("rebooting");
+    else panel_update_error(status);
   }
   reset_upload();
   if (!ok) {

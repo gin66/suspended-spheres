@@ -135,8 +135,8 @@ static int test_s4_self_test(void) {
     return 0;
 }
 
-/* S5 — the release environment defines SS_RELEASE without SS_CAN_MOCK, and
- * the common screen/source gate exists. */
+/* S5 — the release environment defines SS_RELEASE without SS_CAN_MOCK or the
+ * bench console, and the common screen/source gate exists. */
 static int test_s5_release_gate(void) {
     std::string ini = read_all(ESP32GUI_PLATFORMIO_INI);
     ASSERT(!ini.empty());
@@ -145,8 +145,14 @@ static int test_s5_release_gate(void) {
     std::string can = ini.substr(env);
     ASSERT(can.find("SS_RELEASE") != std::string::npos);
     ASSERT(can.find("SS_CAN_MOCK") == std::string::npos);
+    size_t bench = ini.find("[env:esp32can_bench]");
+    ASSERT(bench != std::string::npos);
+    std::string bench_env = ini.substr(bench, env - bench);
+    ASSERT(bench_env.find("SS_BENCH_CONSOLE") != std::string::npos);
+    ASSERT(bench_env.find("SS_RELEASE") == std::string::npos);
     std::string gate = read_all(ESP32GUI_RELEASE_GATE_H);
     ASSERT(gate.find("SS_CAN_MOCK") != std::string::npos);
+    ASSERT(gate.find("SS_BENCH_CONSOLE") != std::string::npos);
     ASSERT(gate.find("SS_RELEASE") != std::string::npos);
     ASSERT(gate.find("#error") != std::string::npos);
     return 0;

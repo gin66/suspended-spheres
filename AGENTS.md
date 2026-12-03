@@ -83,7 +83,7 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   ```sh
   cd rp2040 && pio run
   ```
-  PlatformIO finds the shared core through `lib_extra_dirs = ../lib`; do not copy `motion_core` into `rp2040/`.
+  PlatformIO finds the shared core through `lib_extra_dirs = ../lib`; do not copy `motion_core` into `rp2040/`. A build with `SS_RELEASE=1` (the tagged release workflow) compiles out the bench console and the sine stimulus; a plain local build keeps both. The bench console drives the same CAN HOME/homing/span implementation, not a second one.
 - **TMC2209 bring-up console.** USB serial on the Fly-Micro4 accepts `help`.
   Current and StallGuard commands are in `doc/motion_streaming_whitepaper.md`
   §5.6.1. It can command motion and is a bench tool, not a production interface.
@@ -106,6 +106,7 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   ```sh
   pio run -d esp32gui -e esp32usb
   SS_FW_VERSION=1.4.2 SS_BUILD_ID=1794848904 SS_BENCH_CONSOLE=1 \
+    SS_FLY_VERSION=1.4.2 SS_FLY_BUILD=1794848904 \
     SS_FLY_IMAGE="$PWD/rp2040/.pio/build/fly_micro4_katapult/firmware.bin" \
     pio run -d esp32gui -e esp32can_bench -t upload \
     --upload-port /dev/cu.usbmodem5C930885641
@@ -133,7 +134,7 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   the repository that ran the tag, so no extra variables need to be
   configured.  An empty value disables the pull. LVGL objects, the UI snapshot and the CAN scratch copy are in
   PSRAM so internal DRAM remains for lwIP and the WiFi driver. `release_gate.h` rejects a
-  build that sets both `SS_RELEASE` and `SS_CAN_MOCK`. Never upload or flash
+  build that sets both `SS_RELEASE` and `SS_CAN_MOCK` or `SS_BENCH_CONSOLE`. Never upload or flash
   without an explicit request.
 - **Panel UI performance.** Before changing a screen layout or a periodic
   update, read `doc/UI-performance.md`.  The bench build has a serial

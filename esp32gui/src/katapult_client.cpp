@@ -221,6 +221,26 @@ void report(char *status, unsigned len, const char *text, uint8_t progress) {
 
 }  // namespace
 
+/* The single ENTER_BOOTLOADER encoder. The flashing path and the bench `jump`
+ * command both use it, so the frame layout lives in one place. */
+bool katapult_enter_bootloader(int board_id) {
+  if (board_id < 0 || board_id >= MC_BOARD_COUNT) return false;
+  /* The Katapult session is CAN only. Make sure the CH422G mux is on the
+   * CAN side even if a previous action left it on USB. */
+  board_ws7_set_usb_mode(false);
+  vTaskDelay(pdMS_TO_TICKS(5));
+  mc_command_t enter = {};
+  enter.action = MC_CMD_ENTER_BOOTLOADER;
+  uint8_t payload[8];
+  if (mc_pack_command(&enter, payload) != 0) return false;
+  ss_can_frame_t f;
+  memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)mc_id_make(board_id, 4);   /* type 4 is COMMAND */
+  f.len = 8;
+  memcpy(f.data, payload, 8);
+  return send_frame_retry(f, 50);
+}
+
 void katapult_on_frame(const ss_can_frame_t *frame) {
   if (frame == nullptr || frame->id != s_data_rx) return;
   portENTER_CRITICAL(&s_lock);
@@ -249,20 +269,11 @@ static bool katapult_flash_impl(int board_id, const uint8_t uuid[6],
 
   /* The Katapult session is CAN only. Make sure the CH422G mux is on the
    * CAN side even if a previous action left it on USB. */
-  board_ws7_set_usb_mode(false);
-  vTaskDelay(pdMS_TO_TICKS(5));
-
   report(status, status_len, "enter bootloader", 0);
-  mc_command_t enter = {};
-  enter.action = MC_CMD_ENTER_BOOTLOADER;
-  uint8_t payload[8];
-  mc_pack_command(&enter, payload);
-  ss_can_frame_t f;
-  memset(&f, 0, sizeof(f));
-  f.id = (uint32_t)mc_id_make(board_id, 4);   /* type 4 is COMMAND */
-  f.len = 8;
-  memcpy(f.data, payload, 8);
-  send_frame_retry(f, 50);
+  if (!katapult_enter_bootloader(board_id)) {
+    set_status(status, status_len, "enter bootloader failed");
+    return false;
+  }
   vTaskDelay(pdMS_TO_TICKS(1000));
 
   report(status, status_len, "SET_NODEID", 0);

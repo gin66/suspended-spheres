@@ -20,9 +20,9 @@
 // pulses DIAG every ~8 ms at 2000 µstep/s, so a sustained-low test can never
 // be met.
 //
-// With the band-calibrated Measure (cfg.measure_steps > 0) the axis measures a
-// bounded, known-free up-run, retracts to its start and only then runs the
-// Search from there. Both the band and the confirming window use only the
+// With a pre-down (cfg.pre_down_steps > 0, the normal configuration) the axis
+// measures a bounded, known-free up-run, retracts to its start and only then
+// runs the Search from there. Both the band and the confirming window use only the
 // armed constant-speed part: the acceleration ramp and the deceleration/
 // slow-speed tail pulse DIAG and collapse SG on their own (measured 0..8 in
 // the Measure's decel tail), so they are blanked for the trip and kept out of
@@ -240,10 +240,6 @@ struct Config {
     uint32_t settle_ms = 10000;   // hold at the stop before retract
     uint32_t timeout_ms = 90000;  // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
-    // Band-calibrated homing: >0 enables the Measure/Retract/confirming-Search
-    // path (the hw sizes the Measure from the pre-down); 0 keeps the
-    // search-only path.
-    uint32_t measure_ms = 0;
 };
 
 // ---------------------------------------------------------------------------
@@ -423,8 +419,10 @@ PhaseResult startSearch(PhaseState* state, uint32_t now_ms,
                         const fly_bsp::Ops* ops = nullptr, uint8_t axis = 0);
 
 // One poll. `stepper_stopped` is read for the current phase; `diag` is the
-// latched rising edge this poll (or a DIAG abort); `stepper_position` is read
-// before any effect is applied; `driver_fault` is the driver-fault check;
+// latched rising edge this poll (or a DIAG abort); `stepper_position` is the
+// commanded travel at this poll, signed toward the stop, and becomes the
+// accept position before any effect is applied; `driver_fault` is the
+// driver-fault check;
 // `restored` is unused here (see restoreApplied).
 struct PhaseInput {
     uint32_t now_ms = 0;

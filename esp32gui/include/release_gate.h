@@ -5,3 +5,6 @@
 #if defined(SS_CAN_MOCK) && defined(SS_RELEASE)
 #error "release image must not contain the mock CAN transport"
 #endif
+#if defined(SS_BENCH_CONSOLE) && defined(SS_RELEASE)
+#error "release image must not contain the bench console or its embedded image"
+#endif

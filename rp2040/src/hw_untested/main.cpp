@@ -38,6 +38,18 @@ namespace {
 
 void tmc_log_line(const char* text) { Serial.print(text); }
 
+#if defined(SS_RELEASE)
+/* The bench sine stimulus is not part of the field image; keep the call sites
+ * so the CAN/stop paths stay identical. */
+inline void stop_sine() {}
+inline bool sine_active() { return false; }
+inline void poll_sine() {}
+#else
+inline void stop_sine() { stop_sine(); }
+inline bool sine_active() { return sine_active(); }
+inline void poll_sine() { poll_sine(); }
+#endif
+
 uint8_t s_node_state = MC_STATUS_IDLE;
 uint8_t s_tmc_ready = 0;
 constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
@@ -155,7 +167,7 @@ void apply_stop(const fly_node::StopPlan& plan) {
                 playback::stop();
                 break;
             case fly_node::StopAction::StopSine:
-                sine::stop();
+                stop_sine();
                 break;
             case fly_node::StopAction::StopAxes:
                 for (uint8_t i = 0; i < board::kDriveCount; ++i) {
@@ -210,7 +222,7 @@ void guard_endstop(uint8_t latch_mask) {
     }
     if (action.stop_generators) {
         playback::stop();
-        sine::stop();
+        stop_sine();
         span_measure::cancel();
     }
     homing::invalidate(action.invalidate_mask);
@@ -229,10 +241,14 @@ void guard_endstop(uint8_t latch_mask) {
 void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
          uint8_t seq) {
     playback::stop();
+    stop_sine();
 
     fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         facts[i].driver_ready = tmc2209::ready(i);
+        facts[i].steps_per_mm_q16 = mc_axis_steps_per_mm_q16(i);
+        facts[i].current_steps = stepper_axes::currentPosition(i);
+        facts[i].up_sign = homing::upSign(i);
     }
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
     const uint8_t n = fly_node::plan_jog(up, mask, distance_mm, speed_mm_s,
@@ -261,7 +277,7 @@ void jog(bool up, uint8_t mask, uint16_t distance_mm, uint16_t speed_mm_s,
 void move_to(uint8_t mask, uint16_t target_mm, uint8_t seq) {
     (void)seq;
     playback::stop();
-    sine::stop();
+    stop_sine();
 
     const uint8_t homed = homing::homedMask();
     fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
@@ -331,7 +347,9 @@ void handle_frame(const can_node::Frame& frame) {
             if (mc_unpack_command(frame.data, frame.dlc, &cmd) != 0) {
                 return;
             }
-            if (!fly_node::accept_command_action(cmd.action, field, board)) {
+            if (!fly_node::accept_command_action(cmd.action, field, board,
+                                                 in.homing_busy,
+                                                 in.node_state)) {
                 return;
             }
             if (cmd.action == MC_CMD_STOP) {
@@ -350,7 +368,7 @@ void handle_frame(const can_node::Frame& frame) {
             } else if (cmd.action == MC_CMD_ENTER_BOOTLOADER) {
                 homing::cancel();
                 playback::stop();
-                sine::stop();
+                stop_sine();
                 /* The loop drives the stop/wait/disable/reset order through
                  * fly_safety::bootloader_step. */
                 s_bootloader_pending = true;
@@ -364,7 +382,7 @@ void handle_frame(const can_node::Frame& frame) {
                 return;
             }
             playback::stop();
-            sine::stop();
+            stop_sine();
 
             uint16_t microsteps[MC_AXIS_COUNT] = {};
             int32_t q16[MC_AXIS_COUNT] = {};
@@ -509,7 +527,7 @@ void loop() {
     }
 
     playback::poll();
-    sine::poll();
+    poll_sine();
 
     uint32_t now = millis();
     // Keep tmc2209::poll() out of the homing search: it only drives the
@@ -527,7 +545,7 @@ void loop() {
     // idempotent bring-up while nothing is moving. The panel sees
     // MC_STATUS_WAIT_DRIVER until every driver answers.
     const bool tmc_idle = !homing::busy() && !span_measure::busy() &&
-                          !playback::active() && !sine::active() &&
+                          !playback::active() && !sine_active() &&
                           !any_axis_running();
     if (s_tmc_ready != kTmcAll &&
         fly_node::tmc_idle_retry_due(&s_tmc_retry, now, tmc_idle)) {
@@ -613,7 +631,7 @@ void loop() {
         Serial.println(s.dropped);
     }
 
-    if (playback::active() || sine::active()) {
+    if (playback::active() || sine_active()) {
         delayMicroseconds(250);
     } else {
         delay(1);

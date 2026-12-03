@@ -18,13 +18,6 @@
 #include "fly_image.h"
 #include "panel_core.h"
 
-#ifndef SS_FW_VERSION
-#define SS_FW_VERSION "dev"
-#endif
-#ifndef SS_BUILD_ID
-#define SS_BUILD_ID 0
-#endif
-
 namespace {
 
 constexpr const char *kMount = "/sdcard";
@@ -397,13 +390,22 @@ void load_sd(void) {
 void load_embedded(void) {
   const uint8_t *data = ss_fly_image_data();
   const unsigned size = ss_fly_image_size();
-  if (data == nullptr || size == 0 || SS_BUILD_ID == 0) return;
+  const char *version = ss_fly_image_version();
+  const unsigned build = ss_fly_image_build();
+  if (data == nullptr || size == 0) return;
+  /* The manifest values come from the Fly payload's own build, passed as
+   * SS_FLY_VERSION/SS_FLY_BUILD to embed_image.py. Do not fabricate them from
+   * the panel build: a stale image would make the outdated decision wrong. */
+  if (build == 0 || version == nullptr || version[0] == '\0') {
+    SS_LOGW("image", "embedded Fly has no version/build; skipped");
+    return;
+  }
   s_fly.present = true;
   s_fly_psram = false;
   s_fly.data = data;
   s_fly.size = size;
-  s_fly.build = (uint32_t)SS_BUILD_ID;
-  std::snprintf(s_fly.version, sizeof(s_fly.version), "%s", SS_FW_VERSION);
+  s_fly.build = (uint32_t)build;
+  std::snprintf(s_fly.version, sizeof(s_fly.version), "%s", version);
   rc_sha256_hex(data, size, s_fly.sha256);
   std::snprintf(s_fly.source, sizeof(s_fly.source), "UART");
   std::snprintf(s_fly.path, sizeof(s_fly.path), "embedded");

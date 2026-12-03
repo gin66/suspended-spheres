@@ -97,6 +97,22 @@ static int test_accept_command_action(void) {
     ASSERT(fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 0, 0));
     ASSERT(!fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 0, 1));
     ASSERT(!fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 30, 30));
+    // Homing/span owns the axis: only STOP may interrupt it.
+    ASSERT(fly_node::accept_command_action(MC_CMD_STOP, 0, 0, true,
+                                           MC_STATUS_HOMING));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_UP, 0, 0, true,
+                                            MC_STATUS_HOMING));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_DOWN, 0, 0, true,
+                                            MC_STATUS_HOMING));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_MOVE_TO, 0, 0, true,
+                                            MC_STATUS_HOMING));
+    // A faulted or unconfigured node accepts only STOP/recovery.
+    ASSERT(!fly_node::accept_command_action(MC_CMD_UP, 0, 0, false,
+                                            MC_STATUS_FAULT));
+    ASSERT(fly_node::accept_command_action(MC_CMD_ENTER_BOOTLOADER, 0, 0,
+                                           false, MC_STATUS_FAULT));
+    ASSERT(!fly_node::accept_command_action(MC_CMD_MOVE_TO, 0, 0, false,
+                                            MC_STATUS_WAIT_DRIVER));
     return 0;
 }
 
@@ -156,6 +172,16 @@ static int test_plan_jog_default_q_and_clamps(void) {
     ASSERT(n == 1);
     ASSERT(plans[0].steps == 1);
     ASSERT(plans[0].speed_hz == 32);
+
+    // up_sign = -1 mirrors UP/DOWN (AX0/AX3 wiring).
+    facts[0].steps_per_mm_q16 = 65536;
+    facts[0].up_sign = -1;
+    n = fly_node::plan_jog(true, 0x01, 5, 10, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].steps == -5000);
+    n = fly_node::plan_jog(false, 0x01, 5, 10, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].steps == 5000);
     return 0;
 }
 

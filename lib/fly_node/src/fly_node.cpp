@@ -58,12 +58,28 @@ Incoming classify(const FrameInput& in) {
     return Incoming::Ignore;
 }
 
-bool accept_command_action(uint8_t action, int field, int board) {
+bool accept_command_action(uint8_t action, int field, int board,
+                           bool homing_busy, uint8_t node_state) {
     if (action == MC_CMD_MOVE_TO) {
-        return field == board;
+        if (field != board) {
+            return false;
+        }
+    } else if (action == MC_CMD_ENTER_BOOTLOADER) {
+        if (mc_command_field_ok(action, field) == 0 || field != board) {
+            return false;
+        }
     }
-    if (action == MC_CMD_ENTER_BOOTLOADER) {
-        return mc_command_field_ok(action, field) != 0 && field == board;
+    if (action == MC_CMD_STOP) {
+        return true;
+    }
+    if (homing_busy || node_state == MC_STATUS_HOMING) {
+        return false;
+    }
+    if (node_state == MC_STATUS_FAULT ||
+        node_state == MC_STATUS_WAIT_DRIVER) {
+        /* Recovery paths only: a motion command must not run from a fault or
+         * an unconfigured driver. Bootloader entry stays available. */
+        return action == MC_CMD_ENTER_BOOTLOADER;
     }
     return true;
 }
@@ -101,7 +117,8 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
             hz = 32u;
         }
         out[n].axis = i;
-        out[n].steps = up ? steps : -steps;
+        const int8_t sign = facts[i].up_sign == 0 ? 1 : facts[i].up_sign;
+        out[n].steps = (int32_t)((up ? steps : -steps) * sign);
         out[n].speed_hz = hz;
         out[n].accel_hz2 = kJogAccelStepsS2;
         ++n;

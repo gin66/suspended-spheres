@@ -55,7 +55,6 @@ bool s_detected = false;
 homing_core::SgRing s_ring;
 homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
-bool s_sg_hold = false;  // bench: do not adapt SGTHRS during the search
 // Detection-window gate for the DIAG latch: the latch is cleared once when the
 // valid window opens (accel blank + settle distance passed), so a ramp spike or
 // an early sg=0 glitch cannot latch and then accept at the settle gate.
@@ -172,11 +171,6 @@ void raiseFault(homing_core::FaultReason reason, uint32_t now_ms) {
 // Apply one pure result's ordered effects through the BSP. Register-side
 // effects (raise current) and the restore handshake are applied here; a
 // failed BSP call raises a fault, as before.
-// DIAGNOSTIC: set true to skip every stepper stop/reposition/config call on
-// the homing effects path, to isolate the home-only loop freeze. The finite
-// search move then runs to its own cap instead of being stopped.
-constexpr bool kDiagSkipStop = false;
-
 void applyResult(const homing_core::PhaseResult& r) {
     const fly_bsp::Ops& bsp = fly_hw_bsp();
     const uint8_t axis = s_axis;
@@ -185,23 +179,23 @@ void applyResult(const homing_core::PhaseResult& r) {
     // An accept ends the search with a hard force-stop (the abort below), not
     // a decelerating stopMove: decelerating would carry the axis on into the
     // stop.
-    if (!kDiagSkipStop && r.fx.stepper_stop && !r.accepted && validAxis(axis)) {
+    if (r.fx.stepper_stop && !r.accepted && validAxis(axis)) {
         bsp.stepper_stop(bsp.ctx, axis);
     }
     // Accept consumes the accepted edge so the runtime guard does not see it.
     if (r.accepted) {
         bsp.diag_take(bsp.ctx, axis);
     }
-    if (!kDiagSkipStop && r.fx.stepper_abort) {
+    if (r.fx.stepper_abort) {
         bsp.stepper_abort(bsp.ctx, axis);
     }
-    if (!kDiagSkipStop && r.fx.set_position) {
+    if (r.fx.set_position) {
         bsp.stepper_set_position(bsp.ctx, axis, r.fx.position);
     }
     if (r.fx.stepper_enable) {
         bsp.stepper_enable(bsp.ctx, axis, r.fx.enable);
     }
-    if (!kDiagSkipStop && r.reconfigure) {
+    if (r.reconfigure) {
         bsp.stepper_configure(bsp.ctx, axis, s_config.speed_hz,
                               s_config.accel_hz2);
     }
@@ -326,17 +320,14 @@ void beginAxis(uint8_t axis) {
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
     pc.sgthrs = s_config.sgthrs;
-    // Band-calibrated homing: size the bounded Measure from measure_ms. It
-    // must stay below the pre-down end: with the ball on the endstop, a
-    // full-length Measure climbs back to the stop, puts the stop inside the
-    // confirming Search prefix and trips until AdjustLimit. Keep 5 mm of
-    // mechanical clearance, converted with this axis' steps/mm (5333 -> 4800
-    // on the 30 mm spool).
-    pc.measure_steps = 0;
-    if (s_config.measure_ms > 0) {
-        pc.measure_steps = homing_core::derive_measure_steps(
-            pc.pre_down_steps, stepsPerMmQ16(axis));
-    }
+    // Band-calibrated homing is the only homing path: size the bounded Measure
+    // from the pre-down. It must stay below the pre-down end: with the ball on
+    // the endstop, a full-length Measure climbs back to the stop, puts the stop
+    // inside the confirming Search prefix and trips until AdjustLimit. Keep
+    // 5 mm of mechanical clearance, converted with this axis' steps/mm (5333 ->
+    // 4800 on the 30 mm spool).
+    pc.measure_steps = homing_core::derive_measure_steps(
+        pc.pre_down_steps, stepsPerMmQ16(axis));
     // The band-calibrated path arms the confirming Search right after the
     // acceleration blank: the Measure already set SGTHRS and its prefix is
     // known free, so the legacy settle distance would hide the false trips the
@@ -402,7 +393,6 @@ void startNext() {
 
 // Search-phase SG ring + one SGTHRS write decision, applied over the BSP.
 void serviceSearchSg(uint32_t now_ms) {
-    if (s_sg_hold) return;
     const fly_bsp::Ops& bsp = fly_hw_bsp();
 
     // Roll first, decide once per roll, then take this poll's sample. A sample
@@ -434,15 +424,8 @@ void serviceSearchSg(uint32_t now_ms) {
 
 }  // namespace
 
-void setSGHold(bool on) { s_sg_hold = on; }
-bool sgHold() { return s_sg_hold; }
-
 const Config& defaults() {
     return s_defaults;
-}
-
-void setDefaults(const Config& config) {
-    s_defaults = config;
 }
 
 int32_t defaultPreDownSteps(uint8_t axis) {
@@ -672,7 +655,12 @@ void poll(uint32_t now_ms) {
     // getCurrentPosition() no longer blocks for the move (it drops at most four
     // stale FIFO words and samples the current count), but the accept still
     // uses the commanded travel, which is also how N is defined.
-    in.stepper_position = 0;
+    const uint32_t elapsed_ms =
+        (now_ms >= s_phase.start_ms) ? (uint32_t)(now_ms - s_phase.start_ms) : 0;
+    in.stepper_position =
+        (int32_t)s_config.up_sign *
+        homing_core::travelAt(elapsed_ms, s_config.speed_hz,
+                              s_config.accel_hz2, s_phase.search_cap);
     in.ops = &bsp;
     in.axis = s_axis;
     in.sg = sg_for_step;
@@ -680,19 +668,11 @@ void poll(uint32_t now_ms) {
 
     homing_core::PhaseResult r = homing_core::stepPhase(&s_phase, in);
 
-    // Accept bookkeeping: the commanded position before the abort/zero effect.
+    // Accept bookkeeping: the core already stored the commanded position.
     if (r.accepted) {
-        // N is the commanded travel.  The executed position leads the step
-        // pin by the driver pipeline (FastAccelStepper.h) and would add that
-        // lead to N; the stepper is zeroed at the stop anyway.
-        r.accept_position = (int32_t)s_config.up_sign * s_detect_travel;
-        s_phase.accept_position = r.accept_position;
+        s_detect_travel = (int32_t)s_config.up_sign * in.stepper_position;
         s_detected = true;
         s_detect_ms = now_ms;
-        s_detect_travel = homing_core::travelAt(
-            (now_ms >= s_phase.start_ms) ? (uint32_t)(now_ms - s_phase.start_ms)
-                                         : 0,
-            s_config.speed_hz, s_config.accel_hz2, s_phase.search_cap);
     }
 
     // Apply the stop/abort before any debug output: a blocking Serial line here
