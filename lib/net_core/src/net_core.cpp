@@ -238,7 +238,14 @@ bool net_github_url_ok(const char *url, const char *owner,
              owner, repository);
     if (strncmp(url, prefix, strlen(prefix)) == 0)
         return true;
-    return strncmp(url, "https://objects.githubusercontent.com/", 38) == 0;
+    /* GitHub redirects the asset to its CDN.  Both hosts are pinned here;
+     * an arbitrary Location is not followed. */
+    if (strncmp(url, "https://objects.githubusercontent.com/",
+                sizeof("https://objects.githubusercontent.com/") - 1) == 0)
+        return true;
+    return strncmp(url, "https://release-assets.githubusercontent.com/",
+                   sizeof("https://release-assets.githubusercontent.com/") - 1) ==
+           0;
 }
 
 net_upload_result_t net_github_install(bool confirmed,

@@ -45,86 +45,114 @@ rc_release_t s_release_meta;
 bool sntp_valid(void) { return time(nullptr) > 1700000000; }
 
 bool fetch(const char *url, size_t max, uint8_t **out, size_t *out_len) {
-  WiFiClientSecure client;
-  client.useBuiltinCACertBundle();
-  client.setTimeout(15);
-  HTTPClient http;
-  http.setTimeout(15000);
-  /* GitHub answers /releases/... with a 302 to release-assets.  With reuse
-   * enabled HTTPClient sends the next hop over the old TLS connection even
-   * though the host changed; give every hop its own connection. */
-  http.setReuse(false);
-  http.addHeader("Cache-Control", "no-cache");
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  if (!http.begin(client, url)) {
-    std::snprintf(s_status, sizeof(s_status), "error: cannot open URL");
-    SS_LOGW("github", "%s", s_status);
-    return false;
-  }
-  const int code = http.GET();
-  if (code != HTTP_CODE_OK) {
-    std::snprintf(s_status, sizeof(s_status), "error: HTTP %d", code);
-    SS_LOGW("github", "%s", s_status);
-    http.end();
-    return false;
-  }
-  const int size = http.getSize();
-  if (size <= 0 || (size_t)size > max) {
-    std::snprintf(s_status, sizeof(s_status), "error: bad size %d", size);
-    SS_LOGW("github", "%s", s_status);
-    http.end();
-    return false;
-  }
-  /* One spare byte: fetch_manifest parses the buffer as a C string. */
-  uint8_t *buf =
-      (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_SPIRAM);
-  if (buf == nullptr)
-    buf = (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_INTERNAL);
-  if (buf == nullptr) {
-    std::snprintf(s_status, sizeof(s_status), "error: no memory");
-    SS_LOGW("github", "%s", s_status);
-    http.end();
-    return false;
-  }
-  /* getStreamPtr() returns null once the connection has failed; calling
-   * available() on that null pointer is the crash that ended the install. */
-  WiFiClient *stream = http.getStreamPtr();
-  if (stream == nullptr) {
-    heap_caps_free(buf);
-    std::snprintf(s_status, sizeof(s_status), "error: connection lost");
-    SS_LOGW("github", "%s", s_status);
-    http.end();
-    return false;
-  }
-  size_t off = 0;
-  const uint32_t start = millis();
-  panel_update_progress(0);
-  while (off < (size_t)size && (uint32_t)(millis() - start) < 20000u) {
-    if (!http.connected()) break;
-    const size_t avail = stream->available();
-    if (avail == 0) {
-      vTaskDelay(pdMS_TO_TICKS(10));
+  /* GitHub answers /releases/... with a 302 to release-assets.  HTTPClient's
+   * redirect handling reuses (and with reuse off, stops and reconnects) the
+   * same WiFiClientSecure; that left a stale TLS context behind.  Resolve the
+   * redirects here and give every hop a brand-new client and context. */
+  String target(url);
+  for (int hop = 0; hop < 6; ++hop) {
+    WiFiClientSecure client;
+    client.useBuiltinCACertBundle();
+    client.setTimeout(15);
+    HTTPClient http;
+    http.setTimeout(15000);
+    http.setReuse(false);
+    http.addHeader("Cache-Control", "no-cache");
+    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+    if (!http.begin(client, target)) {
+      std::snprintf(s_status, sizeof(s_status), "error: cannot open URL");
+      SS_LOGW("github", "%s", s_status);
+      return false;
+    }
+    const int code = http.GET();
+    if (code == HTTP_CODE_MOVED_PERMANENTLY || code == HTTP_CODE_FOUND ||
+        code == HTTP_CODE_SEE_OTHER || code == HTTP_CODE_TEMPORARY_REDIRECT ||
+        code == HTTP_CODE_PERMANENT_REDIRECT) {
+      const String location = http.getLocation();
+      http.end();
+      if (location.length() == 0) {
+        std::snprintf(s_status, sizeof(s_status), "error: bad redirect");
+        SS_LOGW("github", "%s", s_status);
+        return false;
+      }
+      if (!net_github_url_ok(location.c_str(), SS_GITHUB_OWNER,
+                            SS_GITHUB_REPO)) {
+        std::snprintf(s_status, sizeof(s_status), "error: redirect host");
+        SS_LOGW("github", "%s", s_status);
+        return false;
+      }
+      target = location;
       continue;
     }
-    size_t take = (size_t)size - off;
-    if (take > avail) take = avail;
-    const size_t got = stream->readBytes(buf + off, take);
-    if (got == 0) break;
-    off += got;
-    panel_update_progress((int)((off * 100u) / (size_t)size));
+    if (code != HTTP_CODE_OK) {
+      std::snprintf(s_status, sizeof(s_status), "error: HTTP %d", code);
+      SS_LOGW("github", "%s", s_status);
+      http.end();
+      return false;
+    }
+    const int size = http.getSize();
+    if (size <= 0 || (size_t)size > max) {
+      std::snprintf(s_status, sizeof(s_status), "error: bad size %d", size);
+      SS_LOGW("github", "%s", s_status);
+      http.end();
+      return false;
+    }
+    /* One spare byte: fetch_manifest parses the buffer as a C string. */
+    uint8_t *buf =
+        (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_SPIRAM);
+    if (buf == nullptr)
+      buf = (uint8_t *)heap_caps_malloc((size_t)size + 1u, MALLOC_CAP_INTERNAL);
+    if (buf == nullptr) {
+      std::snprintf(s_status, sizeof(s_status), "error: no memory");
+      SS_LOGW("github", "%s", s_status);
+      http.end();
+      return false;
+    }
+    /* getStreamPtr() returns null once the connection has failed; calling
+     * available() on that null pointer is the crash that ended the install. */
+    WiFiClient *stream = http.getStreamPtr();
+    if (stream == nullptr) {
+      heap_caps_free(buf);
+      std::snprintf(s_status, sizeof(s_status), "error: connection lost");
+      SS_LOGW("github", "%s (stack %u B)", s_status,
+              (unsigned)(uxTaskGetStackHighWaterMark(nullptr) *
+                         sizeof(StackType_t)));
+      http.end();
+      return false;
+    }
+    size_t off = 0;
+    const uint32_t start = millis();
+    panel_update_progress(0);
+    while (off < (size_t)size && (uint32_t)(millis() - start) < 20000u) {
+      const size_t avail = stream->available();
+      if (avail == 0) {
+        if (!http.connected()) break;
+        vTaskDelay(pdMS_TO_TICKS(10));
+        continue;
+      }
+      size_t take = (size_t)size - off;
+      if (take > avail) take = avail;
+      const size_t got = stream->readBytes(buf + off, take);
+      if (got == 0) break;
+      off += got;
+      panel_update_progress((int)((off * 100u) / (size_t)size));
+    }
+    http.end();
+    buf[off] = '\0';
+    if (off != (size_t)size) {
+      heap_caps_free(buf);
+      std::snprintf(s_status, sizeof(s_status), "error: short read %u/%d",
+                    (unsigned)off, size);
+      SS_LOGW("github", "%s", s_status);
+      return false;
+    }
+    *out = buf;
+    *out_len = off;
+    return true;
   }
-  http.end();
-  buf[off] = '\0';
-  if (off != (size_t)size) {
-    heap_caps_free(buf);
-    std::snprintf(s_status, sizeof(s_status), "error: short read %u/%d",
-                  (unsigned)off, size);
-    SS_LOGW("github", "%s", s_status);
-    return false;
-  }
-  *out = buf;
-  *out_len = off;
-  return true;
+  std::snprintf(s_status, sizeof(s_status), "error: redirect loop");
+  SS_LOGW("github", "%s", s_status);
+  return false;
 }
 
 bool fetch_text(const char *url, char *out, size_t cap) {

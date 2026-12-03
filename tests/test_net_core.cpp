@@ -278,6 +278,12 @@ static int test_h4_url(void) {
     ASSERT(net_github_url_ok(
         "https://objects.githubusercontent.com/a.bin", "acme",
         "suspended") == true);
+    ASSERT(net_github_url_ok(
+        "https://release-assets.githubusercontent.com/a.bin", "acme",
+        "suspended") == true);
+    ASSERT(net_github_url_ok(
+        "https://release-assets.githubusercontent.com.evil/a.bin", "acme",
+        "suspended") == false);
     return 0;
 }
 
