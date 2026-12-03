@@ -58,8 +58,10 @@ int s_test_count = 0;
 int s_test_index = 0;
 uint32_t s_test_next_ms = 0;
 
-/* Panel-orchestrated HOME ALL. One axis at a time, every assigned board in
- * parallel; the node only ever receives a single-axis HOME. */
+/* Panel-orchestrated HOME ALL. One axis at a time, every online board in
+ * parallel; the node only ever receives a single-axis HOME. This is pure
+ * axis homing: a grid position is not required, because an operator homes a
+ * freshly built board before assigning it. */
 bool s_ha_active = false;
 uint8_t s_ha_mode = 0;       /* 0 normal, 1 double-home span */
 uint8_t s_ha_axis = 0;
@@ -1246,9 +1248,10 @@ int commission_test_run_remaining(void) {
 
 /* --- Panel-orchestrated HOME ALL ----------------------------------------
  * The node never homes a mask. For each axis 0..3 the panel sends one
- * single-axis HOME to every assigned, online board, waits for each board to
- * leave HOMING (done or fault), then moves to the next axis. Mode 1 uses the
- * double-home span request (mode 1) and its SPAN_REPORT. */
+ * single-axis HOME to every online board, waits for each board to leave
+ * HOMING (done or fault), then moves to the next axis. Mode 1 uses the
+ * double-home span request (mode 1) and its SPAN_REPORT. A grid position is
+ * not required: this homes the axes of a board that is not yet assigned. */
 bool commission_home_all_start(uint8_t mode) {
   if (s_ha_active) return false;
   if (!can_transport_running()) return false;
@@ -1305,11 +1308,6 @@ void commission_home_all_poll(void) {
     for (int i = 0; i < s_count; ++i) {
       ss_node_t n;
       if (!commission_get_node(i, &n) || !n.used || n.board_id < 0) continue;
-      uint8_t pos[4];
-      if (!commission_positions_for_board(n.board_id, pos) ||
-          pos[s_ha_axis] == MC_POS_UNASSIGNED) {
-        continue;
-      }
       const bool online =
           (uint32_t)(now - n.last_seen_ms) <= kOnlineWindowMs;
       portENTER_CRITICAL(&s_lock);

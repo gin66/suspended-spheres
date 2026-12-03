@@ -272,6 +272,7 @@ in `esp32gui/host/png/`.
 | Grid | Read-only one cell per ball: assigned, free, thermal warning, fault; the grid size is set on Test & Config |
 | Nodes | Discovered boards by 6-byte UUID, board ID, online state, running `sw` version, assigned positions, MCU temperature, TMC OTPW/OT, health age |
 | Motor | Selected board and axis (assigned axes are green); board health; HOME, HOME x2, press-and-hold FWD/BACK, STOP; the last double-home span; tap a grid cell to choose the position, then assign/unassign |
+| Axis home | 30 board tiles, four per-axis flags (green homed, red failed, yellow homing, blue assigned, grey never homed and unassigned); HOME ALL / HOME ALL x2 / STOP; homes every online board one axis at a time, with no grid assignment required |
 | Config | Grid size, test-run drop/speed/gap, serpentine, save/reset/clear, SPIFFS state |
 | Connect | Explicit OFF / CONNECT / AP, scan with security and RSSI, password keypad with SHOW/HIDE, service, AP password/rotate/edit, join/browser QR, disconnect reason |
 | Service hub | Firmware, CAN scope, Log, System |
@@ -397,7 +398,9 @@ The screen flows are in §9.
    These are commissioning moves, not playback. The node does not use the cubic
    playback evaluator for them. FWD/BACK start a long jog on press; release
    sends STOP, so the axis runs while the finger stays down and decelerates
-   when it lifts. HOME x2 runs
+   when it lifts. The AXIS HOME screen drives `HOME ALL` across every online
+   board, axis 0 to 3 in turn; it is pure axis homing and does not require the
+   axis to own a grid position yet. HOME x2 runs
    the double-home span measurement: home to the top, home again from the
    opposite winding, store the endstop-to-endstop turns, move to the bottom
    and report the turns. The panel stores the result in NVS and uses it as the

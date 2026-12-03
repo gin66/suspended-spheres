@@ -3983,7 +3983,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (s_screen == UI_SCREEN_HOME_ALL) {
   /* Board overview: 30 tiles with four per-axis flags.  Green = homed,
    * red = failed, yellow = homing, blue = assigned but not homed, gray =
-   * axis not assigned. */
+   * never homed and not assigned.  Homing does not require a grid position,
+   * so a homed axis is green even when it is not assigned yet. */
   uint32_t h = 2166136261u;
   h = (h ^ (uint32_t)s_snap->home_all_active) * 16777619u;
   h = (h ^ (uint32_t)s_snap->home_all_axis) * 16777619u;
@@ -4036,20 +4037,18 @@ void ui_update(const ui_snapshot_t *snapshot) {
         const uint8_t bit = (uint8_t)(1u << a);
         lv_color_t bg = C_OFF;
         lv_color_t fg = C_MUTED;
-        if ((n->axis_assigned & bit) != 0) {
-          if ((n->axis_failed & bit) != 0) {
-            bg = C_ERR;
-            fg = lv_color_white();
-          } else if (n->axis_active == a) {
-            bg = C_WARN;
-            fg = C_BG;
-          } else if ((n->homed_mask & bit) != 0) {
-            bg = C_OK;
-            fg = C_BG;
-          } else {
-            bg = C_ACCENT;
-            fg = C_BG;
-          }
+        if ((n->axis_failed & bit) != 0) {
+          bg = C_ERR;
+          fg = lv_color_white();
+        } else if (n->axis_active == a) {
+          bg = C_WARN;
+          fg = C_BG;
+        } else if ((n->homed_mask & bit) != 0) {
+          bg = C_OK;
+          fg = C_BG;
+        } else if ((n->axis_assigned & bit) != 0) {
+          bg = C_ACCENT;
+          fg = C_BG;
         }
         lv_obj_t *sq = lv_obj_create(tile);
         lv_obj_remove_style_all(sq);
