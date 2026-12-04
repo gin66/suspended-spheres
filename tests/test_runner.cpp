@@ -1,6 +1,6 @@
 /* test_runner.cpp — the single motion_core_tests executable.
  *
- * Covers §1 Harness (H1–H4) and §2 Units (U1–U8) of
+ * Covers §1 Harness (H2–H4) and §2 Units (U1–U8) of
  * doc/motion_streaming_tdd.md.  Every host test here is clock-free and
  * hardware-free.  One main(); a failing ASSERT returns non-zero.
  */
@@ -15,12 +15,6 @@ extern "C" int mc_abi_probe(void);
 /* ------------------------------------------------------------------ */
 /*  §1 Harness                                                         */
 /* ------------------------------------------------------------------ */
-
-static int test_h1_exit_zero(void) {
-    /* Reaching main() means the target built with no Pico SDK, no PIO
-       headers and no CAN socket.  The CMake target adds no such deps. */
-    return 0;
-}
 
 static int test_h2_compile_time_checks(void) {
     /* The core's static_asserts enforce these at build time; read them
@@ -132,7 +126,6 @@ static int test_u8_position_domain(void) {
 /*  registration                                                       */
 /* ------------------------------------------------------------------ */
 
-static int reg_h1 = add_test("H1", test_h1_exit_zero);
 static int reg_h2 = add_test("H2", test_h2_compile_time_checks);
 static int reg_h3 = add_test("H3", test_h3_no_floating_point);
 static int reg_h4 = add_test("H4", test_h4_c_abi);

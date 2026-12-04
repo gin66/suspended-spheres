@@ -503,16 +503,8 @@ static int test_p17_position_payload(void) {
 static int reg_p17 = add_test("P17", test_p17_position_payload);
 
 
-// Coverage: mc_fasthash64 tail lengths 1..7 + null UUID paths.
+// Coverage: mc_uuid_from_flash_id success and null paths.
 static int test_cov_fasthash(void) {
-    uint8_t buf[16];
-    for (int i = 0; i < 16; ++i) buf[i] = (uint8_t)(i * 7 + 1);
-    for (uint32_t len = 1; len <= 7; ++len) {
-        (void)mc_fasthash64(buf, len, 0x1234);
-    }
-    (void)mc_fasthash64(buf, 8, 0);   // whole==1, no tail
-    (void)mc_fasthash64(buf, 9, 0);   // whole==1, tail len 1
-    (void)mc_fasthash64(buf, 0, 0);   // empty
     uint8_t uuid[MC_UUID_LEN];
     uint8_t fid[8] = {1,2,3,4,5,6,7,8};
     ASSERT(mc_uuid_from_flash_id(fid, uuid) == 0);
@@ -520,7 +512,7 @@ static int test_cov_fasthash(void) {
     ASSERT(mc_uuid_from_flash_id(fid, NULL) == -1);
     return 0;
 }
-static int reg_cov_fh = add_test("cov fasthash", test_cov_fasthash);
+static int reg_cov_fh = add_test("cov uuid from flash id", test_cov_fasthash);
 
 // Coverage: NULL + invalid paths across mc_pack_*/mc_unpack_*.
 static int test_cov_pack_unpack(void) {

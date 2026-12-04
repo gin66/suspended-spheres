@@ -304,7 +304,7 @@ static void toStopWaitSettled(PhaseState* st, PhaseConfig c, uint32_t accept_ms)
 }
 
 // Continue on a quiet poll + no-progress safe + PreDown not stopped.
-static int test_cov_continue(void) {
+static int test_phase_continue_noop(void) {
     PhaseState st;
     homing_core::startPhase(&st, cfg(false), 0, 300);
     PhaseInput in;
@@ -342,7 +342,7 @@ static int test_cov_continue(void) {
 }
 
 // span-cap derivation in startSearch.
-static int test_cov_span_cap(void) {
+static int test_phase_span_cap(void) {
     // span turns -> cap + timeout from speed
     PhaseState st;
     PhaseConfig c = cfg(false);
@@ -396,7 +396,7 @@ static int test_cov_span_cap(void) {
 }
 
 // elapsed saturation when now < start.
-static int test_cov_elapsed_saturate(void) {
+static int test_phase_elapsed_saturate(void) {
     PhaseState st;
     homing_core::startPhase(&st, cfg(false), 100, 300);
     PhaseInput in;
@@ -408,7 +408,7 @@ static int test_cov_elapsed_saturate(void) {
 }
 
 // RaiseWait: not stopped; remaining-cap exhaustion faults; clamp.
-static int test_cov_raise_wait(void) {
+static int test_phase_raise_wait(void) {
     // not stopped
     PhaseState st;
     homing_core::startPhase(&st, cfg(false), 0, 100);
@@ -443,7 +443,7 @@ static int test_cov_raise_wait(void) {
 }
 
 // StopWait: not stopped; settle hold; stop_timed already.
-static int test_cov_stop_wait(void) {
+static int test_phase_stop_wait(void) {
     PhaseState st;
     PhaseConfig c = cfg(false);
     c.settle_ms = 100;
@@ -486,7 +486,7 @@ static int test_cov_stop_wait(void) {
 }
 
 // Backoff: not stopped then homed.
-static int test_cov_backoff(void) {
+static int test_phase_backoff(void) {
     PhaseState st;
     PhaseConfig c = cfg(false);
     c.settle_ms = 0;
@@ -522,7 +522,7 @@ static int test_cov_backoff(void) {
 }
 
 // FaultWait: not stopped; restore success; restore fail; give up; retry.
-static int test_cov_fault_wait(void) {
+static int test_phase_fault_wait(void) {
     PhaseState st;
     PhaseConfig c = cfg(false);
     c.max_travel_steps = 1;
@@ -576,7 +576,7 @@ static int test_cov_fault_wait(void) {
 }
 
 // CancelWait + cancelPhase + abortPhase.
-static int test_cov_cancel(void) {
+static int test_phase_cancel(void) {
     // cancel idle -> nothing
     PhaseState st;
     PhaseResult r0 = homing_core::cancelPhase(&st, 0);
@@ -643,7 +643,7 @@ static int test_cov_cancel(void) {
 }
 
 // restore_pending guard: stepPhase is a no-op while a restore is outstanding.
-static int test_cov_restore_pending(void) {
+static int test_phase_restore_pending(void) {
     PhaseState st;
     PhaseConfig c = cfg(false);
     c.settle_ms = 0;
@@ -664,7 +664,7 @@ static int test_cov_restore_pending(void) {
 }
 
 // phaseBusy / phaseFaulted / phaseReport / faultReasonString.
-static int test_cov_reporting(void) {
+static int test_phase_reporting(void) {
     ASSERT(!homing_core::phaseBusy(Phase::Idle));
     ASSERT(!homing_core::phaseBusy(Phase::Fault));
     ASSERT(homing_core::phaseBusy(Phase::PreDown));
@@ -712,16 +712,16 @@ static int test_cov_reporting(void) {
     return 0;
 }
 
-static int reg_cov1 = add_test("cov continue/idle/predown", test_cov_continue);
-static int reg_cov2 = add_test("cov span cap", test_cov_span_cap);
-static int reg_cov3 = add_test("cov elapsed saturate", test_cov_elapsed_saturate);
-static int reg_cov4 = add_test("cov raise wait", test_cov_raise_wait);
-static int reg_cov5 = add_test("cov stop wait", test_cov_stop_wait);
-static int reg_cov6 = add_test("cov backoff", test_cov_backoff);
-static int reg_cov7 = add_test("cov fault wait", test_cov_fault_wait);
-static int reg_cov8 = add_test("cov cancel", test_cov_cancel);
-static int reg_cov9 = add_test("cov restore pending", test_cov_restore_pending);
-static int reg_cov10 = add_test("cov reporting", test_cov_reporting);
+static int reg_ph1 = add_test("phase continue/idle/predown", test_phase_continue_noop);
+static int reg_ph2 = add_test("phase span cap", test_phase_span_cap);
+static int reg_ph3 = add_test("phase elapsed saturate", test_phase_elapsed_saturate);
+static int reg_ph4 = add_test("phase raise wait", test_phase_raise_wait);
+static int reg_ph5 = add_test("phase stop wait", test_phase_stop_wait);
+static int reg_ph6 = add_test("phase backoff", test_phase_backoff);
+static int reg_ph7 = add_test("phase fault wait", test_phase_fault_wait);
+static int reg_ph8 = add_test("phase cancel", test_phase_cancel);
+static int reg_ph9 = add_test("phase restore pending", test_phase_restore_pending);
+static int reg_ph10 = add_test("phase reporting", test_phase_reporting);
 
 
 // R2 — a stale DIAG edge must not accept after an SGTHRS write.

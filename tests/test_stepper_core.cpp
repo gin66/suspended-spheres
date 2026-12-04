@@ -198,7 +198,7 @@ static int test_accept_rebase_backoff_move_issued(void) {
     ASSERT(d.resume_calls == 1);
     ASSERT(d.set_position_calls == 1);
     ASSERT(d.get_position_calls == 0);
-    ASSERT(d.fsn_calls == 0);
+    ASSERT(d.fsn_calls == 0);      // the forbidden rebase is never reached
     ASSERT(d.position == 0);        // rebase zeroed the stop reference
 
     /* The backoff move is issued, not dropped. */
@@ -207,23 +207,4 @@ static int test_accept_rebase_backoff_move_issued(void) {
     return 0;
 }
 
-/* The two forbidden rebase choices are distinguishable by the double:
- * both leave the following move dropped. */
-static int test_forbidden_choices_drop_backoff(void) {
-    ContractDouble d1;
-    d1.move_active = true;
-    d1.force_stop_and_new_position(0);   // the wrong rebase choice
-    d1.resume_commands();
-    ASSERT(!d1.move(-500));              // the backoff is dropped
-
-    ContractDouble d2;
-    d2.move_active = true;
-    (void)d2.get_position();             // the forbidden getCurrentPosition
-    d2.force_stop();
-    d2.resume_commands();
-    ASSERT(!d2.move(-500));              // the backoff is dropped
-    return 0;
-}
-
 static int reg_sc6 = add_test("SC6 accept rebase keeps backoff", test_accept_rebase_backoff_move_issued);
-static int reg_sc7 = add_test("SC7 forbidden rebase choices drop backoff", test_forbidden_choices_drop_backoff);

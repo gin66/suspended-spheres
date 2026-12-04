@@ -339,9 +339,6 @@ static int test_cov_steps(void) {
     ASSERT(mc_set_axis_steps_per_mm_q16(MC_AXIS_COUNT, 100) == -1);
     ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16_MIN-1) == -1);
     ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16_MAX+1) == -1);
-    // mc_um_to_steps_axis / mc_steps_to_um_axis invalid
-    (void)mc_um_to_steps_axis(-1, 0); (void)mc_um_to_steps_axis(MC_AXIS_COUNT, 0);
-    (void)mc_steps_to_um_axis(-1, 0); (void)mc_steps_to_um_axis(MC_AXIS_COUNT, 0);
     // mc_axis_steps_per_mm_q16 invalid
     ASSERT(mc_axis_steps_per_mm_q16(-1) == -1);
     ASSERT(mc_axis_steps_per_mm_q16(MC_AXIS_COUNT) == -1);

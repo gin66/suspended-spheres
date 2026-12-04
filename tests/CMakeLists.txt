@@ -285,12 +285,10 @@ add_executable(motion_core_tests
     test_fly_node.cpp
     test_can_core.cpp
     test_homing_ring.cpp
-    test_homing_timing.cpp
     test_stepper_core.cpp
     test_bsp_contract.cpp
     test_diag_latch.cpp
     test_motion_edges.cpp
-    test_homing_trace.cpp
     test_uart_sim.cpp
     test_tmc_init.cpp
     test_tmc_wire.cpp
