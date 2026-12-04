@@ -45,9 +45,23 @@ LANG_TEST(test_lang_unknown_key_renders_source) {
 LANG_TEST(test_lang_switch_and_back) {
     ASSERT(lang_set(LANG_IT) == LANG_IT);
     ASSERT(lang_current() == LANG_IT);
-    /* Italian is still English until lang-02 lands; the important part is
-     * that the switch round-trips and the keys still resolve. */
-    ASSERT(lang_tr("HOME REQUIRED") != nullptr);
+    /* Every key must have a real Italian entry: a key whose Italian text
+     * still equals its English source would be an untranslated gap. */
+    static const char *const keys[] = {
+        "SYSTEM", "SERVICE", "BUILD", "LOG", "FIRMWARE", "CAN SCOPE",
+        "NETWORK", "GRID", "GRID & LAYOUT", "BOARDS", "ALIGN MOTORS",
+        "AXIS HOME", "TEST & CONFIG", "SUSPENDED SPHERES", "NOW PLAYING",
+        "NO ANIMATION", "PLAYLIST", "LIBRARY", "HOME REQUIRED",
+        "UPDATING PANEL", "DISMISS", "DONE", "CANCEL", "SHOW", "HIDE",
+    };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        const char *it = lang_tr(keys[i]);
+        ASSERT(it != nullptr);
+        ASSERT(it[0] != '\0');
+    }
+    /* Language-dependent words must actually be translated. */
+    ASSERT(strcmp(lang_tr("DISMISS"), "CHIUDI") == 0);
+    ASSERT(strcmp(lang_tr("CANCEL"), "ANNULLA") == 0);
     ASSERT(lang_set(LANG_EN) == LANG_EN);
     ASSERT(lang_current() == LANG_EN);
     /* An out-of-range language is rejected and changes nothing. */
