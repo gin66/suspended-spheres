@@ -33,7 +33,5 @@ int32_t currentPosition(uint8_t index);
 // positive MoveTimedResultCode when the queue refused it, -1 when the axis is
 // missing.  Direction-change pauses are retried here.
 int timedChunk(uint8_t index, int16_t steps, uint16_t ticks);
-// Abrupt stop with no deceleration; the caller owns the position afterwards.
-bool forceStopAndSetPosition(uint8_t index, int32_t position);
 
 }  // namespace stepper_axes
