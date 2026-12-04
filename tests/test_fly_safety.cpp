@@ -160,6 +160,70 @@ static int test_thermal_hold_restarts(void) {
     return 0;
 }
 
+/* FS12: OTPW on the DIAG axis is thermal; an invalid DRV_STATUS sample is
+ * not trusted for the thermal classification. */
+static int test_thermal_classify_otpw_and_validity(void) {
+    fly_safety::ThermalState st;
+    fly_safety::thermal_step(tf(0, 0x04, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x04, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x04, true);
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(1001, 0x04, 25), &st);
+    ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
+
+    fly_safety::ThermalState st2;
+    fly_safety::thermal_step(tf(0, 0x04, 25), &st2);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x04, 25), &st2).sample);
+    fly_safety::thermal_sample(&st2, 0x04, 0x00, false);
+    const fly_safety::ThermalAction b =
+        fly_safety::thermal_step(tf(1001, 0x04, 25), &st2);
+    ASSERT(b.kind == fly_safety::ThermalKind::DriverError);
+    return 0;
+}
+
+/* FS13: the MCU threshold is inclusive at 85 and not at 84. */
+static int test_thermal_mcu_boundary(void) {
+    for (int i = 0; i < 2; ++i) {
+        const int8_t temp = i == 0 ? 84 : 85;
+        fly_safety::ThermalState st;
+        fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+        ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+        fly_safety::thermal_sample(&st, 0x00, 0x00, true);
+        const fly_safety::ThermalAction a =
+            fly_safety::thermal_step(tf(1001, 0x01, temp), &st);
+        ASSERT(a.trip);
+        if (i == 0) {
+            ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
+        } else {
+            ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
+        }
+    }
+    return 0;
+}
+
+/* FS14: only the four real axes count; a high nibble is not a DIAG. */
+static int test_thermal_ignores_spare_bits(void) {
+    fly_safety::ThermalState st;
+    ASSERT(!fly_safety::thermal_step(tf(0, 0xF0, 25), &st).sample);
+    ASSERT(!fly_safety::thermal_step(tf(5000, 0xF0, 25), &st).sample);
+    ASSERT(!st.timing);
+    return 0;
+}
+
+/* FS15: after the sample is supplied the policy classifies, it does not ask
+ * for a second sample. */
+static int test_thermal_samples_once(void) {
+    fly_safety::ThermalState st;
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, true);
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
+    ASSERT(!a.sample);
+    ASSERT(a.trip);
+    return 0;
+}
+
 static int reg_fs1 = add_test("FS1", test_guard_running_axis);
 static int reg_fs2 = add_test("FS2", test_guard_non_running_axis);
 static int reg_fs3 = add_test("FS3", test_guard_mixed_and_mask);
@@ -171,3 +235,7 @@ static int reg_fs8 = add_test("FS8", test_thermal_classify_driver_error);
 static int reg_fs9 = add_test("FS9", test_thermal_classify_mcu);
 static int reg_fs10 = add_test("FS10", test_thermal_latch_needs_power_cycle);
 static int reg_fs11 = add_test("FS11", test_thermal_hold_restarts);
+static int reg_fs12 = add_test("FS12", test_thermal_classify_otpw_and_validity);
+static int reg_fs13 = add_test("FS13", test_thermal_mcu_boundary);
+static int reg_fs14 = add_test("FS14", test_thermal_ignores_spare_bits);
+static int reg_fs15 = add_test("FS15", test_thermal_samples_once);

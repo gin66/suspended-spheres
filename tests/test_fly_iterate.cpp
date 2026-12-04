@@ -619,12 +619,20 @@ static int test_it8_thermal_emergency(void) {
     }
     ASSERT(s.loop_state.thermal.drivers_disabled);
 
-    /* A later MOTOR_ENABLE is drained and never reaches the stepper. */
+    /* Later commands, a home and a motion frame are drained and ignored;
+     * a re-init request cannot run either. */
     push_command(MC_CMD_MOTOR_ENABLE, 0x02);
+    push_home(0x01);
+    push_motion(0);
+    s_reinit_request = true;
     stub::set_now_ms(3000);
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
     ASSERT(s_frame_at == s_frame_count);
     ASSERT(stub::stepper_enable_calls(1) == 0);
+    ASSERT(stub::stepper_start_calls(0) == 0);
+    ASSERT(!homing::busy(s_ctrl));
+    ASSERT(!playback::active());
+    ASSERT(s_tmc_begin_calls == 0);
     ASSERT(s.node_state == MC_STATUS_FAULT);
     return 0;
 }

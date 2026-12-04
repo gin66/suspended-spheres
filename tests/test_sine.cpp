@@ -172,6 +172,20 @@ static int test_stop_and_fault_flags(void) {
     return 0;
 }
 
+/* S11: cancel drops the waveform but does not touch the axes; the thermal
+ * path owns the decelerating stop. */
+static int test_cancel_does_not_abort(void) {
+    reset();
+    ASSERT(start_default());
+    ASSERT(sine::active());
+    sine::cancel();
+    ASSERT(!sine::active());
+    ASSERT(sine_fake::aborts == 0);
+    sine::stop();  // already idle: still no abort
+    ASSERT(sine_fake::aborts == 0);
+    return 0;
+}
+
 static int reg_s1 = add_test("S1", test_begin);
 static int reg_s2 = add_test("S2", test_rejections);
 static int reg_s3 = add_test("S3", test_amplitude_and_peak);
@@ -182,3 +196,4 @@ static int reg_s7 = add_test("S7", test_poll_timed_chunk_fault);
 static int reg_s8 = add_test("S8", test_poll_queue_full);
 static int reg_s9 = add_test("S9", test_poll_queues_all_and_finishes);
 static int reg_s10 = add_test("S10", test_stop_and_fault_flags);
+static int reg_s11 = add_test("S11", test_cancel_does_not_abort);

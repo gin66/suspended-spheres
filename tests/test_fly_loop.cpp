@@ -436,6 +436,79 @@ static int test_thermal_stays_latched(void) {
     return 0;
 }
 
+/* FL18: a DIAG held during homing is the endstop, not a fault; the thermal
+ * timer starts only after homing ends. */
+
+static int test_thermal_ignores_homing(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.homing_busy = true;
+    facts.diag_present_mask = 0x01;
+    for (uint32_t t = 0; t <= 3000; t += 1000) {
+        const fly_loop::Effects e = effects_for(facts, state, &sb, &hb, &pb, t);
+        ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalSample));
+        ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalDecelerate));
+        ASSERT(!e.thermal_latched);
+    }
+
+    facts.homing_busy = false;
+    ASSERT(!has_effect(effects_for(facts, state, &sb, &hb, &pb, 4000),
+                       fly_loop::EffectKind::ThermalSample));
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 5000),
+                      fly_loop::EffectKind::ThermalSample));
+    return 0;
+}
+
+/* FL19: decelerate on every iteration while any axis runs; disable only when
+ * all four are stopped. */
+
+static int test_thermal_waits_for_all_stopped(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x01;
+    effects_for(facts, state, &sb, &hb, &pb, 0);
+    effects_for(facts, state, &sb, &hb, &pb, 1000);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, true);
+
+    facts.axis_running_mask = 0x04;  // axis 2 still moving
+    const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1001);
+    ASSERT(has_effect(e1, fly_loop::EffectKind::ThermalDecelerate, 0x0F));
+    ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDisableDrivers));
+
+    const fly_loop::Effects e2 = effects_for(facts, state, &sb, &hb, &pb, 1100);
+    ASSERT(has_effect(e2, fly_loop::EffectKind::ThermalDecelerate));
+    ASSERT(!has_effect(e2, fly_loop::EffectKind::ThermalDisableDrivers));
+
+    facts.axis_running_mask = 0;
+    const fly_loop::Effects e3 = effects_for(facts, state, &sb, &hb, &pb, 1200);
+    ASSERT(has_effect(e3, fly_loop::EffectKind::ThermalDisableDrivers));
+    ASSERT(!has_effect(e3, fly_loop::EffectKind::ThermalDecelerate));
+    return 0;
+}
+
+/* FL20: a re-init request cannot clear or bypass the thermal latch. */
+
+static int test_thermal_blocks_reinit(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x01;
+    effects_for(facts, state, &sb, &hb, &pb, 0);
+    effects_for(facts, state, &sb, &hb, &pb, 1000);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, true);
+    ASSERT(effects_for(facts, state, &sb, &hb, &pb, 1001).thermal_latched);
+
+    facts.diag_present_mask = 0;
+    facts.reinit_requested = true;
+    const fly_loop::Effects e = effects_for(facts, state, &sb, &hb, &pb, 2000);
+    ASSERT(!has_effect(e, fly_loop::EffectKind::ReinitTmcBegin));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::ReinitAbortHoming));
+    ASSERT(e.thermal_latched);
+    return 0;
+}
+
 static int reg_fl1 = add_test("FL1", test_loss_edge);
 static int reg_fl2 = add_test("FL2", test_busy_emits_nothing);
 static int reg_fl3 = add_test("FL3", test_recovery_clears_lost);
@@ -453,5 +526,8 @@ static int reg_fl14 = add_test("FL14", test_thermal_sample_request);
 static int reg_fl15 = add_test("FL15", test_thermal_trip);
 static int reg_fl16 = add_test("FL16", test_thermal_stays_latched);
 static int reg_fl17 = add_test("FL17", test_thermal_disable_after_stop);
+static int reg_fl18 = add_test("FL18", test_thermal_ignores_homing);
+static int reg_fl19 = add_test("FL19", test_thermal_waits_for_all_stopped);
+static int reg_fl20 = add_test("FL20", test_thermal_blocks_reinit);
 
 }  // namespace
