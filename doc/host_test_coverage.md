@@ -65,6 +65,7 @@ to test” is not acceptable.
 | `stepper_axes.cpp` | PIO step generators through FastAccelStepper; the abort order, decel sign and result mapping are now pure `stepper_core` calls |
 | `can_node.cpp` | CAN PIO block, interrupt handler, SPSC queue and can2040 transmit; version stamping is `mc_version_stamp` and the identity/maps are `can_core` |
 | `bsp_rp2040.cpp` | GPIO/SIO/system-tick/IRQ-save primitives behind `bsp::Ops` |
+| `bsp_rp2040.h` | Inline systick reads and the RAM cycle-spin used by the UART bit-bang |
 | `bench_console.cpp` | USB serial read/prints and the boot ROM reset; the guards are `bench_core` and the effects are `bench_ops` |
 | `katapult_enter.cpp` | flash vector read, watchdog reboot |
 | `main.cpp` | CAN poll, `millis`, GPIO DIAG take, stepper and UART calls, USB prints; boot decisions are `fly_node` and the adapters are `fly_loop::Runtime` |
