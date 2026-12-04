@@ -142,6 +142,7 @@ target_include_directories(fly_safety PUBLIC
 
 add_library(fly_loop STATIC
     "${FLY_LOOP_DIR}/src/fly_loop.cpp"
+    "${FLY_LOOP_DIR}/src/fly_iterate.cpp"
 )
 target_include_directories(fly_loop PUBLIC
     "${FLY_LOOP_DIR}/include"
@@ -155,7 +156,8 @@ target_include_directories(fly_node PUBLIC
     "${FLY_NODE_DIR}/include"
 )
 target_link_libraries(fly_node PUBLIC motion_core homing_core)
-target_link_libraries(fly_loop PUBLIC fly_node fly_safety)
+target_link_libraries(fly_loop PUBLIC fly_node fly_safety homing playback
+    span_measure sine status_led tmc2209)
 
 add_library(can_core STATIC
     "${CAN_CORE_DIR}/src/can_core.cpp"
@@ -299,6 +301,7 @@ add_executable(motion_core_tests
     test_sg_ring.cpp
     test_fly_safety.cpp
     test_fly_loop.cpp
+    test_fly_iterate.cpp
     test_fly_loop_frame.cpp
     test_fly_node.cpp
     test_can_core.cpp

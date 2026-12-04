@@ -1962,12 +1962,14 @@ Implementation requirements:
 
 #### 5.8.2 Node loop and the runtime endstop
 
-The loop composition is `fly_loop::poll(now_ms, facts)`. It returns effects.
-`main.cpp` gathers CAN, `millis`, the DIAG latch, the stepper, the UART, and
-USB, and applies the effects. It does not decide them. The 250 µs delay
-while playback or sine is active, and the 1 ms delay otherwise, stay in
-`main.cpp`. They are pacing. Until `doc/todo/rp2040-e04-main-adapter.md` this composition
-is still inline in `main.cpp` and is outside the host binary.
+One iteration is `fly_loop::iterate(ops, runtime, homing, state)` in
+`lib/fly_loop`. It gathers the facts through the BSP and the lib modules,
+runs `fly_loop::poll`, applies the effect list in order, and returns the
+pace. `main.cpp` supplies only a `Runtime` of adapters (CAN, USB console,
+log sink, MCU temperature) and `loop()` is the call to `iterate` plus
+`delayMicroseconds`. The 250 µs / 1 ms choice is pacing and is the return
+value. The host test `IT1`/`IT2` runs one iteration without Arduino; the
+effect order is `doc/todo/hostgate-08`.
 
 One iteration, in order:
 

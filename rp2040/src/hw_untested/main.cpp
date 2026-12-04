@@ -28,6 +28,7 @@
 #include "board_pins.h"
 #include "can_node.h"
 #include "fly_bsp_hw.h"
+#include "fly_iterate.h"
 #include "fly_loop.h"
 #include "fly_node.h"
 #include "fly_safety.h"
@@ -80,124 +81,74 @@ int32_t homing_steps_per_mm(void*, uint8_t axis) {
 }
 
 inline void stop_sine() { sine::stop(); }
-inline bool sine_active() { return sine::active(); }
-inline void poll_sine() { sine::poll(); }
 
-uint8_t s_node_state = MC_STATUS_IDLE;
-uint8_t s_tmc_ready = 0;
 constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
-fly_node::TmcRetry s_tmc_retry;
-fly_loop::State s_loop_state;
-bool s_boot_done = false;
-bool s_bootloader_pending = false;
-uint32_t s_boot_start_ms = 0;
-fly_node::Heartbeat s_status_beat;
-fly_node::Heartbeat s_health_beat;
-fly_node::Heartbeat s_position_beat;
-uint8_t s_health_seq = 0;
 
-void send_status(int board_id) {
-    fly_node::StatusFacts facts;
-    facts.state = s_node_state;
-    facts.fault_flags = playback::fault_flags();
-    facts.buffer_depth = playback::buffer_depth();
-    facts.last_seq = playback::last_seq();
-    mc_status_t st = {};
-    if (fly_node::build_status(facts, &st) != 0) {
-        return;
-    }
+/* The loop policy state. It used to be file-scope statics in this file; the
+ * iteration that owns it is lib/fly_loop `iterate` (doc/todo/hostgate-07). */
+fly_loop::AppState s_app;
 
-    uint8_t payload[8];
-    if (mc_pack_status(&st, payload) != 0) {
-        return;
+/* The non-lib adapters of one iteration. Everything else the loop touches is
+ * a lib module or the passed fly_bsp::Ops. */
+void handle_frame(const can_node::Frame& frame);
+void apply_frame(const fly_loop::FrameEffects& fx);
+
+void rt_service_can(void*) {
+    if (can_node::ready()) {
+        can_node::tick();
+        can_node::Frame frame;
+        while (can_node::poll(&frame)) {
+            handle_frame(frame);
+        }
     }
-    int id = mc_id_make(board_id, MC_TYPE_STATUS);
-    if (id >= 0) {
-        can_node::send((uint16_t)id, payload, 8);
+    if (!s_app.bootloader_pending && can_node::take_reidentify_request()) {
+        /* Re-identify drops the RAM board ID: stop the axes but never drive
+         * them disabled. */
+        fly_loop::FrameFacts rfacts = {};
+        rfacts.kind = fly_loop::FrameKind::Reidentify;
+        rfacts.axis_mask = MC_AXIS_MASK_ALL;
+        const fly_loop::FrameEffects rex = fly_loop::frame_effects(rfacts);
+        apply_frame(rex);
+        fly_log("command: re-identify; axes stopped\n");
     }
 }
 
-void send_health(int board_id) {
+int rt_board_id(void*) { return can_node::assigned_board_id(); }
+
+bool rt_send_can(void*, int id, const uint8_t* data, uint8_t dlc) {
+    if (id < 0) return false;
+    can_node::send((uint16_t)id, data, dlc);
+    return true;
+}
+
+const mc_geometry_t* rt_geometry(void*) { return &can_node::geometry(); }
+
+void rt_poll_console(void*) { bench_console::poll(); }
+
+bool rt_take_reinit(void*) { return bench_console::take_reinit_request(); }
+
+int rt_mcu_temp(void*) {
     float t = analogReadTemp();
     if (t < -128.0f) t = -128.0f;
     if (t > 127.0f) t = 127.0f;
-
-    fly_node::HealthFacts facts;
-    facts.mcu_temp_c = (int8_t)lroundf(t);
-    facts.otpw_mask = tmc2209::otpwMask();
-    facts.ot_mask = tmc2209::otMask();
-    facts.driver_status_valid = tmc2209::statusValid();
-    facts.diag_mask = 0;
-    for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if (tmc2209::diagSticky(i)) {
-            facts.diag_mask |= (uint8_t)(1u << i);
-        }
-    }
-    facts.homed_mask = homing::homedMask(homing_ctrl);
-    facts.seq = s_health_seq++;
-
-    mc_health_t h = {};
-    if (fly_node::build_health(facts, &h) != 0) {
-        return;
-    }
-
-    uint8_t payload[8];
-    if (mc_pack_health(&h, payload) != 0) {
-        return;
-    }
-    int id = mc_id_make(board_id, MC_TYPE_HEALTH);
-    if (id >= 0) {
-        can_node::send((uint16_t)id, payload, 8);
-    }
+    return (int)lroundf(t);
 }
 
-/* 1 Hz position from the endstop in 0.1 mm.  FastAccelStepper 2.0.2's
- * getCurrentPosition() discards at most four stale PIO RX words and then reads
- * a current sample; it no longer blocks for the rest of the move (the old
- * homing note predates 2.0.2).  The value leads the step pin by the driver
- * pipeline, which is irrelevant at 1 Hz. */
-void send_position(int board_id) {
-    mc_position_bits_t b = {};
-    b.sub = MC_PARAM_POSITION;
-    const mc_geometry_t& g = can_node::geometry();
-    const uint8_t homed = homing::homedMask(homing_ctrl);
-    for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-        uint16_t v = MC_POSITION_BITS_UNHOMED;
-        if ((homed & (uint8_t)(1u << i)) != 0) {
-            /* 1 Hz telemetry read, not on the homing accept path: the PIO is
-               idle outside a search, so the read cannot suspend the loop. */
-            const uint16_t payout = mc_position_payout_0p1mm(
-                stepper_axes::currentPosition(i), mc_axis_steps_per_mm_q16(i),
-                homing::upSign(homing_ctrl, i));
-            v = mc_folded_position_0p1mm(payout, g.top_margin_0p1mm,
-                                         g.l_axis_0p1mm[i],
-                                         g.bottom_margin_0p1mm);
-        }
-        switch (i) {
-            case 0: b.axis0 = v; break;
-            case 1: b.axis1 = v; break;
-            case 2: b.axis2 = v; break;
-            default: b.axis3 = v; break;
-        }
-    }
-    uint8_t payload[8];
-    if (mc_pack_position_bits(&b, payload) != 0) {
-        return;
-    }
-    const int id = mc_id_make(board_id, MC_TYPE_PARAM);
-    if (id >= 0) {
-        can_node::send((uint16_t)id, payload, 8);
-    }
+void rt_log_line(void*, const char* text) { fly_log("%s", text); }
+
+bool rt_console_stats(void*) {
+    if (!bench_console::logs_enabled()) return false;
+    can_node::Stats s = can_node::stats();
+    fly_log("can rx=%u tx=%u err=%u drop=%u\n", (unsigned)s.rx, (unsigned)s.tx,
+            (unsigned)s.error, (unsigned)s.dropped);
+    return true;
 }
 
-bool any_axis_running() {
-    for (uint8_t i = 0; i < board::kDriveCount; i++) {
-        if (stepper_axes::isRunning(i)) {
-            return true;
-        }
-    }
-    return false;
-}
+const fly_loop::Runtime s_runtime = {
+    nullptr,          rt_service_can, rt_board_id,     rt_send_can,
+    rt_geometry,      rt_poll_console, rt_take_reinit, rt_mcu_temp,
+    rt_log_line,      rt_console_stats,
+};
 
 /* Apply one frame effect in order. StartSpan/StartHoming are the home path's
  * own business (the start result is the state decision); they are skipped
@@ -248,10 +199,10 @@ void apply_frame(const fly_loop::FrameEffects& fx) {
         apply_frame_effect(fx.effects[i]);
     }
     if (fx.node_state_set) {
-        s_node_state = fx.node_state;
+        s_app.node_state = fx.node_state;
     }
     if (fx.bootloader_pending) {
-        s_bootloader_pending = true;
+        s_app.bootloader_pending = true;
     }
 }
 
@@ -301,7 +252,7 @@ void handle_home(const fly_loop::FrameEffects& fx, const mc_home_t& home) {
                 fly_log("span: rejected\n");
                 return;
             }
-            s_node_state = fly_loop::home_frame_state(true, s_node_state);
+            s_app.node_state = fly_loop::home_frame_state(true, s_app.node_state);
             fly_log("span: start axis %u\n", (unsigned)fx.home.span_axis);
             return;
         }
@@ -311,10 +262,10 @@ void handle_home(const fly_loop::FrameEffects& fx, const mc_home_t& home) {
         if (!homing::start(homing_ctrl, fly_hw_bsp(), home.axis_mask, &cfg)) {
             fly_log("home: rejected (mask=0x%02X)\n",
                     (unsigned)home.axis_mask);
-            s_node_state = fly_loop::home_frame_state(false, s_node_state);
+            s_app.node_state = fly_loop::home_frame_state(false, s_app.node_state);
             return;
         }
-        s_node_state = fly_loop::home_frame_state(true, s_node_state);
+        s_app.node_state = fly_loop::home_frame_state(true, s_app.node_state);
         fly_log("home: start (mask=0x%02X turns=%u)\n",
                 (unsigned)home.axis_mask, (unsigned)home.max_turns);
     }
@@ -329,7 +280,7 @@ void handle_frame(const can_node::Frame& frame) {
     in.id = id;
     in.board = board;
     in.homing_busy = homing::busy(homing_ctrl);
-    in.node_state = s_node_state;
+    in.node_state = s_app.node_state;
     in.owns_motion_field = can_node::owns_motion_field(field);
 
     switch (fly_node::classify(in)) {
@@ -422,7 +373,7 @@ void handle_frame(const can_node::Frame& frame) {
             } else if (facts.kind == fly_loop::FrameKind::MoveTo) {
                 handle_move_to(fx, cmd.distance_mm, axis_facts);
             } else if (facts.kind == fly_loop::FrameKind::Bootloader) {
-                /* The effects set s_bootloader_pending; nothing else here. */
+                /* The effects set s_app.bootloader_pending; nothing else here. */
             } else if (facts.kind == fly_loop::FrameKind::MotorDisable ||
                        facts.kind == fly_loop::FrameKind::MotorEnable) {
                 const uint8_t mask = cmd.axis_mask == 0
@@ -488,7 +439,7 @@ void setup() {
 
     /* The fly_loop composition state: the supply-loss guard's
      * last-check timestamp and latch. */
-    s_loop_state = fly_loop::State{};
+    s_app.loop_state = fly_loop::State{};
 
     // can_node::begin() claims PIO1. Wait for that claim so the stepper
     // engine can only select PIO0. Do not hang the whole node on it.
@@ -498,7 +449,7 @@ void setup() {
     }
     if (!can_node::ready()) {
         fly_log("Fly boot: CAN not ready after 2 s\n");
-        s_node_state = MC_STATUS_FAULT;
+        s_app.node_state = MC_STATUS_FAULT;
     } else {
         fly_log("Fly boot: CAN ready\n");
     }
@@ -521,7 +472,7 @@ void setup() {
         delay(fly_node::kTmcBootRetryMs);
         tmc_ready = tmc2209::begin();
     }
-    s_tmc_ready = tmc_ready;
+    s_app.tmc_ready = tmc_ready;
     fly_log("Fly boot: tmc ready=0x%02X\n", (unsigned)tmc_ready);
     uint8_t axes_configured = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
@@ -530,12 +481,12 @@ void setup() {
         }
     }
     if (tmc_ready != tmc_all) {
-        s_node_state = MC_STATUS_WAIT_DRIVER;
+        s_app.node_state = MC_STATUS_WAIT_DRIVER;
     }
 
     status_led::init();
     status_led::set(status_led::State::Boot);
-    s_boot_start_ms = millis();
+    s_app.boot_start_ms = millis();
 
     fly_log("Fly-Micro4: CAN core=1, stepper axes on PIO0=%u, TMC ready=0x%02X; "
             "axes stay disabled until enable <axis> 1\n",
@@ -546,226 +497,11 @@ void setup1() {
     can_node::begin();
 }
 
+
 void loop() {
-    if (can_node::ready()) {
-        can_node::tick();
-        can_node::Frame frame;
-        while (can_node::poll(&frame)) {
-            handle_frame(frame);
-        }
-    }
-
-    if (!s_bootloader_pending && can_node::take_reidentify_request()) {
-        /* Re-identify drops the RAM board ID: stop the axes but never drive
-         * them disabled. */
-        fly_loop::FrameFacts rfacts = {};
-        rfacts.kind = fly_loop::FrameKind::Reidentify;
-        rfacts.axis_mask = MC_AXIS_MASK_ALL;
-        const fly_loop::FrameEffects rex = fly_loop::frame_effects(rfacts);
-        apply_frame(rex);
-        fly_log("command: re-identify; axes stopped\n");
-    }
-
-    /* Drain the bench console before gathering facts so a `reinit` command
-     * is seen this iteration. */
-    bench_console::poll();
-
-    const uint32_t now = millis();
-    const int id = can_node::assigned_board_id();
-
-    fly_loop::Facts facts = {};
-    facts.tmc_ready = s_tmc_ready;
-    facts.homing_busy = homing::busy(homing_ctrl);
-    facts.span_busy = span_measure::busy();
-    facts.playback_active = playback::active();
-    facts.sine_active = sine_active();
-    facts.axis_running_mask = 0;
-    for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-        if (stepper_axes::isRunning(i)) {
-            facts.axis_running_mask |= (uint8_t)(1u << i);
-        }
-    }
-    facts.supply_lost_mask = tmc2209::supplyLostMask();
-    facts.diag_latch_mask = tmc2209::takeDiagEvents();
-    facts.board_id = id;
-    facts.current_state = s_node_state;
-    facts.homing_faulted = homing::faulted(homing_ctrl);
-    facts.playback_fault_flags = playback::fault_flags();
-    facts.reinit_requested = bench_console::take_reinit_request();
-    facts.bootloader_pending = s_bootloader_pending;
-
-    const fly_loop::Effects effects = fly_loop::poll(
-        now, facts, s_loop_state, &s_status_beat, &s_health_beat,
-        &s_position_beat);
-
-    s_node_state = effects.node_state;
-
-    int32_t diag_position = 0;
-    uint8_t diag_abort_mask = 0;
-    bool diag_aborted = false;
-
-    for (uint8_t i = 0; i < effects.count; ++i) {
-        const fly_loop::Effect& e = effects.effects[i];
-        switch (e.kind) {
-            case fly_loop::EffectKind::BootloaderStep:
-                if (fly_safety::bootloader_step(fly_hw_bsp())) {
-                    return;   /* the hardware reset follows in the same poll */
-                }
-                break;
-            case fly_loop::EffectKind::DiagAbortAxes: {
-                diag_abort_mask = e.mask;
-                diag_aborted = true;
-                const fly_bsp::Ops& bsp = fly_hw_bsp();
-                for (uint8_t a = 0; a < board::kDriveCount; ++a) {
-                    if (e.mask & (uint8_t)(1u << a)) {
-                        /* The one extra line the adapter owns: the position
-                         * read for the log. The guard is outside any homing
-                         * accept (the axis is being stopped), so the read does
-                         * not suspend. */
-                        if (diag_position == 0) {
-                            diag_position = bsp.stepper_position(bsp.ctx, a);
-                        }
-                        bsp.stepper_abort(bsp.ctx, a);
-                    }
-                }
-                break;
-            }
-            case fly_loop::EffectKind::DiagStopGenerators:
-                playback::stop();
-                stop_sine();
-                span_measure::cancel();
-                break;
-            case fly_loop::EffectKind::DiagInvalidateHomes:
-                homing::invalidate(homing_ctrl, e.mask);
-                break;
-            case fly_loop::EffectKind::DiagFault:
-                s_node_state = MC_STATUS_FAULT;
-                break;
-            case fly_loop::EffectKind::PlaybackPoll:
-                playback::poll();
-                break;
-            case fly_loop::EffectKind::SinePoll:
-                poll_sine();
-                break;
-            case fly_loop::EffectKind::SupplyLoss:
-                if (effects.wait_driver) {
-                    /* VM-loss edge: the disable and tmc_ready reset happen
-                     * in the flag application below. */
-                    fly_log("tmc: motor supply lost (mask=0x%02X); axes disabled\n",
-                            (unsigned)facts.supply_lost_mask);
-                } else {
-                    fly_log("tmc: motor supply present; re-init\n");
-                }
-                break;
-            case fly_loop::EffectKind::TmcPoll:
-                tmc2209::poll(now);
-                break;
-            case fly_loop::EffectKind::HomingPoll:
-                homing::poll(homing_ctrl, fly_hw_bsp(), millis());
-                break;
-            case fly_loop::EffectKind::SpanPoll:
-                span_measure::poll();
-                break;
-            case fly_loop::EffectKind::ReinitAbortHoming:
-                homing::abort(homing_ctrl);
-                break;
-            case fly_loop::EffectKind::ReinitStopAllAxes:
-                stepper_axes::stopAll();
-                break;
-            case fly_loop::EffectKind::ReinitDisableAllAxes:
-                stepper_axes::setEnabled(false);
-                break;
-            case fly_loop::EffectKind::ReinitTmcBegin: {
-                const uint8_t ready = tmc2209::begin();
-                s_tmc_ready = ready;
-                s_node_state = fly_loop::reinit_state(ready);
-                if (ready == kTmcAll) {
-                    status_led::clear_fault();
-                }
-                fly_log("reinit: TMC ready=0x%02X; axes stay disabled\n",
-                        (unsigned)ready);
-                break;
-            }
-            case fly_loop::EffectKind::HeartbeatReset:
-                /* The reset already happened inside fly_loop::poll. */
-                break;
-            case fly_loop::EffectKind::HeartbeatStatusSend:
-                if (id >= 0) {
-                    send_status(id);
-                }
-                break;
-            case fly_loop::EffectKind::HeartbeatHealthSend:
-                if (id >= 0) {
-                    send_health(id);
-                }
-                break;
-            case fly_loop::EffectKind::HeartbeatPositionSend:
-                if (id >= 0) {
-                    send_position(id);
-                }
-                break;
-        }
-    }
-
-    /* VM-loss side effects: the loss edge disables every axis, forces
-     * tmc_ready to 0 and requests WAIT_DRIVER; recovery re-runs bring-up
-     * through the idle retry. */
-    if (effects.disable_axes) {
-        stepper_axes::setEnabled(false);
-    }
-    if (effects.tmc_ready_changed) {
-        s_tmc_ready = effects.tmc_ready;
-    }
-    if (diag_aborted) {
-        fly_log("endstop: emergency stop mask=0x%02X; home invalidated; position=%ld\n",
-                (unsigned)diag_abort_mask, (long)diag_position);
-    }
-
-    // A TMC UART that is unpowered at boot is not a fault: retry the
-    // idempotent bring-up while nothing is moving. The panel sees
-    // MC_STATUS_WAIT_DRIVER until every driver answers.
-    const bool tmc_idle = !homing::busy(homing_ctrl) && !span_measure::busy() &&
-                          !playback::active() && !sine_active() &&
-                          !any_axis_running();
-    if (s_tmc_ready != kTmcAll &&
-        fly_node::tmc_idle_retry_due(&s_tmc_retry, now, tmc_idle)) {
-        const uint8_t ready = tmc2209::begin();
-        s_tmc_ready = ready;
-        if (ready == kTmcAll) {
-            status_led::clear_fault();
-            s_node_state = MC_STATUS_IDLE;
-            fly_log("tmc: driver power ready\n");
-        } else {
-            fly_log("tmc: still not ready (0x%02X); retrying\n",
-                    (unsigned)ready);
-        }
-    }
-
-    if (!s_boot_done && (int32_t)(now - s_boot_start_ms) >= 500) {
-        s_boot_done = true;
-    }
-    if (s_boot_done) {
-        if (id < 0) {
-            status_led::set(status_led::State::Unidentified);
-        } else {
-            status_led::set_mc_state(s_node_state);
-        }
-    }
-    status_led::tick(now);
-
-    static uint32_t next_report_ms = 0;
-    if (bench_console::logs_enabled() && (int32_t)(now - next_report_ms) >= 0) {
-        next_report_ms = now + 1000;
-        can_node::Stats s = can_node::stats();
-        fly_log("can rx=%u tx=%u err=%u drop=%u\n", (unsigned)s.rx,
-                (unsigned)s.tx, (unsigned)s.error, (unsigned)s.dropped);
-    }
-
-    if (playback::active() || sine_active()) {
-        delayMicroseconds(250);
-    } else {
-        delay(1);
-    }
+    /* One iteration above the BSP; the pace is hardware pacing. */
+    delayMicroseconds(fly_loop::iterate(fly_hw_bsp(), s_runtime, homing_ctrl,
+                                        s_app));
 }
 
 void loop1() {
