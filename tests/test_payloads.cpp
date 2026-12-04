@@ -791,6 +791,36 @@ static int test_cov_final(void) {
     // mc_move_to_delta_steps invalid
     ASSERT(mc_move_to_delta_steps(0,0,0,1) == 0);   // q16<=0
     ASSERT(mc_move_to_delta_steps(0,0,100,0) == 0); // up_sign
+    // position/geometry pack and unpack null arguments
+    mc_position_bits_t pb;
+    ASSERT(mc_pack_position_bits(NULL, buf) == -1);
+    ASSERT(mc_pack_position_bits(&pb, NULL) == -1);
+    ASSERT(mc_unpack_position_bits(buf, NULL) == -1);
+    const mc_geometry_t g = {1, 2, 3, {1, 1, 1, 1}};
+    ASSERT(mc_pack_geometry(NULL, buf) == -1);
+    ASSERT(mc_pack_geometry(&g, NULL) == -1);
+    mc_geometry_t g3 = {};
+    ASSERT(mc_unpack_geometry(NULL, 8, &g3) == -1);
+    ASSERT(mc_unpack_geometry(buf, 8, NULL) == -1);
+    // command actions that reach the last two terms of command_action_valid
+    mc_command_t cmd = {};
+    cmd.action = MC_CMD_MOTOR_DISABLE;
+    ASSERT(mc_pack_command(&cmd, buf) == 0);
+    cmd.action = MC_CMD_MOTOR_ENABLE;
+    ASSERT(mc_pack_command(&cmd, buf) == 0);
+    buf[0] = MC_CMD_REIDENTIFY;
+    ASSERT(mc_unpack_command(buf, 8, &c) == 0);
+    ASSERT(c.action == MC_CMD_REIDENTIFY);
+    // HBP range clamps and the segment null guard
+    ASSERT(mc_hbp_to_physical_um(-1, 100, 19000) == 10000);
+    ASSERT(mc_hbp_to_physical_um(2000001, 100, 19000) == 1910000);
+    mc_hbp_segment_to_physical(NULL, 100, 19000);
+    // payout clamp, folded overflow and a valid accel evaluation
+    ASSERT(mc_position_payout_0p1mm(1000000000, 65536, -1) == 65534);
+    ASSERT(mc_folded_position_0p1mm(40000, 100, 0, 0) ==
+           MC_POSITION_BITS_UNHOMED);
+    mc_segment_t valid_seg = {0, 0, 0, 0};
+    (void)mc_segment_accel_um_s2(&valid_seg, 0);
     return 0;
 }
 static int reg_cov_final = add_test("cov final", test_cov_final);

@@ -27,6 +27,7 @@ extern uint32_t speed_hz;
 extern uint32_t accel_hz2;
 extern bool start_ok;
 extern bool move_ok;
+extern int fail_move_at;  // 1-based move number that fails; 0 = none
 
 extern int starts;
 extern int cancels;

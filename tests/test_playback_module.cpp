@@ -60,6 +60,8 @@ static int test_begin_and_stop(void) {
     ASSERT(playback_fake::decel_calls == 1);
     ASSERT(playback::buffer_depth() == 0);
     ASSERT(playback::fault_flags() == 0);
+
+    playback::set_geometry(100, 19000);  // recorded for the physical mapping
     return 0;
 }
 

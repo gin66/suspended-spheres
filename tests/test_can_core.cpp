@@ -259,6 +259,26 @@ static int test_classify_all_branches(void) {
     d = can_core::classify((uint16_t)p6, 8, data, s5, nullptr);
     ASSERT(d.action == can_core::Action::None);
 
+    // GEOMETRY and the low-nibble GEOMETRY_L form, addressed to this board.
+    data[0] = MC_PARAM_GEOMETRY;
+    d = can_core::classify((uint16_t)p5, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::CopyGeometry);
+    data[0] = MC_PARAM_GEOMETRY_L;
+    d = can_core::classify((uint16_t)p5, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::CopyGeometryL);
+    // Broadcast field, then another board: both sides of the field check.
+    const int p_all = mc_id_make(MC_BOARD_ALL, MC_TYPE_PARAM);
+    data[0] = MC_PARAM_GEOMETRY;
+    d = can_core::classify((uint16_t)p_all, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::CopyGeometry);
+    d = can_core::classify((uint16_t)p6, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::None);
+    data[0] = MC_PARAM_GEOMETRY_L;
+    d = can_core::classify((uint16_t)p_all, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::CopyGeometryL);
+    d = can_core::classify((uint16_t)p6, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::None);
+
     // REIDENTIFY addressed to this board, a short frame, a different
     // sub-command, and another board.
     const int c5 = mc_id_make(5, MC_TYPE_COMMAND);

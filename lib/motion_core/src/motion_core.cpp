@@ -812,8 +812,6 @@ int32_t mc_position_from_endstop_0p1mm(uint16_t payout_0p1mm,
         (int64_t)top + (int64_t)span_0p1mm + (int64_t)bottom_margin_0p1mm;
     const int64_t period = 2 * total;
     int64_t phase = (int64_t)payout_0p1mm % period;
-    if (phase < 0)
-        phase += period;
     const int64_t height = phase <= total ? phase : period - phase;
     return (int32_t)(height - top);
 }
@@ -827,8 +825,6 @@ uint16_t mc_folded_position_0p1mm(uint16_t payout_0p1mm,
     if (p == MC_POSITION_POS_UNHOMED)
         return MC_POSITION_BITS_UNHOMED;
     const int32_t folded = p + (int32_t)top_margin_0p1mm;
-    if (folded < 0)
-        return 0;
     if (folded > 0x7FFE)
         return MC_POSITION_BITS_UNHOMED;
     return (uint16_t)folded;

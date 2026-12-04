@@ -25,6 +25,7 @@ uint32_t speed_hz = 2000;
 uint32_t accel_hz2 = 3000;
 bool start_ok = true;
 bool move_ok = true;
+int fail_move_at = 0;
 
 int starts = 0;
 int cancels = 0;
@@ -71,6 +72,7 @@ void reset() {
     accel_hz2 = 3000;
     start_ok = true;
     move_ok = true;
+    fail_move_at = 0;
     starts = 0;
     cancels = 0;
     stops = 0;
@@ -107,6 +109,10 @@ void op_stop(uint8_t) { ++span_fake::stops; }
 bool op_move(uint8_t, int32_t steps) {
     ++span_fake::moves;
     span_fake::move_steps = steps;
+    if (span_fake::fail_move_at != 0 &&
+        span_fake::moves == span_fake::fail_move_at) {
+        return false;
+    }
     return span_fake::move_ok;
 }
 void op_set_speed(uint8_t, uint32_t hz) {

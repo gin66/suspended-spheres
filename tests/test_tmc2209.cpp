@@ -633,8 +633,24 @@ static int test_stoplow_reason(void) {
     return 0;
 }
 
-static int reg_tm0 = add_test("TM0", test_timing_and_empty);
-static int reg_tm1 = add_test("TM1", test_begin_and_inspect);
+static int test_supply_lost_mask(void) {
+    bind_responder();
+    ASSERT(tmc2209::begin() == 0x0F);
+    // All DRV_STATUS reads succeed and report VM: no axis is lost.
+    ASSERT(tmc2209::supplyLostMask() == 0);
+    // uv_cp (bit 1) on axis 1 marks only that axis.
+    g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 1u << 1);
+    ASSERT(tmc2209::supplyLostMask() == 0x02);
+    g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 0);
+    // An unreadable DRV_STATUS (VM missing) marks every axis after the retry.
+    g_sim.tmc_fail_read(tmc_regs::kDrvStatus, true);
+    ASSERT(tmc2209::supplyLostMask() == 0x0F);
+    g_sim.tmc_fail_read(tmc_regs::kDrvStatus, false);
+    unbind();
+    return 0;
+}
+
+static int reg_tm0 = add_test("TM0", test_timing_and_empty);static int reg_tm1 = add_test("TM1", test_begin_and_inspect);
 static int reg_tm2 = add_test("TM2", test_setters_and_refusals);
 static int reg_tm3 = add_test("TM3", test_check_ifcnt);
 static int reg_tm4 = add_test("TM4", test_refresh_and_masks);
@@ -652,3 +668,4 @@ static int reg_tm15 = add_test("TM15", test_more_branches);
 static int reg_tm16 = add_test("OVR6 SG_RESULT/stall", test_sg_result_and_stall_threshold);
 static int reg_tm17 = add_test("TM17", test_currents_best_effort);
 static int reg_tm19 = add_test("TM19 stoplow", test_stoplow_reason);
+static int reg_tm20 = add_test("TM20 supply lost mask", test_supply_lost_mask);

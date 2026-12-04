@@ -399,3 +399,77 @@ static int test_fast_speed_conversion(void) {
 }
 static int reg_fast_speed = add_test("fast move mm/s to Hz",
                                      test_fast_speed_conversion);
+
+/* SM15 — the remaining phase edges: zero up sign, negative/short excursions,
+ * a running generator at the fast phases, and a failed fast-up move. */
+static int test_span_phase_edges(void) {
+    // up_sign 0 falls back to the mechanical up = -1 in HomeA and FinalHome.
+    reset();
+    span_fake::up_sign = 0;
+    ASSERT(span_measure::start(0, 10));
+    ASSERT(span_fake::start_up == -1);
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // HomeA -> HomeB (opposite winding)
+    ASSERT(span_fake::start_up == 1);
+    span_fake::last_accept = 10 * (int32_t)kPerTurn;
+    span_measure::poll();  // HomeB -> fast down
+    span_measure::poll();  // fast down -> fast up
+    span_measure::poll();  // fast up -> final home, fallback up = -1
+    ASSERT(span_fake::start_up == -1);
+    span_measure::poll();  // final home done
+    ASSERT(span_fake::rep_status == 0);
+
+    // A running generator holds the phase at fast down and fast up.
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = 10 * (int32_t)kPerTurn;
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // -> fast down
+    ASSERT(span_fake::moves == 1);
+    span_fake::running[0] = true;
+    span_measure::poll();
+    ASSERT(span_measure::busy());
+    ASSERT(span_fake::moves == 1);
+    span_fake::running[0] = false;
+    span_measure::poll();  // -> fast up
+    ASSERT(span_fake::moves == 2);
+    span_fake::running[0] = true;
+    span_measure::poll();
+    ASSERT(span_measure::busy());
+    ASSERT(span_fake::moves == 2);
+
+    // A one-step excursion rounds to a positive turn count but N/2 is zero.
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::micro[0] = 0;  // 200 steps/turn
+    span_fake::predown = 0;
+    span_fake::last_accept = 1;
+    span_fake::now_ms = 1000;
+    span_measure::poll();
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::rep_status == 1);
+
+    // Pre-down >= half the excursion: no fast-up remainder is left.
+    reset();
+    span_fake::predown = 400;
+    span_fake::backoff = 800;
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = 1;
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // -> fast down
+    ASSERT(span_fake::moves == 1);
+    span_measure::poll();  // steps_up <= 0 -> fail
+    ASSERT(span_fake::rep_status == 1);
+
+    // The fast-up move itself can be refused.
+    reset();
+    ASSERT(reach_home_b() == 0);
+    span_fake::last_accept = 10 * (int32_t)kPerTurn;
+    span_fake::fail_move_at = 2;
+    span_fake::now_ms = 1000;
+    span_measure::poll();  // fast down move succeeds
+    span_measure::poll();  // fast up move fails
+    ASSERT(span_fake::rep_status == 1);
+    return 0;
+}
+static int reg_phase_edges = add_test("span phase edges", test_span_phase_edges);

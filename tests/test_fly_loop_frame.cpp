@@ -256,3 +256,36 @@ static int reg_fr3 = add_test("FR3-HOME", test_home);
 static int reg_fr4 = add_test("FR4-BOOTLOADER", test_bootloader);
 static int reg_fr5 = add_test("FR5-JOG-MOVE-TO", test_jog_moveto);
 static int reg_fr6 = add_test("FR6-HOME-CONFIG", test_home_normal_config);
+
+/* FR7: a frame without caller facts falls back to the empty defaults, and an
+ * unknown frame kind emits nothing. */
+static int test_missing_facts_and_unknown_kind(void) {
+    fly_loop::FrameFacts jog = {};
+    jog.kind = fly_loop::FrameKind::Jog;
+    jog.axis_mask = 0x01;
+    jog.distance_mm = 10;
+    jog.speed_mm_s = 20;
+    const fly_loop::FrameEffects fj = fly_loop::frame_effects(jog);
+    ASSERT(fj.plan_count == 0);  /* no ready/homed facts -> nothing to plan */
+
+    fly_loop::FrameFacts move = {};
+    move.kind = fly_loop::FrameKind::MoveTo;
+    move.axis_mask = 0x01;
+    move.distance_mm = 10;
+    const fly_loop::FrameEffects fm = fly_loop::frame_effects(move);
+    ASSERT(fm.plan_count == 0);
+
+    fly_loop::FrameFacts home = {};
+    home.kind = fly_loop::FrameKind::Home;
+    home.home.axis_mask = 0x01;
+    home.home.mode = MC_HOME_MODE_NORMAL;
+    const fly_loop::FrameEffects fh = fly_loop::frame_effects(home);
+    ASSERT(fh.count >= 2);  /* the stop playback/sine pair */
+
+    fly_loop::FrameFacts unknown = {};
+    unknown.kind = (fly_loop::FrameKind)0xEE;
+    const fly_loop::FrameEffects fu = fly_loop::frame_effects(unknown);
+    ASSERT(fu.count == 0);
+    return 0;
+}
+static int reg_fr7 = add_test("FR7-MISSING-FACTS", test_missing_facts_and_unknown_kind);

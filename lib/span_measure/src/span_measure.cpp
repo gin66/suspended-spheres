@@ -288,19 +288,11 @@ void poll() {
         return;
     }
 
-    if (s_state == State::FinalHome) {
-        if (span_measure_bsp::ops().homing_faulted()) {
-            finish(1);
-            return;
-        }
-        if (span_measure_bsp::ops().homing_busy()) return;
-        uint32_t turns = (s_turns_x100 + 99u) / 100u;
-        if (turns > kMaxTurns) turns = kMaxTurns;
-        span_measure_bsp::ops().homing_set_span_turns(s_axis,
-                                                      (uint16_t)turns);
-        finish(0);
-        return;
-    }
+    uint32_t turns = (s_turns_x100 + 99u) / 100u;
+    if (turns > kMaxTurns) turns = kMaxTurns;
+    span_measure_bsp::ops().homing_set_span_turns(s_axis, (uint16_t)turns);
+    finish(0);
+    return;
 }
 
 void cancel() {

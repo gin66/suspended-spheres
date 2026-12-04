@@ -118,6 +118,9 @@ static int test_accept_command_action(void) {
                                            false, MC_STATUS_FAULT));
     ASSERT(!fly_node::accept_command_action(MC_CMD_MOVE_TO, 0, 0, false,
                                             MC_STATUS_WAIT_DRIVER));
+    // Homing state alone (homing_busy clear) still rejects motion.
+    ASSERT(!fly_node::accept_command_action(MC_CMD_UP, 0, 0, false,
+                                            MC_STATUS_HOMING));
     return 0;
 }
 
@@ -461,6 +464,17 @@ static int test_heartbeat(void) {
     ASSERT(h.next_ms == 10000);
     ASSERT(!fly_node::heartbeat_health(nullptr, 0, 0));
     fly_node::heartbeat_reset(nullptr);
+
+    // Position heartbeat: quarter-period phase, board offset and catch-up.
+    fly_node::Heartbeat p;
+    fly_node::heartbeat_reset(&p);
+    ASSERT(!fly_node::heartbeat_position(&p, 2, 0));
+    ASSERT(p.next_ms == 250u + 2u * 33u);
+    ASSERT(fly_node::heartbeat_position(&p, 2, p.next_ms));
+    ASSERT(fly_node::heartbeat_position(&p, 2, p.next_ms));
+    ASSERT(fly_node::heartbeat_position(&p, 2, 9000));
+    ASSERT(p.next_ms == 10000);
+    ASSERT(!fly_node::heartbeat_position(nullptr, 0, 0));
     return 0;
 }
 

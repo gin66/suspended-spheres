@@ -158,6 +158,30 @@ const stepper_core::RebaseOps kRebaseOps = {
 
 }  // namespace
 
+/* SC8 — each null op pointer is a no-op, not a crash. */
+static int test_rebase_null_ops(void) {
+    ContractDouble d;
+    const stepper_core::RebaseOps no_force = {nullptr, d_resume_commands,
+                                              d_set_position, d_get_position};
+    stepper_core::stop_generator(no_force, &d);
+    ASSERT(d.resume_calls == 0);
+    ASSERT(d.force_stop_calls == 0);
+
+    const stepper_core::RebaseOps no_resume = {d_force_stop, nullptr,
+                                               d_set_position, d_get_position};
+    stepper_core::stop_generator(no_resume, &d);
+    ASSERT(d.force_stop_calls == 0);
+    ASSERT(d.resume_calls == 0);
+
+    const stepper_core::RebaseOps no_set = {d_force_stop, d_resume_commands,
+                                            nullptr, d_get_position};
+    stepper_core::rebase_position(no_set, &d, 42);
+    ASSERT(d.set_position_calls == 0);
+    return 0;
+}
+
+static int reg_sc8 = add_test("SC8 null rebase ops", test_rebase_null_ops);
+
 /* The accept path: abort, rebase, then the backoff move must be issued.
  * This is the contract that b0beb9e and 703bf78 fixed by hand; it must fail
  * if the rebase is forceStopAndNewPosition or if the abort calls

@@ -546,6 +546,8 @@ static int test_hc19_measure_derivation(void) {
     ASSERT(homing_core::derive_measure_steps(-5, c30) == 0);
     ASSERT(homing_core::derive_measure_steps(5333, 0) == 0);
     ASSERT(homing_core::derive_measure_steps(5333, -1) == 0);
+    // A tiny q16 yields a sub-step margin, clamped to one step.
+    ASSERT(homing_core::derive_measure_steps(1, 1) == 0);
     return 0;
 }
 

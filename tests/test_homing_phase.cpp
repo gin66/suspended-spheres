@@ -776,3 +776,113 @@ static int test_r2_stale_edge_no_accept(void) {
 }
 
 static int reg_r2 = add_test("R2 stale edge no accept after SGTHRS write", test_r2_stale_edge_no_accept);
+
+namespace {
+
+int g_clear_calls = 0;
+void clear_cb(void*, uint8_t) { ++g_clear_calls; }
+
+}  // namespace
+
+/* R3 — the window-clear and Measure/Search observation edges that the phase
+ * machine must distinguish: pre-down along the search, a not-yet-open window,
+ * an ops table without a clear or without a pending read, an invalid SG
+ * sample, an unconfirmed DIAG and a still-moving retract. */
+static int test_r3_window_and_retract_edges(void) {
+    // pre_down_along_search = true reverses the pre-down sign.
+    PhaseConfig pd = cfg(true);
+    pd.pre_down_along_search = true;
+    PhaseState spd;
+    PhaseResult rp = homing_core::startPhase(&spd, pd, 100, 300);
+    ASSERT(rp.phase == Phase::PreDown);
+    ASSERT(rp.fx.start_steps == 1000);
+
+    // Elapsed past the blank but travel below settle_steps: window stays shut.
+    PhaseConfig slow = cfg(false);
+    slow.settle_steps = 5000;
+    PhaseState s1;
+    homing_core::startPhase(&s1, slow, 0, 300);
+    PhaseInput in;
+    in.now_ms = 1100;
+    homing_core::stepPhase(&s1, in);
+    ASSERT(!s1.window_cleared);
+
+    // Window opens, but the ops table has no diag_clear.
+    PhaseState s2;
+    homing_core::startPhase(&s2, slow, 0, 300);
+    fly_bsp::Ops no_clear = {};
+    PhaseInput in2;
+    in2.now_ms = 4000;
+    in2.ops = &no_clear;
+    homing_core::stepPhase(&s2, in2);
+    ASSERT(s2.window_cleared);
+    ASSERT(g_clear_calls == 0);
+
+    // diag_clear present, diag_pending absent.
+    PhaseState s3;
+    homing_core::startPhase(&s3, slow, 0, 300);
+    fly_bsp::Ops clear_only = {};
+    clear_only.diag_clear = clear_cb;
+    PhaseInput in3;
+    in3.now_ms = 4000;
+    in3.ops = &clear_only;
+    homing_core::stepPhase(&s3, in3);
+    ASSERT(g_clear_calls == 1);
+
+    // A Measure poll with an invalid SG sample (band open) is ignored.
+    PhaseConfig m = cfg(false);
+    m.measure_steps = 6000;
+    PhaseState s4;
+    homing_core::startPhase(&s4, m, 100, 300);
+    ASSERT(s4.phase == Phase::Measure);
+    PhaseInput in4;
+    in4.now_ms = 1200;
+    in4.sg_valid = false;
+    homing_core::stepPhase(&s4, in4);
+    ASSERT(s4.phase == Phase::Measure);
+    // A valid SG sample of zero during the band is excluded too.
+    PhaseInput in5;
+    in5.now_ms = 1300;
+    in5.sg_valid = true;
+    in5.sg = 0;
+    homing_core::stepPhase(&s4, in5);
+    ASSERT(s4.phase == Phase::Measure);
+
+    // A clean Measure retracts; a still-moving retract stays in Retract.
+    PhaseInput stop;
+    stop.now_ms = 4000;
+    stop.stepper_stopped = true;
+    PhaseResult rr = homing_core::stepPhase(&s4, stop);
+    ASSERT(rr.phase == Phase::Retract);
+    PhaseInput moving;
+    moving.now_ms = 4100;
+    moving.stepper_stopped = false;
+    rr = homing_core::stepPhase(&s4, moving);
+    ASSERT(rr.phase == Phase::Retract);
+    ASSERT(s4.phase == Phase::Retract);
+
+    // The retract finishes -> Search with the measured prefix confirming.
+    PhaseInput search;
+    search.now_ms = 6000;
+    search.stepper_stopped = true;
+    rr = homing_core::stepPhase(&s4, search);
+    ASSERT(rr.phase == Phase::Search);
+    ASSERT(s4.confirm_steps == 6000);
+
+    // DIAG during the accel blank in the confirming prefix is not a trip.
+    PhaseInput early;
+    early.now_ms = 6010;
+    early.diag = true;
+    rr = homing_core::stepPhase(&s4, early);
+    ASSERT(rr.phase == Phase::Search);
+
+    // DIAG false after the blank: the prefix check falls through to evaluate.
+    PhaseInput clean;
+    clean.now_ms = 7100;
+    clean.diag = false;
+    rr = homing_core::stepPhase(&s4, clean);
+    ASSERT(rr.phase == Phase::Search);
+    return 0;
+}
+
+static int reg_r3 = add_test("R3 window and retract edges", test_r3_window_and_retract_edges);

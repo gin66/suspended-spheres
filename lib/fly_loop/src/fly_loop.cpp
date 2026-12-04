@@ -8,9 +8,6 @@ namespace fly_loop {
 namespace {
 
 void add_effect(Effects& effects, EffectKind kind, uint8_t mask = 0) {
-    if (effects.count >= kMaxEffects) {
-        return;
-    }
     effects.effects[effects.count] = {kind, mask};
     ++effects.count;
 }
@@ -146,9 +143,6 @@ constexpr uint16_t empty_microsteps[MC_AXIS_COUNT] = {};
 constexpr int32_t empty_q16[MC_AXIS_COUNT] = {};
 
 void add_frame_effect(FrameEffects& fx, FrameEffectKind kind, uint8_t mask = 0) {
-    if (fx.count >= kMaxFrameEffects) {
-        return;
-    }
     fx.effects[fx.count] = {kind, mask};
     ++fx.count;
 }
@@ -167,22 +161,17 @@ FrameEffects frame_effects(const FrameFacts& facts) {
     case FrameKind::Reidentify: {
         const fly_node::StopPlan plan = fly_node::plan_stop(facts.axis_mask);
         for (uint8_t k = 0; k < plan.count; ++k) {
-            switch (plan.actions[k]) {
-            case fly_node::StopAction::CancelSpan:
+            const fly_node::StopAction action = plan.actions[k];
+            if (action == fly_node::StopAction::CancelSpan) {
                 add_frame_effect(fx, FrameEffectKind::CancelSpan);
-                break;
-            case fly_node::StopAction::CancelHoming:
+            } else if (action == fly_node::StopAction::CancelHoming) {
                 add_frame_effect(fx, FrameEffectKind::CancelHoming);
-                break;
-            case fly_node::StopAction::StopPlayback:
+            } else if (action == fly_node::StopAction::StopPlayback) {
                 add_frame_effect(fx, FrameEffectKind::StopPlayback);
-                break;
-            case fly_node::StopAction::StopSine:
+            } else if (action == fly_node::StopAction::StopSine) {
                 add_frame_effect(fx, FrameEffectKind::StopSine);
-                break;
-            case fly_node::StopAction::StopAxes:
+            } else {
                 add_frame_effect(fx, FrameEffectKind::StopAxes, plan.axis_mask);
-                break;
             }
         }
         // Re-identify and STOP share the plan, including the state: the

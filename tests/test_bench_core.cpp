@@ -498,6 +498,16 @@ static int test_bc18_console_arming(void) {
     for (int i = 0; i < 40; ++i) ASSERT(!long_reader.feed('a'));
     ASSERT(!long_reader.feed('\n'));
     ASSERT(!long_armer.armed());
+
+    // arm_line covers every whitespace class and a null line.
+    ASSERT(!bench_core::arm_line(nullptr));
+    ASSERT(!bench_core::arm_line(""));
+    ASSERT(!bench_core::arm_line(" "));
+    ASSERT(!bench_core::arm_line("\t"));
+    ASSERT(!bench_core::arm_line("\r"));
+    ASSERT(!bench_core::arm_line("\n"));
+    ASSERT(!bench_core::arm_line(" \t\r\n"));
+    ASSERT(bench_core::arm_line("x"));
     return 0;
 }
 
