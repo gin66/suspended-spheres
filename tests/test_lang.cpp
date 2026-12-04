@@ -62,6 +62,18 @@ LANG_TEST(test_lang_switch_and_back) {
     /* Language-dependent words must actually be translated. */
     ASSERT(strcmp(lang_tr("DISMISS"), "CHIUDI") == 0);
     ASSERT(strcmp(lang_tr("CANCEL"), "ANNULLA") == 0);
+    /* Spot-check the rest of the inventory: these must be translated,
+     * not fall through to English. */
+    ASSERT(strcmp(lang_tr("HOME REQUIRED"), "HOME NECESSARIO") == 0);
+    ASSERT(strcmp(lang_tr("NO ANIMATION"), "NESSUNA ANIMAZIONE") == 0);
+    ASSERT(strcmp(lang_tr("UPDATING PANEL"), "AGGIORNAMENTO PANNELLO") == 0);
+    ASSERT(strcmp(lang_tr("SYSTEM"), "SISTEMA") == 0);
+    ASSERT(strcmp(lang_tr("Backlight off after"),
+                  "Spegnimento retroilluminazione dopo") == 0);
+    /* Language-independent strings stay verbatim in both languages. */
+    ASSERT(strcmp(lang_tr("%lu s"), "%lu s") == 0);
+    ASSERT(strcmp(lang_tr("fw %s  %s %s  boot %lu  %lus"),
+                  "fw %s  %s %s  boot %lu  %lus") == 0);
     ASSERT(lang_set(LANG_EN) == LANG_EN);
     ASSERT(lang_current() == LANG_EN);
     /* An out-of-range language is rejected and changes nothing. */
