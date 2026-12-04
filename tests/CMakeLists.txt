@@ -22,6 +22,7 @@ set(RELEASE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/release_core")
 set(FLEET_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fleet_core")
 set(PANEL_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/panel_core")
 set(NET_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/net_core")
+set(LANG_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/lang_core")
 set(SHOW_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/show_core")
 set(FLY_BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_bsp")
 set(TMC_REGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_regs")
@@ -273,6 +274,13 @@ target_include_directories(net_core PUBLIC
     "${NET_CORE_DIR}/include"
 )
 
+add_library(lang_core STATIC
+    "${LANG_CORE_DIR}/src/lang_core.cpp"
+)
+target_include_directories(lang_core PUBLIC
+    "${LANG_CORE_DIR}/include"
+)
+
 add_library(fleet_core STATIC
     "${FLEET_CORE_DIR}/src/fleet_core.cpp"
 )
@@ -345,11 +353,12 @@ add_executable(motion_core_tests
     test_ota_core.cpp
     test_workflow.cpp
     test_net_core.cpp
+    test_lang.cpp
     abi_c.c
 )
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
-    tmc_uart_bits homing_core homing release_core fleet_core panel_core net_core
+    tmc_uart_bits homing_core homing release_core fleet_core panel_core net_core lang_core
     tmc_regs fly_safety fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
