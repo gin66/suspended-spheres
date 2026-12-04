@@ -8,6 +8,7 @@
 
 #include <lvgl.h>
 
+#include "lang.h"
 #include "motion_core.h"
 
 #ifdef BOARD_HAS_PSRAM
@@ -29,12 +30,12 @@ constexpr int kScreenH = kHeight - kStatusH;
  * and the node keeps retrying. */
 const char *mc_state_text(uint8_t s) {
   switch (s) {
-    case MC_STATUS_HOMING: return "homing";
-    case MC_STATUS_PRIMED: return "primed";
-    case MC_STATUS_PLAYING: return "playing";
-    case MC_STATUS_HOLDING: return "holding";
-    case MC_STATUS_FAULT: return "fault";
-    case MC_STATUS_WAIT_DRIVER: return "wait driver";
+    case MC_STATUS_HOMING: return lang.state_homing;
+    case MC_STATUS_PRIMED: return lang.state_primed;
+    case MC_STATUS_PLAYING: return lang.state_playing;
+    case MC_STATUS_HOLDING: return lang.state_holding;
+    case MC_STATUS_FAULT: return lang.state_fault;
+    case MC_STATUS_WAIT_DRIVER: return lang.wait_driver;
     default: return "";
   }
 }
@@ -1074,9 +1075,9 @@ void wifi_open_modal(int target) {
   if (s_wifi_modal == nullptr) return;
   s_wifi_modal_target = target;
   set_label_text(s_wifi_modal_title,
-                    target == 0 ? "WiFi password"
-                                : (target == 1 ? "Admin password"
-                                               : "AP password"));
+                    target == 0 ? lang.key_wifi_password
+                                : (target == 1 ? lang.key_admin_password
+                                               : lang.key_ap_password));
   const char *text = target == 0 ? lv_textarea_get_text(s_wifi_pass)
                                  : (target == 1 ? s_wifi_admin_buf
                                                 : (s_snap != nullptr &&
@@ -1090,7 +1091,7 @@ void wifi_open_modal(int target) {
     set_hidden(s_wifi_modal_show_btn, target == 2);
     lv_obj_t *l = lv_obj_get_child(s_wifi_modal_show_btn, 0);
     if (l != nullptr)
-      set_label_text(l, s_wifi_modal_show ? "HIDE" : "SHOW");
+      set_label_text(l, s_wifi_modal_show ? lang.hide : lang.show);
   }
   wifi_build_keypad();
   lv_obj_clear_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
@@ -1112,7 +1113,7 @@ void on_wifi_modal_show(lv_event_t *e) {
   s_wifi_modal_show = !s_wifi_modal_show;
   lv_textarea_set_password_mode(s_wifi_modal_ta, !s_wifi_modal_show);
   lv_obj_t *l = lv_obj_get_child(s_wifi_modal_show_btn, 0);
-  if (l != nullptr) set_label_text(l, s_wifi_modal_show ? "HIDE" : "SHOW");
+  if (l != nullptr) set_label_text(l, s_wifi_modal_show ? lang.hide : lang.show);
 }
 
 void on_wifi_modal_done(lv_event_t *e) {
@@ -1383,7 +1384,7 @@ void build_home_overlay(void) {
   lv_obj_t *card = make_panel(s_home_overlay, 100, 110, 600, 260);
   lv_obj_set_style_border_width(card, 3, 0);
   lv_obj_set_style_border_color(card, C_ERR, 0);
-  lv_obj_t *title = make_label(card, "HOME REQUIRED", &lv_font_montserrat_28,
+  lv_obj_t *title = make_label(card, lang.home_required, &lv_font_montserrat_28,
                                C_ERR);
   lv_obj_set_width(title, 552);
   lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
@@ -1393,7 +1394,7 @@ void build_home_overlay(void) {
   lv_label_set_long_mode(s_home_msg, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_align(s_home_msg, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_home_msg, 0, 54);
-  lv_obj_t *dismiss = make_button(card, "DISMISS", 180, 48, on_home_dismiss,
+  lv_obj_t *dismiss = make_button(card, lang.dismiss, 180, 48, on_home_dismiss,
                                   nullptr);
   lv_obj_set_pos(dismiss, 186, 176);
 }
@@ -1409,13 +1410,13 @@ void build_update_overlay(void) {
   lv_obj_add_flag(s_update_overlay, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_flag(s_update_overlay, LV_OBJ_FLAG_HIDDEN);
 
-  s_update_title = make_label(s_update_overlay, "UPDATING PANEL",
+  s_update_title = make_label(s_update_overlay, lang.updating_panel,
                               &lv_font_montserrat_28, C_ACCENT);
   lv_obj_set_width(s_update_title, kWidth);
   lv_obj_set_style_text_align(s_update_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_update_title, 0, 128);
 
-  s_update_stage = make_label(s_update_overlay, "preparing",
+  s_update_stage = make_label(s_update_overlay, lang.preparing,
                               &lv_font_montserrat_20, C_TEXT);
   lv_obj_set_width(s_update_stage, kWidth);
   lv_obj_set_style_text_align(s_update_stage, LV_TEXT_ALIGN_CENTER, 0);
@@ -1440,13 +1441,13 @@ void build_update_overlay(void) {
 
   lv_obj_t *note = make_label(
       s_update_overlay,
-      "Do not remove power. The screen may go blank while the image is written.",
+      lang.hint_no_power_off,
       &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_width(note, kWidth);
   lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(note, 0, 330);
 
-  s_update_dismiss = make_button(s_update_overlay, "DISMISS", 120, 40,
+  s_update_dismiss = make_button(s_update_overlay, lang.dismiss, 120, 40,
                                  on_update_dismiss, nullptr);
   lv_obj_set_pos(s_update_dismiss, 340, 380);
   lv_obj_add_flag(s_update_dismiss, LV_OBJ_FLAG_HIDDEN);
@@ -1464,7 +1465,7 @@ void build_status_strip(void) {
   lv_obj_set_style_border_color(strip, C_LINE, 0);
   lv_obj_clear_flag(strip, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t *title = make_label(strip, "SUSPENDED SPHERES", &lv_font_montserrat_12,
+  lv_obj_t *title = make_label(strip, lang.suspended_spheres, &lv_font_montserrat_12,
                                C_MUTED);
   lv_obj_set_pos(title, 12, 7);
 
@@ -1476,13 +1477,13 @@ void build_show(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SHOW];
 
   lv_obj_t *now = make_panel(s, 12, 8, 688, 96);
-  make_label(now, "NOW PLAYING", &lv_font_montserrat_12, C_MUTED);
-  s_show_pattern = make_label(now, "NO ANIMATION", &lv_font_montserrat_28,
+  make_label(now, lang.now_playing, &lv_font_montserrat_12, C_MUTED);
+  s_show_pattern = make_label(now, lang.no_animation, &lv_font_montserrat_28,
                               C_TEXT);
   lv_obj_set_pos(s_show_pattern, 0, 20);
   lv_obj_set_width(s_show_pattern, 470);
   lv_label_set_long_mode(s_show_pattern, LV_LABEL_LONG_CLIP);
-  s_show_state = make_label(now, "IDLE", &lv_font_montserrat_12, C_MUTED);
+  s_show_state = make_label(now, lang.status_idle, &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_show_state, LV_ALIGN_TOP_RIGHT, -2, 4);
   s_show_elapsed = make_label(now, "0:00", &lv_font_montserrat_20, C_MUTED);
   lv_obj_align(s_show_elapsed, LV_ALIGN_TOP_RIGHT, -2, 30);
@@ -1497,12 +1498,12 @@ void build_show(void) {
   lv_obj_set_style_radius(s_show_progress, 3, LV_PART_INDICATOR);
 
   lv_obj_t *transport = make_panel(s, 12, 112, 688, 64);
-  s_show_play = make_button(transport, "PLAY", 92, 40, on_anim_load, nullptr);
+  s_show_play = make_button(transport, lang.play, 92, 40, on_anim_load, nullptr);
   lv_obj_set_pos(s_show_play, 8, 0);
-  s_show_pause = make_button(transport, "PAUSE", 96, 40, on_anim_pause,
+  s_show_pause = make_button(transport, lang.pause, 96, 40, on_anim_pause,
                              nullptr);
   lv_obj_set_pos(s_show_pause, 108, 0);
-  s_show_stop = make_button(transport, "STOP", 84, 40, on_anim_stop,
+  s_show_stop = make_button(transport, lang.stop, 84, 40, on_anim_stop,
                             nullptr);
   lv_obj_set_pos(s_show_stop, 212, 0);
   /* A single circular-arrow icon: accent when the cycle is on, muted when
@@ -1514,14 +1515,14 @@ void build_show(void) {
   if (cycle_icon != nullptr)
     lv_obj_set_style_text_font(cycle_icon, &lv_font_montserrat_20, 0);
   lv_obj_set_pos(s_show_cycle, 304, 0);
-  s_show_transport = make_label(transport, "idle", &lv_font_montserrat_12,
+  s_show_transport = make_label(transport, lang.state_idle, &lv_font_montserrat_12,
                                 C_MUTED);
   lv_obj_set_pos(s_show_transport, 364, 12);
   lv_obj_set_width(s_show_transport, 288);
   lv_label_set_long_mode(s_show_transport, LV_LABEL_LONG_WRAP);
 
   lv_obj_t *playlist = make_panel(s, 12, 184, 332, 220);
-  make_label(playlist, "PLAYLIST", &lv_font_montserrat_14, C_MUTED);
+  make_label(playlist, lang.playlist, &lv_font_montserrat_14, C_MUTED);
   s_show_anim_summary = make_label(playlist, "", &lv_font_montserrat_12,
                                    C_MUTED);
   lv_obj_align(s_show_anim_summary, LV_ALIGN_TOP_RIGHT, -2, 0);
@@ -1537,7 +1538,7 @@ void build_show(void) {
   add_scroll_buttons(playlist, s_show_list, 268, 30, 32, 34, 8, true);
 
   lv_obj_t *library = make_panel(s, 356, 184, 344, 220);
-  make_label(library, "LIBRARY", &lv_font_montserrat_14, C_MUTED);
+  make_label(library, lang.library, &lv_font_montserrat_14, C_MUTED);
   s_show_library_summary = make_label(library, "", &lv_font_montserrat_12,
                                       C_MUTED);
   lv_obj_align(s_show_library_summary, LV_ALIGN_TOP_RIGHT, -2, 0);
@@ -1568,12 +1569,12 @@ void build_show(void) {
   lv_obj_set_style_shadow_width(s_show_big_stop, 0, 0);
   lv_obj_add_event_cb(s_show_big_stop, on_anim_stop_now, LV_EVENT_CLICKED,
                       nullptr);
-  lv_obj_t *stop_lbl = make_label(s_show_big_stop, "STOP",
+  lv_obj_t *stop_lbl = make_label(s_show_big_stop, lang.stop,
                                   &lv_font_montserrat_48, lv_color_white());
   lv_obj_set_width(stop_lbl, 320);
   lv_obj_set_style_text_align(stop_lbl, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(stop_lbl, LV_ALIGN_CENTER, 0, -12);
-  lv_obj_t *stop_sub = make_label(s_show_big_stop, "IMMEDIATE STOP",
+  lv_obj_t *stop_sub = make_label(s_show_big_stop, lang.immediate_stop,
                                   &lv_font_montserrat_14, lv_color_white());
   lv_obj_set_width(stop_sub, 320);
   lv_obj_set_style_text_align(stop_sub, LV_TEXT_ALIGN_CENTER, 0);
@@ -1595,18 +1596,18 @@ void build_show(void) {
 void build_animations(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_ANIMATIONS];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, "LIBRARY", &lv_font_montserrat_20, C_TEXT);
+  make_label(head, lang.library, &lv_font_montserrat_20, C_TEXT);
   s_anim_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_anim_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *controls = make_panel(s, 12, 64, 688, 84);
-  lv_obj_t *refresh = make_button(controls, "REFRESH", 140, 44,
+  lv_obj_t *refresh = make_button(controls, lang.refresh, 140, 44,
                                   on_anim_refresh, nullptr);
   lv_obj_set_pos(refresh, 8, 8);
-  lv_obj_t *load = make_button(controls, "LOAD SELECTED", 190, 44,
+  lv_obj_t *load = make_button(controls, lang.load_selected, 190, 44,
                                on_anim_load, nullptr);
   lv_obj_set_pos(load, 156, 8);
-  s_anim_status = make_label(controls, "idle", &lv_font_montserrat_12, C_MUTED);
+  s_anim_status = make_label(controls, lang.state_idle, &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_anim_status, 356, 10);
   lv_label_set_long_mode(s_anim_status, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_anim_status, 200);
@@ -1634,11 +1635,11 @@ void build_grid(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_GRID];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 58);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, "GRID", &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *title = make_label(head, lang.grid, &lv_font_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   s_grid_summary = make_label(head, "", &lv_font_montserrat_14, C_MUTED);
   lv_obj_set_pos(s_grid_summary, 150, 8);
-  lv_obj_t *hint = make_label(head, "read-only; row 0 = back, column 0 = left",
+  lv_obj_t *hint = make_label(head, lang.hint_grid_readonly,
                               &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -1911,7 +1912,7 @@ void build_nodes(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_NODES];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 58);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, "BOARDS", &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *title = make_label(head, lang.boards_title, &lv_font_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   s_nodes_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_nodes_summary, LV_ALIGN_RIGHT_MID, -120, 0);
@@ -1939,10 +1940,10 @@ void build_motor(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_MOTOR];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 64);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, "ALIGN MOTORS", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.align_motors, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_motor_node = make_label(head, "no board", &lv_font_montserrat_14, C_TEXT);
+  s_motor_node = make_label(head, lang.no_board, &lv_font_montserrat_14, C_TEXT);
   lv_obj_set_pos(s_motor_node, 56, 34);
   s_motor_flash = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_motor_flash, 220, 36);
@@ -1954,7 +1955,7 @@ void build_motor(void) {
   lv_obj_set_pos(next, 622, 8);
 
   lv_obj_t *axis = make_panel(s, 12, 80, 332, 112);
-  make_label(axis, "green = assigned; ring = selected",
+  make_label(axis, lang.hint_motor_colors,
              &lv_font_montserrat_12, C_MUTED);
   for (int i = 0; i < 4; ++i) {
     char buf[8];
@@ -1974,26 +1975,26 @@ void build_motor(void) {
   }
 
   lv_obj_t *jog = make_panel(s, 356, 80, 344, 112);
-  make_label(jog, "JOG / HOME", &lv_font_montserrat_14, C_MUTED);
-  lv_obj_t *home = make_button(jog, "HOME", 60, 46, on_motor, (void *)0);
+  make_label(jog, lang.jog_home, &lv_font_montserrat_14, C_MUTED);
+  lv_obj_t *home = make_button(jog, lang.home, 60, 46, on_motor, (void *)0);
   lv_obj_set_pos(home, 8, 42);
-  lv_obj_t *span = make_button(jog, "HOME x2", 76, 46, on_motor, (void *)4);
+  lv_obj_t *span = make_button(jog, lang.home_x2, 76, 46, on_motor, (void *)4);
   lv_obj_set_pos(span, 72, 42);
-  lv_obj_t *fwd = make_button(jog, "FWD", 56, 46, nullptr, nullptr);
+  lv_obj_t *fwd = make_button(jog, lang.fwd, 56, 46, nullptr, nullptr);
   lv_obj_set_pos(fwd, 152, 42);
   lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_PRESSED, (void *)1);
   lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_RELEASED, (void *)1);
   lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_PRESS_LOST, (void *)1);
-  lv_obj_t *back = make_button(jog, "BACK", 60, 46, nullptr, nullptr);
+  lv_obj_t *back = make_button(jog, lang.back, 60, 46, nullptr, nullptr);
   lv_obj_set_pos(back, 212, 42);
   lv_obj_add_event_cb(back, on_jog, LV_EVENT_PRESSED, (void *)2);
   lv_obj_add_event_cb(back, on_jog, LV_EVENT_RELEASED, (void *)2);
   lv_obj_add_event_cb(back, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
-  lv_obj_t *stop = make_button(jog, "STOP", 56, 46, on_motor, (void *)3);
+  lv_obj_t *stop = make_button(jog, lang.stop, 56, 46, on_motor, (void *)3);
   lv_obj_set_pos(stop, 276, 42);
 
   lv_obj_t *assign = make_panel(s, 12, 200, 688, 244);
-  make_label(assign, "ASSIGN TO GRID POSITION", &lv_font_montserrat_14, C_MUTED);
+  make_label(assign, lang.assign_to_grid_position, &lv_font_montserrat_14, C_MUTED);
 
   lv_obj_t *grid = lv_obj_create(assign);
   lv_obj_remove_style_all(grid);
@@ -2027,7 +2028,7 @@ void build_motor(void) {
   s_motor_rows = 0;
   add_scroll_buttons(assign, grid, 0, 196, 52, 24, 8, false);
 
-  lv_obj_t *pos_lbl = make_label(assign, "POSITION", &lv_font_montserrat_12,
+  lv_obj_t *pos_lbl = make_label(assign, lang.position, &lv_font_montserrat_12,
                                  C_MUTED);
   lv_obj_set_pos(pos_lbl, 420, 12);
   s_motor_assign_pos = make_label(assign, "0", &lv_font_montserrat_28, C_TEXT);
@@ -2036,9 +2037,9 @@ void build_motor(void) {
   lv_obj_set_pos(s_motor_result, 420, 72);
   lv_label_set_long_mode(s_motor_result, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_motor_result, 236);
-  lv_obj_t *set = make_button(assign, "ASSIGN", 236, 40, on_assign, nullptr);
+  lv_obj_t *set = make_button(assign, lang.assign, 236, 40, on_assign, nullptr);
   lv_obj_set_pos(set, 420, 140);
-  lv_obj_t *unset = make_button(assign, "UNASSIGN", 236, 40, on_unassign,
+  lv_obj_t *unset = make_button(assign, lang.unassign, 236, 40, on_unassign,
                                 nullptr);
   lv_obj_set_pos(unset, 420, 188);
 }
@@ -2099,17 +2100,17 @@ void build_config(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_CONFIG];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, "TEST & CONFIG", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.test_config, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  lv_obj_t *hint = make_label(head, "saved to SPIFFS", &lv_font_montserrat_12,
+  lv_obj_t *hint = make_label(head, lang.hint_saved_spiffs, &lv_font_montserrat_12,
                               C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *grid = make_panel(s, 12, 64, 332, 178);
-  make_label(grid, "GRID SIZE", &lv_font_montserrat_14, C_MUTED);
+  make_label(grid, lang.grid_size, &lv_font_montserrat_14, C_MUTED);
 
-  lv_obj_t *cols_lbl = make_label(grid, "columns", &lv_font_montserrat_12,
+  lv_obj_t *cols_lbl = make_label(grid, lang.columns, &lv_font_montserrat_12,
                                   C_MUTED);
   lv_obj_set_pos(cols_lbl, 0, 38);
   lv_obj_t *cm = make_button(grid, "-", 42, 36, on_grid_minus, nullptr);
@@ -2121,7 +2122,7 @@ void build_config(void) {
   lv_obj_t *cp = make_button(grid, "+", 42, 36, on_grid_plus, nullptr);
   lv_obj_set_pos(cp, 250, 30);
 
-  lv_obj_t *rows_lbl = make_label(grid, "rows", &lv_font_montserrat_12,
+  lv_obj_t *rows_lbl = make_label(grid, lang.rows, &lv_font_montserrat_12,
                                   C_MUTED);
   lv_obj_set_pos(rows_lbl, 0, 76);
   lv_obj_t *rm = make_button(grid, "-", 42, 36, on_rows_minus, nullptr);
@@ -2133,7 +2134,7 @@ void build_config(void) {
   lv_obj_t *rp = make_button(grid, "+", 42, 36, on_rows_plus, nullptr);
   lv_obj_set_pos(rp, 250, 68);
 
-  lv_obj_t *presets = make_label(grid, "PRESETS", &lv_font_montserrat_12,
+  lv_obj_t *presets = make_label(grid, lang.presets, &lv_font_montserrat_12,
                                  C_MUTED);
   lv_obj_set_pos(presets, 0, 112);
   lv_obj_t *p10 = make_button(grid, "10 x 10", 100, 30, on_preset_10x10,
@@ -2144,11 +2145,11 @@ void build_config(void) {
   lv_obj_set_pos(p12, 108, 128);
 
   lv_obj_t *test = make_panel(s, 356, 64, 344, 178);
-  make_label(test, "COMMISSIONING TEST RUN", &lv_font_montserrat_14, C_MUTED);
+  make_label(test, lang.commissioning_test_run, &lv_font_montserrat_14, C_MUTED);
   static const struct {
     const char *label;
     int y;
-  } rows_ui[3] = {{"drop mm", 26}, {"speed mm/s", 58}, {"gap ms", 90}};
+  } rows_ui[3] = {{lang.drop_mm, 26}, {lang.speed_mm_s, 58}, {lang.gap_ms, 90}};
   lv_obj_t *drop_lbl = make_label(test, rows_ui[0].label,
                                   &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(drop_lbl, 0, rows_ui[0].y + 4);
@@ -2185,39 +2186,39 @@ void build_config(void) {
   lv_obj_t *gp = make_button(test, "+", 40, 30, on_delay_plus, nullptr);
   lv_obj_set_pos(gp, 240, rows_ui[2].y);
 
-  s_cfg_serp = make_button(test, "SERPENTINE ON", 190, 30, on_serp, nullptr);
+  s_cfg_serp = make_button(test, lang.serpentine_on, 190, 30, on_serp, nullptr);
   lv_obj_set_pos(s_cfg_serp, 0, 124);
   lv_obj_set_style_text_font(lv_obj_get_child(s_cfg_serp, 0),
                              &lv_font_montserrat_12, 0);
 
   lv_obj_t *actions = make_panel(s, 12, 250, 688, 180);
-  lv_obj_t *save = make_button(actions, "SAVE TO SPIFFS", 180, 42, on_save,
+  lv_obj_t *save = make_button(actions, lang.save_to_spiffs, 180, 42, on_save,
                                nullptr);
   lv_obj_set_pos(save, 8, 8);
-  lv_obj_t *reset = make_button(actions, "RESET DEFAULTS", 170, 42, on_reset,
+  lv_obj_t *reset = make_button(actions, lang.reset_defaults, 170, 42, on_reset,
                                 nullptr);
   lv_obj_set_pos(reset, 196, 8);
-  lv_obj_t *clear = make_button(actions, "CLEAR MAPPING", 160, 42, on_clear_map,
+  lv_obj_t *clear = make_button(actions, lang.clear_mapping, 160, 42, on_clear_map,
                                 nullptr);
   lv_obj_set_pos(clear, 374, 8);
   s_cfg_status = make_label(actions, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_cfg_status, 548, 22);
-  lv_obj_t *test_head = make_label(actions, "COMMISSIONING TEST",
+  lv_obj_t *test_head = make_label(actions, lang.commissioning_test,
                                    &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(test_head, 8, 62);
-  lv_obj_t *run = make_button(actions, "RUN TEST", 140, 40, on_test_start,
+  lv_obj_t *run = make_button(actions, lang.run_test, 140, 40, on_test_start,
                               nullptr);
   lv_obj_set_pos(run, 8, 84);
-  lv_obj_t *stop = make_button(actions, "STOP TEST", 120, 40, on_test_stop,
+  lv_obj_t *stop = make_button(actions, lang.stop_test, 120, 40, on_test_stop,
                                nullptr);
   lv_obj_set_pos(stop, 156, 84);
 
-  lv_obj_t *drum_lbl = make_label(actions, "drum circ. mm",
+  lv_obj_t *drum_lbl = make_label(actions, lang.drum_circ_mm,
                                   &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(drum_lbl, 8, 140);
   lv_obj_t *drm = make_button(actions, "-", 40, 30, on_drum_minus, nullptr);
   lv_obj_set_pos(drm, 150, 132);
-  s_cfg_drum = make_label(actions, "default", &lv_font_montserrat_16, C_TEXT);
+  s_cfg_drum = make_label(actions, lang.default_value, &lv_font_montserrat_16, C_TEXT);
   lv_obj_set_width(s_cfg_drum, 96);
   lv_obj_set_style_text_align(s_cfg_drum, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_drum, 196, 134);
@@ -2239,9 +2240,9 @@ void build_log(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_LOG];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, "LOG", &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *title = make_label(head, lang.log, &lv_font_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  lv_obj_t *clear = make_button(head, "CLEAR", 100, 36, on_log_clear, nullptr);
+  lv_obj_t *clear = make_button(head, lang.clear, 100, 36, on_log_clear, nullptr);
   lv_obj_align(clear, LV_ALIGN_RIGHT_MID, -12, 0);
   s_log_status = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_log_status, LV_ALIGN_LEFT_MID, 120, 0);
@@ -2266,14 +2267,14 @@ void build_can(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_CAN];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, "CAN SCOPE", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.can_scope, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_can_bus = make_label(head, "BUS --", &lv_font_montserrat_12, C_MUTED);
+  s_can_bus = make_label(head, lang.bus_dash, &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_can_bus, LV_ALIGN_LEFT_MID, 196, 0);
   s_can_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_can_summary, LV_ALIGN_LEFT_MID, 272, 0);
-  lv_obj_t *clear = make_button(head, "CLEAR", 100, 36, on_can_clear, nullptr);
+  lv_obj_t *clear = make_button(head, lang.clear, 100, 36, on_can_clear, nullptr);
   lv_obj_align(clear, LV_ALIGN_RIGHT_MID, -12, 0);
 
   /* Fixed label columns. A proportional font cannot keep space-padded
@@ -2305,7 +2306,7 @@ void build_can(void) {
   lv_obj_set_style_border_color(body, C_LINE, 0);
   lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
 
-  s_can_empty = make_label(body, "no CAN frames yet", can_font, C_MUTED);
+  s_can_empty = make_label(body, lang.can_no_frames, can_font, C_MUTED);
   lv_obj_align(s_can_empty, LV_ALIGN_CENTER, 0, 0);
   lv_obj_add_flag(s_can_empty, LV_OBJ_FLAG_HIDDEN);
 
@@ -2339,29 +2340,29 @@ void build_upgrade(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_UPGRADE];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, "FIRMWARE", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.firmware_title, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   s_upgrade_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_upgrade_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *controls = make_panel(s, 12, 120, 688, 84);
-  lv_obj_t *query = make_button(controls, "QUERY ALL", 116, 40,
+  lv_obj_t *query = make_button(controls, lang.query_all, 116, 40,
                                 on_version_query, nullptr);
   lv_obj_set_pos(query, 8, 0);
-  lv_obj_t *all = make_button(controls, "UPGRADE ALL OUTDATED", 200, 40,
+  lv_obj_t *all = make_button(controls, lang.upgrade_all_outdated, 200, 40,
                               on_upgrade_all, nullptr);
   lv_obj_set_pos(all, 132, 0);
-  lv_obj_t *sel = make_button(controls, "UPGRADE SELECTED", 180, 40,
+  lv_obj_t *sel = make_button(controls, lang.upgrade_selected, 180, 40,
                               on_upgrade_start, nullptr);
   s_upgrade_selected = sel;
   lv_obj_set_style_bg_color(sel, C_ACCENT, 0);
   lv_obj_set_style_border_color(sel, C_ACCENT, 0);
   lv_obj_set_pos(sel, 340, 0);
-  s_upgrade_stop = make_button(controls, "STOP", 80, 40, on_upgrade_stop,
+  s_upgrade_stop = make_button(controls, lang.stop, 80, 40, on_upgrade_stop,
                                nullptr);
   lv_obj_set_pos(s_upgrade_stop, 528, 0);
-  s_upgrade_status = make_label(controls, "idle", &lv_font_montserrat_12, C_MUTED);
+  s_upgrade_status = make_label(controls, lang.state_idle, &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_upgrade_status, 8, 44);
   lv_label_set_long_mode(s_upgrade_status, LV_LABEL_LONG_CLIP);
   lv_obj_set_width(s_upgrade_status, 400);
@@ -2382,7 +2383,7 @@ void build_upgrade(void) {
   lv_obj_set_style_pad_all(src, 8, 0);
   lv_obj_t *pl = make_label(src, "PANEL", &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(pl, 0, 10);
-  s_upg_panel_update = make_button(src, "FROM SD", 88, 28, on_panel_update,
+  s_upg_panel_update = make_button(src, lang.from_sd, 88, 28, on_panel_update,
                                    nullptr);
   lv_obj_set_pos(s_upg_panel_update, 44, 0);
   lv_obj_set_style_text_font(s_upg_panel_update, &lv_font_montserrat_12, 0);
@@ -2393,15 +2394,15 @@ void build_upgrade(void) {
 
   lv_obj_t *gl = make_label(src, "GITHUB", &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(gl, 304, 10);
-  s_upg_github_check = make_button(src, "CHECK", 64, 28, on_github_check,
+  s_upg_github_check = make_button(src, lang.check, 64, 28, on_github_check,
                                    nullptr);
   lv_obj_set_pos(s_upg_github_check, 356, 0);
   lv_obj_set_style_text_font(s_upg_github_check, &lv_font_montserrat_12, 0);
-  s_upg_github_install = make_button(src, "INSTALL", 70, 28, on_github_install,
+  s_upg_github_install = make_button(src, lang.install, 70, 28, on_github_install,
                                      nullptr);
   lv_obj_set_pos(s_upg_github_install, 426, 0);
   lv_obj_set_style_text_font(s_upg_github_install, &lv_font_montserrat_12, 0);
-  s_upg_github_status = make_label(src, "not queried",
+  s_upg_github_status = make_label(src, lang.not_queried,
                                    &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_upg_github_status, 502, 6);
   lv_obj_set_width(s_upg_github_status, 166);
@@ -2425,31 +2426,31 @@ void build_home_all(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_HOME_ALL];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, "AXIS HOME", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.axis_home, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   s_home_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_home_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *controls = make_panel(s, 12, 62, 688, 76);
-  s_home_start = make_button(controls, "HOME ALL", 150, 40, on_home_all,
+  s_home_start = make_button(controls, lang.home_all, 150, 40, on_home_all,
                              nullptr);
   lv_obj_set_pos(s_home_start, 8, 0);
-  s_home_start_x2 = make_button(controls, "HOME ALL x2", 170, 40,
+  s_home_start_x2 = make_button(controls, lang.home_all_x2, 170, 40,
                                 on_home_all_x2, nullptr);
   lv_obj_set_pos(s_home_start_x2, 166, 0);
-  s_home_stop = make_button(controls, "STOP", 90, 40, on_home_all_stop,
+  s_home_stop = make_button(controls, lang.stop, 90, 40, on_home_all_stop,
                             nullptr);
   lv_obj_set_style_bg_color(s_home_stop, C_ERR, 0);
   lv_obj_set_style_border_color(s_home_stop, C_ERR, 0);
   lv_obj_set_pos(s_home_stop, 344, 0);
-  lv_obj_t *pon = make_button(controls, "PWR ON", 92, 40, on_motor_power,
+  lv_obj_t *pon = make_button(controls, lang.pwr_on, 92, 40, on_motor_power,
                               (void *)(intptr_t)1);
   lv_obj_set_pos(pon, 442, 0);
-  lv_obj_t *poff = make_button(controls, "PWR OFF", 100, 40, on_motor_power,
+  lv_obj_t *poff = make_button(controls, lang.pwr_off, 100, 40, on_motor_power,
                                (void *)(intptr_t)0);
   lv_obj_set_pos(poff, 540, 0);
-  s_home_status = make_label(controls, "idle", &lv_font_montserrat_12,
+  s_home_status = make_label(controls, lang.state_idle, &lv_font_montserrat_12,
                              C_MUTED);
   lv_obj_set_pos(s_home_status, 8, 46);
   lv_obj_set_width(s_home_status, 640);
@@ -2468,33 +2469,33 @@ void build_home_all(void) {
 void build_wifi(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_WIFI];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, "NETWORK", &lv_font_montserrat_20, C_TEXT);
-  s_wifi_status = make_label(head, "OFF", &lv_font_montserrat_12, C_MUTED);
+  make_label(head, lang.network, &lv_font_montserrat_20, C_TEXT);
+  s_wifi_status = make_label(head, lang.off, &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(s_wifi_status, LV_ALIGN_RIGHT_MID, -12, 0);
   lv_obj_set_width(s_wifi_status, 420);
   lv_obj_set_style_text_align(s_wifi_status, LV_TEXT_ALIGN_RIGHT, 0);
 
   lv_obj_t *mode = make_panel(s, 12, 62, 688, 64);
-  make_label(mode, "MODE", &lv_font_montserrat_12, C_MUTED);
+  make_label(mode, lang.mode, &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(lv_obj_get_child(mode, 0), 0, 8);
-  s_wifi_mode_off = make_button(mode, "OFF", 86, 30, on_wifi_off, nullptr);
+  s_wifi_mode_off = make_button(mode, lang.off, 86, 30, on_wifi_off, nullptr);
   lv_obj_set_pos(s_wifi_mode_off, 54, 2);
-  s_wifi_mode_connect = make_button(mode, "CONNECT", 116, 30, on_wifi_join,
+  s_wifi_mode_connect = make_button(mode, lang.connect, 116, 30, on_wifi_join,
                                     nullptr);
   lv_obj_set_pos(s_wifi_mode_connect, 146, 2);
-  s_wifi_mode_ap = make_button(mode, "AP", 76, 30, on_wifi_ap, nullptr);
+  s_wifi_mode_ap = make_button(mode, lang.ap, 76, 30, on_wifi_ap, nullptr);
   lv_obj_set_pos(s_wifi_mode_ap, 268, 2);
   lv_obj_t *mode_hint = make_label(
-      mode, "OFF at reset; CONNECT retries; AP uploads.",
+      mode, lang.hint_wifi_mode,
       &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(mode_hint, 360, 7);
   lv_obj_set_width(mode_hint, 292);
 
   lv_obj_t *list = make_panel(s, 12, 132, 300, 312);
   s_wifi_list_panel = list;
-  s_wifi_list_title = make_label(list, "NETWORKS", &lv_font_montserrat_14,
+  s_wifi_list_title = make_label(list, lang.networks, &lv_font_montserrat_14,
                                  C_MUTED);
-  s_wifi_scan_btn = make_button(list, "SCAN", 92, 30, on_wifi_scan, nullptr);
+  s_wifi_scan_btn = make_button(list, lang.scan, 92, 30, on_wifi_scan, nullptr);
   lv_obj_set_pos(s_wifi_scan_btn, 184, -2);
   s_wifi_list = lv_obj_create(list);
   lv_obj_remove_style_all(s_wifi_list);
@@ -2512,13 +2513,13 @@ void build_wifi(void) {
 
   lv_obj_t *right = make_panel(s, 324, 132, 364, 184);
   s_wifi_connect_panel = right;
-  make_label(right, "SELECTED", &lv_font_montserrat_12, C_MUTED);
+  make_label(right, lang.selected, &lv_font_montserrat_12, C_MUTED);
   s_wifi_selected = make_label(right, "--", &lv_font_montserrat_14, C_TEXT);
   lv_obj_set_pos(s_wifi_selected, 80, 0);
   lv_obj_set_width(s_wifi_selected, 230);
   lv_label_set_long_mode(s_wifi_selected, LV_LABEL_LONG_CLIP);
 
-  lv_obj_t *pass_lbl = make_label(right, "PASSWORD", &lv_font_montserrat_12,
+  lv_obj_t *pass_lbl = make_label(right, lang.password, &lv_font_montserrat_12,
                                   C_MUTED);
   lv_obj_set_pos(pass_lbl, 0, 30);
   s_wifi_pass = lv_textarea_create(right);
@@ -2526,32 +2527,32 @@ void build_wifi(void) {
   lv_obj_set_size(s_wifi_pass, 272, 40);
   lv_textarea_set_one_line(s_wifi_pass, true);
   lv_textarea_set_password_mode(s_wifi_pass, true);
-  lv_textarea_set_placeholder_text(s_wifi_pass, "WiFi password");
+  lv_textarea_set_placeholder_text(s_wifi_pass, lang.key_wifi_password);
   lv_obj_add_event_cb(s_wifi_pass, on_wifi_pass_focus, LV_EVENT_FOCUSED, nullptr);
   lv_obj_add_event_cb(s_wifi_pass, on_wifi_pass_focus, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t *kbd = make_button(right, "KEY", 60, 40, on_wifi_pass_focus,
+  lv_obj_t *kbd = make_button(right, lang.key, 60, 40, on_wifi_pass_focus,
                               nullptr);
   lv_obj_set_pos(kbd, 280, 48);
   lv_obj_set_style_text_font(kbd, &lv_font_montserrat_12, 0);
-  s_wifi_connect = make_button(right, "CONNECT", 170, 40, on_wifi_join, nullptr);
+  s_wifi_connect = make_button(right, lang.connect, 170, 40, on_wifi_join, nullptr);
   lv_obj_set_pos(s_wifi_connect, 0, 102);
   s_wifi_connect_hint = make_label(
-      right, "No selection uses the stored pair.", &lv_font_montserrat_12,
+      right, lang.hint_wifi_no_selection, &lv_font_montserrat_12,
       C_MUTED);
   lv_obj_set_pos(s_wifi_connect_hint, 0, 150);
 
   lv_obj_t *service = make_panel(s, 324, 322, 364, 122);
   s_wifi_service_panel = service;
-  make_label(service, "SERVICE / UPLOAD", &lv_font_montserrat_12, C_MUTED);
-  s_wifi_service = make_button(service, "SRV", 82, 32, on_service_toggle,
+  make_label(service, lang.service_upload, &lv_font_montserrat_12, C_MUTED);
+  s_wifi_service = make_button(service, lang.srv, 82, 32, on_service_toggle,
                                nullptr);
   lv_obj_set_pos(s_wifi_service, 0, 18);
   lv_obj_set_style_text_font(s_wifi_service, &lv_font_montserrat_12, 0);
-  s_wifi_forget = make_button(service, "FORGET", 82, 32, on_wifi_forget_btn,
+  s_wifi_forget = make_button(service, lang.forget, 82, 32, on_wifi_forget_btn,
                               nullptr);
   lv_obj_set_pos(s_wifi_forget, 90, 18);
   lv_obj_set_style_text_font(s_wifi_forget, &lv_font_montserrat_12, 0);
-  s_wifi_admin_btn = make_button(service, "ADMIN", 82, 32, on_wifi_admin_focus,
+  s_wifi_admin_btn = make_button(service, lang.admin, 82, 32, on_wifi_admin_focus,
                                  nullptr);
   lv_obj_set_pos(s_wifi_admin_btn, 180, 18);
   lv_obj_set_style_text_font(s_wifi_admin_btn, &lv_font_montserrat_12, 0);
@@ -2587,7 +2588,7 @@ void build_wifi(void) {
   lv_qrcode_set_dark_color(s_wifi_qr, C_BG);
   lv_qrcode_set_light_color(s_wifi_qr, lv_color_white());
   lv_obj_set_pos(s_wifi_qr, 12, 8);
-  lv_obj_t *join_lbl = make_label(s_wifi_qr_card, "JOIN WIFI",
+  lv_obj_t *join_lbl = make_label(s_wifi_qr_card, lang.join_wifi,
                                   &lv_font_montserrat_14, C_BG);
   lv_obj_set_width(join_lbl, 184);
   lv_obj_set_style_text_align(join_lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -2601,37 +2602,37 @@ void build_wifi(void) {
   s_wifi_ap_name = ap_name;
 
   lv_obj_t *middle = make_panel(s_wifi_ap_panel, 196, 0, 296, 312);
-  make_label(middle, "AP UPLOAD", &lv_font_montserrat_14, C_MUTED);
-  lv_obj_t *pw = make_label(middle, "PASSWORD", &lv_font_montserrat_12,
+  make_label(middle, lang.ap_upload, &lv_font_montserrat_14, C_MUTED);
+  lv_obj_t *pw = make_label(middle, lang.password, &lv_font_montserrat_12,
                             C_MUTED);
   lv_obj_set_pos(pw, 0, 26);
   s_wifi_ap_key = make_label(middle, "--------", &lv_font_montserrat_20,
                              C_TEXT);
   lv_obj_set_pos(s_wifi_ap_key, 0, 40);
-  s_wifi_new_key_btn = make_button(middle, "NEW KEY", 128, 36, on_wifi_new_key,
+  s_wifi_new_key_btn = make_button(middle, lang.new_key, 128, 36, on_wifi_new_key,
                                    nullptr);
   lv_obj_set_pos(s_wifi_new_key_btn, 0, 78);
-  s_wifi_set_key_btn = make_button(middle, "SET KEY", 128, 36,
+  s_wifi_set_key_btn = make_button(middle, lang.set_key, 128, 36,
                                    on_wifi_set_ap_key, nullptr);
   lv_obj_set_pos(s_wifi_set_key_btn, 136, 78);
   lv_obj_t *url = make_label(middle, "http://192.168.4.1",
                              &lv_font_montserrat_14, C_ACCENT);
   lv_obj_set_pos(url, 0, 126);
   lv_obj_t *help = make_label(middle,
-                              "Scan left to join; scan right to open the browser.",
+                              lang.hint_scan,
                               &lv_font_montserrat_12, C_TEXT);
   lv_obj_set_pos(help, 0, 150);
   lv_obj_set_width(help, 272);
   lv_label_set_long_mode(help, LV_LABEL_LONG_WRAP);
-  s_wifi_ap_service = make_button(middle, "SRV", 82, 36, on_service_toggle,
+  s_wifi_ap_service = make_button(middle, lang.srv, 82, 36, on_service_toggle,
                                   nullptr);
   lv_obj_set_pos(s_wifi_ap_service, 0, 204);
   lv_obj_set_style_text_font(s_wifi_ap_service, &lv_font_montserrat_12, 0);
-  s_wifi_ap_forget = make_button(middle, "FORGET", 82, 36, on_wifi_forget_btn,
+  s_wifi_ap_forget = make_button(middle, lang.forget, 82, 36, on_wifi_forget_btn,
                                  nullptr);
   lv_obj_set_pos(s_wifi_ap_forget, 90, 204);
   lv_obj_set_style_text_font(s_wifi_ap_forget, &lv_font_montserrat_12, 0);
-  s_wifi_ap_admin = make_button(middle, "ADMIN", 82, 36, on_wifi_admin_focus,
+  s_wifi_ap_admin = make_button(middle, lang.admin, 82, 36, on_wifi_admin_focus,
                                 nullptr);
   lv_obj_set_pos(s_wifi_ap_admin, 180, 204);
   lv_obj_set_style_text_font(s_wifi_ap_admin, &lv_font_montserrat_12, 0);
@@ -2653,7 +2654,7 @@ void build_wifi(void) {
   lv_qrcode_set_dark_color(s_wifi_url_qr, C_BG);
   lv_qrcode_set_light_color(s_wifi_url_qr, lv_color_white());
   lv_obj_set_pos(s_wifi_url_qr, 12, 8);
-  lv_obj_t *url_lbl = make_label(s_wifi_url_qr_card, "OPEN BROWSER",
+  lv_obj_t *url_lbl = make_label(s_wifi_url_qr_card, lang.open_browser,
                                  &lv_font_montserrat_14, C_BG);
   lv_obj_set_width(url_lbl, 184);
   lv_obj_set_style_text_align(url_lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -2677,21 +2678,21 @@ void build_wifi(void) {
   lv_obj_clear_flag(s_wifi_modal, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
 
-  s_wifi_modal_title = make_label(s_wifi_modal, "WiFi password",
+  s_wifi_modal_title = make_label(s_wifi_modal, lang.key_wifi_password,
                                   &lv_font_montserrat_20, C_TEXT);
   lv_obj_set_pos(s_wifi_modal_title, 16, 10);
 
-  s_wifi_modal_show_btn = make_button(s_wifi_modal, "SHOW", 92, 40,
+  s_wifi_modal_show_btn = make_button(s_wifi_modal, lang.show, 92, 40,
                                       on_wifi_modal_show, nullptr);
   lv_obj_set_style_text_font(s_wifi_modal_show_btn,
                              &lv_font_montserrat_14, 0);
   lv_obj_set_pos(s_wifi_modal_show_btn, 470, 8);
-  lv_obj_t *done = make_button(s_wifi_modal, "DONE", 92, 40, on_wifi_modal_done,
+  lv_obj_t *done = make_button(s_wifi_modal, lang.done, 92, 40, on_wifi_modal_done,
                                nullptr);
   lv_obj_set_style_bg_color(done, C_ACCENT, 0);
   lv_obj_set_style_border_color(done, C_ACCENT, 0);
   lv_obj_set_pos(done, 576, 8);
-  lv_obj_t *cancel = make_button(s_wifi_modal, "CANCEL", 100, 40,
+  lv_obj_t *cancel = make_button(s_wifi_modal, lang.cancel, 100, 40,
                                  on_wifi_modal_cancel, nullptr);
   lv_obj_set_pos(cancel, 684, 8);
 
@@ -2702,7 +2703,7 @@ void build_wifi(void) {
   lv_textarea_set_one_line(s_wifi_modal_ta, true);
   lv_textarea_set_password_mode(s_wifi_modal_ta, true);
   lv_textarea_set_max_length(s_wifi_modal_ta, 63);
-  lv_textarea_set_placeholder_text(s_wifi_modal_ta, "Enter password");
+  lv_textarea_set_placeholder_text(s_wifi_modal_ta, lang.key_enter_password);
 
   s_wifi_modal_kb = lv_obj_create(s_wifi_modal);
   lv_obj_remove_style_all(s_wifi_modal_kb);
@@ -2718,42 +2719,42 @@ void build_settings(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SETTINGS];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, "SYSTEM", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.system, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  lv_obj_t *hint = make_label(head, "build, runtime and display",
+  lv_obj_t *hint = make_label(head, lang.hint_settings,
                               &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *sys = make_panel(s, 12, 64, 332, 180);
-  make_label(sys, "BUILD", &lv_font_montserrat_14, C_MUTED);
-  s_set_firmware = make_kv(sys, "Firmware", 30);
-  s_set_boot = make_kv(sys, "Boot", 52);
-  s_set_uptime = make_kv(sys, "Uptime", 74);
-  s_set_capacity = make_kv(sys, "Capacity", 96);
-  s_set_ota = make_kv(sys, "Last update", 118);
+  make_label(sys, lang.build, &lv_font_montserrat_14, C_MUTED);
+  s_set_firmware = make_kv(sys, lang.key_firmware, 30);
+  s_set_boot = make_kv(sys, lang.key_boot, 52);
+  s_set_uptime = make_kv(sys, lang.key_uptime, 74);
+  s_set_capacity = make_kv(sys, lang.key_capacity, 96);
+  s_set_ota = make_kv(sys, lang.key_last_update, 118);
   lv_obj_set_width(s_set_ota, 190);
   lv_label_set_long_mode(s_set_ota, LV_LABEL_LONG_CLIP);
   s_set_can = make_kv(sys, "CAN", 140);
 
   lv_obj_t *state = make_panel(s, 356, 64, 344, 180);
-  make_label(state, "RUNTIME", &lv_font_montserrat_14, C_MUTED);
-  s_set_wifi = make_kv(state, "WiFi", 30);
-  s_set_ip = make_kv(state, "IP", 52);
-  s_set_boards = make_kv(state, "Boards", 74);
-  s_set_positions = make_kv(state, "Positions", 96);
-  s_set_node_image = make_kv(state, "Node image", 118);
-  s_set_sd = make_kv(state, "SD", 140);
+  make_label(state, lang.runtime, &lv_font_montserrat_14, C_MUTED);
+  s_set_wifi = make_kv(state, lang.key_wifi, 30);
+  s_set_ip = make_kv(state, lang.key_ip, 52);
+  s_set_boards = make_kv(state, lang.key_boards, 74);
+  s_set_positions = make_kv(state, lang.key_positions, 96);
+  s_set_node_image = make_kv(state, lang.key_node_image, 118);
+  s_set_sd = make_kv(state, lang.key_sd, 140);
   lv_obj_set_width(s_set_sd, 190);
   lv_label_set_long_mode(s_set_sd, LV_LABEL_LONG_CLIP);
 
   lv_obj_t *display = make_panel(s, 12, 256, 688, 188);
-  make_label(display, "DISPLAY", &lv_font_montserrat_14, C_MUTED);
-  lv_obj_t *display_text = make_label(display, "Backlight off after",
+  make_label(display, lang.display, &lv_font_montserrat_14, C_MUTED);
+  lv_obj_t *display_text = make_label(display, lang.key_backlight_off_after,
                                       &lv_font_montserrat_14, C_TEXT);
   lv_obj_set_pos(display_text, 0, 34);
   static const uint16_t kPresets[4] = {0, 30, 60, 300};
-  static const char *kPresetText[4] = {"OFF", "30 s", "60 s", "300 s"};
+  static const char *kPresetText[4] = {lang.off, "30 s", "60 s", "300 s"};
   for (int i = 0; i < 4; ++i) {
     s_disp_btn[i] = make_button(display, kPresetText[i], 110, 40,
                                 on_display_preset,
@@ -2762,14 +2763,13 @@ void build_settings(void) {
   }
   lv_obj_t *display_hint = make_label(
       display,
-      "The first touch only wakes the display; it is consumed and does not "
-      "press the control underneath.",
+      lang.hint_wake_touch,
       &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(display_hint, 0, 112);
   lv_obj_set_width(display_hint, 640);
   lv_label_set_long_mode(display_hint, LV_LABEL_LONG_WRAP);
   lv_obj_t *display_hint2 = make_label(
-      display, "A running test or firmware queue keeps the screen on.",
+      display, lang.hint_screen_on,
       &lv_font_montserrat_12, C_MUTED);
   lv_obj_set_pos(display_hint2, 0, 148);
 }
@@ -2809,8 +2809,8 @@ lv_obj_t *hub_card(lv_obj_t *parent, int x, int y, int w, int h,
 void build_setup_hub(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SETUP];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, "BUILD", &lv_font_montserrat_20, C_TEXT);
-  lv_obj_t *hint = make_label(head, "grid, boards, motors and test",
+  make_label(head, lang.build, &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *hint = make_label(head, lang.hint_build,
                               &lv_font_montserrat_14, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -2820,13 +2820,13 @@ void build_setup_hub(void) {
     int target;
   };
   static const setup_item items[5] = {
-      {"GRID & LAYOUT", "Set columns and rows; inspect every position.",
+      {lang.grid_layout, lang.hint_grid_size,
        UI_SCREEN_GRID},
-      {"BOARDS", "Discover boards, IDs and health.", UI_SCREEN_NODES},
-      {"ALIGN MOTORS", "Jog an axis and assign it to a position.",
+      {lang.boards_title, lang.hint_boards, UI_SCREEN_NODES},
+      {lang.align_motors, lang.hint_motor,
        UI_SCREEN_MOTOR},
-      {"AXIS HOME", "All boards; four per-axis home flags.", UI_SCREEN_HOME_ALL},
-      {"TEST & CONFIG", "Drop, speed, gap; save or clear the map.",
+      {lang.axis_home, lang.hint_axis_home, UI_SCREEN_HOME_ALL},
+      {lang.test_config, lang.hint_test_config,
        UI_SCREEN_CONFIG},
   };
   const int first_y = 64;
@@ -2868,7 +2868,7 @@ void build_setup_hub(void) {
   lv_obj_t *foot = make_panel(s, 12, 352, 688, 92);
   lv_obj_t *text = make_label(
       foot,
-      "Boards, then grid, then motors, then test.  Tap BUILD again to return.",
+      lang.hint_build_flow,
       &lv_font_montserrat_14, C_TEXT);
   lv_obj_set_pos(text, 12, 12);
   lv_obj_set_width(text, 640);
@@ -2878,10 +2878,10 @@ void build_setup_hub(void) {
 void build_service_hub(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SERVICE];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  lv_obj_t *title = make_label(head, "SERVICE", &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.service, &lv_font_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 0, 0);
-  lv_obj_t *hint = make_label(head, "firmware, diagnostics and system",
+  lv_obj_t *hint = make_label(head, lang.hint_service,
                               &lv_font_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -2891,11 +2891,11 @@ void build_service_hub(void) {
     int target;
   };
   static const service_item items[4] = {
-      {"FIRMWARE", "Node images, GitHub release and fleet upgrade.",
+      {lang.firmware_title, lang.hint_upgrade,
        UI_SCREEN_UPGRADE},
-      {"CAN SCOPE", "Live traffic by identifier.", UI_SCREEN_CAN},
-      {"LOG", "Boot, CAN and commissioning events.", UI_SCREEN_LOG},
-      {"SYSTEM", "Build, display timeout and panel update.",
+      {lang.can_scope, lang.hint_can, UI_SCREEN_CAN},
+      {lang.log, lang.hint_log, UI_SCREEN_LOG},
+      {lang.system, lang.hint_display,
        UI_SCREEN_SETTINGS},
   };
   for (int i = 0; i < 4; ++i) {
@@ -3038,9 +3038,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (s_assign_position >= cap) s_assign_position = cap - 1;
 
   /* Status strip link state. */
-  set_label_text_fmt(s_link_label, "fw %s  %s %s  boot %lu  %lus",
+  set_label_text_fmt(s_link_label, lang.fmt_fw_info,
                         s_snap->firmware_version,
-                        s_snap->can_running ? "CAN" : "CAN OFF",
+                        s_snap->can_running ? "CAN" : lang.can_off,
                         s_snap->can_mock ? "MOCK" : "HW",
                         (unsigned long)s_snap->boot_count,
                         (unsigned long)s_snap->uptime_s);
@@ -3052,7 +3052,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (home_warn) {
     set_label_text(s_home_msg,
                    s_snap->home_required_text[0] ? s_snap->home_required_text
-                                                 : "A motor is not homed.");
+                                                 : lang.motor_not_homed);
     lv_obj_move_foreground(s_home_overlay);
   }
 
@@ -3066,8 +3066,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
     const bool done = !failed && std::strcmp(s_snap->panel_update_stage,
                                              "done") == 0;
     set_label_text(s_update_title,
-                      failed ? "UPDATE FAILED"
-                             : (done ? "UPDATE COMPLETE" : "UPDATING PANEL"));
+                      failed ? lang.update_failed
+                             : (done ? lang.update_complete : lang.updating_panel));
     lv_obj_set_style_text_color(s_update_title,
                                 failed ? C_ERR : C_ACCENT, 0);
     char stage[80];
@@ -3075,18 +3075,18 @@ void ui_update(const ui_snapshot_t *snapshot) {
       std::snprintf(stage, sizeof(stage), "%s",
                     s_snap->panel_update_result[0]
                         ? s_snap->panel_update_result
-                        : "see the log");
+                        : lang.see_the_log);
     } else if (s_snap->panel_update_progress >= 0) {
       std::snprintf(stage, sizeof(stage), "%s  %d%%",
                     s_snap->panel_update_stage[0]
                         ? s_snap->panel_update_stage
-                        : "preparing",
+                        : lang.preparing,
                     s_snap->panel_update_progress);
     } else {
       std::snprintf(stage, sizeof(stage), "%s",
                     s_snap->panel_update_stage[0]
                         ? s_snap->panel_update_stage
-                        : "preparing");
+                        : lang.preparing);
     }
     set_label_text(s_update_stage, stage);
     if (failed || s_snap->panel_update_progress < 0) {
@@ -3097,7 +3097,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                        LV_ANIM_OFF);
     }
     set_label_text(s_update_result,
-                      done ? "Rebooting into the new image."
+                      done ? lang.rebooting_image
                            : (failed ? s_snap->panel_update_result : ""));
     set_hidden(s_update_dismiss, !failed);
     /* The overlay covers the UI; do not spend PSRAM/CPU redrawing the hidden
@@ -3162,7 +3162,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   set_label_text(s_show_pattern,
                     (playing_name != nullptr && playing_name[0] != '\0')
                         ? playing_name
-                        : "NO ANIMATION");
+                        : lang.no_animation);
   set_label_text(s_show_state, s_snap->run_state);
   lv_color_t run_color = C_MUTED;
   if (std::strcmp(s_snap->run_state, "TEST RUN") == 0 ||
@@ -3175,7 +3175,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
            std::strcmp(s_snap->run_state, "LOADING") == 0)
     run_color = C_WARN;
   lv_obj_set_style_text_color(s_show_state, run_color, 0);
-  set_label_text_fmt(s_show_elapsed, "%lu:%02lu",
+  set_label_text_fmt(s_show_elapsed, lang.fmt_time,
                         (unsigned long)(s_snap->elapsed_ms / 60000),
                         (unsigned long)((s_snap->elapsed_ms / 1000) % 60));
   uint32_t show_ms = 0;
@@ -3191,7 +3191,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   const bool loading = s_snap->animation_loading;
   const bool playing = s_snap->show_playing;
   lv_obj_t *play_lbl = lv_obj_get_child(s_show_play, 0);
-  if (play_lbl != nullptr) set_label_text(play_lbl, loading ? "LOADING" : "PLAY");
+  if (play_lbl != nullptr) set_label_text(play_lbl, loading ? lang.status_loading : lang.play);
   /* Exactly one filled accent action: PLAY while idle/paused, PAUSE while
    * running.  PLAY never stays highlighted once the show is running. */
   const bool play_primary = selected_valid && !loading && !playing;
@@ -3222,7 +3222,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                 s_snap->show_cycle ? C_ACCENT : C_MUTED, 0);
   set_label_text(s_show_transport,
                     s_snap->animation_status[0] ? s_snap->animation_status
-                                                : (loading ? "loading" : "idle"));
+                                                : (loading ? lang.state_loading : lang.state_idle));
   lv_obj_set_style_text_color(s_show_transport, loading ? C_WARN : C_MUTED, 0);
 
   /* The playlist stays; only the library yields to the safety target. */
@@ -3248,12 +3248,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_clean(s_show_library);
     if (playlist_count == 0) {
       lv_obj_t *l = make_label(s_show_list,
-                               "Playlist empty. Add from Library.",
+                               lang.playlist_empty,
                                &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_style_pad_all(l, 8, 0);
     }
     if (valid_count - playlist_count == 0) {
-      lv_obj_t *l = make_label(s_show_library, "All animations are in the playlist.",
+      lv_obj_t *l = make_label(s_show_library, lang.playlist_all_added,
                                &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_style_pad_all(l, 8, 0);
     }
@@ -3286,7 +3286,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 46);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(duration, "%lu s",
+      set_label_text_fmt(duration, lang.fmt_seconds,
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *remove = make_button(row, LV_SYMBOL_MINUS, 24, 22,
                                      on_anim_remove, (void *)(intptr_t)i);
@@ -3316,15 +3316,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 46);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(duration, "%lu s",
+      set_label_text_fmt(duration, lang.fmt_seconds,
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *add = make_button(row, LV_SYMBOL_PLUS, 24, 22, on_anim_add,
                                   (void *)(intptr_t)i);
       lv_obj_set_style_text_font(add, &lv_font_montserrat_14, 0);
     }
   }
-  set_label_text_fmt(s_show_anim_summary, "%d in playlist", playlist_count);
-  set_label_text_fmt(s_show_library_summary, "%d available  %d skipped",
+  set_label_text_fmt(s_show_anim_summary, lang.fmt_playlist_count, playlist_count);
+  set_label_text_fmt(s_show_library_summary, lang.fmt_available_skipped,
                         valid_count - playlist_count, invalid_count);
 
   int max_temp = -128;
@@ -3337,15 +3337,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
   }
   char thermal[40];
   if (!any_health) {
-    std::snprintf(thermal, sizeof(thermal), "thermal --");
+    std::snprintf(thermal, sizeof(thermal), "%s", lang.thermal_none);
   } else {
-    std::snprintf(thermal, sizeof(thermal), "max %dC all boards", max_temp);
+    std::snprintf(thermal, sizeof(thermal), lang.fmt_max_dc_all_boards, max_temp);
   }
   set_label_text_fmt(s_show_status,
-                        "CAN %s  |  %lu/%lu boards  |  %lu/%lu positions  |  %s",
+                        lang.fmt_can_status,
                         s_snap->can_running
                             ? (s_snap->can_mock ? "MOCK" : "OK")
-                            : "OFF",
+                            : lang.off,
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->assigned_boards,
                         (unsigned long)s_snap->assigned_positions,
@@ -3380,8 +3380,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_clean(s_anim_list);
     if (s_snap->animation_count == 0) {
       lv_obj_t *l = make_label(s_anim_list,
-                               "No animations found. Insert an SD card with "
-                               ".hbp files.",
+                               lang.library_none,
                                &lv_font_montserrat_16, C_MUTED);
       lv_obj_set_style_pad_all(l, 12, 0);
     }
@@ -3411,25 +3410,25 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_t *size = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(size, 100);
       lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(size, "%lu KB",
+      set_label_text_fmt(size, lang.fmt_kb,
                             (unsigned long)(a->size_bytes / 1024u));
       lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 90);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(duration, "%lu s",
+      set_label_text_fmt(duration, lang.fmt_seconds,
                             (unsigned long)(a->duration_ms / 1000u));
-      lv_obj_t *state = make_label(row, a->valid ? "ok" : "invalid",
+      lv_obj_t *state = make_label(row, a->valid ? lang.ok : lang.invalid,
                                    &lv_font_montserrat_12,
                                    a->valid ? C_OK : C_ERR);
       lv_obj_set_width(state, 80);
       lv_obj_set_style_text_align(state, LV_TEXT_ALIGN_RIGHT, 0);
     }
   }
-  set_label_text_fmt(s_anim_summary, "%d files  %s",
+  set_label_text_fmt(s_anim_summary, lang.fmt_files,
                         s_snap->animation_count, s_snap->animation_source);
   set_label_text(s_anim_status,
                     s_snap->animation_status[0] ? s_snap->animation_status
-                                               : "idle");
+                                               : lang.state_idle);
   lv_obj_set_style_text_color(s_anim_status,
                               s_snap->animation_loading ? C_WARN : C_MUTED, 0);
 
@@ -3437,7 +3436,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (s_screen == UI_SCREEN_GRID) {
   /* Grid */
   rebuild_grid(s_snap->grid_cols, s_snap->grid_rows);
-  set_label_text_fmt(s_grid_summary, "%d x %d, %lu assigned, %lu free",
+  set_label_text_fmt(s_grid_summary, lang.fmt_grid_summary,
                         s_snap->grid_cols, s_snap->grid_rows,
                         (unsigned long)s_snap->assigned_positions,
                         (unsigned long)s_snap->unassigned_positions);
@@ -3492,7 +3491,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     s_nodes_shown_hash = hash;
     lv_obj_clean(s_nodes_list);
     if (s_snap->node_count == 0) {
-      lv_obj_t *l = make_label(s_nodes_list, "No boards discovered yet.",
+      lv_obj_t *l = make_label(s_nodes_list, lang.boards_none,
                                &lv_font_montserrat_16, C_MUTED);
       lv_obj_set_style_pad_all(l, 12, 0);
     }
@@ -3522,28 +3521,28 @@ void ui_update(const ui_snapshot_t *snapshot) {
                     n->uuid[3], n->uuid[4], n->uuid[5]);
       char board[24];
       if (n->board_id >= 0) {
-        std::snprintf(board, sizeof(board), "board %d", n->board_id);
+        std::snprintf(board, sizeof(board), lang.fmt_board_d, n->board_id);
       } else {
-        std::snprintf(board, sizeof(board), "unassigned");
+        std::snprintf(board, sizeof(board), "%s", lang.unassigned);
       }
       char state[48];
       const char *mc_st = mc_state_text(n->state);
       if (mc_st[0])
         std::snprintf(state, sizeof(state), "%s%s - %s",
-                      n->online ? "online" : "offline",
+                      n->online ? lang.online : lang.offline,
                       n->status_seen ? "" : " (no status)", mc_st);
       else
         std::snprintf(state, sizeof(state), "%s%s",
-                      n->online ? "online" : "offline",
+                      n->online ? lang.online : lang.offline,
                       n->status_seen ? "" : " (no status)");
       char pos[24];
-      std::snprintf(pos, sizeof(pos), "%d pos", n->assigned_positions);
+      std::snprintf(pos, sizeof(pos), lang.fmt_pos_short, n->assigned_positions);
       char health[40];
       lv_color_t health_color = C_MUTED;
       if (!n->health_seen) {
         std::snprintf(health, sizeof(health), "health --");
       } else if (n->health_age_ms > 3000u) {
-        std::snprintf(health, sizeof(health), "health stale");
+        std::snprintf(health, sizeof(health), "%s", lang.health_stale);
         health_color = C_WARN;
       } else {
         const bool drv =
@@ -3572,7 +3571,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
       make_label(row, health, &lv_font_montserrat_12, health_color);
     }
   }
-  set_label_text_fmt(s_nodes_summary, "%lu discovered, %lu online, %lu assigned",
+  set_label_text_fmt(s_nodes_summary, lang.fmt_fleet_summary,
                         (unsigned long)s_snap->discovered_boards,
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->assigned_boards);
@@ -3615,16 +3614,16 @@ void ui_update(const ui_snapshot_t *snapshot) {
                   sel->uuid[0], sel->uuid[1], sel->uuid[2],
                   sel->uuid[3], sel->uuid[4], sel->uuid[5]);
     set_label_text_fmt(s_motor_node, "#%d  %s", s_snap->selected_node,
-                          sel->online ? "online" : "offline");
+                          sel->online ? lang.online : lang.offline);
     set_label_text(s_motor_flash, flash);
     if (sel->board_id >= 0) {
-      set_label_text_fmt(s_motor_board, "board %d", sel->board_id);
+      set_label_text_fmt(s_motor_board, lang.fmt_board_d, sel->board_id);
     } else {
-      set_label_text(s_motor_board, "board unassigned");
+      set_label_text(s_motor_board, lang.board_unassigned);
     }
     char health[64];
     if (!sel->health_seen) {
-      std::snprintf(health, sizeof(health), "no health frame");
+      std::snprintf(health, sizeof(health), "%s", lang.no_health_frame);
     } else if (sel->health_age_ms > 3000u) {
       std::snprintf(health, sizeof(health), "health stale %lus",
                     (unsigned long)(sel->health_age_ms / 1000u));
@@ -3677,10 +3676,10 @@ void ui_update(const ui_snapshot_t *snapshot) {
                           (unsigned)sel->fault_flags, health,
                           span[0] != '\0' ? "\n" : "", span);
   } else {
-    set_label_text(s_motor_node, "no board selected");
+    set_label_text(s_motor_node, lang.no_board_selected);
     set_label_text(s_motor_flash, "");
     set_label_text(s_motor_board, "");
-    set_label_text(s_motor_result, "Discover boards on the Nodes screen first.");
+    set_label_text(s_motor_result, lang.boards_discover_first);
   }
   rebuild_motor_grid(s_snap->grid_cols, s_snap->grid_rows);
   bool axis_assigned[4] = {false, false, false, false};
@@ -3748,21 +3747,21 @@ void ui_update(const ui_snapshot_t *snapshot) {
   set_label_text_fmt(s_cfg_speed, "%u", (unsigned)s_snap->test_speed_mm_s);
   set_label_text_fmt(s_cfg_delay, "%u", (unsigned)s_snap->test_step_delay_ms);
   if (s_snap->drum_circumference_0p1mm == 0) {
-    set_label_text(s_cfg_drum, "default");
+    set_label_text(s_cfg_drum, lang.default_value);
   } else {
     set_label_text_fmt(s_cfg_drum, "%u.%u",
                           (unsigned)(s_snap->drum_circumference_0p1mm / 10u),
                           (unsigned)(s_snap->drum_circumference_0p1mm % 10u));
   }
   lv_obj_t *serp_lbl = lv_obj_get_child(s_cfg_serp, 0);
-  set_label_text(serp_lbl, s_snap->test_serpentine ? "SERPENTINE ON"
-                                                      : "SERPENTINE OFF");
+  set_label_text(serp_lbl, s_snap->test_serpentine ? lang.serpentine_on
+                                                      : lang.serpentine_off);
   lv_obj_set_style_text_color(serp_lbl,
                               s_snap->test_serpentine ? C_BG : C_TEXT, 0);
   lv_obj_set_style_bg_color(s_cfg_serp,
                             s_snap->test_serpentine ? C_OK : C_PANEL2, 0);
   set_label_text(s_cfg_status,
-                    s_snap->config_dirty ? "UNSAVED CHANGES" : "saved");
+                    s_snap->config_dirty ? lang.unsaved_changes : lang.saved);
   lv_obj_set_style_text_color(s_cfg_status,
                               s_snap->config_dirty ? C_WARN : C_OK, 0);
 
@@ -3770,13 +3769,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (s_screen == UI_SCREEN_CAN) {
   /* CAN scope */
   if (!s_snap->can_running) {
-    set_label_text(s_can_bus, "STOPPED");
+    set_label_text(s_can_bus, lang.status_stopped);
     lv_obj_set_style_text_color(s_can_bus, C_MUTED, 0);
   } else if (s_snap->can_bus_off) {
-    set_label_text(s_can_bus, "BUS OFF");
+    set_label_text(s_can_bus, lang.bus_off);
     lv_obj_set_style_text_color(s_can_bus, C_ERR, 0);
   } else {
-    set_label_text(s_can_bus, "BUS OK");
+    set_label_text(s_can_bus, lang.bus_ok);
     lv_obj_set_style_text_color(s_can_bus, C_OK, 0);
   }
   set_label_text_fmt(s_can_summary,
@@ -3868,7 +3867,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
              * means fault, so keep it neutral.  It is only "queued" while an
              * upgrade is actually running; at rest it is "outdated". */
             bg = C_PANEL2; border = C_LINE; fg = C_TEXT;
-            phase = s_snap->upgrade_active ? "queued" : "outdated";
+            phase = s_snap->upgrade_active ? lang.queued : lang.outdated;
             break;
           case UI_UPG_COLOR_YELLOW:
             bg = C_WARN; border = C_WARN; fg = C_BG;
@@ -3895,9 +3894,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
                 std::strcmp(n->upgrade_result, "version unknown") != 0)
               phase = n->upgrade_result;
             else if (n->version_seen)
-              phase = "not queued";
+              phase = lang.not_queued;
             else
-              phase = "no version";
+              phase = lang.no_version;
             break;
         }
         lv_obj_add_event_cb(tile, on_upgrade_row, LV_EVENT_CLICKED,
@@ -3954,25 +3953,25 @@ void ui_update(const ui_snapshot_t *snapshot) {
                       ? s_snap->upgrade_image_version
                       : "--",
                   (unsigned long)s_snap->upgrade_image_build,
-                  s_snap->upgrade_source[0] ? s_snap->upgrade_source : "SD",
+                  s_snap->upgrade_source[0] ? s_snap->upgrade_source : lang.key_sd,
                   s_snap->upgrade_done, s_snap->upgrade_status);
   } else {
     std::snprintf(head, sizeof(head),
                   "no image selected   %d/30   %s",
                   s_snap->upgrade_done,
-                  s_snap->upgrade_status[0] ? s_snap->upgrade_status : "idle");
+                  s_snap->upgrade_status[0] ? s_snap->upgrade_status : lang.state_idle);
   }
   set_label_text(s_upgrade_summary, head);
   set_label_text(s_upgrade_status,
-                    s_snap->upgrade_status[0] ? s_snap->upgrade_status : "idle");
+                    s_snap->upgrade_status[0] ? s_snap->upgrade_status : lang.state_idle);
   lv_obj_set_style_text_color(s_upgrade_status,
                               s_snap->upgrade_active ? C_WARN : C_MUTED, 0);
   lv_bar_set_value(s_upgrade_progress, s_snap->upgrade_progress, LV_ANIM_OFF);
   const char *gh = s_snap->github_status[0] ? s_snap->github_status
-                                            : "not queried";
+                                            : lang.not_queried;
   lv_color_t gh_color = C_MUTED;
   if (!s_snap->wifi_connected) {
-    gh = "connect to check";
+    gh = lang.connect_to_check;
   } else if (std::strncmp(gh, "newer", 5) == 0 ||
              std::strncmp(gh, "node", 4) == 0) {
     gh_color = C_WARN;
@@ -4012,9 +4011,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
   else lv_obj_add_state(s_upg_panel_update, LV_STATE_DISABLED);
   const char *panel_text = s_snap->panel_status;
   if (!panel_ready) {
-    panel_text = "no image on SD";
+    panel_text = lang.no_image_on_sd;
   } else if (panel_text[0] == '\0' || std::strcmp(panel_text, "idle") == 0) {
-    panel_text = "ready to load";
+    panel_text = lang.ready_to_load;
   }
   set_label_text(s_upg_panel_status, panel_text);
   lv_color_t panel_color = panel_ready ? C_OK : C_MUTED;
@@ -4122,21 +4121,21 @@ void ui_update(const ui_snapshot_t *snapshot) {
     if (n->used && n->board_id >= 0) power_board = n->board_id;
   }
   if (s_snap->home_all_active) {
-    std::snprintf(st, sizeof(st), "%s: axis %u/4  (power %s)",
-                  s_snap->home_all_mode ? "double" : "normal",
+    std::snprintf(st, sizeof(st), lang.fmt_axis_power,
+                  s_snap->home_all_mode ? lang.level_double : lang.level_normal,
                   (unsigned)(s_snap->home_all_axis + 1),
-                  power_board >= 0 ? "board" : "all");
+                  power_board >= 0 ? lang.scope_board : lang.scope_all);
   } else if (power_board >= 0) {
-    std::snprintf(st, sizeof(st), "idle  power board %d (tap tile = all)",
+    std::snprintf(st, sizeof(st), lang.fmt_idle_power_board,
                   power_board);
   } else {
-    std::snprintf(st, sizeof(st), "idle  power all boards");
+    std::snprintf(st, sizeof(st), "%s", lang.fmt_idle_power_all);
   }
   set_label_text(s_home_status, st);
   lv_obj_set_style_text_color(s_home_status,
                               s_snap->home_all_active ? C_WARN : C_MUTED, 0);
   char sum[48];
-  std::snprintf(sum, sizeof(sum), "%d boards", s_snap->node_count);
+  std::snprintf(sum, sizeof(sum), lang.fmt_board_count, s_snap->node_count);
   set_label_text(s_home_summary, sum);
   if (s_home_start != nullptr) {
     if (s_snap->home_all_active) {
@@ -4273,12 +4272,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
   set_disabled(s_wifi_admin_btn, !wifi_ap);
 
   lv_obj_t *sl = lv_obj_get_child(s_wifi_scan_btn, 0);
-  if (sl != nullptr) set_label_text(sl, scanning ? "SCANNING" : "SCAN");
+  if (sl != nullptr) set_label_text(sl, scanning ? lang.scanning : lang.scan);
   lv_obj_set_style_bg_color(s_wifi_service,
                             s_snap->service_on ? C_OK : C_PANEL2, 0);
 
   set_label_text_fmt(s_wifi_status, "%s  %s  service %s",
-                        s_snap->wifi_state[0] ? s_snap->wifi_state : "OFF",
+                        s_snap->wifi_state[0] ? s_snap->wifi_state : lang.off,
                         s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--",
                         s_snap->service_on ? "on" : "off");
   lv_color_t wifi_color = C_MUTED;
@@ -4290,30 +4289,30 @@ void ui_update(const ui_snapshot_t *snapshot) {
   set_label_text(
       s_wifi_ap_info,
       wifi_connected
-          ? "CONNECT for downloads; AP for browser upload."
-          : (wifi_off ? "WiFi off. Connect for downloads or start AP to upload."
-                      : "AP mode uploads through the browser."));
+          ? lang.hint_connect_ap
+          : (wifi_off ? lang.hint_wifi_off_2
+                      : lang.hint_ap_upload));
   lv_obj_t *connect_lbl = lv_obj_get_child(s_wifi_mode_connect, 0);
   if (connect_lbl != nullptr)
-    set_label_text(connect_lbl, wifi_connecting ? "CONNECTING" : "CONNECT");
+    set_label_text(connect_lbl, wifi_connecting ? lang.connecting : lang.connect);
   if (s_wifi_connect_hint != nullptr) {
     if (wifi_connecting) {
       set_label_text(s_wifi_connect_hint,
-                        "Connecting... retrying automatically.");
+                        lang.hint_connecting);
       lv_obj_set_style_text_color(s_wifi_connect_hint, C_WARN, 0);
     } else if (wifi_connected) {
-      set_label_text(s_wifi_connect_hint, "Connected.");
+      set_label_text(s_wifi_connect_hint, lang.msg_connected);
       lv_obj_set_style_text_color(s_wifi_connect_hint, C_OK, 0);
     } else {
       set_label_text(s_wifi_connect_hint,
-                        "No selection uses the stored pair.");
+                        lang.hint_wifi_no_selection);
       lv_obj_set_style_text_color(s_wifi_connect_hint, C_MUTED, 0);
     }
   }
   set_label_text(s_wifi_reason,
                     s_snap->wifi_reason[0]
                         ? s_snap->wifi_reason
-                        : (wifi_off ? "WiFi is off. Nothing starts until you choose a mode."
+                        : (wifi_off ? lang.hint_wifi_off
                                     : ""));
 
   }
@@ -4321,8 +4320,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
   /* System */
   const bool wifi_present = s_snap->wifi_present;
   const char *wifi_state =
-      s_snap->wifi_state[0] ? s_snap->wifi_state : "OFF";
-  set_label_text(s_set_wifi, wifi_present ? wifi_state : "not compiled");
+      s_snap->wifi_state[0] ? s_snap->wifi_state : lang.off;
+  set_label_text(s_set_wifi, wifi_present ? wifi_state : lang.not_compiled);
   lv_color_t state_color = C_MUTED;
   if (std::strcmp(wifi_state, "CONNECTED") == 0) state_color = C_OK;
   else if (std::strcmp(wifi_state, "FAILED") == 0) state_color = C_ERR;
@@ -4330,36 +4329,36 @@ void ui_update(const ui_snapshot_t *snapshot) {
     state_color = C_WARN;
   lv_obj_set_style_text_color(s_set_wifi, state_color, 0);
   set_label_text(s_set_ip, s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--");
-  set_label_text_fmt(s_set_boards, "%lu/%lu online",
+  set_label_text_fmt(s_set_boards, lang.fmt_online,
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->discovered_boards);
-  set_label_text_fmt(s_set_positions, "%lu/%lu assigned",
+  set_label_text_fmt(s_set_positions, lang.fmt_assigned,
                         (unsigned long)s_snap->assigned_positions,
                         (unsigned long)s_snap->capacity);
   if (s_snap->sd_present) {
-    set_label_text_fmt(s_set_sd, "%d fly / %d panel / %lu GB",
+    set_label_text_fmt(s_set_sd, lang.fmt_storage,
                           s_snap->sd_fly_images, s_snap->sd_panel_images,
                           (unsigned long)(s_snap->sd_free_mb / 1024u));
     lv_obj_set_style_text_color(s_set_sd, C_TEXT, 0);
   } else {
-    set_label_text(s_set_sd, "no card");
+    set_label_text(s_set_sd, lang.no_card);
     lv_obj_set_style_text_color(s_set_sd, C_MUTED, 0);
   }
   if (s_snap->upgrade_image_version[0]) {
     set_label_text_fmt(s_set_node_image, "%s  %s",
                           s_snap->upgrade_image_version,
                           s_snap->upgrade_source[0] ? s_snap->upgrade_source
-                                                    : "SD");
+                                                    : lang.key_sd);
   } else {
     set_label_text(s_set_node_image, "--");
   }
   set_label_text_fmt(s_set_can, "%s %s",
-                        s_snap->can_running ? "running" : "stopped",
+                        s_snap->can_running ? lang.state_running : lang.state_stopped,
                         s_snap->can_mock ? "MOCK" : "HW");
   set_label_text(s_set_firmware, s_snap->firmware_version);
   set_label_text_fmt(s_set_boot, "%lu", (unsigned long)s_snap->boot_count);
-  set_label_text_fmt(s_set_uptime, "%lu s", (unsigned long)s_snap->uptime_s);
-  set_label_text_fmt(s_set_capacity, "%lu positions",
+  set_label_text_fmt(s_set_uptime, lang.fmt_seconds, (unsigned long)s_snap->uptime_s);
+  set_label_text_fmt(s_set_capacity, lang.fmt_positions,
                         (unsigned long)s_snap->capacity);
   set_label_text(s_set_ota,
                     s_snap->ota_last_result[0] ? s_snap->ota_last_result
@@ -4386,14 +4385,14 @@ void ui_update(const ui_snapshot_t *snapshot) {
   }
 
   /* SERVICE hub footer: the three facts that decide what to do next. */
-  set_label_text_fmt(s_diag_can, "CAN %s %s  |  %lu/%lu boards  |  %lu/%lu positions",
-                        s_snap->can_running ? "running" : "stopped",
+  set_label_text_fmt(s_diag_can, lang.fmt_can_status_2,
+                        s_snap->can_running ? lang.state_running : lang.state_stopped,
                         s_snap->can_mock ? "MOCK" : "HW",
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->discovered_boards,
                         (unsigned long)s_snap->assigned_positions,
                         (unsigned long)s_snap->capacity);
-  set_label_text_fmt(s_diag_radio, "WiFi %s  %s  |  panel %s",
+  set_label_text_fmt(s_diag_radio, lang.fmt_wifi_panel,
                         wifi_state,
                         s_snap->wifi_ip[0] ? s_snap->wifi_ip : "--",
                         s_snap->firmware_version);
@@ -4404,13 +4403,13 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                                                     : C_WARN),
       0);
   if (s_snap->upgrade_image_version[0]) {
-    set_label_text_fmt(s_diag_fly, "Fly image %s  build %lu  %s",
+    set_label_text_fmt(s_diag_fly, lang.fmt_fly_image,
                           s_snap->upgrade_image_version,
                           (unsigned long)s_snap->upgrade_image_build,
                           s_snap->upgrade_source[0] ? s_snap->upgrade_source
-                                                    : "SD");
+                                                    : lang.key_sd);
   } else {
-    set_label_text(s_diag_fly, "Fly image --");
+    set_label_text(s_diag_fly, lang.fmt_fly_image_none);
   }
 
   }
@@ -4427,7 +4426,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     s_log_last_ms = now;
     lv_textarea_set_text(s_log_text, s_snap->log_text);
   }
-  set_label_text_fmt(s_log_status, "boot #%lu  last watchpoint %u  %s",
+  set_label_text_fmt(s_log_status, lang.fmt_boot_info,
                         (unsigned long)s_snap->boot_count,
                         (unsigned)s_snap->last_watchpoint,
                         s_snap->firmware_version);

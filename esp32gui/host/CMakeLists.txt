@@ -40,6 +40,7 @@ target_include_directories(lvgl PUBLIC ${LVGL_ROOT_DIR}/src/libs/lodepng)
 add_executable(esp32gui_host
   src/main.cpp
   ${CMAKE_SOURCE_DIR}/../ui/ui.cpp
+  ${CMAKE_SOURCE_DIR}/../../lib/lang_core/src/lang_core.cpp
 )
 
 target_compile_definitions(esp32gui_host PRIVATE ESP32GUI_HOST=1)
@@ -50,6 +51,7 @@ target_include_directories(esp32gui_host PRIVATE
   ${CMAKE_SOURCE_DIR}/../ui
   ${CMAKE_SOURCE_DIR}/../include
   ${CMAKE_SOURCE_DIR}/../../lib/motion_core/include
+  ${CMAKE_SOURCE_DIR}/../../lib/lang_core/include
 )
 
 target_link_libraries(esp32gui_host PRIVATE lvgl)

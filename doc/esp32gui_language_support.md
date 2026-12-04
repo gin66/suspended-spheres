@@ -1,6 +1,8 @@
 # Suspended Spheres — English/Italian GUI Language Support
 
-Status: selection confirmed (O1 + O5(b)); implementation pending.
+Status: selection confirmed (O1 + O5(b)); string struct (lang-01), Italian
+strings (lang-02) and widget routing (lang-03) implemented; selection,
+persistence and switch still pending.
 
 ## Context
 
@@ -56,7 +58,7 @@ Classification:
 
 | Option | Pros | Cons |
 |--------|------|------|
-| O1 — runtime string table + lookup helper (English/Italian coexist) | Small, self-contained, no LVGL changes; selection persisted in Preferences ("ssui"/"lang"); partial render preserved (only touched labels are re-set via lookup); host audit untouched if done via `set_label_text` | Must sweep every string through the helper (~340 literals); need a lang enum + key map; per-widget state-dependent labels must re-apply on switch |
+| O1 — static string struct (English/Italian coexist) | One `lang_strings_t` with a named `const char *` per string; `lang_en`/`lang_it` instances and a global `lang` copy. Call sites read `lang.home_required`; a switch is one struct copy — no scan, no allocation, no LVGL changes; partial render preserved (only touched labels are re-set) | Must sweep every string through the struct (~340 literals); per-widget state-dependent labels must re-apply on switch |
 | O2 — LVGL translation API (`lv_translations` / `lv_lang`) | Native LVGL mechanism | **Dead end**: LVGL 9.2 removed the translation API (no `LV_USE_TRANSLATION`, no `lv_translation*` anywhere in the vendored sources); host `lv_conf.h` sets 0 |
 | O3 — declarative UI description (.ui/.json) | Single source of truth | Massive rewrite of every build_* function; violates "small factories", incompatible with partial-render constraints and layout audit; days of churn |
 | O4 — rebuild-on-switch | Simple code | Violates partial-render/visible-only rules; triggers full rebuild + repaint; violates UI-performance.md |
@@ -64,25 +66,57 @@ Classification:
 
 Where the selector lives: Settings screen (new "LANGUAGE" entry), persisted via
 `s_ui_prefs.putString("lang","en"/"it")`, applied at boot (default English); a
-language-switch applies the table to the visible screen via set_label_text and
-refreshes only the current screen. Host harness: PNG snapshot per language +
-layout audit; UI-performance preserved by touching only visible-screen labels.
+language-switch copies the selected struct into `lang` and re-applies the
+visible screen via set_label_text, refreshing only the current screen. Host
+harness: PNG snapshot per language + layout audit; UI-performance preserved by
+touching only visible-screen labels.
+
+## String struct (implemented)
+
+`lib/lang_core/include/lang.h` defines one large struct whose members are named
+`const char *` fields, one per user-visible string:
+
+```c
+typedef struct {
+    const char *system;
+    const char *home_required;
+    const char *dismiss;
+    /* ... */
+} lang_strings_t;
+
+extern const lang_strings_t lang_en;   /* English reference */
+extern const lang_strings_t lang_it;   /* Italian */
+extern lang_strings_t lang;            /* active copy, defaults to English */
+```
+
+Call sites read the field directly, so there is no key map and no lookup scan:
+
+```c
+make_label(parent, lang.home_required, &lv_font_montserrat_28, C_TEXT);
+```
+
+`lang_set(LANG_IT)` copies `lang_it` into `lang`; that is the entire switch —
+no allocation, no LVGL API, and every field stays a static string literal.
+Language-independent values (numbers, IDs, CAN hex, log lines, keyboard rows,
+SSIDs) are not fields.
 
 ## Selection (confirmed by human)
 
-Recommend **O1 (runtime string table + lookup helper) with O5(b) (embed a Latin-1-capable font or a Montserrat-unicode variant)**.
+Selected **O1 (static string struct) with O5(b) (embed a Latin-1-capable font
+or a Montserrat-unicode variant)**.
 
-Rationale: it matches the existing preferences idiom, is minimal and reviewable,
-keeps the partial-render and visible-only constraints, avoids the dead LVGL
-translation API and the O3 rewrite, and avoids O4's full-rebuild storm. (a) is
-rejected because unaccented Italian is poor; (c) is rejected as added failure modes.
-Confirmed by the human — implementation may proceed.
+Rationale: a struct of named pointers is the embedded-friendly form — direct
+field access, constant static storage, and a language switch that is a single
+struct copy. It keeps the partial-render and visible-only constraints, avoids
+the dead LVGL translation API and the O3 rewrite, and avoids O4's full-rebuild
+storm. (a) is rejected because unaccented Italian is poor; (c) is rejected as
+added failure modes. Confirmed by the human — implementation may proceed.
 
 ## Todo list (≤ 12) — individual files under doc/todo/
 
-1. lang-01: Add language key map and lookup helper
-2. lang-02: Add Italian strings (Latin-1 accents; see lang-04)
-3. lang-03: Route widget creation through the lookup helper
+1. lang-01: Add the language string struct (done)
+2. lang-02: Add Italian strings (Latin-1 accents; see lang-04) (done)
+3. lang-03: Route widget creation through the struct (done)
 4. lang-04: Latin-1-capable font
 5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English
 6. lang-06: Settings screen LANGUAGE selector
