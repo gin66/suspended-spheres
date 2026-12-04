@@ -45,9 +45,9 @@ inline void stop_sine() {}
 inline bool sine_active() { return false; }
 inline void poll_sine() {}
 #else
-inline void stop_sine() { stop_sine(); }
-inline bool sine_active() { return sine_active(); }
-inline void poll_sine() { poll_sine(); }
+inline void stop_sine() { sine::stop(); }
+inline bool sine_active() { return sine::active(); }
+inline void poll_sine() { sine::poll(); }
 #endif
 
 uint8_t s_node_state = MC_STATUS_IDLE;
@@ -466,15 +466,29 @@ void handle_frame(const can_node::Frame& frame) {
 
 void setup() {
     Serial.begin(115200);
+    delay(100);
+    Serial.println("Fly boot: serial");
+    /* Bring the console up before any blocking init so a stuck CAN/PIO
+     * claim can be diagnosed over USB instead of looking like a dead board. */
+    bench_console::begin();
+    Serial.println("Fly boot: console");
     (void)mc_get_ticks_per_s();
 
     // can_node::begin() claims PIO1. Wait for that claim so the stepper
-    // engine can only select PIO0.
-    while (!can_node::ready()) {
+    // engine can only select PIO0. Do not hang the whole node on it.
+    for (uint32_t start = millis(); !can_node::ready() &&
+         (uint32_t)(millis() - start) < 2000u;) {
         delay(1);
+    }
+    if (!can_node::ready()) {
+        Serial.println("Fly boot: CAN not ready after 2 s");
+        s_node_state = MC_STATUS_FAULT;
+    } else {
+        Serial.println("Fly boot: CAN ready");
     }
 
     stepper_axes::begin();
+    Serial.println("Fly boot: stepper");
     playback::begin();
 
     tmc2209::set_log_sink(tmc_log_line);
@@ -494,6 +508,8 @@ void setup() {
         tmc_ready = tmc2209::begin();
     }
     s_tmc_ready = tmc_ready;
+    Serial.print("Fly boot: tmc ready=0x");
+    Serial.println(tmc_ready, HEX);
     uint8_t axes_configured = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         if (stepper_axes::axis(i) != nullptr) {
@@ -507,7 +523,6 @@ void setup() {
     status_led::init();
     status_led::set(status_led::State::Boot);
     s_boot_start_ms = millis();
-    bench_console::begin();
 
     Serial.print("Fly-Micro4: CAN core=1, stepper axes on PIO0=");
     Serial.print(axes_configured);
@@ -521,11 +536,12 @@ void setup1() {
 }
 
 void loop() {
-    can_node::tick();
-
-    can_node::Frame frame;
-    while (can_node::poll(&frame)) {
-        handle_frame(frame);
+    if (can_node::ready()) {
+        can_node::tick();
+        can_node::Frame frame;
+        while (can_node::poll(&frame)) {
+            handle_frame(frame);
+        }
     }
 
     if (s_bootloader_pending) {
