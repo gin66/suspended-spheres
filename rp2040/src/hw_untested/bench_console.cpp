@@ -7,7 +7,9 @@
 #include "bench_core.h"
 #include "bsp.h"
 #include "bus_sweep.h"
+#include "fly_bsp_hw.h"
 #include "homing.h"
+#include "homing_ctrl.h"
 #include "motion_core.h"
 #include "playback.h"
 #include "sine.h"
@@ -23,6 +25,7 @@
 #endif
 
 namespace bench_console {
+
 namespace {
 
 constexpr size_t kLineLength = bench_core::kLineLength;
@@ -163,7 +166,7 @@ void command_tcool(const bench_core::TcoolArg& a) {
 }
 
 void command_micro(const bench_core::MicroArg& a) {
-    if (stepper_axes::isRunning(a.axis) || homing::busy() ||
+    if (stepper_axes::isRunning(a.axis) || homing::busy(homing_ctrl) ||
         playback::active() || sine::active() || span_measure::busy()) {
         Serial.println("stop motion before changing microsteps");
         return;
@@ -266,7 +269,7 @@ void command_span(const bench_core::SpanArg& a) {
             Serial.print("@");
             Serial.print(i);
             Serial.print(" turns=");
-            Serial.println(homing::spanTurns(i));
+            Serial.println(homing::spanTurns(homing_ctrl, i));
         }
         return;
     }
@@ -280,7 +283,7 @@ void command_span(const bench_core::SpanArg& a) {
         }
         return;
     }
-    if (!homing::setSpanTurns(a.axis, a.turns)) {
+    if (!homing::setSpanTurns(homing_ctrl, a.axis, a.turns)) {
         Serial.println("bad axis");
         return;
     }
@@ -289,37 +292,51 @@ void command_span(const bench_core::SpanArg& a) {
     Serial.print("@");
     Serial.print(a.axis);
     Serial.print(" turns=");
-    Serial.println(homing::spanTurns(a.axis));
+    Serial.println(homing::spanTurns(homing_ctrl, a.axis));
 }
 
 void command_home(const bench_core::HomeArg& a) {
     if (a.sub == bench_core::HomeArg::Sub::Stop) {
-        homing::cancel();
+        homing::cancel(homing_ctrl, fly_hw_bsp());
         Serial.println("home: cancel requested");
         return;
     }
     if (a.sub == bench_core::HomeArg::Sub::Status) {
-        homing::printState();
+        char line[256];
+        homing::format_state(homing_ctrl, line, sizeof(line));
+        Serial.print(line);
         return;
     }
     if (a.sub == bench_core::HomeArg::Sub::Log) {
-        if (homing::busy()) {
+        if (homing::busy(homing_ctrl)) {
             Serial.println("home in progress");
         } else {
-            homing::logPrint();
+            char row[32];
+            Serial.printf("home log: samples=%u kept=%u\n",
+                          (unsigned)homing::logSamples(homing_ctrl),
+                          (unsigned)homing::logKept(homing_ctrl));
+            Serial.println("traveled,sg,thr");
+            for (uint32_t i = 0; i < homing::logKept(homing_ctrl); ++i) {
+                if (homing::formatLogRow(homing_ctrl, i, row, sizeof(row)) > 0) {
+                    Serial.println(row);
+                }
+            }
+            Serial.println("home log: end");
         }
         return;
     }
     if (a.sub == bench_core::HomeArg::Sub::LogClear) {
-        homing::logClear();
+        homing::logClear(homing_ctrl);
         Serial.println("home log: cleared");
         return;
     }
-    homing::Config config = bench_core::home_config(a, homing::defaults());
+    homing::Config config =
+        bench_core::home_config(a, homing::defaults(homing_ctrl));
     config.microsteps = tmc2209::microsteps(a.axis);
     playback::stop();
     sine::stop();
-    if (!homing::start((uint8_t)(1u << a.axis), &config)) {
+    if (!homing::start(homing_ctrl, fly_hw_bsp(),
+                       (uint8_t)(1u << a.axis), &config)) {
         Serial.println("home: rejected (busy, not ready, or axis running)");
     }
 }
@@ -420,8 +437,8 @@ void command_run(const bench_core::RunArg& a) {
 }
 
 void command_stop(const bench_core::StopArg& a) {
-    if (homing::busy()) {
-        homing::cancel();
+    if (homing::busy(homing_ctrl)) {
+        homing::cancel(homing_ctrl, fly_hw_bsp());
     }
     span_measure::cancel();
     playback::stop();
@@ -518,7 +535,7 @@ void command_sweep(const char* args) {
         Serial.println("sweep: begin first");
         return;
     }
-    if (homing::busy()) {
+    if (homing::busy(homing_ctrl)) {
         Serial.println("sweep: homing busy");
         return;
     }
@@ -563,7 +580,7 @@ void execute(char* line) {
         return;
     }
     const bench_core::Cmd cmd = parsed.command.cmd;
-    if (homing::busy() && bench_core::blocked_by_homing(cmd)) {
+    if (homing::busy(homing_ctrl) && bench_core::blocked_by_homing(cmd)) {
         Serial.println("home in progress; use stop");
         return;
     }

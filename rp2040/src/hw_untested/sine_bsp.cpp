@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "homing.h"
+#include "homing_ctrl.h"
 #include "playback.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
@@ -27,8 +28,10 @@ void op_abort_all() { stepper_axes::abortAll(); }
 int op_timed_chunk(uint8_t axis, int16_t steps, uint16_t ticks) {
     return stepper_axes::timedChunk(axis, steps, ticks);
 }
-bool op_homing_busy() { return homing::busy(); }
-uint16_t op_span_turns(uint8_t axis) { return homing::spanTurns(axis); }
+bool op_homing_busy() { return homing::busy(homing_ctrl); }
+uint16_t op_span_turns(uint8_t axis) {
+    return homing::spanTurns(homing_ctrl, axis);
+}
 bool op_playback_active() { return playback::active(); }
 void op_log(const char* text) { fly_log("%s\n", text); }
 

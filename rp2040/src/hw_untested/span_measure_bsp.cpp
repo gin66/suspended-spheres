@@ -3,7 +3,9 @@
 #include <Arduino.h>
 
 #include "can_node.h"
+#include "fly_bsp_hw.h"
 #include "homing.h"
+#include "homing_ctrl.h"
 #include "motion_core.h"
 #include "span_measure.h"
 #include "stepper_axes.h"
@@ -34,30 +36,33 @@ void op_set_accel(uint8_t axis, uint32_t hz2) {
     stepper_axes::setAcceleration(axis, hz2);
 }
 
-bool op_homing_faulted() { return homing::faulted(); }
-bool op_homing_busy() { return homing::busy(); }
-void op_homing_cancel() { homing::cancel(); }
+bool op_homing_faulted() { return homing::faulted(homing_ctrl); }
+bool op_homing_busy() { return homing::busy(homing_ctrl); }
+void op_homing_cancel() { homing::cancel(homing_ctrl, fly_hw_bsp()); }
 bool op_homing_start(uint8_t axis, const homing_core::Config& cfg) {
-    return homing::start((uint8_t)(1u << axis), &cfg);
+    return homing::start(homing_ctrl, fly_hw_bsp(), (uint8_t)(1u << axis),
+                         &cfg);
 }
-int32_t op_last_accept() { return homing::lastAcceptPositionSteps(); }
+int32_t op_last_accept() {
+    return homing::lastAcceptPositionSteps(homing_ctrl);
+}
 HomingDefaults op_homing_defaults(uint8_t axis) {
     HomingDefaults d;
-    d.backoff_steps = homing::defaultBackoffSteps(axis);
-    d.pre_down_steps = homing::defaultPreDownSteps(axis);
-    d.speed_hz = homing::defaults().speed_hz;
-    d.accel_hz2 = homing::defaults().accel_hz2;
-    const homing::Config& hc = homing::defaults();
+    d.backoff_steps = homing::defaultBackoffSteps(homing_ctrl, axis);
+    d.pre_down_steps = homing::defaultPreDownSteps(homing_ctrl, axis);
+    d.speed_hz = homing::defaults(homing_ctrl).speed_hz;
+    d.accel_hz2 = homing::defaults(homing_ctrl).accel_hz2;
+    const homing::Config& hc = homing::defaults(homing_ctrl);
     d.fast_speed_mm_s = hc.fast_speed_mm_s;
     d.fast_accel_mm_s2 = hc.fast_accel_mm_s2;
     d.steps_per_mm_q16 = mc_axis_steps_per_mm_q16(axis);
     d.microsteps = tmc2209::microsteps(axis);
     d.settle_ms = 1000;  /* two short homes per double-home */
-    d.up_sign = homing::upSign(axis);
+    d.up_sign = homing::upSign(homing_ctrl, axis);
     return d;
 }
 bool op_set_span(uint8_t axis, uint16_t turns) {
-    return homing::setSpanTurns(axis, turns);
+    return homing::setSpanTurns(homing_ctrl, axis, turns);
 }
 
 void op_send_report(uint8_t axis, uint8_t status, uint16_t turns_x100,

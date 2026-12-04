@@ -49,7 +49,7 @@ These are module/node-level instances in `rp2040/src/hw_untested/` that the host
 | File:line | State | Category |
 |---|---|---|
 | `rp2040/src/hw_untested/stepper_axes.cpp:16-18` | `FastAccelStepperEngine engine; FastAccelStepper* axes[4]; bool s_enabled[4];` | enable mirror + engine singleton |
-| `rp2040/src/hw_untested/homing.cpp:24-65, 30-57` | `s_defaults`, `s_config`, `s_up_sign_override`, `s_pending_mask`, `s_axis`, `s_homed_mask`, SG stats, `s_phase`, `s_ring`, `s_sg_log`, `s_written_sgthrs` | homing policy instance |
+| ~~`rp2040/src/hw_untested/homing.cpp`~~ | `s_defaults`, `s_config`, `s_up_sign_override`, `s_pending_mask`, `s_axis`, `s_homed_mask`, SG stats, `s_phase`, `s_ring`, `s_sg_log`, `s_written_sgthrs` | homing policy instance — **resolved 2026-12-04**: the file is gone and the state is one `homing::Controller` in `lib/homing`, owned by the caller (`doc/todo/hostgate-04`) |
 | `rp2040/src/hw_untested/can_node.cpp:36-67` | CAN queue/counters, `board_id`, disc/reident/version pending, posmap/drum pending, `own_version` | node runtime state |
 | `rp2040/src/hw_untested/main.cpp:41-50` | `s_node_state`, `s_tmc_ready`, `s_tmc_retry`, `s_boot_done`, `s_bootloader_pending`, `s_boot_start_ms`, `s_status_beat`, `s_health_beat`, `s_health_seq` | node policy state |
 | `rp2040/src/hw_untested/bench_console.cpp:18-24` | `s_move_accel[4]`, `s_line`, `s_quiet`, `s_reinit_requested` | bench policy state |

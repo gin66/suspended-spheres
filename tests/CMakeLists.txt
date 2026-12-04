@@ -16,6 +16,7 @@ set(PATTERN_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/pattern_core")
 set(TMC_UART_BITS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_uart_bits")
 set(HOMING_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/homing_core")
 set(HOMING_TRACE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/homing_trace")
+set(HOMING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/homing")
 set(STEPPER_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/stepper_core")
 set(RELEASE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/release_core")
 set(FLEET_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fleet_core")
@@ -84,12 +85,29 @@ target_include_directories(homing_core PUBLIC
     "${FLY_BSP_DIR}/include"
 )
 
+add_library(fly_bsp STATIC
+    "${FLY_BSP_DIR}/src/fly_bsp.cpp"
+)
+target_include_directories(fly_bsp PUBLIC
+    "${FLY_BSP_DIR}/include"
+)
+
 add_library(homing_trace STATIC
     "${HOMING_TRACE_DIR}/src/homing_trace.cpp"
 )
 target_include_directories(homing_trace PUBLIC
     "${HOMING_TRACE_DIR}/include"
 )
+
+# The homing policy over fly_bsp::Ops (lib/homing). It holds no hardware
+# singleton: the caller owns one Controller and passes the ops table in.
+add_library(homing STATIC
+    "${HOMING_DIR}/src/homing.cpp"
+)
+target_include_directories(homing PUBLIC
+    "${HOMING_DIR}/include"
+)
+target_link_libraries(homing PUBLIC homing_core homing_trace fly_bsp)
 
 add_library(stepper_core STATIC
     "${STEPPER_CORE_DIR}/src/stepper_core.cpp"
@@ -313,6 +331,7 @@ add_executable(motion_core_tests
     test_homing_replay.cpp
     test_homing_restore.cpp
     test_homing_repeatability.cpp
+    test_homing_controller.cpp
     test_release_r0.cpp
     test_release_core.cpp
     test_release_pack.cpp
@@ -325,7 +344,7 @@ add_executable(motion_core_tests
 )
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
-    tmc_uart_bits homing_core release_core fleet_core panel_core net_core
+    tmc_uart_bits homing_core homing release_core fleet_core panel_core net_core
     tmc_regs fly_safety fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}

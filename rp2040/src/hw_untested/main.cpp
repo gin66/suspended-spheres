@@ -32,6 +32,7 @@
 #include "fly_node.h"
 #include "fly_safety.h"
 #include "homing.h"
+#include "homing_ctrl.h"
 #include "motion_core.h"
 #include "playback.h"
 #include "sine.h"
@@ -41,9 +42,42 @@
 #include "tmc2209.h"
 #include "tmc_log.h"
 
+/* The one homing policy instance of the node. Every consumer names it through
+ * homing_ctrl.h; the policy itself names no file-scope static. */
+homing::Controller homing_ctrl;
+
 namespace {
 
 void tmc_log_line(const char* text) { fly_log("%s", text); }
+
+/* The trace storage of the one homing policy instance (homing_ctrl). The
+ * policy state itself is owned by the loop; nothing here is policy. */
+homing_trace::Entry s_sg_log_storage[homing::kSgLogSize];
+
+// The homing log sink. Debug output must never stall the control loop: a
+// blocking write holds the host for up to a second per call, so a line is
+// dropped when the TX FIFO has no room.
+bool homing_log_room(void*) {
+    return Serial.availableForWrite() >= 256;
+}
+
+void homing_log_line(const char* text, void*) { Serial.print(text); }
+
+// The driver's normal settings for one axis, saved for the restore.
+bool homing_driver_config(void*, uint8_t axis,
+                          homing_core::RestoreState* out) {
+    const tmc2209::Config& cfg = tmc2209::config(axis);
+    out->run_ma = cfg.run_ma;
+    out->hold_ma = cfg.hold_ma;
+    out->sgthrs = cfg.sgthrs;
+    out->tcoolthrs = cfg.tcoolthrs;
+    return true;
+}
+
+int32_t homing_steps_per_mm(void*, uint8_t axis) {
+    const int32_t q = mc_axis_steps_per_mm_q16(axis);
+    return q > 0 ? q : mc_steps_per_mm_q16();
+}
 
 inline void stop_sine() { sine::stop(); }
 inline bool sine_active() { return sine::active(); }
@@ -99,7 +133,7 @@ void send_health(int board_id) {
             facts.diag_mask |= (uint8_t)(1u << i);
         }
     }
-    facts.homed_mask = homing::homedMask();
+    facts.homed_mask = homing::homedMask(homing_ctrl);
     facts.seq = s_health_seq++;
 
     mc_health_t h = {};
@@ -126,7 +160,7 @@ void send_position(int board_id) {
     mc_position_bits_t b = {};
     b.sub = MC_PARAM_POSITION;
     const mc_geometry_t& g = can_node::geometry();
-    const uint8_t homed = homing::homedMask();
+    const uint8_t homed = homing::homedMask(homing_ctrl);
     for (uint8_t i = 0; i < board::kDriveCount; ++i) {
         uint16_t v = MC_POSITION_BITS_UNHOMED;
         if ((homed & (uint8_t)(1u << i)) != 0) {
@@ -134,7 +168,7 @@ void send_position(int board_id) {
                idle outside a search, so the read cannot suspend the loop. */
             const uint16_t payout = mc_position_payout_0p1mm(
                 stepper_axes::currentPosition(i), mc_axis_steps_per_mm_q16(i),
-                homing::upSign(i));
+                homing::upSign(homing_ctrl, i));
             v = mc_folded_position_0p1mm(payout, g.top_margin_0p1mm,
                                          g.l_axis_0p1mm[i],
                                          g.bottom_margin_0p1mm);
@@ -174,7 +208,7 @@ void apply_frame_effect(const fly_loop::FrameEffect& fx) {
             span_measure::cancel();
             break;
         case fly_loop::FrameEffectKind::CancelHoming:
-            homing::cancel();
+            homing::cancel(homing_ctrl, fly_hw_bsp());
             break;
         case fly_loop::FrameEffectKind::StopPlayback:
             playback::stop();
@@ -272,9 +306,9 @@ void handle_home(const fly_loop::FrameEffects& fx, const mc_home_t& home) {
             return;
         }
 
-        homing::Config cfg = homing::defaults();
+        homing::Config cfg = homing::defaults(homing_ctrl);
         fly_node::apply_home_plan(fx.home, &cfg);
-        if (!homing::start(home.axis_mask, &cfg)) {
+        if (!homing::start(homing_ctrl, fly_hw_bsp(), home.axis_mask, &cfg)) {
             fly_log("home: rejected (mask=0x%02X)\n",
                     (unsigned)home.axis_mask);
             s_node_state = fly_loop::home_frame_state(false, s_node_state);
@@ -294,7 +328,7 @@ void handle_frame(const can_node::Frame& frame) {
     fly_node::FrameInput in = {};
     in.id = id;
     in.board = board;
-    in.homing_busy = homing::busy();
+    in.homing_busy = homing::busy(homing_ctrl);
     in.node_state = s_node_state;
     in.owns_motion_field = can_node::owns_motion_field(field);
 
@@ -366,13 +400,13 @@ void handle_frame(const can_node::Frame& frame) {
             fly_node::AxisFacts axis_facts[MC_AXIS_COUNT] = {};
             if (facts.kind == fly_loop::FrameKind::Jog ||
                 facts.kind == fly_loop::FrameKind::MoveTo) {
-                const uint8_t homed = homing::homedMask();
+                const uint8_t homed = homing::homedMask(homing_ctrl);
                 for (uint8_t i = 0; i < board::kDriveCount; ++i) {
                     axis_facts[i].driver_ready = tmc2209::ready(i);
                     axis_facts[i].steps_per_mm_q16 = mc_axis_steps_per_mm_q16(i);
                     /* Jog plan-time read, outside any homing accept: the PIO is idle, so the read is safe. */
                     axis_facts[i].current_steps = stepper_axes::currentPosition(i);
-                    axis_facts[i].up_sign = homing::upSign(i);
+                    axis_facts[i].up_sign = homing::upSign(homing_ctrl, i);
                     if (facts.kind == fly_loop::FrameKind::MoveTo) {
                         axis_facts[i].homed = (homed & (uint8_t)(1u << i)) != 0;
                     }
@@ -440,6 +474,12 @@ void setup() {
     Serial.begin(115200);
     delay(100);
     fly_log("Fly boot: serial\n");
+    homing::init(homing_ctrl, homing::Config{}, s_sg_log_storage);
+    homing_ctrl.log_line = homing_log_line;
+    homing_ctrl.log_ctx = nullptr;
+    homing_ctrl.log_room = homing_log_room;
+    homing_ctrl.driver_config = homing_driver_config;
+    homing_ctrl.steps_per_mm_q16 = homing_steps_per_mm;
     /* Bring the console up before any blocking init so a stuck CAN/PIO
      * claim can be diagnosed over USB instead of looking like a dead board. */
     bench_console::begin();
@@ -535,7 +575,7 @@ void loop() {
 
     fly_loop::Facts facts = {};
     facts.tmc_ready = s_tmc_ready;
-    facts.homing_busy = homing::busy();
+    facts.homing_busy = homing::busy(homing_ctrl);
     facts.span_busy = span_measure::busy();
     facts.playback_active = playback::active();
     facts.sine_active = sine_active();
@@ -549,7 +589,7 @@ void loop() {
     facts.diag_latch_mask = tmc2209::takeDiagEvents();
     facts.board_id = id;
     facts.current_state = s_node_state;
-    facts.homing_faulted = homing::faulted();
+    facts.homing_faulted = homing::faulted(homing_ctrl);
     facts.playback_fault_flags = playback::fault_flags();
     facts.reinit_requested = bench_console::take_reinit_request();
     facts.bootloader_pending = s_bootloader_pending;
@@ -596,7 +636,7 @@ void loop() {
                 span_measure::cancel();
                 break;
             case fly_loop::EffectKind::DiagInvalidateHomes:
-                homing::invalidate(e.mask);
+                homing::invalidate(homing_ctrl, e.mask);
                 break;
             case fly_loop::EffectKind::DiagFault:
                 s_node_state = MC_STATUS_FAULT;
@@ -621,13 +661,13 @@ void loop() {
                 tmc2209::poll(now);
                 break;
             case fly_loop::EffectKind::HomingPoll:
-                homing::poll(millis());
+                homing::poll(homing_ctrl, fly_hw_bsp(), millis());
                 break;
             case fly_loop::EffectKind::SpanPoll:
                 span_measure::poll();
                 break;
             case fly_loop::EffectKind::ReinitAbortHoming:
-                homing::abort();
+                homing::abort(homing_ctrl);
                 break;
             case fly_loop::EffectKind::ReinitStopAllAxes:
                 stepper_axes::stopAll();
@@ -684,7 +724,7 @@ void loop() {
     // A TMC UART that is unpowered at boot is not a fault: retry the
     // idempotent bring-up while nothing is moving. The panel sees
     // MC_STATUS_WAIT_DRIVER until every driver answers.
-    const bool tmc_idle = !homing::busy() && !span_measure::busy() &&
+    const bool tmc_idle = !homing::busy(homing_ctrl) && !span_measure::busy() &&
                           !playback::active() && !sine_active() &&
                           !any_axis_running();
     if (s_tmc_ready != kTmcAll &&

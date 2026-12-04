@@ -1551,9 +1551,11 @@ and below it. Free run only: a high-speed stall leaves `SG_RESULT` high, so SG
 is not a motion sensor. The hard-stop/repeatability half of G4 is still
 unmeasured (the rig is not built); do not hard-code the homing threshold yet.
 
-**Implemented 2026-11-15; adaptive threshold 2026-11-20** in
-`rp2040/src/hw_untested/homing.cpp`; the decision logic is the pure,
-host-tested `lib/homing_core`. The notes below record the historical
+**Implemented 2026-11-15; adaptive threshold 2026-11-20; policy moved above
+the BSP 2026-12-04** in `lib/homing` (policy over `fly_bsp::Ops`, one
+`homing::Controller` the loop owns) with the pure decision logic in the
+host-tested `lib/homing_core`. `rp2040/src/hw_untested/` holds no phase
+decision any more; `main.cpp` fills the controller's callbacks. The notes below record the historical
 search-only path at their date; the current path is the single Measure/
 Retract/Search procedure above. The search runs at the normal run current
 (300 mA on the bench) in StealthChop at 2000 µstep/s with
@@ -1600,8 +1602,8 @@ backoff move is dropped. The accept stops the generator and rebases with
 `forceStopAndNewPosition(0)` on abort. Replacing that call is
 `doc/todo/rp2040-e06-stepper-rebase.md`. The normal current and SpreadCycle are restored
 and the axis backs off 60 mm. A CAN HOME mask is homed sequentially. The direction is
-`up_sign = {-1, +1, +1, -1}` for AX0..AX3 (`homing.cpp`); AX3 follows AX0's
-wiring until measured. The bench procedure parks at the bottom before a flash:
+`up_sign = {-1, +1, +1, -1}` for AX0..AX3 (`lib/homing`, `kAxisUpSign`);
+AX3 follows AX0's wiring until measured. The bench procedure parks at the bottom before a flash:
 drive down, then disable.
 
 **POSMAP has two consumers.**  The PARAM/POSMAP frame feeds both the node's
