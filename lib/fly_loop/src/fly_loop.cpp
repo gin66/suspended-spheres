@@ -136,3 +136,125 @@ uint8_t reinit_state(uint8_t tmc_begin_result) {
 }
 
 }  // namespace fly_loop
+
+namespace fly_loop {
+
+namespace {
+
+constexpr fly_node::AxisFacts empty_facts[MC_AXIS_COUNT] = {};
+constexpr uint16_t empty_microsteps[MC_AXIS_COUNT] = {};
+constexpr int32_t empty_q16[MC_AXIS_COUNT] = {};
+
+void add_frame_effect(FrameEffects& fx, FrameEffectKind kind, uint8_t mask = 0) {
+    if (fx.count >= kMaxFrameEffects) {
+        return;
+    }
+    fx.effects[fx.count] = {kind, mask};
+    ++fx.count;
+}
+
+uint8_t resolved_mask(uint8_t mask) {
+    return mask == 0 ? (uint8_t)MC_AXIS_MASK_ALL : mask;
+}
+
+}  // namespace
+
+FrameEffects frame_effects(const FrameFacts& facts) {
+    FrameEffects fx;
+
+    switch (facts.kind) {
+    case FrameKind::Stop:
+    case FrameKind::Reidentify: {
+        const fly_node::StopPlan plan = fly_node::plan_stop(facts.axis_mask);
+        for (uint8_t k = 0; k < plan.count; ++k) {
+            switch (plan.actions[k]) {
+            case fly_node::StopAction::CancelSpan:
+                add_frame_effect(fx, FrameEffectKind::CancelSpan);
+                break;
+            case fly_node::StopAction::CancelHoming:
+                add_frame_effect(fx, FrameEffectKind::CancelHoming);
+                break;
+            case fly_node::StopAction::StopPlayback:
+                add_frame_effect(fx, FrameEffectKind::StopPlayback);
+                break;
+            case fly_node::StopAction::StopSine:
+                add_frame_effect(fx, FrameEffectKind::StopSine);
+                break;
+            case fly_node::StopAction::StopAxes:
+                add_frame_effect(fx, FrameEffectKind::StopAxes, plan.axis_mask);
+                break;
+            }
+        }
+        // Re-identify and STOP share the plan, including the state: the
+        // wiring stops axes but never drives them disabled.
+        fx.node_state_set = true;
+        fx.node_state = plan.node_state;
+        return fx;
+    }
+    case FrameKind::MotorEnable: {
+        add_frame_effect(fx, FrameEffectKind::EnableAxes, resolved_mask(facts.axis_mask));
+        return fx;
+    }
+    case FrameKind::MotorDisable: {
+        add_frame_effect(fx, FrameEffectKind::CancelHoming);
+        add_frame_effect(fx, FrameEffectKind::CancelSpan);
+        add_frame_effect(fx, FrameEffectKind::StopPlayback);
+        add_frame_effect(fx, FrameEffectKind::StopSine);
+        add_frame_effect(fx, FrameEffectKind::DisableAxes, resolved_mask(facts.axis_mask));
+        return fx;
+    }
+    case FrameKind::Bootloader: {
+        add_frame_effect(fx, FrameEffectKind::CancelHoming);
+        add_frame_effect(fx, FrameEffectKind::StopPlayback);
+        add_frame_effect(fx, FrameEffectKind::StopSine);
+        fx.bootloader_pending = true;
+        return fx;
+    }
+    case FrameKind::Jog: {
+        add_frame_effect(fx, FrameEffectKind::StopPlayback);
+        add_frame_effect(fx, FrameEffectKind::StopSine);
+        fx.plan_count = fly_node::plan_jog(facts.jog_up, facts.axis_mask,
+                                           facts.distance_mm,
+                                           facts.speed_mm_s,
+                                           facts.axis_facts ? facts.axis_facts
+                                                             : empty_facts,
+                                           fx.plans);
+        return fx;
+    }
+    case FrameKind::MoveTo: {
+        add_frame_effect(fx, FrameEffectKind::StopPlayback);
+        add_frame_effect(fx, FrameEffectKind::StopSine);
+        fx.plan_count = fly_node::plan_move_to(facts.axis_mask, facts.distance_mm,
+                                               facts.axis_facts ? facts.axis_facts
+                                                                 : empty_facts,
+                                               fx.plans);
+        fx.node_state_set = true;
+        fx.node_state = MC_STATUS_HOLDING;
+        return fx;
+    }
+    case FrameKind::Home: {
+        add_frame_effect(fx, FrameEffectKind::StopPlayback);
+        add_frame_effect(fx, FrameEffectKind::StopSine);
+        const uint16_t* microsteps = facts.microsteps ? facts.microsteps[0] : nullptr;
+        const int32_t* q16 = facts.steps_per_mm_q16 ? facts.steps_per_mm_q16[0] : nullptr;
+        fx.home = fly_node::plan_home(facts.home,
+                                      microsteps ? microsteps : empty_microsteps,
+                                      q16 ? q16 : empty_q16);
+        if (fx.home.kind == fly_node::HomeKind::Reject) {
+            // No start, no state change: the caller applies the stops and
+            // leaves the node state untouched.
+            return fx;
+        }
+        fx.start_pending = true;
+        if (fx.home.kind == fly_node::HomeKind::Span) {
+            add_frame_effect(fx, FrameEffectKind::StartSpan, fx.home.span_axis);
+        } else {
+            add_frame_effect(fx, FrameEffectKind::StartHoming);
+        }
+        return fx;
+    }
+    }
+    return fx;
+}
+
+}  // namespace fly_loop

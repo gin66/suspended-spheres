@@ -281,6 +281,7 @@ add_executable(motion_core_tests
     test_sg_ring.cpp
     test_fly_safety.cpp
     test_fly_loop.cpp
+    test_fly_loop_frame.cpp
     test_fly_node.cpp
     test_can_core.cpp
     test_homing_ring.cpp

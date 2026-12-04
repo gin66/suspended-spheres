@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "fly_bsp.h"
+#include "fly_node.h"
 #include "motion_core.h"
 
 // Loop composition for the Fly node: the policies the live loop runs every
@@ -118,5 +119,84 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
 // Final node state after a reinit TMC begin. IDLE only when every driver
 // answered; otherwise WAIT_DRIVER.
 uint8_t reinit_state(uint8_t tmc_begin_result);
+
+// --- Frame fan-out (decoded CAN frame -> ordered effects) ---------------
+// STOP/REIDENTIFY, MOTOR_ENABLE/DISABLE, HOME, ENTER_BOOTLOADER, and the
+// jog/move-to fan-out. `fly_node` keeps the pure planners; this composition
+// keeps the order and the state question in one host-tested place
+// (motion_streaming_whitepaper §5.8.2, doc/rp2040_audit.md §4.1).
+
+enum class FrameKind : uint8_t {
+    Stop,
+    Reidentify,
+    MotorEnable,
+    MotorDisable,
+    Bootloader,
+    Jog,
+    MoveTo,
+    Home,
+};
+
+struct FrameFacts {
+    FrameKind kind = FrameKind::Stop;
+    uint8_t axis_mask = 0;
+    bool jog_up = false;      // Jog only
+    uint16_t distance_mm = 0; // Jog distance; MoveTo target (mm)
+    uint16_t speed_mm_s = 0;  // Jog
+    mc_home_t home = {};      // Home only
+    // Jog/MoveTo: per-axis facts filled from the driver by the caller,
+    // including current_steps. fly_loop never calls currentPosition itself.
+    const fly_node::AxisFacts* axis_facts = nullptr;
+    // Home: caller-supplied calibration; fly_loop never queries hardware.
+    const uint16_t (*microsteps)[MC_AXIS_COUNT] = nullptr;
+    const int32_t (*steps_per_mm_q16)[MC_AXIS_COUNT] = nullptr;
+};
+
+enum class FrameEffectKind : uint8_t {
+    CancelSpan,
+    CancelHoming,
+    StopPlayback,
+    StopSine,
+    StopAxes,    // `mask` = resolved axis mask
+    DisableAxes, // `mask` = resolved axis mask
+    EnableAxes,  // `mask` = resolved axis mask
+    StartSpan,   // `mask` = span axis; turns in `HomePlan::span_turns`
+    StartHoming, // normal home; use `HomePlan` for config overrides
+};
+
+struct FrameEffect {
+    FrameEffectKind kind;
+    uint8_t mask = 0;
+};
+
+constexpr uint8_t kMaxFrameEffects = 12;
+
+struct FrameEffects {
+    FrameEffect effects[kMaxFrameEffects];
+    uint8_t count = 0;
+    // Jog/MoveTo: the fly_node plans, applied by the caller.
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    uint8_t plan_count = 0;
+    // Home: the decoded plan. span_axis/span_turns are valid only for Span.
+    fly_node::HomePlan home = {};
+    bool start_pending = false;        // Home: caller must run the start
+    bool bootloader_pending = false;   // Bootloader
+    bool node_state_set = false;       // Stop/Reidentify/MoveTo
+    uint8_t node_state = MC_STATUS_IDLE;
+};
+
+// The ordered effects for one decoded frame. The caller applies
+// `effects` in order. For Home with kind Span or Normal, `start_pending` is
+// true and the caller must run the start (span_measure::start with
+// `home.span_axis`/`home.span_turns`, or homing::start with the config
+// built from `home`); `home_frame_state` turns the caller's start result
+// into the node state to store. HomeKind::Reject returns no start and leaves
+// the node state alone. Reidentify is the STOP path with every axis mask.
+FrameEffects frame_effects(const FrameFacts& facts);
+
+// HOME accepted -> HOMING; rejected -> the state the caller already had.
+inline uint8_t home_frame_state(bool start_accepted, uint8_t previous_state) {
+    return start_accepted ? MC_STATUS_HOMING : previous_state;
+}
 
 }  // namespace fly_loop
