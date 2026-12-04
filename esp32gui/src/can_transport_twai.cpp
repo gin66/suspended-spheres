@@ -2,11 +2,13 @@
 
 #ifndef SS_CAN_MOCK
 
+#include "board_ws7.h"
+
 #ifndef SS_CAN_TX_GPIO
-#define SS_CAN_TX_GPIO 20
+#define SS_CAN_TX_GPIO WS_CAN_TXD
 #endif
 #ifndef SS_CAN_RX_GPIO
-#define SS_CAN_RX_GPIO 19
+#define SS_CAN_RX_GPIO WS_CAN_RXD
 #endif
 
 #include <Arduino.h>

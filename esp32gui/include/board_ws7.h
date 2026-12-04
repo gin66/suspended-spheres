@@ -4,8 +4,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifdef IS_WAVESHARE_LCD7
+#ifdef ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_7
 
+#include <Arduino.h>
 #include <driver/spi_master.h>
 #include <lvgl.h>
 
@@ -29,8 +30,8 @@
 #endif
 
 // I2C bus for CH422G
-#define BOARD_WS7_I2C_SDA 8
-#define BOARD_WS7_I2C_SCL 9
+#define BOARD_WS7_I2C_SDA WS_CH422G_SDA
+#define BOARD_WS7_I2C_SCL WS_CH422G_SCL
 #define BOARD_WS7_I2C_ADDR 0x24
 
 // CH422G IO assignments
@@ -40,29 +41,29 @@
 #define BOARD_WS7_IO_SD_CS 4
 #define BOARD_WS7_IO_USB_SEL 5
 
-// RGB panel pins
-#define BOARD_WS7_PIN_VSYNC 3
-#define BOARD_WS7_PIN_HSYNC 46
-#define BOARD_WS7_PIN_DE 5
-#define BOARD_WS7_PIN_PCLK 7
-#define BOARD_WS7_PIN_DATA0 14
-#define BOARD_WS7_PIN_DATA1 38
-#define BOARD_WS7_PIN_DATA2 18
-#define BOARD_WS7_PIN_DATA3 17
-#define BOARD_WS7_PIN_DATA4 10
-#define BOARD_WS7_PIN_DATA5 39
-#define BOARD_WS7_PIN_DATA6 0
-#define BOARD_WS7_PIN_DATA7 45
-#define BOARD_WS7_PIN_DATA8 48
-#define BOARD_WS7_PIN_DATA9 47
-#define BOARD_WS7_PIN_DATA10 21
-#define BOARD_WS7_PIN_DATA11 1
-#define BOARD_WS7_PIN_DATA12 2
-#define BOARD_WS7_PIN_DATA13 42
-#define BOARD_WS7_PIN_DATA14 41
-#define BOARD_WS7_PIN_DATA15 40
+// RGB panel pins (variant macros)
+#define BOARD_WS7_PIN_VSYNC WS_LCD_VSYNC
+#define BOARD_WS7_PIN_HSYNC WS_LCD_HSYNC
+#define BOARD_WS7_PIN_DE WS_LCD_DE
+#define BOARD_WS7_PIN_PCLK WS_LCD_PCLK
+#define BOARD_WS7_PIN_DATA0 WS_LCD_B3
+#define BOARD_WS7_PIN_DATA1 WS_LCD_B4
+#define BOARD_WS7_PIN_DATA2 WS_LCD_B5
+#define BOARD_WS7_PIN_DATA3 WS_LCD_B6
+#define BOARD_WS7_PIN_DATA4 WS_LCD_B7
+#define BOARD_WS7_PIN_DATA5 WS_LCD_G2
+#define BOARD_WS7_PIN_DATA6 WS_LCD_G3
+#define BOARD_WS7_PIN_DATA7 WS_LCD_G4
+#define BOARD_WS7_PIN_DATA8 WS_LCD_G5
+#define BOARD_WS7_PIN_DATA9 WS_LCD_G6
+#define BOARD_WS7_PIN_DATA10 WS_LCD_G7
+#define BOARD_WS7_PIN_DATA11 WS_LCD_R3
+#define BOARD_WS7_PIN_DATA12 WS_LCD_R4
+#define BOARD_WS7_PIN_DATA13 WS_LCD_R5
+#define BOARD_WS7_PIN_DATA14 WS_LCD_R6
+#define BOARD_WS7_PIN_DATA15 WS_LCD_R7
 
-// SD SPI pins
+// SD SPI pins (the variant does not define these)
 #define BOARD_WS7_SD_MOSI 11
 #define BOARD_WS7_SD_SCLK 12
 #define BOARD_WS7_SD_MISO 13
@@ -123,4 +124,4 @@ int board_ws7_touch_points(void);
  */
 bool board_ws7_touch_last_raw(int16_t* x, int16_t* y);
 
-#endif  // IS_WAVESHARE_LCD7
+#endif  // ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_7

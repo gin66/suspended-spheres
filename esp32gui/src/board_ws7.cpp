@@ -3,7 +3,7 @@
 #include "app_log.h"
 
 
-#ifdef IS_WAVESHARE_LCD7
+#ifdef ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_7
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -793,4 +793,4 @@ spi_host_device_t board_ws7_sd_bus(void) {
   return s_sd_bus_handle;
 }
 
-#endif  // IS_WAVESHARE_LCD7
+#endif  // ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_7
