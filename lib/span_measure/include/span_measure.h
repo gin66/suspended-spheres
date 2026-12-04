@@ -8,6 +8,11 @@
 namespace span_measure {
 
 bool start(uint8_t axis, uint16_t max_turns);
+
+/* Nominal fast moves are in millimetres/second; convert with the axis
+ * steps/mm (Q16.16) and floor at 1000 Hz. */
+uint32_t fast_speed_hz(int32_t steps_per_mm_q16, uint16_t fast_speed_mm_s);
+uint32_t fast_accel_hz2(int32_t steps_per_mm_q16, uint16_t fast_accel_mm_s2);
 void poll();
 void cancel();
 bool busy();

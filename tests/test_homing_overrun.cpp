@@ -12,6 +12,8 @@
 #include "assert.h"
 #include "fly_bsp_stub.h"
 #include "homing_core.h"
+#include "span_measure.h"
+#include "span_measure_bsp_pc.h"
 #include "test_list.h"
 
 using homing_core::Action;
@@ -308,60 +310,147 @@ static int reg_ovr5 = add_test("OVR5 threshold bounds", test_ovr5_threshold_boun
 static int reg_ovr7 = add_test("OVR7 sample cadence", test_ovr7_sample_cadence);
 static int reg_ovr8 = add_test("OVR8 window clears pre-window edge", test_ovr8_window_clear);
 
-/* The span final home is a full band-calibrated home. With a DIAG at the
- * endstop it accepts at the stop and never reaches the travel cap. This is
- * the host counterpart of the search-only final phase that ran into the stop
- * without a Measure/accept path. */
-static int test_ovr_span_final_full_home(void) {
-    PhaseConfig c;
-    c.up_sign = 1;
-    c.speed_hz = 2000;
-    c.accel_hz2 = 4000;
-    c.microsteps = 16;
-    c.max_travel_steps = 20000;
-    c.timeout_ms = 90000;
-    c.settle_ms = 0;
-    c.step_ma = 25;
-    c.run_ma = 300;
-    c.pre_down_steps = 1000;
-    c.backoff_steps = 500;
-    c.settle_steps = 0;
-    c.use_span_cap = false;
-    c.span_turns = 0;
-    c.sgthrs = 90;
-    c.measure_steps = 1000;
-
-    PhaseState st;
-    PhaseResult r = homing_core::startPhase(&st, c, 0, 300, nullptr, 0);
-    ASSERT(r.phase == Phase::PreDown);
+/* Two band-calibrated home runs through homing_core's real phase machine:
+ * a span's final phase and a plain CAN home with the same geometry. Both
+ * start PreDown with pre_down_steps > 0 and the pre-down not along the
+ * search; the test drives startPhase/stepPhase through PreDown -> Measure ->
+ * Retract -> Search and accepts at the DIAG edge, never planting a single
+ * PhaseInput and stopping mid-machine. */
+static bool drive_band_calibrated_home(homing_core::PhaseState* st,
+                                       const homing_core::PhaseConfig& c,
+                                       uint32_t t0,
+                                       homing_core::PhaseResult* accept) {
+    homing_core::PhaseResult r =
+        homing_core::startPhase(st, c, t0, 300, nullptr, 0);
+    if (r.phase != Phase::PreDown || st->phase != Phase::PreDown ||
+        !r.fx.stepper_start) {
+        return false;
+    }
 
     PhaseInput in;
-    in.now_ms = 1000;          /* pre-down 1000 steps done */
+    in.now_ms = t0 + 1000;  /* pre-down done */
     in.stepper_stopped = true;
-    r = homing_core::stepPhase(&st, in);
-    ASSERT(r.phase == Phase::Measure);
+    r = homing_core::stepPhase(st, in);
+    if (r.phase != Phase::Measure || st->phase != Phase::Measure) {
+        return false;
+    }
 
-    in.now_ms = 2000;          /* Measure done, free SG in range */
+    in.now_ms = t0 + 2000;  /* Measure done, free SG in range */
+    in.stepper_stopped = true;
     in.sg_valid = true;
     in.sg = 220;
-    r = homing_core::stepPhase(&st, in);
-    ASSERT(r.phase == Phase::Retract);
+    r = homing_core::stepPhase(st, in);
+    if (r.phase != Phase::Retract || st->phase != Phase::Retract) {
+        return false;
+    }
 
-    in.now_ms = 3000;          /* Retract done */
+    in.now_ms = t0 + 3000;  /* Retract done -> Search */
+    in.stepper_stopped = true;
     in.sg_valid = false;
-    r = homing_core::stepPhase(&st, in);
-    ASSERT(r.phase == Phase::Search);
+    r = homing_core::stepPhase(st, in);
+    if (r.phase != Phase::Search || st->phase != Phase::Search) {
+        return false;
+    }
 
-    /* 1000 steps at 2000 Hz / 4000 Hz² takes ~750 ms; DIAG at the stop. */
-    in.now_ms = 3800;
+    /* Past the accel blank and the free prefix (~750 ms at 2000 Hz / 3000 Hz²
+     * on the span config, ~750 ms at the old 4000 Hz² geometry); DIAG at the
+     * stop. */
+    in.now_ms = t0 + 3800;
     in.stepper_stopped = false;
     in.diag = true;
     in.stepper_position = 1000;
-    r = homing_core::stepPhase(&st, in);
-    ASSERT(r.accepted);
-    ASSERT(r.accept_position == 1000);
-    ASSERT(!r.faulted);
+    r = homing_core::stepPhase(st, in);
+    *accept = r;
+    return true;
+}
+
+static int test_ovr_span_final_full_home(void) {
+    span_measure::cancel();
+    span_fake::reset();
+    span_fake::predown = 500;
+    span_fake::backoff = 1000;
+    ASSERT(span_measure::start(0, 10));
+
+    span_fake::now_ms = 1000;
+    span_measure::poll();  /* HomeA -> HomeB */
+    span_fake::last_accept = -(int32_t)(10 * 3200);
+    span_measure::poll();  /* HomeB -> fast down */
+    span_measure::poll();  /* fast down -> fast up */
+    span_measure::poll();  /* fast up -> final home */
+
+    homing_core::Config span_cfg = span_fake::start_cfg;
+    ASSERT(span_cfg.pre_down_steps > 0);
+    ASSERT(!span_cfg.pre_down_along_search);
+
+    /* Same geometry as the firmware's beginAxis: measure_steps derived from
+     * the pre-down with the axis steps/mm. */
+    homing_core::PhaseConfig pc;
+    pc.up_sign = span_cfg.up_sign;
+    pc.speed_hz = span_cfg.speed_hz;
+    pc.accel_hz2 = span_cfg.accel_hz2;
+    pc.microsteps = span_cfg.microsteps;
+    pc.max_travel_steps = span_cfg.max_travel_steps;
+    pc.timeout_ms = span_cfg.timeout_ms;
+    pc.settle_ms = span_cfg.settle_ms;
+    pc.step_ma = span_cfg.step_ma;
+    pc.run_ma = 300;
+    pc.pre_down_steps = span_cfg.pre_down_steps;
+    pc.pre_down_along_search = span_cfg.pre_down_along_search;
+    pc.backoff_steps = span_cfg.backoff_steps;
+    pc.settle_steps = span_cfg.settle_steps;
+    pc.use_span_cap = span_cfg.use_span_cap;
+    pc.span_turns = 0;
+    pc.sgthrs = span_cfg.sgthrs;
+    pc.measure_steps = homing_core::derive_measure_steps(
+        pc.pre_down_steps, span_fake::steps_per_mm_q16);
+    ASSERT(pc.measure_steps > 0);
+
+    homing_core::PhaseState st{};
+    homing_core::PhaseResult accept;
+    ASSERT(drive_band_calibrated_home(&st, pc, 0, &accept));
+    ASSERT(accept.accepted);
+    ASSERT(accept.accept_position == 1000);
+    ASSERT(!accept.faulted);
+    ASSERT(st.phase == Phase::StopWait);
+
+    span_measure::cancel();
     return 0;
 }
 static int reg_span_final = add_test("span final full home",
                                      test_ovr_span_final_full_home);
+
+static int test_ovr_can_home_full_home(void) {
+    /* A CAN home with the same geometry as the span final home. */
+    homing_core::PhaseConfig pc;
+    pc.up_sign = -1;
+    pc.speed_hz = 2000;
+    pc.accel_hz2 = 3000;
+    pc.microsteps = 16;
+    pc.max_travel_steps = 32000;
+    pc.timeout_ms = 180000;
+    pc.settle_ms = 1000;
+    pc.step_ma = 25;
+    pc.run_ma = 300;
+    pc.pre_down_steps = 500;
+    pc.pre_down_along_search = false;
+    pc.backoff_steps = 1000;
+    pc.settle_steps = 0;
+    pc.use_span_cap = false;
+    pc.span_turns = 0;
+    pc.sgthrs = 90;
+    pc.measure_steps = homing_core::derive_measure_steps(
+        pc.pre_down_steps, 655360);  /* 10.0 steps/mm */
+    ASSERT(pc.pre_down_steps > 0);
+    ASSERT(pc.measure_steps > 0);
+
+    homing_core::PhaseState st{};
+    homing_core::PhaseResult accept;
+    ASSERT(drive_band_calibrated_home(&st, pc, 0, &accept));
+    ASSERT(accept.accepted);
+    ASSERT(accept.accept_position == 1000);
+    ASSERT(!accept.faulted);
+    ASSERT(st.phase == Phase::StopWait);
+    return 0;
+}
+static int reg_can_home = add_test("CAN home full home",
+                                   test_ovr_can_home_full_home);

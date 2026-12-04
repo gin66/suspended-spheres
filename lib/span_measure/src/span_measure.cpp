@@ -4,6 +4,18 @@
 
 namespace span_measure {
 
+uint32_t fast_speed_hz(int32_t steps_per_mm_q16, uint16_t fast_speed_mm_s) {
+    uint32_t hz = (uint32_t)(((int64_t)fast_speed_mm_s * steps_per_mm_q16) /
+                             65536LL);
+    return hz < 1000u ? 1000u : hz;
+}
+
+uint32_t fast_accel_hz2(int32_t steps_per_mm_q16, uint16_t fast_accel_mm_s2) {
+    uint32_t hz2 = (uint32_t)(((int64_t)fast_accel_mm_s2 * steps_per_mm_q16) /
+                              65536LL);
+    return hz2 < 1000u ? 1000u : hz2;
+}
+
 namespace {
 
 enum class State : uint8_t {
@@ -218,10 +230,13 @@ void poll() {
         }
         const span_measure_bsp::HomingDefaults d =
             span_measure_bsp::ops().homing_defaults(s_axis);
+        const uint32_t fast_hz =
+            fast_speed_hz(d.steps_per_mm_q16, d.fast_speed_mm_s);
         s_pre_down_steps = d.pre_down_steps;
         s_down = (int8_t)-s_up_b;
-        span_measure_bsp::ops().stepper_set_speed(s_axis, d.fast_speed_hz);
-        span_measure_bsp::ops().stepper_set_accel(s_axis, d.fast_accel_hz2);
+        span_measure_bsp::ops().stepper_set_speed(s_axis, fast_hz);
+        span_measure_bsp::ops().stepper_set_accel(
+            s_axis, fast_accel_hz2(d.steps_per_mm_q16, d.fast_accel_mm_s2));
         /* N is the measured endstop-to-endstop excursion, so N/2 is exactly
          * the bottom: no mechanical margin is needed. */
         if (!span_measure_bsp::ops().stepper_move(s_axis,
@@ -232,7 +247,7 @@ void poll() {
         s_state = State::FastDown;
         s_started_ms = span_measure_bsp::ops().now_ms();
         s_timeout_ms = (uint32_t)((uint64_t)s_half_steps * 1000u /
-                                  d.fast_speed_hz) + 15000u;
+                                  fast_hz) + 15000u;
         return;
     }
 
@@ -245,8 +260,11 @@ void poll() {
             finish(1);
             return;
         }
-        span_measure_bsp::ops().stepper_set_speed(s_axis, d.fast_speed_hz);
-        span_measure_bsp::ops().stepper_set_accel(s_axis, d.fast_accel_hz2);
+        const uint32_t fast_hz =
+            fast_speed_hz(d.steps_per_mm_q16, d.fast_speed_mm_s);
+        span_measure_bsp::ops().stepper_set_speed(s_axis, fast_hz);
+        span_measure_bsp::ops().stepper_set_accel(
+            s_axis, fast_accel_hz2(d.steps_per_mm_q16, d.fast_accel_mm_s2));
         /* Continue in the same motor direction as the drop: past the bottom
          * turnaround it raises the load, and the final home then continues
          * forward. */
@@ -257,7 +275,7 @@ void poll() {
         s_state = State::FastUp;
         s_started_ms = span_measure_bsp::ops().now_ms();
         s_timeout_ms =
-            (uint32_t)((uint64_t)steps_up * 1000u / d.fast_speed_hz) + 15000u;
+            (uint32_t)((uint64_t)steps_up * 1000u / fast_hz) + 15000u;
         return;
     }
 

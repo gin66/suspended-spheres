@@ -143,14 +143,14 @@ static int test_home_b_full_excursion(void) {
     ASSERT(span_fake::span_sets == 0);
     ASSERT(span_fake::moves == 1);
     ASSERT(span_fake::move_steps == -16000);
-    ASSERT(span_fake::set_hz == 10000);
-    ASSERT(span_fake::set_hz2 == 100000);
+    ASSERT(span_fake::set_hz == 3000);   // 300 mm/s x 10.0 steps/mm
+    ASSERT(span_fake::set_hz2 == 5000);  // 500 mm/s^2 x 10.0 steps/mm
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast down done -> fast up
     ASSERT(span_fake::moves == 2);
     ASSERT(span_fake::move_steps == -15950);
-    ASSERT(span_fake::set_hz == 10000);
+    ASSERT(span_fake::set_hz == 3000);
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast up done -> final home
@@ -384,3 +384,18 @@ static int test_span_home_config(void) {
     return 0;
 }
 static int reg_home_config = add_test("span home config", test_span_home_config);
+
+/* The fast-move mm/s -> Hz conversion lives in the library, not the BSP. The
+ * host test passes a known steps/mm Q16 and mm/s and asserts the Hz, including
+ * the 1000 Hz floor. */
+static int test_fast_speed_conversion(void) {
+    ASSERT(span_measure::fast_speed_hz(655360, 300) == 3000u);   /* 10/mm */
+    ASSERT(span_measure::fast_accel_hz2(655360, 500) == 5000u);
+    ASSERT(span_measure::fast_speed_hz(655360, 100) == 1000u);   /* clamped */
+    ASSERT(span_measure::fast_accel_hz2(655360, 100) == 1000u);  /* clamped */
+    ASSERT(span_measure::fast_speed_hz(65536, 10) == 1000u);     /* floor */
+    ASSERT(span_measure::fast_accel_hz2(65536, 10) == 1000u);    /* floor */
+    return 0;
+}
+static int reg_fast_speed = add_test("fast move mm/s to Hz",
+                                     test_fast_speed_conversion);
