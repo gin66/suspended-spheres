@@ -1,0 +1,95 @@
+# Suspended Spheres — English/Italian GUI Language Support
+
+Status: selection confirmed (O1 + O5(b)); implementation pending.
+
+## Context
+
+The Waveshare 7" show controller (`esp32gui/`) renders every user-visible label in
+hard-coded English literals (`ui/ui.cpp`, ~4,435 lines; 529 string literals,
+340 distinct). `doc/esp32gui_whitepaper.md` states there is no language switch and
+the log is English-only. The device is meant for a mixed-language install (IT/EN),
+so the panel UI needs at least English (default) and Italian with a persisted
+selector on the Settings screen.
+
+Project rules (AGENTS.md): technical notes live in `doc/`; host layout audit must
+stay clean; `ui_update()` must touch only the visible screen; a language switch
+must not trigger a full screen rebuild per widget.
+
+## String inventory (verified against the repo)
+
+- **Titles/headers**: screen titles ("SYSTEM", "SERVICE", "BUILD", "LOG", ...) —
+  set once at build time via `make_label`/`make_button`/`make_kv`; typically also
+  re-set by `ui_update()` when the visible screen is re-entered.
+- **Buttons**: uppercase commands ("HOME", "HOME ALL", "DISMISS", "SHOW"/"HIDE",
+  "DONE", "CANCEL", "OFF"/"30 s"/"60 s"/"300 s", "ATT", etc.) — build-time, some
+  are state-dependent (`"HIDE"` vs `"SHOW"`), so some are updated in `ui_update()`.
+- **Hints**: one-line muted descriptions ("build, runtime and display", hub card
+  descriptions, display-timeout hints) — build-time.
+- **Status strip** (build_status_strip, ~line 1455): "IDLE"/state text +
+  title/subtitle updated by `ui_update()` from the snapshot.
+- **Snapshot-refreshed labels** (ui_update, ~line 3030): firmware/build IDs,
+  uptime, IP, board/position counts, SD/CAN, log lines — produced via
+  `set_label_text`/`set_label_text_fmt` with `snprintf` formats; these are
+  mostly language-**independent** (numbers, IDs, hex), except status/idle-like
+  words and button state labels.
+- **CAN-scope table headers** and **log lines** (LOG screen): English-only per
+  whitepaper; CAN hex IDs and symbols are language-independent.
+- **WiFi modal**: title, key labels (keyboard keys, "DONE"/"CANCEL"), show/hide
+  button — mostly build-time, show/hide is state-dependent (updated in `ui_update()`).
+- **Hub card titles/descriptions** (build_setup_hub / build_service_hub):
+  build-time strings in `items[]` structs.
+- **Settings screen** (build_settings, ~line 2717): "SYSTEM"/"BUILD"/"RUNTIME"/
+  "DISPLAY" headers, kv keys ("Firmware", "Boot", "Uptime", "Capacity",
+  "Last update", "CAN", "WiFi", "IP", "Boards", "Positions", "Node image", "SD"),
+  "Backlight off after" + preset texts ("OFF","30 s","60 s","300 s") and two
+  long hint paragraphs — build-time; values (kv right side) are snapshot-driven.
+- **Overlays**: "HOME REQUIRED"/"UPDATING PANEL"/"preparing", "DISMISS" — build-time.
+- **Navigation**: icon labels/arrows (LV_SYMBOLs, no text).
+
+Classification:
+- (a) translatable: titles, button labels, hub card titles/descriptions, Settings
+  BUILD/RUNTIME/DISPLAY keys and hints, hints, status-strip words, overlays,
+  WiFi modal labels, hub/screen header hints.
+- (b) language-independent: numbers, IDs, CAN hex, symbols, log lines (whitepaper: English-only), preset seconds text (could be adapted, but "OFF"/"30 s" etc. are numeric-ish and safe to keep).
+
+## Options
+
+| Option | Pros | Cons |
+|--------|------|------|
+| O1 — runtime string table + lookup helper (English/Italian coexist) | Small, self-contained, no LVGL changes; selection persisted in Preferences ("ssui"/"lang"); partial render preserved (only touched labels are re-set via lookup); host audit untouched if done via `set_label_text` | Must sweep every string through the helper (~340 literals); need a lang enum + key map; per-widget state-dependent labels must re-apply on switch |
+| O2 — LVGL translation API (`lv_translations` / `lv_lang`) | Native LVGL mechanism | **Dead end**: LVGL 9.2 removed the translation API (no `LV_USE_TRANSLATION`, no `lv_translation*` anywhere in the vendored sources); host `lv_conf.h` sets 0 |
+| O3 — declarative UI description (.ui/.json) | Single source of truth | Massive rewrite of every build_* function; violates "small factories", incompatible with partial-render constraints and layout audit; days of churn |
+| O4 — rebuild-on-switch | Simple code | Violates partial-render/visible-only rules; triggers full rebuild + repaint; violates UI-performance.md |
+| O5 — font strategy | (a) ASCII-only Italian: zero cost but drops accents (è/à/ò/ù/â/î/ô/û/ñ) — poor Italian; (b) embed Latin-1 font (e.g. Montserrat with unicode range / DejaVu): correct accents, ~+size, one-time; (c) SPIFFS/SD font file: runtime flexibility, OTA/boot risk, font file governance | (a) is the path of least resistance but degrades the Italian UI; (b) best fit; (c) adds failure modes |
+
+Where the selector lives: Settings screen (new "LANGUAGE" entry), persisted via
+`s_ui_prefs.putString("lang","en"/"it")`, applied at boot (default English); a
+language-switch applies the table to the visible screen via set_label_text and
+refreshes only the current screen. Host harness: PNG snapshot per language +
+layout audit; UI-performance preserved by touching only visible-screen labels.
+
+## Selection (confirmed by human)
+
+Recommend **O1 (runtime string table + lookup helper) with O5(b) (embed a Latin-1-capable font or a Montserrat-unicode variant)**.
+
+Rationale: it matches the existing preferences idiom, is minimal and reviewable,
+keeps the partial-render and visible-only constraints, avoids the dead LVGL
+translation API and the O3 rewrite, and avoids O4's full-rebuild storm. (a) is
+rejected because unaccented Italian is poor; (c) is rejected as added failure modes.
+Confirmed by the human — implementation may proceed.
+
+## Todo list (≤ 12) — individual files under doc/todo/
+
+1. lang-01: Add language key map and lookup helper
+2. lang-02: Add Italian strings (Latin-1 accents; see lang-04)
+3. lang-03: Route widget creation through the lookup helper
+4. lang-04: Latin-1-capable font
+5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English
+6. lang-06: Settings screen LANGUAGE selector
+7. lang-07: Apply language switch visible-only (no full rebuild)
+8. lang-08: Host PNG snapshots + layout audit for both languages
+9. lang-09: Documentation updates
+10. lang-10: Host + firmware rebuild
+
+Residual questions for the human:
+- Scope of Italian: full UI (incl. Settings) vs EN/IT only for titles/labels.
