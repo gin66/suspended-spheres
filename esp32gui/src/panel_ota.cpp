@@ -3,6 +3,8 @@
 #include "show_player.h"
 
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <esp_attr.h>
 #include <esp_flash.h>
 #include <esp_heap_caps.h>

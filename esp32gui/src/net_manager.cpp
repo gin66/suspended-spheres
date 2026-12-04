@@ -3,6 +3,8 @@
 #include "show_player.h"
 
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <Preferences.h>

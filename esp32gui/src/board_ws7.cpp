@@ -6,6 +6,8 @@
 #ifdef ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_7
 
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <Wire.h>
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
@@ -350,31 +352,35 @@ static esp_err_t ws7_rgb_panel_create(void) {
   panel_config.timings.flags.pclk_active_neg = BOARD_WS7_PCLK_ACTIVE_NEG;
   panel_config.timings.flags.pclk_idle_high = BOARD_WS7_PCLK_IDLE_HIGH;
   panel_config.data_width = 16;
+  panel_config.in_color_format = LCD_COLOR_FMT_RGB565;
+  panel_config.out_color_format = LCD_COLOR_FMT_RGB565;
 #if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
   panel_config.sram_trans_align = 4;
   panel_config.psram_trans_align = 64;
 #endif
 
   // Control pins (S4.01)
-  panel_config.hsync_gpio_num = BOARD_WS7_PIN_HSYNC;
-  panel_config.vsync_gpio_num = BOARD_WS7_PIN_VSYNC;
-  panel_config.de_gpio_num = BOARD_WS7_PIN_DE;
-  panel_config.pclk_gpio_num = BOARD_WS7_PIN_PCLK;
+  panel_config.hsync_gpio_num = (gpio_num_t)BOARD_WS7_PIN_HSYNC;
+  panel_config.vsync_gpio_num = (gpio_num_t)BOARD_WS7_PIN_VSYNC;
+  panel_config.de_gpio_num = (gpio_num_t)BOARD_WS7_PIN_DE;
+  panel_config.pclk_gpio_num = (gpio_num_t)BOARD_WS7_PIN_PCLK;
 
   // Map RGB data pins (S4.01)
-  const int data_pins[16] = {
-      BOARD_WS7_PIN_DATA0,  BOARD_WS7_PIN_DATA1,  BOARD_WS7_PIN_DATA2,
-      BOARD_WS7_PIN_DATA3,  BOARD_WS7_PIN_DATA4,  BOARD_WS7_PIN_DATA5,
-      BOARD_WS7_PIN_DATA6,  BOARD_WS7_PIN_DATA7,  BOARD_WS7_PIN_DATA8,
-      BOARD_WS7_PIN_DATA9,  BOARD_WS7_PIN_DATA10, BOARD_WS7_PIN_DATA11,
-      BOARD_WS7_PIN_DATA12, BOARD_WS7_PIN_DATA13, BOARD_WS7_PIN_DATA14,
-      BOARD_WS7_PIN_DATA15,
+  const gpio_num_t data_pins[16] = {
+      (gpio_num_t)BOARD_WS7_PIN_DATA0,  (gpio_num_t)BOARD_WS7_PIN_DATA1,
+      (gpio_num_t)BOARD_WS7_PIN_DATA2,  (gpio_num_t)BOARD_WS7_PIN_DATA3,
+      (gpio_num_t)BOARD_WS7_PIN_DATA4,  (gpio_num_t)BOARD_WS7_PIN_DATA5,
+      (gpio_num_t)BOARD_WS7_PIN_DATA6,  (gpio_num_t)BOARD_WS7_PIN_DATA7,
+      (gpio_num_t)BOARD_WS7_PIN_DATA8,  (gpio_num_t)BOARD_WS7_PIN_DATA9,
+      (gpio_num_t)BOARD_WS7_PIN_DATA10, (gpio_num_t)BOARD_WS7_PIN_DATA11,
+      (gpio_num_t)BOARD_WS7_PIN_DATA12, (gpio_num_t)BOARD_WS7_PIN_DATA13,
+      (gpio_num_t)BOARD_WS7_PIN_DATA14, (gpio_num_t)BOARD_WS7_PIN_DATA15,
   };
   for (int i = 0; i < 16; i++) {
     panel_config.data_gpio_nums[i] = data_pins[i];
   }
 
-  panel_config.disp_gpio_num = -1;  // no display-enable GPIO
+  panel_config.disp_gpio_num = GPIO_NUM_NC;  // no display-enable GPIO
 #if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
   panel_config.on_frame_trans_done = NULL;
   panel_config.user_ctx = NULL;
