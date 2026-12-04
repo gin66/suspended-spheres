@@ -71,8 +71,10 @@ struct Ops {
     bool (*stepper_start)(void* ctx, uint8_t axis, int32_t steps);
     // Decelerated stop.
     void (*stepper_stop)(void* ctx, uint8_t axis);
-    // Emergency stop with no deceleration; keeps the commanded position.
-    void (*stepper_abort)(void* ctx, uint8_t axis);
+    // Stop the generator now: one driver call, no position read or rebase.
+    void (*stepper_stop_now)(void* ctx, uint8_t axis);
+    // Re-arm the command queue after stop-now so the next move is accepted.
+    void (*stepper_resume_commands)(void* ctx, uint8_t axis);
     // Replace the commanded position without moving.
     void (*stepper_set_position)(void* ctx, uint8_t axis, int32_t position);
     bool (*stepper_stopped)(void* ctx, uint8_t axis);

@@ -6,7 +6,6 @@
 #include "bsp.h"
 #include "katapult_enter.h"
 #include "stepper_axes.h"
-#include "stepper_core.h"
 #include "tmc2209.h"
 
 namespace {
@@ -83,45 +82,19 @@ void op_stepper_stop(void*, uint8_t axis) {
     stepper_axes::stop(axis);
 }
 
-void force_stop_fn(void* ctx) {
-    static_cast<FastAccelStepper*>(ctx)->forceStop();
-}
-
-void resume_commands_fn(void* ctx) {
-    static_cast<FastAccelStepper*>(ctx)->resumeCommands();
-}
-
-void set_position_fn(void* ctx, int32_t position) {
-    static_cast<FastAccelStepper*>(ctx)->setCurrentPosition(position);
-}
-
-// Never called by the accept path; declared for the contract double.
-int32_t get_position_fn(void* ctx) {
-    return static_cast<FastAccelStepper*>(ctx)->getCurrentPosition();
-}
-
-const stepper_core::RebaseOps kRebaseOps = {
-    force_stop_fn, resume_commands_fn, set_position_fn, get_position_fn};
-
-void op_stepper_abort(void*, uint8_t axis) {
+void op_stepper_stop_now(void*, uint8_t axis) {
     FastAccelStepper* stepper = stepper_axes::axis(axis);
-    if (stepper != nullptr) {
-        // Stop the generator: forceStop() ends the ramp and drains the queue,
-        // resumeCommands() re-arms it so the backoff move is accepted. No
-        // position rebase (that is the set_position effect), no
-        // getCurrentPosition (it suspends the call and drops the move).
-        stepper_core::stop_generator(kRebaseOps, stepper);
-    }
+    if (stepper != nullptr) stepper->forceStop();
+}
+
+void op_stepper_resume_commands(void*, uint8_t axis) {
+    FastAccelStepper* stepper = stepper_axes::axis(axis);
+    if (stepper != nullptr) stepper->resumeCommands();
 }
 
 void op_stepper_set_position(void*, uint8_t axis, int32_t position) {
-    // Rebase the commanded position with setCurrentPosition — never
-    // forceStopAndNewPosition (it suspends the next command and drops the
-    // backoff move) and never getCurrentPosition (it suspends the call).
     FastAccelStepper* stepper = stepper_axes::axis(axis);
-    if (stepper != nullptr) {
-        stepper_core::rebase_position(kRebaseOps, stepper, position);
-    }
+    if (stepper != nullptr) stepper->setCurrentPosition(position);
 }
 
 bool op_stepper_stopped(void*, uint8_t axis) {
@@ -185,7 +158,8 @@ const fly_bsp::Ops& fly_hw_bsp() {
         o.set_spread_cycle = op_set_spread_cycle;
         o.stepper_start = op_stepper_start;
         o.stepper_stop = op_stepper_stop;
-        o.stepper_abort = op_stepper_abort;
+        o.stepper_stop_now = op_stepper_stop_now;
+        o.stepper_resume_commands = op_stepper_resume_commands;
         o.stepper_set_position = op_stepper_set_position;
         o.stepper_stopped = op_stepper_stopped;
         o.stepper_enable = op_stepper_enable;

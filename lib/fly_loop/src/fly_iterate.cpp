@@ -486,7 +486,8 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                         if (diag_position == 0) {
                             diag_position = bsp.stepper_position(bsp.ctx, a);
                         }
-                        bsp.stepper_abort(bsp.ctx, a);
+                        bsp.stepper_stop_now(bsp.ctx, a);
+                        bsp.stepper_resume_commands(bsp.ctx, a);
                     }
                 }
                 break;

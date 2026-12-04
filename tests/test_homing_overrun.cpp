@@ -507,7 +507,8 @@ static int test_ovr9_accept_stop_order(void) {
     const homing_core::FaultReason failed =
         homing_core::applyEffects(ops, 0, r);
     ASSERT(failed == homing_core::FaultReason::None);
-    ASSERT(stub::stepper_abort_calls(0) == 1);   /* the stop happened */
+    ASSERT(stub::stepper_stop_now_calls(0) == 1);   /* the stop happened */
+    ASSERT(stub::stepper_resume_calls(0) == 1);     /* the queue was re-armed */
     ASSERT(stub::stepper_stop_calls(0) == 0);    /* not the decel stop */
     ASSERT(r.accept_position == 1234);
     /* The rebase is the accepted stop (0), not the commanded travel. */
@@ -524,7 +525,7 @@ static int test_ovr9_accept_stop_order(void) {
     const PhaseResult r2 = homing_core::stepPhase(&st, in2);
     ASSERT(homing_core::applyEffects(ops, 0, r2) ==
            homing_core::FaultReason::None);
-    ASSERT(stub::stepper_abort_calls(0) == 1);   /* one abort in all */
+    ASSERT(stub::stepper_stop_now_calls(0) == 1);   /* one abort in all */
     return 0;
 }
 static int reg_ovr9 = add_test("OVR9 accept stop order", test_ovr9_accept_stop_order);

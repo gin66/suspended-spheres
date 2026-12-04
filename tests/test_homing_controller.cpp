@@ -200,7 +200,7 @@ static int test_hc_ctrl6_cancel_and_abort(void) {
     homing::cancel(s_ctrl, stub::ops());
     ASSERT(s_ctrl.pending_mask == 0);
     /* The stop was issued for the axis that was running. */
-    ASSERT(stub::stepper_stop_calls(0) + stub::stepper_abort_calls(0) >= 1);
+    ASSERT(stub::stepper_stop_calls(0) + stub::stepper_stop_now_calls(0) >= 1);
 
     reset();
     stub::set_driver_ready(0, true);
@@ -343,7 +343,7 @@ static int test_hc_ctrl13_level_inside_window_aborts(void) {
         if (t == 1020) stub::set_diag_level(0, true);
         stub::set_now_ms(t);
         homing::poll(s_ctrl, stub::ops(), t);
-        if (abort_at == 0 && stub::stepper_abort_calls(0) > 0) {
+        if (abort_at == 0 && stub::stepper_stop_now_calls(0) > 0) {
             abort_at = t;
             /* The accept stop is the abort; the reference is zeroed. */
             ASSERT(s_ctrl.phase.phase == homing_core::Phase::StopWait);
@@ -351,7 +351,7 @@ static int test_hc_ctrl13_level_inside_window_aborts(void) {
         }
     }
     ASSERT(abort_at == 1020);
-    ASSERT(stub::stepper_abort_calls(0) == 1);
+    ASSERT(stub::stepper_stop_now_calls(0) == 1);
     /* The 1200 ms input did not keep searching to a later accept. */
     ASSERT(s_ctrl.phase.phase != homing_core::Phase::Search);
     return 0;
@@ -370,7 +370,7 @@ static int test_hc_ctrl14_level_low_keeps_searching(void) {
         homing::poll(s_ctrl, stub::ops(), t);
     }
     ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
-    ASSERT(stub::stepper_abort_calls(0) == 0);
+    ASSERT(stub::stepper_stop_now_calls(0) == 0);
     ASSERT(homing::busy(s_ctrl));
     return 0;
 }
@@ -389,7 +389,7 @@ static int test_hc_ctrl15_pre_window_level_discarded(void) {
         stub::set_now_ms(t);
         homing::poll(s_ctrl, stub::ops(), t);
     }
-    ASSERT(stub::stepper_abort_calls(0) == 0);
+    ASSERT(stub::stepper_stop_now_calls(0) == 0);
     ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
     return 0;
 }
@@ -456,15 +456,17 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
     }
 
     ASSERT(homing::lastAcceptPositionSteps(s_ctrl) == collapse);
-    ASSERT(stub::stepper_abort_calls(2) == 1);
+    ASSERT(stub::stepper_stop_now_calls(2) == 1);
     ASSERT(stub::step_call_count(stub::StepCall::Position) == 0);
 
-    int32_t i_abort = -1, i_set = -1, i_start = -1;
+    int32_t i_abort = -1, i_set = -1, i_resume = -1, i_start = -1;
     for (uint32_t i = 0; i < stub::step_call_count(); ++i) {
         const stub::StepCallEntry e = stub::step_call_at(i);
-        if (e.call == stub::StepCall::Abort && i_abort < 0) i_abort = (int32_t)i;
+        if (e.call == stub::StepCall::StopNow && i_abort < 0) i_abort = (int32_t)i;
         if (e.call == stub::StepCall::SetPosition && e.value == 0)
             i_set = (int32_t)i;
+        if (e.call == stub::StepCall::Resume && i_resume < 0)
+            i_resume = (int32_t)i;
         if (e.call == stub::StepCall::Start && e.value == -50)
             i_start = (int32_t)i;
         if (e.call == stub::StepCall::Position && i_abort < 0) {
@@ -473,7 +475,8 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
     }
     ASSERT(i_abort >= 0);
     ASSERT(i_set > i_abort);
-    ASSERT(i_start > i_set);
+    ASSERT(i_resume > i_set);
+    ASSERT(i_start > i_resume);
     return 0;
 }
 

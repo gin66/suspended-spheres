@@ -21,22 +21,3 @@ int run(int (*attempt)(void* ctx), void* ctx,
 }
 
 }  // namespace stepper_core
-
-namespace stepper_core {
-
-void stop_generator(const RebaseOps& ops, void* ctx) {
-    if (ops.force_stop == nullptr || ops.resume_commands == nullptr) {
-        return;
-    }
-    ops.force_stop(ctx);
-    ops.resume_commands(ctx);
-}
-
-void rebase_position(const RebaseOps& ops, void* ctx, int32_t position) {
-    if (ops.set_position == nullptr) {
-        return;
-    }
-    ops.set_position(ctx, position);
-}
-
-}  // namespace stepper_core

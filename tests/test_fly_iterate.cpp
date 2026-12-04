@@ -223,7 +223,7 @@ static int test_it3_diag_idle_stops_generators(void) {
 
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
 
-    ASSERT(stub::stepper_abort_calls(0) == 1);
+    ASSERT(stub::stepper_stop_now_calls(0) == 1);
     ASSERT(!playback::active());
     ASSERT(!sine::active());
     ASSERT(!span_measure::busy());
@@ -242,7 +242,7 @@ static int test_it4_diag_busy_still_homes(void) {
 
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
 
-    ASSERT(stub::stepper_abort_calls(0) == 0);
+    ASSERT(stub::stepper_stop_now_calls(0) == 0);
     ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
     return 0;
 }

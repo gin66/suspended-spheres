@@ -280,8 +280,10 @@ static int test_stepper_script(void) {
     ASSERT(stub::last_start_steps(0) == -500);
     ops.stepper_stop(ops.ctx, 0);
     ASSERT(stub::stepper_stop_calls(0) == 1);
-    ops.stepper_abort(ops.ctx, 0);
-    ASSERT(stub::stepper_abort_calls(0) == 1);
+    ops.stepper_stop_now(ops.ctx, 0);
+    ops.stepper_resume_commands(ops.ctx, 0);
+    ASSERT(stub::stepper_stop_now_calls(0) == 1);
+    ASSERT(stub::stepper_resume_calls(0) == 1);
     ASSERT(ops.stepper_stopped(ops.ctx, 0));
     ASSERT(ops.stepper_position(ops.ctx, 0) == 1234);
     ASSERT(stub::position(0) == 1234);

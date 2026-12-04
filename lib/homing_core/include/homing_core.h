@@ -390,7 +390,7 @@ constexpr uint32_t kTcoolthrsOpen = 0xFFFFFu;
 enum class StepStop : uint8_t {
     None,   // no stop was requested this poll
     Stop,   // stepper_stop: a decelerating stopMove
-    Abort,  // stepper_abort: stop the generator now, no deceleration
+    Abort,  // stepper_stop_now: stop the generator now, no deceleration
 };
 
 // The ordered effect list of one result. `stepPhase()` fills it and the

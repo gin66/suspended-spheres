@@ -31,7 +31,8 @@ struct Axis {
     uint32_t write_calls;
     uint32_t start_calls;
     uint32_t stop_calls;
-    uint32_t abort_calls;
+    uint32_t stop_now_calls;
+    uint32_t resume_calls;
     uint32_t enable_calls;
     bool last_enable;
     int32_t last_steps;
@@ -259,10 +260,15 @@ void op_stepper_stop(void*, uint8_t axis) {
     record_step(StepCall::Stop, 0);
 }
 
-void op_stepper_abort(void*, uint8_t axis) {
-    s_axis[axis].abort_calls++;
+void op_stepper_stop_now(void*, uint8_t axis) {
+    s_axis[axis].stop_now_calls++;
     s_axis[axis].stopped = true;
-    record_step(StepCall::Abort, 0);
+    record_step(StepCall::StopNow, 0);
+}
+
+void op_stepper_resume_commands(void*, uint8_t axis) {
+    s_axis[axis].resume_calls++;
+    record_step(StepCall::Resume, 0);
 }
 
 void op_stepper_set_position(void*, uint8_t axis, int32_t position) {
@@ -340,7 +346,8 @@ void reset() {
         a.write_calls = 0;
         a.start_calls = 0;
         a.stop_calls = 0;
-        a.abort_calls = 0;
+        a.stop_now_calls = 0;
+        a.resume_calls = 0;
         a.enable_calls = 0;
         a.last_enable = false;
         a.last_steps = 0;
@@ -391,7 +398,8 @@ const fly_bsp::Ops& ops() {
         o.set_spread_cycle = op_set_spread_cycle;
         o.stepper_start = op_stepper_start;
         o.stepper_stop = op_stepper_stop;
-        o.stepper_abort = op_stepper_abort;
+        o.stepper_stop_now = op_stepper_stop_now;
+        o.stepper_resume_commands = op_stepper_resume_commands;
         o.stepper_set_position = op_stepper_set_position;
         o.stepper_stopped = op_stepper_stopped;
         o.stepper_enable = op_stepper_enable;
@@ -495,8 +503,11 @@ uint32_t stepper_start_calls(uint8_t axis) {
 uint32_t stepper_stop_calls(uint8_t axis) {
     return s_axis[axis].stop_calls;
 }
-uint32_t stepper_abort_calls(uint8_t axis) {
-    return s_axis[axis].abort_calls;
+uint32_t stepper_stop_now_calls(uint8_t axis) {
+    return s_axis[axis].stop_now_calls;
+}
+uint32_t stepper_resume_calls(uint8_t axis) {
+    return s_axis[axis].resume_calls;
 }
 uint32_t stepper_enable_calls(uint8_t axis) {
     return s_axis[axis].enable_calls;

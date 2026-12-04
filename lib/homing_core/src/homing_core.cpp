@@ -1049,8 +1049,8 @@ FaultReason applyEffects(const fly_bsp::Ops& ops, uint8_t axis,
         ops.diag_take(ops.ctx, axis);
     }
     if (fx.stop == StepStop::Abort) {
-        if (ops.stepper_abort != nullptr) {
-            ops.stepper_abort(ops.ctx, axis);
+        if (ops.stepper_stop_now != nullptr) {
+            ops.stepper_stop_now(ops.ctx, axis);
         }
     } else if (fx.stop == StepStop::Stop) {
         if (ops.stepper_stop != nullptr) {
@@ -1059,6 +1059,12 @@ FaultReason applyEffects(const fly_bsp::Ops& ops, uint8_t axis,
     }
     if (fx.set_position && ops.stepper_set_position != nullptr) {
         ops.stepper_set_position(ops.ctx, axis, fx.position);
+    }
+    // Stop-now drains the command queue; re-arm it before the next start
+    // (the backoff after a home, the backdown after an adjust). This is the
+    // accept order hostgate-06 asserts: stop-now, position 0, resume, start.
+    if (fx.stop == StepStop::Abort && ops.stepper_resume_commands != nullptr) {
+        ops.stepper_resume_commands(ops.ctx, axis);
     }
     if (fx.enable && ops.stepper_enable != nullptr) {
         ops.stepper_enable(ops.ctx, axis, fx.enable_value);

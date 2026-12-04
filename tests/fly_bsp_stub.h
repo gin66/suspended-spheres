@@ -66,7 +66,8 @@ bool reset_saw_disabled();
 // start, and that no position read happens during the search.
 enum class StepCall : uint8_t {
     Stop,
-    Abort,
+    StopNow,
+    Resume,
     SetPosition,
     Start,
     Position,
@@ -89,7 +90,8 @@ void set_driver_ready(uint8_t axis, bool ready);
 int32_t position(uint8_t axis);
 uint32_t stepper_start_calls(uint8_t axis);
 uint32_t stepper_stop_calls(uint8_t axis);
-uint32_t stepper_abort_calls(uint8_t axis);
+uint32_t stepper_stop_now_calls(uint8_t axis);
+uint32_t stepper_resume_calls(uint8_t axis);
 uint32_t stepper_enable_calls(uint8_t axis);
 bool stepper_last_enable(uint8_t axis);
 int32_t last_start_steps(uint8_t axis);
