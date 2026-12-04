@@ -62,7 +62,7 @@ to test” is not acceptable.
 | `status_led.cpp` | status LED GPIO/PIO |
 | `bench_console.cpp` | USB serial read/prints and the boot ROM reset |
 | `katapult_enter.cpp` | flash vector read, watchdog reboot |
-| `main.cpp` | constructs the hardware BSP, applies `fly_node` plans, wires the CAN/USB loop |
+| `main.cpp` | CAN poll, `millis`, GPIO DIAG take, stepper and UART calls, USB prints |
 | `homing.cpp` | applies `homing_core::PhaseResult` through the BSP (start, stop, abort, set position, enable); hardware pins/PIO/UART, TMC register writes, restore, prints |
 | `playback_bsp.cpp` | FastAccelStepper, CAN send, `time_us_64()` only |
 | `sine_bsp.cpp` | FastAccelStepper, tmc2209, homing/playback state and the log only |
