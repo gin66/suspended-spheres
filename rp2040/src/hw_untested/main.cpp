@@ -571,7 +571,12 @@ void loop() {
     poll_sine();
 
     uint32_t now = millis();
-    /* VM-loss guard: with USB still powering the MCU, a 24 V brownout leaves
+    /* VM-loss guard: policy is lib/fly_loop (see lib/fly_loop). The loop
+     * still owns the live loop for now; this block is inlined until the
+     * fly_loop adapter step.
+     * With USB still powering the MCU, a 24 V brownout leaves
+     * the drivers enabled. Disable them and force a fresh TMC bring-up once
+     * the motor supply returns; the axes stay disabled until HOME/ENABLE. */: with USB still powering the MCU, a 24 V brownout leaves
      * the drivers enabled. Disable them and force a fresh TMC bring-up once
      * the motor supply returns; the axes stay disabled until HOME/ENABLE. */
     if (s_tmc_ready == kTmcAll && !homing::busy() && !span_measure::busy() &&

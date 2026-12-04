@@ -19,6 +19,7 @@ tests/fly_coverage.sh
 | `lib/tmc_regs/src/tmc_regs.cpp` | register formulas, `write_verified`, `write_gconf` |
 | `lib/diag_latch/src/diag_latch.cpp` | DIAG rising-edge watch/latch/take over explicit state |
 | `lib/fly_safety/src/fly_safety.cpp` | endstop guard and bootloader order |
+| `lib/fly_loop/src/fly_loop.cpp` | one-second VM-loss guard and recovery latch |
 | `lib/fly_node/src/fly_node.cpp` | frame routing, jog/move/home plans, node-state ladder |
 | `lib/status_led/src/status_led.cpp` | status-LED pattern state machine |
 | `lib/span_measure/src/span_measure.cpp` | double-home span measurement sequencer |

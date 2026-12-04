@@ -49,6 +49,7 @@ required = [
     "lib/tmc_uart_bits/src/tmc_uart_bits.cpp",
     "lib/tmc_regs/src/tmc_regs.cpp",
     "lib/fly_safety/src/fly_safety.cpp",
+    "lib/fly_loop/src/fly_loop.cpp",
     "lib/status_led/src/status_led.cpp",
     "lib/span_measure/src/span_measure.cpp",
     "lib/sine/src/sine.cpp",
