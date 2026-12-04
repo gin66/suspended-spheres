@@ -82,6 +82,38 @@ static int test_ovr1_sgthrs_write_keeps_diag(void) {
     return 0;
 }
 
+/* OVR1b — on the poll path, a pre-window edge does not accept.
+ *
+ * The pre-window edge is cleared by the phase step that decides the window;
+ * evaluate never sees it, so the search cannot accept on a ramp spike. */
+static int test_ovr1b_pre_window_edge_does_not_accept(void) {
+    stub::reset();
+    const fly_bsp::Ops ops = stub::ops();
+    PhaseState st;
+    homing_core::startPhase(&st, cfg(), 0, 300);
+
+    stub::diag_edge(0);   /* pre-window edge */
+    bool accepted = false;
+    for (uint32_t t = 0; t < 4000u && !accepted; t += 5u) {
+        PhaseInput in;
+        in.now_ms = t;
+        in.stepper_stopped = false;
+        in.diag = ops.diag_pending(ops.ctx, 0);
+        in.stepper_position = 0;
+        in.ops = &ops;
+        in.axis = 0;
+        const PhaseResult r = homing_core::stepPhase(&st, in);
+        if (r.accepted) {
+            accepted = true;
+        }
+        if (st.phase == Phase::Fault || st.phase == Phase::FaultWait) {
+            break;
+        }
+    }
+    ASSERT(!accepted);
+    return 0;
+}
+
 /* T2 — accept must leave Search while the stepper is still moving.
  *
  * The timer-driven finite move is still running when DIAG is sampled. If the
@@ -90,22 +122,37 @@ static int test_ovr1_sgthrs_write_keeps_diag(void) {
  * emit). The accepting poll must request abort + zero immediately. */
 static int test_ovr2_accept_exits_while_busy(void) {
     stub::reset();
+    const fly_bsp::Ops ops = stub::ops();
     PhaseState st;
     homing_core::startPhase(&st, cfg(), 0, 300);
     ASSERT(st.phase == Phase::Search);
 
-    PhaseInput in;
-    in.now_ms = 2000;             /* past the 1020 ms accel blank */
-    in.stepper_stopped = false;   /* the axis is still moving */
-    in.diag = true;
-    in.stepper_position = 1234;
-    const PhaseResult r = homing_core::stepPhase(&st, in);
-
-    ASSERT(r.accepted);
-    ASSERT(st.phase == Phase::StopWait);
-    ASSERT(r.fx.stepper_abort);           /* force stop, no deceleration */
-    ASSERT(r.fx.set_position && r.fx.position == 0);
-    ASSERT(!r.fx.stepper_start);
+    bool accepted = false;
+    for (uint32_t t = 0; t < 4000u && !accepted; t += 5u) {
+        if (t == 1500u) {
+            stub::diag_edge(0);   /* a real stop edge past the 1020 ms blank */
+        }
+        PhaseInput in;
+        in.now_ms = t;
+        in.stepper_stopped = false;   /* the axis is still moving */
+        in.diag = ops.diag_pending(ops.ctx, 0);
+        in.stepper_position = 1234;
+        in.ops = &ops;
+        in.axis = 0;
+        const PhaseResult r = homing_core::stepPhase(&st, in);
+        if (r.accepted) {
+            accepted = true;
+            ASSERT(st.phase == Phase::StopWait);
+            ASSERT(r.fx.stepper_abort);           /* force stop, no deceleration */
+            ASSERT(r.fx.set_position && r.fx.position == 0);
+            ASSERT(!r.fx.stepper_start);
+            return 0;
+        }
+        if (st.phase == Phase::Fault || st.phase == Phase::FaultWait) {
+            break;
+        }
+    }
+    ASSERT(accepted);
     return 0;
 }
 
@@ -180,33 +227,25 @@ static int test_ovr5_threshold_bounds(void) {
     return 0;
 }
 
-/* OVR8 — one DIAG assertion that holds must survive the blank window.
+/* OVR8 — the one-shot window clear is owned by the phase step that decides
+ * the window (homing_core::stepPhase). The production function under test is
+ * the one homing::poll calls; the test never calls diag_clear itself.
  *
- * The search loop takes the latch every poll, and take clears it. DIAG asserts
- * as soon as the drive starts stepping (well inside the acceleration blank) and
- * then holds. The take consumes that single edge during the blank, evaluate
- * ignores it (blank), and every later poll sees no new edge, so the search runs
- * to the cap. Measured on the bench: DIAG is high for the whole upward move
- * (e.g. sg=212 < thr=280 yet ev=0). The stop is a held level, not a stream of
- * edges, so the search must clear the latch ONCE at start and then read it
- * without clearing (diag_pending) until evaluate accepts. */
+ * Case A: an edge latched BEFORE the detection window opens (the ramp spike /
+ * sg=0 glitch) is discarded by the core's clear, and must not accept.
+ * Case B: an edge after the window stays pending through an SGTHRS write and
+ * is accepted once.
+ */
 static int test_ovr8_window_clear(void) {
-    /* Case A: an edge latched BEFORE the detection window opens (the ramp
-       spike / sg=0 glitch) is discarded by the one-shot window clear, so the
-       search does not accept at the settle gate. */
+    /* Case A: pre-window edge is discarded. */
     stub::reset();
     fly_bsp::Ops ops = stub::ops();
     PhaseState st;
     homing_core::startPhase(&st, cfg(), 0, 300);
-    bool cleared = false;
     bool accepted = false;
     for (uint32_t t = 0; t < 4000u && !accepted; t += 5u) {
         if (t == 200u) {
             stub::diag_edge(0);   /* pre-window edge */
-        }
-        if (!cleared && t >= 1020u) {
-            ops.diag_clear(ops.ctx, 0);  /* glue clears once when the window opens */
-            cleared = true;
         }
         PhaseInput in;
         in.now_ms = t;
@@ -225,15 +264,20 @@ static int test_ovr8_window_clear(void) {
     }
     ASSERT(!accepted);
 
-    /* Case B: an edge inside the window (the real stop) is latched and accepts. */
+    /* Case B: an edge after the window stays pending through an SGTHRS write
+       and accepts once. */
     stub::reset();
     ops = stub::ops();
     PhaseState st2;
     homing_core::startPhase(&st2, cfg(), 0, 300);
     accepted = false;
+    uint8_t written = 90;
     for (uint32_t t = 0; t < 4000u && !accepted; t += 5u) {
         if (t == 1500u) {
             stub::diag_edge(0);   /* in-window edge */
+            /* The SGTHRS write path must leave the latch for the poll. */
+            ASSERT(homing_core::write_sgthrs(ops, 0, 220, &written));
+            ASSERT(stub::diag_latch(0));
         }
         PhaseInput in;
         in.now_ms = t;
@@ -256,6 +300,7 @@ static int test_ovr8_window_clear(void) {
 
 
 static int reg_ovr1 = add_test("OVR1 sgthrs keeps DIAG", test_ovr1_sgthrs_write_keeps_diag);
+static int reg_ovr1b = add_test("OVR1b pre-window edge does not accept", test_ovr1b_pre_window_edge_does_not_accept);
 static int reg_ovr2 = add_test("OVR2 accept while busy", test_ovr2_accept_exits_while_busy);
 static int reg_ovr3 = add_test("OVR3 DIAG during SG read", test_ovr3_diag_during_sg_read_is_latched);
 static int reg_ovr4 = add_test("OVR4 cap below window", test_ovr4_cap_below_window_faults);

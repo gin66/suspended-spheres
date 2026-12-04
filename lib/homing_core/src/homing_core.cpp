@@ -407,6 +407,7 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
     st->start_ms = now_ms;
     st->stop_timed = false;
     st->accept_position = 0;
+    st->window_cleared = false;
     reset(&st->core, now_ms);
     st->phase = Phase::Search;
 
@@ -451,6 +452,7 @@ PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
     st->accept_position = 0;
     // The measurement run itself has no known-free prefix: it is the proof.
     st->confirm_steps = 0;
+    st->window_cleared = false;
     // The band accumulates across measurement runs (only grows); it is reset
     // once in startPhase, not here.
     reset(&st->core, now_ms);
@@ -523,6 +525,7 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
     st->measure_done = false;
     st->adjust_to_search = false;
     st->confirm_steps = 0;
+    st->window_cleared = false;
 
     PhaseResult r;
     if (cfg.pre_down_steps > 0) {
@@ -797,6 +800,44 @@ PhaseResult stepPhase(PhaseState* st, const PhaseInput& in) {
         return r;  // wiring must apply restore, then call restoreApplied()
     }
 
+    const Phase before = st->phase;
+
+    // One-shot DIAG latch clear when the detection window opens (accel ramp
+    // blanked and the settle distance travelled). The latch is cleared here,
+    // in the phase step that decides the window, so any edge latched before
+    // it -- the ramp spike or an early sg=0 glitch -- is discarded and cannot
+    // reach evaluate. An edge after the clear stays pending. The latch is
+    // read right after the clear, so a fresh edge stays visible.
+    PhaseInput inp = in;
+    if ((before == Phase::Search || before == Phase::Measure) &&
+        !st->window_cleared) {
+        const uint32_t elapsed_ms = elapsedSince(in.now_ms, st->start_ms);
+        const int32_t traveled =
+            travelAt(elapsed_ms, st->cfg.speed_hz, st->cfg.accel_hz2,
+                     st->search_cap);
+        const uint32_t accel_blank_ms =
+            (uint32_t)((uint64_t)st->cfg.speed_hz * 1000u /
+                       st->cfg.accel_hz2) +
+            20u;
+        const int32_t settle_steps =
+            (before == Phase::Measure || st->confirm_steps > 0)
+                ? 0
+                : st->cfg.settle_steps;
+        if (elapsed_ms >= accel_blank_ms && traveled >= settle_steps) {
+            st->window_cleared = true;
+            if (in.ops != nullptr && in.ops->diag_clear != nullptr) {
+                // Discard the pre-window edge NOW (before evaluate) so a
+                // ramp/early edge can never carry into an accept. An edge
+                // arriving in the same poll as the opening window stays
+                // pending (the fresh read after the clear sees it).
+                in.ops->diag_clear(in.ops->ctx, in.axis);
+                if (in.ops->diag_pending != nullptr) {
+                    inp.diag = in.ops->diag_pending(in.ops->ctx, in.axis);
+                }
+            }
+        }
+    }
+
     switch (st->phase) {
         case Phase::PreDown:
             if (in.stepper_stopped) {
@@ -807,27 +848,37 @@ PhaseResult stepPhase(PhaseState* st, const PhaseInput& in) {
             }
             break;
         case Phase::Measure:
-            return pollMeasure(st, in);
+            r = pollMeasure(st, inp);
+            break;
         case Phase::Adjust:
-            return pollAdjust(st, in);
+            r = pollAdjust(st, inp);
+            break;
         case Phase::Retract:
-            return pollRetract(st, in);
+            r = pollRetract(st, inp);
+            break;
         case Phase::Search:
-            return pollSearch(st, in);
+            r = pollSearch(st, inp);
+            break;
         case Phase::RaiseWait:
-            return pollRaiseWait(st, in);
+            r = pollRaiseWait(st, inp);
+            break;
         case Phase::StopWait:
-            return pollStopWait(st, in);
+            r = pollStopWait(st, inp);
+            break;
         case Phase::Backoff:
-            return pollBackoff(st, in);
+            r = pollBackoff(st, inp);
+            break;
         case Phase::FaultWait:
-            return pollFaultWait(st, in);
+            r = pollFaultWait(st, inp);
+            break;
         case Phase::CancelWait:
-            return pollCancelWait(st, in);
+            r = pollCancelWait(st, inp);
+            break;
         case Phase::Idle:
         case Phase::Fault:
             break;
     }
+
     return r;
 }
 

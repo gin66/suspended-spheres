@@ -362,6 +362,7 @@ struct PhaseState {
     bool measure_done = false;   // a bounded Measure completed cleanly
     bool adjust_to_search = false; // Adjust backs down, then re-runs Search
     int32_t confirm_steps = 0;     // Search prefix known free by a clean Measure
+    bool window_cleared = false;   // one-shot DIAG latch clear when the window opens
 };
 
 // TMC retry loops (pure over the BSP). Retry counts match the firmware.

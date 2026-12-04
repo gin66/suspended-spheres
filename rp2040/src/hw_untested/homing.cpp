@@ -55,12 +55,6 @@ bool s_detected = false;
 homing_core::SgRing s_ring;
 homing_core::SgWriteGate s_sg_write_gate;
 uint8_t s_written_sgthrs = 90;
-// Detection-window gate for the DIAG latch: the latch is cleared once when the
-// valid window opens (accel blank + settle distance passed), so a ramp spike or
-// an early sg=0 glitch cannot latch and then accept at the settle gate.
-uint32_t s_win_blank_ms = 0;
-int32_t s_win_settle_steps = 0;
-bool s_window_cleared = false;
 constexpr uint8_t kDrvStatusReg = 0x6F;
 
 /* Position-stamped SG_RESULT trace of the last search. One sample per
@@ -159,7 +153,6 @@ void resetRing() {
     s_detected = false;
     s_detect_ms = 0;
     s_detect_travel = 0;
-    s_window_cleared = false;
 }
 
 void applyResult(const homing_core::PhaseResult& r);  // defined below
@@ -313,11 +306,6 @@ void beginAxis(uint8_t axis) {
         s_config.settle_steps, stepsPerMmQ16(axis));
     // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
     pc.settle_steps += homing_core::settle_blank_steps(s_config.speed_hz);
-    s_win_blank_ms =
-        (s_config.accel_hz2 != 0)
-            ? (uint32_t)((uint64_t)s_config.speed_hz * 1000u /
-                         s_config.accel_hz2) + 20u
-            : 20u;
     pc.use_span_cap = s_config.use_span_cap;
     pc.span_turns = homing_core::span_turns(&s_span_store, axis);
     pc.sgthrs = s_config.sgthrs;
@@ -333,7 +321,6 @@ void beginAxis(uint8_t axis) {
     // acceleration blank: the Measure already set SGTHRS and its prefix is
     // known free, so the legacy settle distance would hide the false trips the
     // confirmation exists to catch.
-    s_win_settle_steps = (pc.measure_steps > 0) ? 0 : pc.settle_steps;
 
     // The pure sequencer decides; apply its effects through the BSP.
     const homing_core::PhaseResult r = homing_core::startPhase(
@@ -521,30 +508,6 @@ void poll(uint32_t now_ms) {
     const bool measuring = (s_phase.phase == homing_core::Phase::Measure);
 
     if (s_phase.phase == homing_core::Phase::Search || measuring) {
-        // Clear the DIAG latch ONCE when the detection window opens (accel
-        // blank elapsed and settle distance travelled). Any edge latched
-        // before that -- the ramp spike or an early sg=0 glitch -- is discarded
-        // and cannot carry into an accept at the settle gate. After this point
-        // the latch is read without clearing, so one edge in the window is
-        // enough (a held assertion that arrived during the blank is not lost
-        // because the blank simply ignores it, not consumes it).
-        {
-            const uint32_t el = (now_ms >= s_phase.start_ms)
-                                    ? (uint32_t)(now_ms - s_phase.start_ms)
-                                    : 0;
-            const int32_t tv = homing_core::travelAt(el, s_config.speed_hz,
-                                                     s_config.accel_hz2,
-                                                     s_phase.search_cap);
-            // The bounded Measure opens as soon as the accel ramp is blanked;
-            // its cap is shorter than the search's settle distance.
-            const int32_t win_settle = measuring ? 0 : s_win_settle_steps;
-            if (!s_window_cleared && el >= s_win_blank_ms &&
-                tv >= win_settle) {
-                bsp.diag_clear(bsp.ctx, s_axis);
-                s_window_cleared = true;
-            }
-        }
-
         // Roll the ring and run the SGTHRS decision, THEN sample the latch.
         // After a Measure the level is calibrated and must not be overwritten.
         if (!measuring && !s_phase.measure_done) {
