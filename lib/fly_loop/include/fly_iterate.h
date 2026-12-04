@@ -26,15 +26,37 @@
 
 namespace fly_loop {
 
+// One raw CAN frame, handed up by the adapter. The decode is policy and lives
+// in this library (doc/todo/hostgate-09).
+struct RawFrame {
+    uint16_t id = 0;
+    uint8_t dlc = 0;
+    uint8_t data[8] = {};
+};
+
+// The per-axis input a jog/move-to plan needs. The caller fills it (driver
+// ready, steps/mm, commanded position); iterate does not read the stepper
+// position to invent it. The home sign and the home bit come from the homing
+// controller the iteration owns.
+struct AxisInput {
+    bool driver_ready = false;
+    int32_t steps_per_mm_q16 = 0;
+    int32_t current_steps = 0;
+};
+
 struct Runtime {
     void* ctx = nullptr;
 
-    // Tick the CAN controller, drain and handle every pending frame, and take
-    // a re-identify request. Called first, as the loop always did.
+    // Tick the CAN controller, then hand one decoded-at-the-boundary raw frame
+    // per call until false. Called first, as the loop always did.
     void (*service_can)(void* ctx);
+    bool (*next_frame)(void* ctx, RawFrame* out);
     int (*board_id)(void* ctx);
     bool (*send_can)(void* ctx, int id, const uint8_t* data, uint8_t dlc);
     const mc_geometry_t* (*geometry)(void* ctx);
+    bool (*take_reidentify)(void* ctx);
+    bool (*owns_motion_field)(void* ctx, int field);
+    void (*axis_input)(void* ctx, uint8_t axis, AxisInput* out);
 
     // USB bench console: drain a line and take the re-init request it may set.
     void (*poll_console)(void* ctx);
@@ -76,5 +98,23 @@ struct AppState {
 
 uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                  homing::Controller& homing_ctrl, AppState& state);
+
+// The caller-owned trace storage of the one homing controller.
+constexpr uint32_t kHomingLogSize = homing::kSgLogSize;
+
+// The hardware adapters the homing policy needs. `main.cpp` fills them; the
+// trace storage and the controller live outside the adapter.
+struct HomingHooks {
+    void (*log_line)(const char* text, void* ctx) = nullptr;
+    void* log_ctx = nullptr;
+    bool (*log_room)(void* ctx) = nullptr;
+    bool (*driver_config)(void* ctx, uint8_t axis,
+                          homing_core::RestoreState* out) = nullptr;
+    int32_t (*steps_per_mm_q16)(void* ctx, uint8_t axis) = nullptr;
+};
+
+// Reset the controller and bind the hooks and the library-owned trace. setup()
+// calls this once; the host test calls homing::init directly.
+void init_homing(homing::Controller& c, const HomingHooks& hooks);
 
 }  // namespace fly_loop

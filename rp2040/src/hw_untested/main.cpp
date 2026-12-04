@@ -43,17 +43,9 @@
 #include "tmc2209.h"
 #include "tmc_log.h"
 
-/* The one homing policy instance of the node. Every consumer names it through
- * homing_ctrl.h; the policy itself names no file-scope static. */
-homing::Controller homing_ctrl;
-
 namespace {
 
 void tmc_log_line(const char* text) { fly_log("%s", text); }
-
-/* The trace storage of the one homing policy instance (homing_ctrl). The
- * policy state itself is owned by the loop; nothing here is policy. */
-homing_trace::Entry s_sg_log_storage[homing::kSgLogSize];
 
 // The homing log sink. Debug output must never stall the control loop: a
 // blocking write holds the host for up to a second per call, so a line is
@@ -80,8 +72,6 @@ int32_t homing_steps_per_mm(void*, uint8_t axis) {
     return q > 0 ? q : mc_steps_per_mm_q16();
 }
 
-inline void stop_sine() { sine::stop(); }
-
 constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
 
 /* The loop policy state. It used to be file-scope statics in this file; the
@@ -90,27 +80,31 @@ fly_loop::AppState s_app;
 
 /* The non-lib adapters of one iteration. Everything else the loop touches is
  * a lib module or the passed fly_bsp::Ops. */
-void handle_frame(const can_node::Frame& frame);
-void apply_frame(const fly_loop::FrameEffects& fx);
-
 void rt_service_can(void*) {
-    if (can_node::ready()) {
-        can_node::tick();
-        can_node::Frame frame;
-        while (can_node::poll(&frame)) {
-            handle_frame(frame);
-        }
+    if (can_node::ready()) can_node::tick();
+}
+
+bool rt_next_frame(void*, fly_loop::RawFrame* out) {
+    can_node::Frame frame;
+    if (out == nullptr || !can_node::poll(&frame)) return false;
+    out->id = (uint16_t)frame.id;
+    out->dlc = frame.dlc;
+    for (uint8_t i = 0; i < sizeof(out->data); ++i) {
+        out->data[i] = frame.data[i];
     }
-    if (!s_app.bootloader_pending && can_node::take_reidentify_request()) {
-        /* Re-identify drops the RAM board ID: stop the axes but never drive
-         * them disabled. */
-        fly_loop::FrameFacts rfacts = {};
-        rfacts.kind = fly_loop::FrameKind::Reidentify;
-        rfacts.axis_mask = MC_AXIS_MASK_ALL;
-        const fly_loop::FrameEffects rex = fly_loop::frame_effects(rfacts);
-        apply_frame(rex);
-        fly_log("command: re-identify; axes stopped\n");
-    }
+    return true;
+}
+
+bool rt_take_reidentify(void*) { return can_node::take_reidentify_request(); }
+
+bool rt_owns_motion_field(void*, int field) {
+    return can_node::owns_motion_field(field);
+}
+
+void rt_axis_input(void*, uint8_t axis, fly_loop::AxisInput* out) {
+    out->driver_ready = tmc2209::ready(axis);
+    out->steps_per_mm_q16 = mc_axis_steps_per_mm_q16(axis);
+    out->current_steps = stepper_axes::currentPosition(axis);
 }
 
 int rt_board_id(void*) { return can_node::assigned_board_id(); }
@@ -153,281 +147,13 @@ bool rt_console_stats(void*) {
 }
 
 const fly_loop::Runtime s_runtime = {
-    nullptr,          rt_service_can,    rt_board_id,
-    rt_send_can,      rt_geometry,       rt_poll_console,
-    rt_take_reinit,   rt_take_diag_events, rt_supply_lost,
-    rt_tmc_poll,      rt_tmc_begin,      rt_mcu_temp,
-    rt_log_line,      rt_console_stats,
+    nullptr,          rt_service_can,      rt_next_frame,
+    rt_board_id,      rt_send_can,         rt_geometry,
+    rt_take_reidentify, rt_owns_motion_field, rt_axis_input,
+    rt_poll_console,  rt_take_reinit,      rt_take_diag_events,
+    rt_supply_lost,   rt_tmc_poll,         rt_tmc_begin,
+    rt_mcu_temp,      rt_log_line,         rt_console_stats,
 };
-
-/* Apply one frame effect in order. StartSpan/StartHoming are the home path's
- * own business (the start result is the state decision); they are skipped
- * here so the home case can run the start after the generic stops. */
-void apply_frame_effect(const fly_loop::FrameEffect& fx) {
-    switch (fx.kind) {
-        case fly_loop::FrameEffectKind::CancelSpan:
-            span_measure::cancel();
-            break;
-        case fly_loop::FrameEffectKind::CancelHoming:
-            homing::cancel(homing_ctrl, fly_hw_bsp());
-            break;
-        case fly_loop::FrameEffectKind::StopPlayback:
-            playback::stop();
-            break;
-        case fly_loop::FrameEffectKind::StopSine:
-            stop_sine();
-            break;
-        case fly_loop::FrameEffectKind::StopAxes:
-            for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-                if (fx.mask & (uint8_t)(1u << i)) {
-                    stepper_axes::stop(i);
-                }
-            }
-            break;
-        case fly_loop::FrameEffectKind::DisableAxes:
-            for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-                if (fx.mask & (uint8_t)(1u << i)) {
-                    stepper_axes::setAxisEnabled(i, false);
-                }
-            }
-            break;
-        case fly_loop::FrameEffectKind::EnableAxes:
-            for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-                if (fx.mask & (uint8_t)(1u << i)) {
-                    stepper_axes::setAxisEnabled(i, true);
-                }
-            }
-            break;
-        case fly_loop::FrameEffectKind::StartSpan:
-        case fly_loop::FrameEffectKind::StartHoming:
-            break;
-    }
-}
-
-void apply_frame(const fly_loop::FrameEffects& fx) {
-    for (uint8_t i = 0; i < fx.count; ++i) {
-        apply_frame_effect(fx.effects[i]);
-    }
-    if (fx.node_state_set) {
-        s_app.node_state = fx.node_state;
-    }
-    if (fx.bootloader_pending) {
-        s_app.bootloader_pending = true;
-    }
-}
-
-void handle_jog(const fly_loop::FrameEffects& fx, bool up, uint8_t mask,
-                uint8_t seq) {
-    for (uint8_t k = 0; k < fx.plan_count; ++k) {
-        stepper_axes::setSpeed(fx.plans[k].axis, fx.plans[k].speed_hz);
-        stepper_axes::setAcceleration(fx.plans[k].axis, fx.plans[k].accel_hz2);
-        stepper_axes::move(fx.plans[k].axis, fx.plans[k].steps);
-    }
-
-    const uint8_t shown_mask = mask == 0 ? MC_AXIS_MASK_ALL : mask;
-    fly_log("command: %s mask=0x%02X steps=%ld hz=%u seq=%u\n",
-            up ? "UP" : "DOWN", (unsigned)shown_mask,
-            (long)(fx.plan_count > 0 ? fx.plans[0].steps : 0),
-            (unsigned)(fx.plan_count > 0 ? fx.plans[0].speed_hz : 0),
-            (unsigned)seq);
-}
-
-void handle_move_to(const fly_loop::FrameEffects& fx, uint16_t target_mm,
-                    const fly_node::AxisFacts* axis_facts) {
-    for (uint8_t k = 0; k < fx.plan_count; ++k) {
-        stepper_axes::setSpeed(fx.plans[k].axis, fx.plans[k].speed_hz);
-        stepper_axes::setAcceleration(fx.plans[k].axis, fx.plans[k].accel_hz2);
-        stepper_axes::move(fx.plans[k].axis, fx.plans[k].steps);
-        char currentbuf[24] = "";
-        if (axis_facts != nullptr) {
-            snprintf(currentbuf, sizeof(currentbuf), " current=%ld",
-                     (long)axis_facts[fx.plans[k].axis].current_steps);
-        }
-        fly_log("move_to: axis %u target_mm=%u%s delta=%ld speed=%u accel=%u\n",
-                (unsigned)fx.plans[k].axis, (unsigned)target_mm, currentbuf,
-                (long)fx.plans[k].steps, (unsigned)fx.plans[k].speed_hz,
-                (unsigned)fx.plans[k].accel_hz2);
-    }
-}
-
-void handle_home(const fly_loop::FrameEffects& fx, const mc_home_t& home) {
-    if (fx.home.kind == fly_node::HomeKind::Reject) {
-        fly_log("span: rejected\n");
-        return;
-    }
-
-    if (fx.start_pending) {
-        if (fx.home.kind == fly_node::HomeKind::Span) {
-            if (!span_measure::start(fx.home.span_axis, fx.home.span_turns)) {
-                fly_log("span: rejected\n");
-                return;
-            }
-            s_app.node_state = fly_loop::home_frame_state(true, s_app.node_state);
-            fly_log("span: start axis %u\n", (unsigned)fx.home.span_axis);
-            return;
-        }
-
-        homing::Config cfg = homing::defaults(homing_ctrl);
-        fly_node::apply_home_plan(fx.home, &cfg);
-        if (!homing::start(homing_ctrl, fly_hw_bsp(), home.axis_mask, &cfg)) {
-            fly_log("home: rejected (mask=0x%02X)\n",
-                    (unsigned)home.axis_mask);
-            s_app.node_state = fly_loop::home_frame_state(false, s_app.node_state);
-            return;
-        }
-        s_app.node_state = fly_loop::home_frame_state(true, s_app.node_state);
-        fly_log("home: start (mask=0x%02X turns=%u)\n",
-                (unsigned)home.axis_mask, (unsigned)home.max_turns);
-    }
-}
-
-void handle_frame(const can_node::Frame& frame) {
-    const int id = frame.id;
-    const int board = can_node::assigned_board_id();
-    const int field = mc_id_field(id);
-
-    fly_node::FrameInput in = {};
-    in.id = id;
-    in.board = board;
-    in.homing_busy = homing::busy(homing_ctrl);
-    in.node_state = s_app.node_state;
-    in.owns_motion_field = can_node::owns_motion_field(field);
-
-    switch (fly_node::classify(in)) {
-        case fly_node::Incoming::Ignore:
-            return;
-
-        case fly_node::Incoming::Motion: {
-            mc_segment_t seg;
-            if (mc_unpack_frame(frame.data, frame.dlc, 0, &seg) != 0) return;
-            const int window = mc_id_window(id);
-            playback::on_motion(field, (uint8_t)(window < 0 ? 0 : window), seg);
-            return;
-        }
-
-        case fly_node::Incoming::Sync: {
-            mc_sync_t sync;
-            if (mc_unpack_sync(frame.data, &sync) != 0) return;
-            playback::on_sync(sync);
-            return;
-        }
-
-        case fly_node::Incoming::Command: {
-            mc_command_t cmd;
-            if (mc_unpack_command(frame.data, frame.dlc, &cmd) != 0) {
-                return;
-            }
-            if (!fly_node::accept_command_action(cmd.action, field, board,
-                                                 in.homing_busy,
-                                                 in.node_state)) {
-                return;
-            }
-
-            fly_loop::FrameFacts facts = {};
-            facts.axis_mask = cmd.axis_mask;
-            switch (cmd.action) {
-                case MC_CMD_STOP:
-                    facts.kind = fly_loop::FrameKind::Stop;
-                    break;
-                case MC_CMD_UP:
-                    facts.kind = fly_loop::FrameKind::Jog;
-                    facts.jog_up = true;
-                    facts.distance_mm = cmd.distance_mm;
-                    facts.speed_mm_s = cmd.speed_mm_s;
-                    break;
-                case MC_CMD_DOWN:
-                    facts.kind = fly_loop::FrameKind::Jog;
-                    facts.jog_up = false;
-                    facts.distance_mm = cmd.distance_mm;
-                    facts.speed_mm_s = cmd.speed_mm_s;
-                    break;
-                case MC_CMD_MOVE_TO:
-                    facts.kind = fly_loop::FrameKind::MoveTo;
-                    facts.distance_mm = cmd.distance_mm;
-                    break;
-                case MC_CMD_MOTOR_ENABLE:
-                    facts.kind = fly_loop::FrameKind::MotorEnable;
-                    break;
-                case MC_CMD_MOTOR_DISABLE:
-                    facts.kind = fly_loop::FrameKind::MotorDisable;
-                    break;
-                case MC_CMD_ENTER_BOOTLOADER:
-                    facts.kind = fly_loop::FrameKind::Bootloader;
-                    break;
-                default:
-                    return;
-            }
-
-            fly_node::AxisFacts axis_facts[MC_AXIS_COUNT] = {};
-            if (facts.kind == fly_loop::FrameKind::Jog ||
-                facts.kind == fly_loop::FrameKind::MoveTo) {
-                const uint8_t homed = homing::homedMask(homing_ctrl);
-                for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-                    axis_facts[i].driver_ready = tmc2209::ready(i);
-                    axis_facts[i].steps_per_mm_q16 = mc_axis_steps_per_mm_q16(i);
-                    /* Jog plan-time read, outside any homing accept: the PIO is idle, so the read is safe. */
-                    axis_facts[i].current_steps = stepper_axes::currentPosition(i);
-                    axis_facts[i].up_sign = homing::upSign(homing_ctrl, i);
-                    if (facts.kind == fly_loop::FrameKind::MoveTo) {
-                        axis_facts[i].homed = (homed & (uint8_t)(1u << i)) != 0;
-                    }
-                }
-                facts.axis_facts = axis_facts;
-            }
-
-            const fly_loop::FrameEffects fx = fly_loop::frame_effects(facts);
-            apply_frame(fx);
-
-            if (facts.kind == fly_loop::FrameKind::Jog) {
-                handle_jog(fx, facts.jog_up, cmd.axis_mask, cmd.seq);
-            } else if (facts.kind == fly_loop::FrameKind::MoveTo) {
-                handle_move_to(fx, cmd.distance_mm, axis_facts);
-            } else if (facts.kind == fly_loop::FrameKind::Bootloader) {
-                /* The effects set s_app.bootloader_pending; nothing else here. */
-            } else if (facts.kind == fly_loop::FrameKind::MotorDisable ||
-                       facts.kind == fly_loop::FrameKind::MotorEnable) {
-                const uint8_t mask = cmd.axis_mask == 0
-                                         ? MC_AXIS_MASK_ALL
-                                         : cmd.axis_mask;
-                fly_log("command: MOTORS %s mask=0x%02X\n",
-                        facts.kind == fly_loop::FrameKind::MotorEnable
-                            ? "ON"
-                            : "OFF",
-                        (unsigned)mask);
-            } else {
-                /* Stop/Reidentify share the plan; STOP is applied inside
-                 * apply_frame. */
-                fly_log("command: STOP\n");
-            }
-            return;
-        }
-
-        case fly_node::Incoming::Home: {
-            mc_home_t home = {};
-            if (mc_unpack_home_ex(frame.data, frame.dlc, &home) != 0) {
-                return;
-            }
-
-            uint16_t microsteps[MC_AXIS_COUNT] = {};
-            int32_t q16[MC_AXIS_COUNT] = {};
-            for (uint8_t i = 0; i < board::kDriveCount; ++i) {
-                microsteps[i] = tmc2209::microsteps(i);
-                q16[i] = mc_axis_steps_per_mm_q16(i);
-            }
-
-            fly_loop::FrameFacts facts = {};
-            facts.kind = fly_loop::FrameKind::Home;
-            facts.home = home;
-            facts.microsteps = &microsteps;
-            facts.steps_per_mm_q16 = &q16;
-
-            const fly_loop::FrameEffects fx = fly_loop::frame_effects(facts);
-            apply_frame(fx);
-            handle_home(fx, home);
-            return;
-        }
-    }
-}
 
 }  // namespace
 
@@ -435,12 +161,13 @@ void setup() {
     Serial.begin(115200);
     delay(100);
     fly_log("Fly boot: serial\n");
-    homing::init(homing_ctrl, homing::Config{}, s_sg_log_storage);
-    homing_ctrl.log_line = homing_log_line;
-    homing_ctrl.log_ctx = nullptr;
-    homing_ctrl.log_room = homing_log_room;
-    homing_ctrl.driver_config = homing_driver_config;
-    homing_ctrl.steps_per_mm_q16 = homing_steps_per_mm;
+    fly_loop::HomingHooks homing_hooks;
+    homing_hooks.log_line = homing_log_line;
+    homing_hooks.log_ctx = nullptr;
+    homing_hooks.log_room = homing_log_room;
+    homing_hooks.driver_config = homing_driver_config;
+    homing_hooks.steps_per_mm_q16 = homing_steps_per_mm;
+    fly_loop::init_homing(homing_ctrl, homing_hooks);
     /* Bring the console up before any blocking init so a stuck CAN/PIO
      * claim can be diagnosed over USB instead of looking like a dead board. */
     bench_console::begin();

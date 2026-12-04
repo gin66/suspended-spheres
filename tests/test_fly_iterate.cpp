@@ -35,9 +35,27 @@ uint32_t s_tmc_poll_calls;
 uint32_t s_tmc_begin_calls;
 uint8_t s_tmc_begin_result = 0x0F;
 bool s_reinit_request;
+int s_board_id = -1;
+
+constexpr uint32_t kMaxFrames = 4;
+fly_loop::RawFrame s_frames[kMaxFrames];
+uint32_t s_frame_count;
+uint32_t s_frame_at;
 
 void service_can(void*) { ++s_service_calls; }
-int board_id(void*) { return -1; }
+bool next_frame(void*, fly_loop::RawFrame* out) {
+    if (s_frame_at >= s_frame_count) return false;
+    *out = s_frames[s_frame_at++];
+    return true;
+}
+int board_id(void*) { return s_board_id; }
+bool take_reidentify(void*) { return false; }
+bool owns_motion_field(void*, int) { return true; }
+void axis_input(void*, uint8_t, fly_loop::AxisInput* out) {
+    out->driver_ready = true;
+    out->steps_per_mm_q16 = 1668861;
+    out->current_steps = 0;
+}
 bool send_can(void*, int, const uint8_t*, uint8_t) {
     ++s_send_calls;
     return true;
@@ -63,9 +81,10 @@ bool console_stats(void*) {
 }
 
 const fly_loop::Runtime kRuntime = {
-    nullptr,        service_can, board_id,        send_can,
-    geometry,       poll_console, take_reinit,    take_diag,
-    supply_lost,    tmc_poll,    tmc_begin,       mcu_temp,
+    nullptr,        service_can,   next_frame,     board_id,
+    send_can,       geometry,      take_reidentify, owns_motion_field,
+    axis_input,     poll_console,  take_reinit,    take_diag,
+    supply_lost,    tmc_poll,      tmc_begin,      mcu_temp,
     log_line,       console_stats,
 };
 
@@ -121,6 +140,9 @@ void reset(uint32_t now_ms) {
     s_tmc_begin_calls = 0;
     s_tmc_begin_result = 0x0F;
     s_reinit_request = false;
+    s_board_id = -1;
+    s_frame_count = 0;
+    s_frame_at = 0;
 }
 
 /* A homing search that is busy but not moving the stub: it starts PreDown and
@@ -367,6 +389,109 @@ static int test_it10_pace(void) {
     return 0;
 }
 
+namespace {
+
+void push_home(uint8_t mask) {
+    fly_loop::RawFrame f;
+    f.id = (uint16_t)mc_id_make(s_board_id, MC_TYPE_HOME);
+    f.dlc = 8;
+    mc_home_t h = {};
+    h.axis_mask = mask;
+    h.mode = MC_HOME_MODE_NORMAL;
+    h.direction = 0;
+    h.max_turns = 100;
+    h.backoff_mm = 10;
+    mc_pack_home_ex(&h, f.data);
+    if (s_frame_count < kMaxFrames) s_frames[s_frame_count++] = f;
+}
+
+void push_command(uint8_t action, uint8_t mask) {
+    fly_loop::RawFrame f;
+    f.id = (uint16_t)mc_id_make(s_board_id, MC_TYPE_COMMAND);
+    f.dlc = 8;
+    mc_command_t c = {};
+    c.action = action;
+    c.axis_mask = mask;
+    mc_pack_command(&c, f.data);
+    if (s_frame_count < kMaxFrames) s_frames[s_frame_count++] = f;
+}
+
+}  // namespace
+
+// FT1: one HOME frame starts homing with the plan's axis mask; a second HOME
+// in the same iteration, while homing is busy, starts no second axis.
+static int test_ft1_home_starts_and_second_is_rejected(void) {
+    reset(1000);
+    s_board_id = 1;
+    push_home(0x01);
+    push_home(0x02);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(homing::busy(s_ctrl));
+    ASSERT(homing::activeAxis(s_ctrl) == 0);
+    ASSERT(stub::stepper_start_calls(0) == 1);
+    ASSERT(stub::stepper_start_calls(1) == 0);
+    return 0;
+}
+
+// FT2: a STOP frame cancels span and homing, stops playback and sine, and
+// stops the axes.
+static int test_ft2_stop_frame(void) {
+    reset(1000);
+    s_board_id = 1;
+    make_playback_active();
+    make_sine_active();
+    make_span_busy();
+    ASSERT(start_homing_busy());
+    push_command(MC_CMD_STOP, MC_AXIS_MASK_ALL);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(!playback::active());
+    ASSERT(!sine::active());
+    ASSERT(!span_measure::busy());
+    ASSERT(s_ctrl.phase.phase == homing_core::Phase::CancelWait);
+    ASSERT(stub::stepper_stop_calls(0) >= 1);
+    return 0;
+}
+
+// FT3: MOTOR_DISABLE disables the mask (through the BSP) without homing.
+static int test_ft3_motor_disable(void) {
+    reset(1000);
+    s_board_id = 1;
+    push_command(MC_CMD_MOTOR_DISABLE, 0x02);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(stub::stepper_enable_calls(1) == 1);
+    ASSERT(stub::stepper_last_enable(1) == false);
+    ASSERT(!homing::busy(s_ctrl));
+    return 0;
+}
+
+// FT4: ENTER_BOOTLOADER sets the pending flag and does not home.
+static int test_ft4_enter_bootloader(void) {
+    reset(1000);
+    s_board_id = 1;
+    push_command(MC_CMD_ENTER_BOOTLOADER, 0);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(s.bootloader_pending);
+    ASSERT(!homing::busy(s_ctrl));
+    ASSERT(stub::stepper_start_calls(0) == 0);
+    return 0;
+}
+
 static int reg_it1 = add_test("IT1 bootloader iteration", test_it1_bootloader_iteration);
 static int reg_it2 = add_test("IT2 idle iteration", test_it2_idle_iteration);
 static int reg_it3 = add_test("IT3 diag idle stops generators", test_it3_diag_idle_stops_generators);
@@ -377,3 +502,7 @@ static int reg_it7 = add_test("IT7 bootloader order", test_it7_bootloader_order)
 static int reg_it8 = add_test("IT8 reinit order and state", test_it8_reinit_order_and_state);
 static int reg_it9 = add_test("IT9 unidentified resets beats", test_it9_unidentified_resets_beats);
 static int reg_it10 = add_test("IT10 pace", test_it10_pace);
+static int reg_ft1 = add_test("FT1 home frame starts", test_ft1_home_starts_and_second_is_rejected);
+static int reg_ft2 = add_test("FT2 stop frame", test_ft2_stop_frame);
+static int reg_ft3 = add_test("FT3 motor disable", test_ft3_motor_disable);
+static int reg_ft4 = add_test("FT4 enter bootloader", test_ft4_enter_bootloader);

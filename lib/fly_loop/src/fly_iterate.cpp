@@ -118,14 +118,314 @@ bool anyAxisRunning(const fly_bsp::Ops& bsp) {
     return false;
 }
 
+// ---- Frame decode and apply (doc/todo/hostgate-09) ----------------------
+
+void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
+               fly_node::AxisFacts* out) {
+    const uint8_t homed = homing::homedMask(homing_ctrl);
+    for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+        AxisInput in;
+        if (rt.axis_input != nullptr) rt.axis_input(rt.ctx, i, &in);
+        out[i].driver_ready = in.driver_ready;
+        out[i].steps_per_mm_q16 = in.steps_per_mm_q16;
+        out[i].current_steps = in.current_steps;
+        out[i].up_sign = homing::upSign(homing_ctrl, i);
+        out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
+    }
+}
+
+void applyFrameEffect(const fly_bsp::Ops& bsp, const Runtime& rt,
+                      homing::Controller& homing_ctrl, AppState& state,
+                      const FrameEffect& fx) {
+    switch (fx.kind) {
+        case FrameEffectKind::CancelSpan:
+            span_measure::cancel();
+            break;
+        case FrameEffectKind::CancelHoming:
+            homing::cancel(homing_ctrl, bsp);
+            break;
+        case FrameEffectKind::StopPlayback:
+            playback::stop();
+            break;
+        case FrameEffectKind::StopSine:
+            sine::stop();
+            break;
+        case FrameEffectKind::StopAxes:
+            for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+                if (fx.mask & (uint8_t)(1u << i)) bsp.stepper_stop(bsp.ctx, i);
+            }
+            break;
+        case FrameEffectKind::DisableAxes:
+            for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+                if (fx.mask & (uint8_t)(1u << i)) {
+                    bsp.stepper_enable(bsp.ctx, i, false);
+                }
+            }
+            break;
+        case FrameEffectKind::EnableAxes:
+            for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+                if (fx.mask & (uint8_t)(1u << i)) {
+                    bsp.stepper_enable(bsp.ctx, i, true);
+                }
+            }
+            break;
+        case FrameEffectKind::StartSpan:
+        case FrameEffectKind::StartHoming:
+            break;  // the home path starts its own axis (handleHome)
+    }
+    (void)rt;
+    (void)state;
+}
+
+void applyFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
+                homing::Controller& homing_ctrl, AppState& state,
+                const FrameEffects& fx) {
+    for (uint8_t i = 0; i < fx.count; ++i) {
+        applyFrameEffect(bsp, rt, homing_ctrl, state, fx.effects[i]);
+    }
+    if (fx.node_state_set) state.node_state = fx.node_state;
+    if (fx.bootloader_pending) state.bootloader_pending = true;
+}
+
+void handleJog(const fly_bsp::Ops& bsp, const Runtime& rt,
+               const FrameEffects& fx, bool up, uint8_t mask, uint8_t seq) {
+    for (uint8_t k = 0; k < fx.plan_count; ++k) {
+        bsp.stepper_configure(bsp.ctx, fx.plans[k].axis, fx.plans[k].speed_hz,
+                              fx.plans[k].accel_hz2);
+        bsp.stepper_start(bsp.ctx, fx.plans[k].axis, fx.plans[k].steps);
+    }
+    const uint8_t shown_mask = mask == 0 ? MC_AXIS_MASK_ALL : mask;
+    emit(rt,
+         "command: %s mask=0x%02X steps=%ld hz=%u seq=%u\n",
+         up ? "UP" : "DOWN", (unsigned)shown_mask,
+         (long)(fx.plan_count > 0 ? fx.plans[0].steps : 0),
+         (unsigned)(fx.plan_count > 0 ? fx.plans[0].speed_hz : 0),
+         (unsigned)seq);
+}
+
+void handleMoveTo(const fly_bsp::Ops& bsp, const Runtime& rt,
+                  const FrameEffects& fx, uint16_t target_mm,
+                  const fly_node::AxisFacts* axis_facts) {
+    for (uint8_t k = 0; k < fx.plan_count; ++k) {
+        bsp.stepper_configure(bsp.ctx, fx.plans[k].axis, fx.plans[k].speed_hz,
+                              fx.plans[k].accel_hz2);
+        bsp.stepper_start(bsp.ctx, fx.plans[k].axis, fx.plans[k].steps);
+        char currentbuf[24] = "";
+        if (axis_facts != nullptr) {
+            snprintf(currentbuf, sizeof(currentbuf), " current=%ld",
+                     (long)axis_facts[fx.plans[k].axis].current_steps);
+        }
+        emit(rt,
+             "move_to: axis %u target_mm=%u%s delta=%ld speed=%u accel=%u\n",
+             (unsigned)fx.plans[k].axis, (unsigned)target_mm, currentbuf,
+             (long)fx.plans[k].steps, (unsigned)fx.plans[k].speed_hz,
+             (unsigned)fx.plans[k].accel_hz2);
+    }
+}
+
+void handleHome(const fly_bsp::Ops& bsp, const Runtime& rt,
+                homing::Controller& homing_ctrl, AppState& state,
+                const FrameEffects& fx, const mc_home_t& home) {
+    if (fx.home.kind == fly_node::HomeKind::Reject) {
+        emit(rt, "span: rejected\n");
+        return;
+    }
+    if (!fx.start_pending) return;
+
+    if (fx.home.kind == fly_node::HomeKind::Span) {
+        if (!span_measure::start(fx.home.span_axis, fx.home.span_turns)) {
+            emit(rt, "span: rejected\n");
+            return;
+        }
+        state.node_state = home_frame_state(true, state.node_state);
+        emit(rt, "span: start axis %u\n", (unsigned)fx.home.span_axis);
+        return;
+    }
+
+    homing::Config cfg = homing::defaults(homing_ctrl);
+    fly_node::apply_home_plan(fx.home, &cfg);
+    if (!homing::start(homing_ctrl, bsp, home.axis_mask, &cfg)) {
+        emit(rt, "home: rejected (mask=0x%02X)\n", (unsigned)home.axis_mask);
+        state.node_state = home_frame_state(false, state.node_state);
+        return;
+    }
+    state.node_state = home_frame_state(true, state.node_state);
+    emit(rt, "home: start (mask=0x%02X turns=%u)\n",
+         (unsigned)home.axis_mask, (unsigned)home.max_turns);
+}
+
+void handleCommand(const fly_bsp::Ops& bsp, const Runtime& rt,
+                   homing::Controller& homing_ctrl, AppState& state,
+                   const RawFrame& f, int board, bool homing_busy) {
+    mc_command_t cmd;
+    if (mc_unpack_command(f.data, f.dlc, &cmd) != 0) return;
+    if (!fly_node::accept_command_action(cmd.action, mc_id_field(f.id), board,
+                                         homing_busy, state.node_state)) {
+        return;
+    }
+
+    FrameFacts facts = {};
+    facts.axis_mask = cmd.axis_mask;
+    switch (cmd.action) {
+        case MC_CMD_STOP:
+            facts.kind = FrameKind::Stop;
+            break;
+        case MC_CMD_UP:
+            facts.kind = FrameKind::Jog;
+            facts.jog_up = true;
+            facts.distance_mm = cmd.distance_mm;
+            facts.speed_mm_s = cmd.speed_mm_s;
+            break;
+        case MC_CMD_DOWN:
+            facts.kind = FrameKind::Jog;
+            facts.jog_up = false;
+            facts.distance_mm = cmd.distance_mm;
+            facts.speed_mm_s = cmd.speed_mm_s;
+            break;
+        case MC_CMD_MOVE_TO:
+            facts.kind = FrameKind::MoveTo;
+            facts.distance_mm = cmd.distance_mm;
+            break;
+        case MC_CMD_MOTOR_ENABLE:
+            facts.kind = FrameKind::MotorEnable;
+            break;
+        case MC_CMD_MOTOR_DISABLE:
+            facts.kind = FrameKind::MotorDisable;
+            break;
+        case MC_CMD_ENTER_BOOTLOADER:
+            facts.kind = FrameKind::Bootloader;
+            break;
+        default:
+            return;
+    }
+
+    fly_node::AxisFacts axis_facts[MC_AXIS_COUNT] = {};
+    if (facts.kind == FrameKind::Jog || facts.kind == FrameKind::MoveTo) {
+        axisFacts(rt, homing_ctrl, axis_facts);
+        facts.axis_facts = axis_facts;
+    }
+
+    const FrameEffects fx = frame_effects(facts);
+    applyFrame(bsp, rt, homing_ctrl, state, fx);
+
+    if (facts.kind == FrameKind::Jog) {
+        handleJog(bsp, rt, fx, facts.jog_up, cmd.axis_mask, cmd.seq);
+    } else if (facts.kind == FrameKind::MoveTo) {
+        handleMoveTo(bsp, rt, fx, cmd.distance_mm, axis_facts);
+    } else if (facts.kind == FrameKind::Bootloader) {
+        // the effect set the pending flag
+    } else if (facts.kind == FrameKind::MotorDisable ||
+               facts.kind == FrameKind::MotorEnable) {
+        const uint8_t mask =
+            cmd.axis_mask == 0 ? MC_AXIS_MASK_ALL : cmd.axis_mask;
+        emit(rt, "command: MOTORS %s mask=0x%02X\n",
+             facts.kind == FrameKind::MotorEnable ? "ON" : "OFF",
+             (unsigned)mask);
+    } else {
+        emit(rt, "command: STOP\n");
+    }
+}
+
+void handleHomeFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
+                     homing::Controller& homing_ctrl, AppState& state,
+                     const RawFrame& f) {
+    mc_home_t home = {};
+    if (mc_unpack_home_ex(f.data, f.dlc, &home) != 0) return;
+
+    uint16_t microsteps[MC_AXIS_COUNT] = {};
+    int32_t q16[MC_AXIS_COUNT] = {};
+    for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+        microsteps[i] = tmc2209::microsteps(i);
+        q16[i] = mc_axis_steps_per_mm_q16(i);
+    }
+
+    FrameFacts facts = {};
+    facts.kind = FrameKind::Home;
+    facts.home = home;
+    facts.microsteps = &microsteps;
+    facts.steps_per_mm_q16 = &q16;
+
+    const FrameEffects fx = frame_effects(facts);
+    applyFrame(bsp, rt, homing_ctrl, state, fx);
+    handleHome(bsp, rt, homing_ctrl, state, fx, home);
+}
+
+void handleFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
+                 homing::Controller& homing_ctrl, AppState& state,
+                 const RawFrame& f) {
+    const int board = boardId(rt);
+    const int field = mc_id_field(f.id);
+
+    fly_node::FrameInput in = {};
+    in.id = f.id;
+    in.board = board;
+    in.homing_busy = homing::busy(homing_ctrl);
+    in.node_state = state.node_state;
+    in.owns_motion_field = rt.owns_motion_field != nullptr &&
+                           rt.owns_motion_field(rt.ctx, field);
+
+    switch (fly_node::classify(in)) {
+        case fly_node::Incoming::Ignore:
+            return;
+        case fly_node::Incoming::Motion: {
+            mc_segment_t seg;
+            if (mc_unpack_frame(f.data, f.dlc, 0, &seg) != 0) return;
+            const int window = mc_id_window(f.id);
+            playback::on_motion(field, (uint8_t)(window < 0 ? 0 : window), seg);
+            return;
+        }
+        case fly_node::Incoming::Sync: {
+            mc_sync_t sync;
+            if (mc_unpack_sync(f.data, &sync) != 0) return;
+            playback::on_sync(sync);
+            return;
+        }
+        case fly_node::Incoming::Command:
+            handleCommand(bsp, rt, homing_ctrl, state, f, board,
+                          in.homing_busy);
+            return;
+        case fly_node::Incoming::Home:
+            handleHomeFrame(bsp, rt, homing_ctrl, state, f);
+            return;
+    }
+}
+
 }  // namespace
+
+namespace {
+homing_trace::Entry s_homing_log[kHomingLogSize];
+}  // namespace
+
+void init_homing(homing::Controller& c, const HomingHooks& hooks) {
+    homing::init(c, homing::Config{}, s_homing_log);
+    c.log_line = hooks.log_line;
+    c.log_ctx = hooks.log_ctx;
+    c.log_room = hooks.log_room;
+    c.driver_config = hooks.driver_config;
+    c.steps_per_mm_q16 = hooks.steps_per_mm_q16;
+}
 
 uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                  homing::Controller& homing_ctrl, AppState& state) {
-    // 1. CAN: tick, drain and handle the frames already pulled by the adapter,
-    //    and take a re-identify request. Frame handling moves here at
-    //    doc/todo/hostgate-09.
+    // 1. CAN: tick, then decode and apply every frame the adapter pulls.
     if (rt.service_can != nullptr) rt.service_can(rt.ctx);
+    if (rt.next_frame != nullptr) {
+        RawFrame f;
+        while (rt.next_frame(rt.ctx, &f)) {
+            handleFrame(bsp, rt, homing_ctrl, state, f);
+        }
+    }
+    if (!state.bootloader_pending && rt.take_reidentify != nullptr &&
+        rt.take_reidentify(rt.ctx)) {
+        /* Re-identify drops the RAM board ID: stop the axes but never drive
+         * them disabled. */
+        FrameFacts rfacts = {};
+        rfacts.kind = FrameKind::Reidentify;
+        rfacts.axis_mask = MC_AXIS_MASK_ALL;
+        const FrameEffects rex = frame_effects(rfacts);
+        applyFrame(bsp, rt, homing_ctrl, state, rex);
+        emit(rt, "command: re-identify; axes stopped\n");
+    }
 
     // 2. Drain the bench console before the facts so a `reinit` seen this
     //    iteration is acted on this iteration.

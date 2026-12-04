@@ -90,6 +90,8 @@ int32_t position(uint8_t axis);
 uint32_t stepper_start_calls(uint8_t axis);
 uint32_t stepper_stop_calls(uint8_t axis);
 uint32_t stepper_abort_calls(uint8_t axis);
+uint32_t stepper_enable_calls(uint8_t axis);
+bool stepper_last_enable(uint8_t axis);
 int32_t last_start_steps(uint8_t axis);
 
 // TMC op instrumentation.

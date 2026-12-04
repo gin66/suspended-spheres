@@ -32,6 +32,8 @@ struct Axis {
     uint32_t start_calls;
     uint32_t stop_calls;
     uint32_t abort_calls;
+    uint32_t enable_calls;
+    bool last_enable;
     int32_t last_steps;
     uint32_t speed_hz;
     uint32_t accel_hz2;
@@ -273,7 +275,8 @@ bool op_stepper_stopped(void*, uint8_t axis) {
 }
 
 bool op_stepper_enable(void*, uint8_t axis, bool enable) {
-    (void)axis;
+    s_axis[axis].enable_calls++;
+    s_axis[axis].last_enable = enable;
     return enable;
 }
 
@@ -338,6 +341,8 @@ void reset() {
         a.start_calls = 0;
         a.stop_calls = 0;
         a.abort_calls = 0;
+        a.enable_calls = 0;
+        a.last_enable = false;
         a.last_steps = 0;
         a.speed_hz = 0;
         a.accel_hz2 = 0;
@@ -493,6 +498,10 @@ uint32_t stepper_stop_calls(uint8_t axis) {
 uint32_t stepper_abort_calls(uint8_t axis) {
     return s_axis[axis].abort_calls;
 }
+uint32_t stepper_enable_calls(uint8_t axis) {
+    return s_axis[axis].enable_calls;
+}
+bool stepper_last_enable(uint8_t axis) { return s_axis[axis].last_enable; }
 int32_t last_start_steps(uint8_t axis) {
     return s_axis[axis].last_steps;
 }
