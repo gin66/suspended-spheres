@@ -72,7 +72,6 @@ static int test_replay_min_based_loop(void) {
         bool clean = false;
         int it = 0;
         for (; it < kMaxAdjust; ++it) {
-            const int32_t trip_level = 2 * (int32_t)reg;
             int32_t trip = -1;
             for (const Sample& x : s) {
                 if (x.travel < kStart || x.travel > kCap - kDecel) continue;
@@ -83,7 +82,9 @@ static int test_replay_min_based_loop(void) {
                     if (x.sg < mn) mn = x.sg;
                     if (x.sg > mx) mx = x.sg;
                 }
-                if (x.sg <= trip_level) {
+                // The trip decision is the production function, not a restated
+                // doubling in the test.
+                if (homing_core::sg_trip((uint16_t)x.sg, reg)) {
                     trip = x.travel;
                     break;
                 }
@@ -107,7 +108,7 @@ static int test_replay_min_based_loop(void) {
         // Homing run over the rest of the travel at the settled level.
         int32_t hit = -1;
         for (const Sample& x : s) {
-            if (x.travel > kCap && x.sg <= 2 * (int32_t)reg) {
+            if (x.travel > kCap && homing_core::sg_trip((uint16_t)x.sg, reg)) {
                 hit = x.travel;
                 break;
             }

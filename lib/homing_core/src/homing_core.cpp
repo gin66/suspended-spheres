@@ -93,6 +93,10 @@ uint8_t adjust_sgthrs(uint8_t sgthrs_cur, bool sg_seen, int16_t sg_min,
     return (uint8_t)next;
 }
 
+bool sg_trip(uint16_t sg, uint8_t sgthrs) {
+    return (int32_t)sg <= 2 * (int32_t)sgthrs;
+}
+
 bool sg_sample_due(uint32_t now_ms, uint32_t last_sample_ms) {
     return (uint32_t)(now_ms - last_sample_ms) >= kSgSampleMs;
 }

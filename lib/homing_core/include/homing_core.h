@@ -91,6 +91,12 @@ uint8_t adaptive_sgthrs_free_mean(uint16_t free_mean);
 uint8_t adjust_sgthrs(uint8_t sgthrs_cur, bool sg_seen, int16_t sg_min,
                       int16_t sg_max);
 
+// The production stall decision: DIAG asserts when SG_RESULT <= 2*SGTHRS.
+// This is the same comparator the firmware drives through the TMC2209
+// SGTHRS register; tests and replay feeds use it instead of restating the
+// doubling in the test.
+bool sg_trip(uint16_t sg, uint8_t sgthrs);
+
 // ---------------------------------------------------------------------------
 // SG ring: 100 buckets of 10 ms. The constants are sized from the spool
 // table in doc/todo.md §0.1: a 10 ms bucket moves 0.1875 mm on the c30 spool
