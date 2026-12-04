@@ -173,9 +173,45 @@ static int test_sim_no_reply(void) {
     return 0;
 }
 
+/* US7 — the production 64-bit start window. Release the RP2040 high lead so
+ * the reply start bit arrives `delay_bits` after the release: at the edge,
+ * 3, 63 and 65 bits late, plus a slow reply. 63 must be found, 65 must not;
+ * narrowing the window to two bits would lose the 3-bit and 63-bit cases. */
+static bool reply_start_after(uint32_t delay_bits, uint32_t reply_num,
+                              uint16_t* start_out) {
+    uart_sim::TmcConfig cfg;
+    cfg.reply_num = reply_num;
+    cfg.idle_enabled = false;
+    cfg.send_delay_bits = 66;
+    /* The TMC takes the line high at the request end so the RP release below
+     * leaves a driven high line; the start bit then arrives `delay_bits`
+     * later. */
+    cfg.high_lead_bits = 66;
+    uart_sim::Sim sim;
+    sim.reset(cfg);
+    const uint8_t request[4] = {0x05, 0x00, 0x6C, 0x11};
+    uint8_t reply[8];
+    make_reply(reply);
+    const uint32_t end = sim.drive_request(request, 4, uart_sim::kBit250k, 0);
+    sim.schedule_reply(end, reply, 8);
+    sim.hold_then_release(end, (66u - delay_bits) * uart_sim::kBit250k);
+    return production_wait_start(&sim, 1, start_out);
+}
+
+static int test_start_window(void) {
+    uint16_t start = 0;
+    ASSERT(reply_start_after(0, 97, &start));    // at the edge
+    ASSERT(reply_start_after(3, 97, &start));    // 3 bits late
+    ASSERT(reply_start_after(63, 97, &start));   // 63 bits late: inside 64
+    ASSERT(!reply_start_after(65, 97, &start));  // 65 bits late: outside 64
+    ASSERT(reply_start_after(3, 94, &start));    // slow (6 %) reply
+    return 0;
+}
+
 static int reg_us1 = add_test("US1", test_sim_wait_until);
 static int reg_us2 = add_test("US2", test_sim_pull_down);
 static int reg_us3 = add_test("US3", test_sim_configure_needed);
 static int reg_us4 = add_test("US4", test_sim_calibrate_takeover);
 static int reg_us5 = add_test("US5", test_sim_read_bytes);
 static int reg_us6 = add_test("US6", test_sim_no_reply);
+static int reg_us7 = add_test("US7", test_start_window);
