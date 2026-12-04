@@ -2,13 +2,56 @@
 
 namespace can_core {
 
-bool owns_field(const State& state, int field) {
+int assigned_board_id(const State& state) { return state.board_id; }
+
+int motor_for_field(const State& state, int field) {
     for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
-        if (state.position_field[i] == field) {
-            return true;
-        }
+        if (state.position_field[i] == field) return (int)i;
     }
-    return false;
+    return -1;
+}
+
+bool owns_motion_field(const State& state, int field) {
+    return motor_for_field(state, field) >= 0;
+}
+
+int position_for_axis(const State& state, int axis) {
+    if (axis < 0 || axis >= MC_AXES_PER_NODE) return -1;
+    return (int)state.position[axis];
+}
+
+const mc_geometry_t& geometry(const State& state) { return state.geometry; }
+
+bool take_reidentify_request(State& state) {
+    if (!state.reidentify_requested) return false;
+    state.reidentify_requested = false;
+    return true;
+}
+
+void set_posmap(State& state, const mc_posmap_t& map) {
+    int16_t field[MC_AXES_PER_NODE];
+    posmap_fields(map, field);
+    for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
+        state.position[i] = map.position[i];
+        state.position_field[i] = field[i];
+    }
+}
+
+bool apply_geometry(State& state, const uint8_t data[8]) {
+    return mc_unpack_geometry(data, 8, &state.geometry) == 0;
+}
+
+bool apply_geometry_l(State& state, const uint8_t data[8]) {
+    mc_position_bits_t b;
+    if (mc_unpack_position_bits(data, &b) != 0 ||
+        b.sub != MC_PARAM_GEOMETRY_L) {
+        return false;
+    }
+    state.geometry.l_axis_0p1mm[0] = (uint16_t)b.axis0;
+    state.geometry.l_axis_0p1mm[1] = (uint16_t)b.axis1;
+    state.geometry.l_axis_0p1mm[2] = (uint16_t)b.axis2;
+    state.geometry.l_axis_0p1mm[3] = (uint16_t)b.axis3;
+    return true;
 }
 
 void posmap_fields(const mc_posmap_t& map,
@@ -92,7 +135,7 @@ Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
         type == MC_TYPE_SPAN_REPORT) {
         d.queue = false;
     } else if (type == MC_TYPE_MOTION) {
-        d.queue = owns_field(state, field);
+        d.queue = owns_motion_field(state, field);
     }
     return d;
 }

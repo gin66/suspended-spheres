@@ -95,10 +95,10 @@ bool rt_next_frame(void*, fly_loop::RawFrame* out) {
     return true;
 }
 
-bool rt_take_reidentify(void*) { return can_node::take_reidentify_request(); }
+bool rt_take_reidentify(void*) { return can_core::take_reidentify_request(can_node::state()); }
 
 bool rt_owns_motion_field(void*, int field) {
-    return can_node::owns_motion_field(field);
+    return can_core::owns_motion_field(can_node::state(), field);
 }
 
 void rt_axis_input(void*, uint8_t axis, fly_loop::AxisInput* out) {
@@ -107,7 +107,7 @@ void rt_axis_input(void*, uint8_t axis, fly_loop::AxisInput* out) {
     out->current_steps = stepper_axes::currentPosition(axis);
 }
 
-int rt_board_id(void*) { return can_node::assigned_board_id(); }
+int rt_board_id(void*) { return can_core::assigned_board_id(can_node::state()); }
 
 bool rt_send_can(void*, int id, const uint8_t* data, uint8_t dlc) {
     if (id < 0) return false;
@@ -115,7 +115,7 @@ bool rt_send_can(void*, int id, const uint8_t* data, uint8_t dlc) {
     return true;
 }
 
-const mc_geometry_t* rt_geometry(void*) { return &can_node::geometry(); }
+const mc_geometry_t* rt_geometry(void*) { return &can_core::geometry(can_node::state()); }
 
 void rt_poll_console(void*) { bench_console::poll(); }
 

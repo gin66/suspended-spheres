@@ -50,7 +50,8 @@ bool next_frame(void*, fly_loop::RawFrame* out) {
 }
 int board_id(void*) { return s_board_id; }
 bool take_reidentify(void*) { return false; }
-bool owns_motion_field(void*, int) { return true; }
+bool s_owns_field = true;
+bool owns_motion_field(void*, int) { return s_owns_field; }
 void axis_input(void*, uint8_t, fly_loop::AxisInput* out) {
     out->driver_ready = true;
     out->steps_per_mm_q16 = 1668861;
@@ -141,6 +142,7 @@ void reset(uint32_t now_ms) {
     s_tmc_begin_result = 0x0F;
     s_reinit_request = false;
     s_board_id = -1;
+    s_owns_field = true;
     s_frame_count = 0;
     s_frame_at = 0;
 }
@@ -405,6 +407,15 @@ void push_home(uint8_t mask) {
     if (s_frame_count < kMaxFrames) s_frames[s_frame_count++] = f;
 }
 
+void push_motion(int field) {
+    fly_loop::RawFrame f;
+    f.id = (uint16_t)mc_id_motion(field, 0);
+    f.dlc = 8;
+    mc_segment_t seg = {};
+    mc_pack_frame(0, &seg, f.data);
+    if (s_frame_count < kMaxFrames) s_frames[s_frame_count++] = f;
+}
+
 void push_command(uint8_t action, uint8_t mask) {
     fly_loop::RawFrame f;
     f.id = (uint16_t)mc_id_make(s_board_id, MC_TYPE_COMMAND);
@@ -492,6 +503,25 @@ static int test_ft4_enter_bootloader(void) {
     return 0;
 }
 
+// FT5: a motion frame for a field this board does not own produces no
+// stepper start and is not buffered by playback.
+static int test_ft5_foreign_motion_field(void) {
+    reset(1000);
+    s_board_id = 1;
+    s_owns_field = false;
+    playback::begin();
+    push_motion(7);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(playback::buffer_depth() == 0);
+    ASSERT(stub::stepper_start_calls(0) == 0);
+    ASSERT(stub::stepper_start_calls(1) == 0);
+    return 0;
+}
+
 static int reg_it1 = add_test("IT1 bootloader iteration", test_it1_bootloader_iteration);
 static int reg_it2 = add_test("IT2 idle iteration", test_it2_idle_iteration);
 static int reg_it3 = add_test("IT3 diag idle stops generators", test_it3_diag_idle_stops_generators);
@@ -506,3 +536,4 @@ static int reg_ft1 = add_test("FT1 home frame starts", test_ft1_home_starts_and_
 static int reg_ft2 = add_test("FT2 stop frame", test_ft2_stop_frame);
 static int reg_ft3 = add_test("FT3 motor disable", test_ft3_motor_disable);
 static int reg_ft4 = add_test("FT4 enter bootloader", test_ft4_enter_bootloader);
+static int reg_ft5 = add_test("FT5 foreign motion field", test_ft5_foreign_motion_field);

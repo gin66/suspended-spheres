@@ -73,7 +73,7 @@ void op_send_report(uint8_t axis, uint8_t status, uint16_t turns_x100,
         fly_log("%s\n", line);
     }
 
-    const int board = can_node::assigned_board_id();
+    const int board = can_core::assigned_board_id(can_node::state());
     if (board < 0) return;
     mc_span_report_t report = {};
     report.axis = axis;

@@ -22,11 +22,18 @@ enum class Action : uint8_t {
     Reidentify,       // COMMAND/REIDENTIFY: drop the RAM id and stop the axes
 };
 
-// State the classifier reads and updates. `position_field[i]` is the motion
-// field for local axis i under the current POSMAP (-1 when unassigned).
+// Identity and mapping policy state. The driver owns one instance and keeps
+// only the controller, the frame queue and its own flashcards; every decision
+// about which frames move a motor reads this (doc/todo/hostgate-10).
+// `position_field[i]` is the motion field for local axis i under the current
+// POSMAP (-1 when unassigned).
 struct State {
-    int board_id;                              // -1 until ASSIGN matches
-    int16_t position_field[MC_AXES_PER_NODE];
+    int board_id = -1;                         // -1 until ASSIGN matches
+    int16_t position_field[MC_AXES_PER_NODE] = {-1, -1, -1, -1};
+    uint8_t position[MC_AXES_PER_NODE] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
+                                          MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
+    mc_geometry_t geometry = {100, 20000, 200, {20000, 20000, 20000, 20000}};
+    bool reidentify_requested = false;
 };
 
 struct Decision {
@@ -40,8 +47,22 @@ struct Decision {
 Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
                   const State& state, const uint8_t* own_uuid);
 
-// True when the current POSMAP owns a motion field.
-bool owns_field(const State& state, int field);
+// Identity and position-map queries. The driver and the loop ask these; the
+// driver itself never checks a board id when it dequeues a frame.
+int assigned_board_id(const State& state);
+bool owns_motion_field(const State& state, int field);
+int motor_for_field(const State& state, int field);
+int position_for_axis(const State& state, int axis);
+const mc_geometry_t& geometry(const State& state);
+
+// True once after a re-identify command addressed to this board.
+bool take_reidentify_request(State& state);
+
+// Install a decoded POSMAP/GEOMETRY outside the IRQ. Return true when the
+// state changed and playback must see the same map/geometry.
+void set_posmap(State& state, const mc_posmap_t& map);
+bool apply_geometry(State& state, const uint8_t data[8]);
+bool apply_geometry_l(State& state, const uint8_t data[8]);
 
 // Map a decoded POSMAP to the per-axis motion field (-1 for unassigned).
 void posmap_fields(const mc_posmap_t& map,

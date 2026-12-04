@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "can_core.h"
 #include "motion_core.h"
 
 namespace can_node {
@@ -30,28 +31,11 @@ bool ready();
 bool poll(Frame* out);
 Stats stats();
 
-// Discovery state and transmit. board_id is -1 until ASSIGN matches this
-// board's flash id. tick() services the delayed DISC advertisement.
-bool assigned();
-int assigned_board_id();
+// The driver's transmit path and the identity/map policy state it carries
+// (lib/can_core::State). The controller, the queue and the flashcards are
+// private to this file; the identity decisions are queried from the state.
 bool send(uint16_t id, const uint8_t data[8], uint8_t dlc);
 void tick();
-
-// True once after a re-identify command addressed to this board (or to 127)
-// cleared the RAM board ID. The caller stops the axes; the next ASK then
-// re-advertises the board.
-bool take_reidentify_request();
-
-// Motor 0..3 -> grid position map from the last PARAM/POSMAP frame.  The
-// board stores it in RAM; the panel re-sends it after ASSIGN and before a
-// show.  Motion frames are accepted only for these four position fields.
-bool owns_motion_field(int field);
-// Local motor 0..3 for a type-0 position field, or -1.
-int motor_for_field(int field);
-int position_for_axis(int axis);
-
-// Global geometry from PARAM/GEOMETRY and PARAM/GEOMETRY_L; defaults until
-// the panel sends it.
-const mc_geometry_t& geometry();
+can_core::State& state();
 
 }  // namespace can_node

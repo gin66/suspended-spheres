@@ -20,9 +20,9 @@ void op_set_axis_enabled(uint8_t axis, bool enable) {
 int op_timed_chunk(uint8_t axis, int16_t steps, uint16_t ticks) {
     return stepper_axes::timedChunk(axis, steps, ticks);
 }
-int op_motor_for_field(int field) { return can_node::motor_for_field(field); }
+int op_motor_for_field(int field) { return can_core::motor_for_field(can_node::state(), field); }
 bool op_send_miss(const uint8_t out[8]) {
-    const int bid = can_node::assigned_board_id();
+    const int bid = can_core::assigned_board_id(can_node::state());
     if (bid < 0) return false;
     const int id = mc_id_make(bid, MC_TYPE_MISS);
     if (id < 0) return false;

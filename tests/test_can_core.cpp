@@ -31,11 +31,11 @@ void assign_payload(uint8_t buf[8], const uint8_t uuid[MC_UUID_LEN]) {
 
 }  // namespace
 
-static int test_owns_field(void) {
+static int test_owns_motion_field(void) {
     const can_core::State s = state_with(0, -1, 9, -1, -1);
-    ASSERT(can_core::owns_field(s, 9));
-    ASSERT(!can_core::owns_field(s, 8));
-    ASSERT(!can_core::owns_field(state_with(0), 0));
+    ASSERT(can_core::owns_motion_field(s, 9));
+    ASSERT(!can_core::owns_motion_field(s, 8));
+    ASSERT(!can_core::owns_motion_field(state_with(0), 0));
     return 0;
 }
 
@@ -53,6 +53,41 @@ static int test_posmap_fields(void) {
     ASSERT(f[2] == mc_position_field(7));
     ASSERT(f[3] == -1);
     can_core::posmap_fields(m, nullptr);  // null guard
+    return 0;
+}
+
+/* CC2b — the moved identity/map policy: motor and position lookup, board id,
+ * geometry, re-identify latch, and POSMAP install. */
+static int test_identity_policy(void) {
+    can_core::State s = state_with(4, -1, 9, 7, -1);
+    ASSERT(can_core::assigned_board_id(s) == 4);
+    ASSERT(can_core::motor_for_field(s, 9) == 1);
+    ASSERT(can_core::motor_for_field(s, 7) == 2);
+    ASSERT(can_core::motor_for_field(s, 8) == -1);
+    ASSERT(can_core::position_for_axis(s, 1) == MC_POS_UNASSIGNED);
+    ASSERT(can_core::position_for_axis(s, 4) == -1);
+
+    mc_posmap_t m = {};
+    m.position[0] = 5;
+    m.position[1] = 6;
+    m.position[2] = MC_POS_UNASSIGNED;
+    m.position[3] = MC_POS_UNASSIGNED;
+    m.seq = 9;
+    can_core::set_posmap(s, m);
+    ASSERT(can_core::motor_for_field(s, mc_position_field(5)) == 0);
+    ASSERT(can_core::position_for_axis(s, 0) == 5);
+    ASSERT(can_core::position_for_axis(s, 2) == MC_POS_UNASSIGNED);
+
+    ASSERT(can_core::geometry(s).top_margin_0p1mm == 100);
+    uint8_t g[8] = {MC_PARAM_GEOMETRY, 50, 0, 0xF4, 0x01, 150, 0, 0};
+    ASSERT(can_core::apply_geometry(s, g));
+    ASSERT(can_core::geometry(s).top_margin_0p1mm == 50);
+
+    ASSERT(!s.reidentify_requested);
+    ASSERT(!can_core::take_reidentify_request(s));
+    s.reidentify_requested = true;
+    ASSERT(can_core::take_reidentify_request(s));
+    ASSERT(!can_core::take_reidentify_request(s));
     return 0;
 }
 
@@ -297,8 +332,9 @@ static int test_classify_all_branches(void) {
     return 0;
 }
 
-static int reg_cc1 = add_test("CC1", test_owns_field);
+static int reg_cc1 = add_test("CC1", test_owns_motion_field);
 static int reg_cc2 = add_test("CC2", test_posmap_fields);
+static int reg_cc2b = add_test("CC2b", test_identity_policy);
 static int reg_cc3 = add_test("CC3", test_drum);
 static int reg_cc4 = add_test("CC4", test_due);
 static int reg_cc5 = add_test("CC5", test_classify_invalid);

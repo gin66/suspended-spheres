@@ -44,32 +44,24 @@ volatile bool ready_flag = false;
 uint8_t own_flash_id[8] = {};
 uint8_t own_uuid[MC_UUID_LEN] = {};
 mc_version_t own_version = {};
-volatile int board_id = -1;
 volatile bool disc_pending = false;
-volatile bool reidentify_requested = false;
 volatile uint32_t disc_due_us = 0;
 volatile bool version_pending = false;
 volatile uint32_t version_due_us = 0;
 
-/* Position map.  The IRQ only copies a PARAM frame; tick() validates it so
- * the 1 Mbit/s ACK path stays short. */
-volatile int16_t s_position_field[MC_AXES_PER_NODE] = {-1, -1, -1, -1};
-volatile uint8_t s_position[MC_AXES_PER_NODE] = {MC_POS_UNASSIGNED,
-                                                 MC_POS_UNASSIGNED,
-                                                 MC_POS_UNASSIGNED,
-                                                 MC_POS_UNASSIGNED};
+/* Identity and map policy. The IRQ updates the board id and the re-identify
+ * latch; tick() installs POSMAP/GEOMETRY. The queries live in lib/can_core
+ * (doc/todo/hostgate-10). */
+can_core::State s_node;
+
 volatile bool s_posmap_pending = false;
 volatile uint8_t s_posmap_data[8];
-volatile uint32_t s_posmap_seq = 0;
 
 /* Drum calibration: one PARAM/DRUM frame.  The IRQ copies; tick() converts
  * and applies, so the ACK path stays short. */
 volatile bool s_drum_pending = false;
 volatile uint8_t s_drum_data[8];
 
-/* Global geometry: PARAM/GEOMETRY (T/L_min/B) and PARAM/GEOMETRY_L (four
- * 15-bit L_i).  The IRQ copies; tick() unpacks and applies. */
-mc_geometry_t s_geometry = {100, 20000, 200, {20000, 20000, 20000, 20000}};
 volatile bool s_geometry_pending = false;
 volatile uint8_t s_geometry_data[8];
 volatile bool s_geometry_l_pending = false;
@@ -96,13 +88,8 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
         rx_count++;
         const uint16_t id = (uint16_t)msg->id;
 
-        can_core::State st;
-        st.board_id = board_id;
-        for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
-            st.position_field[i] = s_position_field[i];
-        }
         const can_core::Decision d =
-            can_core::classify(id, msg->dlc, msg->data, st, own_uuid);
+            can_core::classify(id, msg->dlc, msg->data, s_node, own_uuid);
 
         switch (d.action) {
             case can_core::Action::RequestDisc:
@@ -112,7 +99,7 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                 disc_pending = true;
                 break;
             case can_core::Action::Assigned:
-                board_id = d.board_id;
+                s_node.board_id = d.board_id;
                 disc_pending = false;
                 break;
             case can_core::Action::ScheduleVersion: {
@@ -148,9 +135,9 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                  * ID it cannot map. Dropping the RAM ID here, in the receive
                  * path, lets the ASK that follows re-discover this board. The
                  * main loop stops the axes. */
-                board_id = -1;
+                s_node.board_id = -1;
                 disc_pending = false;
-                reidentify_requested = true;
+                s_node.reidentify_requested = true;
                 break;
             case can_core::Action::None:
                 break;
@@ -232,30 +219,7 @@ bool poll(Frame* out) {
     return true;
 }
 
-bool owns_motion_field(int f) {
-    return motor_for_field(f) >= 0;
-}
-
-int motor_for_field(int f) {
-    for (uint8_t i = 0; i < MC_AXES_PER_NODE; i++)
-        if (s_position_field[i] == f) return (int)i;
-    return -1;
-}
-
-int position_for_axis(int axis) {
-    if (axis < 0 || axis >= MC_AXES_PER_NODE) return -1;
-    return (int)s_position[axis];
-}
-
-bool assigned() {
-    return assigned_board_id() >= 0;
-}
-
-int assigned_board_id() {
-    int id = board_id;
-    __dmb();
-    return id;
-}
+can_core::State& state() { return s_node; }
 
 bool send(uint16_t id, const uint8_t data[8], uint8_t dlc) {
     struct can2040_msg msg;
@@ -276,13 +240,7 @@ void apply_posmap(void) {
 
     mc_posmap_t map;
     if (mc_unpack_param_posmap(data, 8, &map) != 0) return;
-    int16_t field[MC_AXES_PER_NODE];
-    can_core::posmap_fields(map, field);
-    for (uint8_t i = 0; i < MC_AXES_PER_NODE; i++) {
-        s_position[i] = map.position[i];
-        s_position_field[i] = field[i];
-    }
-    s_posmap_seq = map.seq;
+    can_core::set_posmap(s_node, map);
     /* The show engine has its own copy; keep it in step with the RX filter. */
     playback::set_posmap(map);
 }
@@ -309,26 +267,18 @@ void apply_geometry(void) {
         for (uint8_t i = 0; i < 8; ++i) data[i] = s_geometry_data[i];
         __dmb();
         s_geometry_pending = false;
-        if (mc_unpack_geometry(data, 8, &s_geometry) == 0) changed = true;
+        if (can_core::apply_geometry(s_node, data)) changed = true;
     }
     if (s_geometry_l_pending) {
         uint8_t data[8];
         for (uint8_t i = 0; i < 8; ++i) data[i] = s_geometry_l_data[i];
         __dmb();
         s_geometry_l_pending = false;
-        mc_position_bits_t b;
-        if (mc_unpack_position_bits(data, &b) == 0 &&
-            b.sub == MC_PARAM_GEOMETRY_L) {
-            s_geometry.l_axis_0p1mm[0] = (uint16_t)b.axis0;
-            s_geometry.l_axis_0p1mm[1] = (uint16_t)b.axis1;
-            s_geometry.l_axis_0p1mm[2] = (uint16_t)b.axis2;
-            s_geometry.l_axis_0p1mm[3] = (uint16_t)b.axis3;
-            changed = true;
-        }
+        if (can_core::apply_geometry_l(s_node, data)) changed = true;
     }
     if (changed) {
-        playback::set_geometry(s_geometry.top_margin_0p1mm,
-                               s_geometry.l_min_0p1mm);
+        playback::set_geometry(s_node.geometry.top_margin_0p1mm,
+                               s_node.geometry.l_min_0p1mm);
     }
 }
 
@@ -337,7 +287,7 @@ void tick() {
     apply_drum();
     apply_geometry();
     if (version_pending) {
-        int bid = board_id;
+        int bid = s_node.board_id;
         if (can_core::due(time_us_32(), version_due_us)) {
             uint8_t payload[8];
             if (bid >= 0 && mc_pack_version_rsp(&own_version, payload) == 0) {
@@ -352,7 +302,7 @@ void tick() {
         }
     }
 
-    if (!disc_pending || board_id >= 0) {
+    if (!disc_pending || s_node.board_id >= 0) {
         return;
     }
     if (!can_core::due(time_us_32(), disc_due_us)) {
@@ -368,14 +318,6 @@ void tick() {
     }
 }
 
-bool take_reidentify_request() {
-    if (!reidentify_requested) {
-        return false;
-    }
-    reidentify_requested = false;
-    return true;
-}
-
 Stats stats() {
     // The counters are updated by the core 1 IRQ and read here on core 0.
     // Each 32-bit read is atomic; the four values need not share an instant.
@@ -386,7 +328,5 @@ Stats stats() {
     s.dropped = drop_count;
     return s;
 }
-
-const mc_geometry_t& geometry() { return s_geometry; }
 
 }  // namespace can_node
