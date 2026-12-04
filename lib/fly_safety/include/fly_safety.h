@@ -40,8 +40,12 @@ enum class ThermalKind : uint8_t { None, Thermal, DriverError };
 
 struct ThermalFacts {
     uint32_t now_ms;
-    uint8_t diag_present_mask;  // DIAG held per axis (sticky level)
+    uint8_t diag_present_mask;  // live DIAG level per axis (not the edge latch)
     int8_t mcu_temp_c;
+    // During a homing search DIAG is the endstop: a held level without a
+    // thermal flag must not trip. The sample is still taken, so an actual
+    // overtemperature during homing is still caught.
+    bool homing_busy;
 };
 
 struct ThermalState {

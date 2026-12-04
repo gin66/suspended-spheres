@@ -122,10 +122,12 @@ bool rt_take_reinit(void*) { return bench_console::take_reinit_request(); }
 
 uint8_t rt_take_diag_events(void*) { return tmc2209::takeDiagEvents(); }
 
-uint8_t rt_diag_present(void*) {
+uint8_t rt_diag_level(void*) {
+    const fly_bsp::Ops& o = fly_hw_bsp();
     uint8_t mask = 0;
+    if (o.diag_level == nullptr) return 0;
     for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
-        if (tmc2209::diagSticky(i)) mask |= (uint8_t)(1u << i);
+        if (o.diag_level(o.ctx, i)) mask |= (uint8_t)(1u << i);
     }
     return mask;
 }
@@ -169,7 +171,7 @@ const fly_loop::Runtime s_runtime = {
     rt_poll_console,  rt_take_reinit,      rt_take_diag_events,
     rt_supply_lost,   rt_tmc_poll,         rt_tmc_begin,
     rt_mcu_temp,      rt_log_line,         rt_console_stats,
-    rt_diag_present,  rt_thermal_sample,
+    rt_diag_level,    rt_thermal_sample,
 };
 
 }  // namespace

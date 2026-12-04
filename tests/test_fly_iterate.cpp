@@ -30,7 +30,7 @@ uint32_t s_console_calls;
 uint32_t s_stats_calls;
 uint32_t s_send_calls;
 uint8_t s_diag_mask;
-uint8_t s_diag_present_mask;
+uint8_t s_diag_level_mask;
 uint8_t s_supply_mask;
 uint32_t s_thermal_sample_calls;
 uint8_t s_thermal_last_mask;
@@ -80,7 +80,7 @@ const mc_geometry_t* geometry(void*) {
 void poll_console(void*) { ++s_console_calls; }
 bool take_reinit(void*) { return s_reinit_request; }
 uint8_t take_diag(void*) { return s_diag_mask; }
-uint8_t diag_present(void*) { return s_diag_present_mask; }
+uint8_t diag_level(void*) { return s_diag_level_mask; }
 bool thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw) {
     ++s_thermal_sample_calls;
     s_thermal_last_mask = mask;
@@ -107,7 +107,7 @@ const fly_loop::Runtime kRuntime = {
     axis_input,     poll_console,  take_reinit,    take_diag,
     supply_lost,    tmc_poll,      tmc_begin,      mcu_temp,
     log_line,       console_stats,
-    diag_present,   thermal_sample,
+    diag_level,     thermal_sample,
 };
 
 mc_segment_t zero_seg() {
@@ -157,7 +157,7 @@ void reset(uint32_t now_ms) {
     s_stats_calls = 0;
     s_send_calls = 0;
     s_diag_mask = 0;
-    s_diag_present_mask = 0;
+    s_diag_level_mask = 0;
     s_supply_mask = 0;
     s_thermal_sample_calls = 0;
     s_thermal_last_mask = 0;
@@ -575,7 +575,7 @@ static int test_ft6_motor_enable_interlock(void) {
 static int test_it8_thermal_emergency(void) {
     reset(1000);
     s_board_id = 1;
-    s_diag_present_mask = 0x01;
+    s_diag_level_mask = 0x01;
     s_thermal_ot = 0x01;   // OT on the DIAG axis -> thermal
     fly_loop::AppState s;
     s.tmc_ready = fly_loop::kTmcAll;

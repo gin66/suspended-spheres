@@ -50,6 +50,15 @@ ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state) {
     if (facts.mcu_temp_c >= kThermalMcuTempC) {
         kind = ThermalKind::Thermal;
     }
+
+    if (kind != ThermalKind::Thermal && facts.homing_busy) {
+        // The search is pressing the stop, not faulting. Keep the sample
+        // watch alive: re-arm the hold so a later OT still trips.
+        state->first_ms = facts.now_ms;
+        state->sampled = false;
+        return action;
+    }
+
     state->latched = true;
     state->kind = kind;
     action.trip = true;

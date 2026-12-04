@@ -436,27 +436,40 @@ static int test_thermal_stays_latched(void) {
     return 0;
 }
 
-/* FL18: a DIAG held during homing is the endstop, not a fault; the thermal
- * timer starts only after homing ends. */
+/* FL18: a DIAG held during homing is still sampled. A non-thermal result is
+ * the endstop (no trip, re-armed); a thermal result trips even during the
+ * search. */
 
-static int test_thermal_ignores_homing(void) {
+static int test_thermal_homing_reads_flags(void) {
     fly_loop::State state;
     fly_node::Heartbeat sb, hb, pb;
     fly_loop::Facts facts = idle_ready();
     facts.homing_busy = true;
     facts.diag_present_mask = 0x01;
-    for (uint32_t t = 0; t <= 3000; t += 1000) {
-        const fly_loop::Effects e = effects_for(facts, state, &sb, &hb, &pb, t);
-        ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalSample));
-        ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalDecelerate));
-        ASSERT(!e.thermal_latched);
-    }
 
-    facts.homing_busy = false;
-    ASSERT(!has_effect(effects_for(facts, state, &sb, &hb, &pb, 4000),
+    ASSERT(!has_effect(effects_for(facts, state, &sb, &hb, &pb, 0),
                        fly_loop::EffectKind::ThermalSample));
-    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 5000),
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1000),
                       fly_loop::EffectKind::ThermalSample));
+
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, true);
+    const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1001);
+    ASSERT(!e1.thermal_latched);
+    ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDecelerate));
+
+    /* Still held: the sample is re-armed, not latched as an endstop. */
+    ASSERT(!has_effect(effects_for(facts, state, &sb, &hb, &pb, 1500),
+                       fly_loop::EffectKind::ThermalSample));
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 2001),
+                      fly_loop::EffectKind::ThermalSample));
+
+    /* A real OT during the search trips. */
+    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, true);
+    const fly_loop::Effects e2 = effects_for(facts, state, &sb, &hb, &pb, 2002);
+    ASSERT(e2.thermal_latched);
+    ASSERT(e2.thermal_trip);
+    ASSERT(e2.thermal_kind == fly_safety::ThermalKind::Thermal);
+    ASSERT(e2.node_state == MC_STATUS_FAULT);
     return 0;
 }
 
@@ -526,7 +539,7 @@ static int reg_fl14 = add_test("FL14", test_thermal_sample_request);
 static int reg_fl15 = add_test("FL15", test_thermal_trip);
 static int reg_fl16 = add_test("FL16", test_thermal_stays_latched);
 static int reg_fl17 = add_test("FL17", test_thermal_disable_after_stop);
-static int reg_fl18 = add_test("FL18", test_thermal_ignores_homing);
+static int reg_fl18 = add_test("FL18", test_thermal_homing_reads_flags);
 static int reg_fl19 = add_test("FL19", test_thermal_waits_for_all_stopped);
 static int reg_fl20 = add_test("FL20", test_thermal_blocks_reinit);
 

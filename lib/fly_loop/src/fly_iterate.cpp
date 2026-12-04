@@ -455,7 +455,7 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     Facts facts = {};
     facts.mcu_temp_c = (int8_t)temp_c;
     facts.diag_present_mask =
-        rt.diag_present_mask != nullptr ? rt.diag_present_mask(rt.ctx) : 0;
+        rt.diag_level_mask != nullptr ? rt.diag_level_mask(rt.ctx) : 0;
     facts.tmc_ready = state.tmc_ready;
     facts.homing_busy = homing::busy(homing_ctrl);
     facts.span_busy = span_measure::busy();

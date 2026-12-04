@@ -1179,10 +1179,12 @@ background UART telemetry would also delay the edge service. `refresh()`,
 
 **Held-DIAG thermal emergency.** A single DIAG edge stops the running axis at
 once with its configured deceleration (§5.8.2). DIAG is also the driver fault
-pin, so a level that stays
-asserted past `fly_safety::kThermalHoldMs` (1000 ms) while homing is idle is
-escalated: the node makes one explicit `refresh()` of the masked drivers,
-classifies the event from `DRV_STATUS` OT/OTPW and the MCU temperature,
+pin, so the live level (not the edge latch) is watched: a level asserted for
+`fly_safety::kThermalHoldMs` (1000 ms) makes the node take one explicit
+`refresh()` of the masked drivers and classify the event. During a homing
+search the same sample is taken, but a non-thermal result is the endstop and
+does not trip; the hold re-arms, so a real overtemperature during the search
+is still caught on a later sample. A thermal result is escalated: it
 decelerates all four axes to standstill with the configured stop deceleration,
 waits until every axis reports standstill, then raises every `ENN` (drivers
 disabled) to remove the heat; it also stops

@@ -34,17 +34,9 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
     // cycle. The per-edge DIAG guard below is unchanged; this escalation only
     // adds the held-level trip and its recovery rule.
     const fly_safety::ThermalFacts thermal_facts = {
-        now_ms, facts.diag_present_mask, facts.mcu_temp_c};
-    fly_safety::ThermalAction thermal = {};
-    if (facts.homing_busy && !state.thermal.latched) {
-        // During a search DIAG is the endstop, not a fault. Do not let a held
-        // stop start the thermal timer; a DIAG outside homing starts it fresh.
-        state.thermal.timing = false;
-        state.thermal.sampled = false;
-        state.thermal.first_ms = 0;
-    } else {
-        thermal = fly_safety::thermal_step(thermal_facts, &state.thermal);
-    }
+        now_ms, facts.diag_present_mask, facts.mcu_temp_c, facts.homing_busy};
+    const fly_safety::ThermalAction thermal =
+        fly_safety::thermal_step(thermal_facts, &state.thermal);
     const bool thermal_lock = thermal.latched;
 
     // DIAG guard: considered only while homing is idle. A DIAG edge owned by
