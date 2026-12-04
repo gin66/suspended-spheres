@@ -122,6 +122,26 @@ bool rt_take_reinit(void*) { return bench_console::take_reinit_request(); }
 
 uint8_t rt_take_diag_events(void*) { return tmc2209::takeDiagEvents(); }
 
+uint8_t rt_diag_present(void*) {
+    uint8_t mask = 0;
+    for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+        if (tmc2209::diagSticky(i)) mask |= (uint8_t)(1u << i);
+    }
+    return mask;
+}
+
+// Called once when the held-DIAG policy asks for a classification sample.
+// Production motion does no UART work, so this is the one read at trip time.
+bool rt_thermal_sample(void*, uint8_t mask, uint8_t* ot_mask,
+                       uint8_t* otpw_mask) {
+    for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+        if (mask & (uint8_t)(1u << i)) tmc2209::refresh(i);
+    }
+    *ot_mask = tmc2209::otMask();
+    *otpw_mask = tmc2209::otpwMask();
+    return tmc2209::statusValid();
+}
+
 uint8_t rt_supply_lost(void*) { return tmc2209::supplyLostMask(); }
 
 void rt_tmc_poll(void*, uint32_t now_ms) { tmc2209::poll(now_ms); }
@@ -149,6 +169,7 @@ const fly_loop::Runtime s_runtime = {
     rt_poll_console,  rt_take_reinit,      rt_take_diag_events,
     rt_supply_lost,   rt_tmc_poll,         rt_tmc_begin,
     rt_mcu_temp,      rt_log_line,         rt_console_stats,
+    rt_diag_present,  rt_thermal_sample,
 };
 
 }  // namespace

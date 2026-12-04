@@ -336,6 +336,106 @@ static int test_derive_guard_fault(void) {
     return 0;
 }
 
+/* FL14: a held DIAG requests one DRV_STATUS sample at the 1 s mark and does
+ * not trip yet. */
+
+static int test_thermal_sample_request(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x02;
+
+    const fly_loop::Effects e0 = effects_for(facts, state, &sb, &hb, &pb, 500);
+    ASSERT(!has_effect(e0, fly_loop::EffectKind::ThermalSample));
+    ASSERT(!e0.thermal_latched);
+
+    const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1500);
+    ASSERT(has_effect(e1, fly_loop::EffectKind::ThermalSample, 0x02));
+    ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDecelerate));
+    ASSERT(!e1.thermal_latched);
+    return 0;
+}
+
+/* FL15: after the sample the next poll trips the whole board and drops every
+ * normal poll effect. */
+
+static int test_thermal_trip(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x02;
+    effects_for(facts, state, &sb, &hb, &pb, 0);
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1000),
+                      fly_loop::EffectKind::ThermalSample));
+
+    fly_safety::thermal_sample(&state.thermal, 0x02, 0x00, true);
+    facts.axis_running_mask = 0x02;  // still moving: decelerate, no disable yet
+    const fly_loop::Effects e = effects_for(facts, state, &sb, &hb, &pb, 1001);
+    ASSERT(has_effect(e, fly_loop::EffectKind::ThermalDecelerate, 0x0F));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalDisableDrivers));
+    ASSERT(has_effect(e, fly_loop::EffectKind::ThermalStopGenerators));
+    ASSERT(has_effect(e, fly_loop::EffectKind::DiagInvalidateHomes, 0x0F));
+    ASSERT(has_effect(e, fly_loop::EffectKind::DiagFault));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::PlaybackPoll));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::TmcPoll));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::ReinitTmcBegin));
+    ASSERT(e.thermal_latched);
+    ASSERT(e.thermal_trip);
+    ASSERT(e.thermal_kind == fly_safety::ThermalKind::Thermal);
+    ASSERT(e.node_state == MC_STATUS_FAULT);
+    return 0;
+}
+
+/* FL17: once the decelerating stop reaches standstill the drivers are
+ * disabled once to remove the heat. */
+
+static int test_thermal_disable_after_stop(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x01;
+    effects_for(facts, state, &sb, &hb, &pb, 0);
+    effects_for(facts, state, &sb, &hb, &pb, 1000);
+    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, true);
+
+    facts.axis_running_mask = 0x01;
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1001),
+                      fly_loop::EffectKind::ThermalDecelerate));
+
+    facts.axis_running_mask = 0;
+    const fly_loop::Effects e =
+        effects_for(facts, state, &sb, &hb, &pb, 1100);
+    ASSERT(has_effect(e, fly_loop::EffectKind::ThermalDisableDrivers));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalDecelerate));
+    ASSERT(state.thermal.drivers_disabled);
+
+    const fly_loop::Effects e2 =
+        effects_for(facts, state, &sb, &hb, &pb, 1200);
+    ASSERT(!has_effect(e2, fly_loop::EffectKind::ThermalDisableDrivers));
+    return 0;
+}
+
+/* FL16: the latch survives with DIAG clear and emits no second trip. */
+
+static int test_thermal_stays_latched(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x01;
+    effects_for(facts, state, &sb, &hb, &pb, 0);
+    effects_for(facts, state, &sb, &hb, &pb, 1000);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x01, true);
+    ASSERT(effects_for(facts, state, &sb, &hb, &pb, 1001).thermal_latched);
+
+    facts.diag_present_mask = 0;
+    const fly_loop::Effects e = effects_for(facts, state, &sb, &hb, &pb, 9000);
+    ASSERT(e.thermal_latched);
+    ASSERT(!has_effect(e, fly_loop::EffectKind::ThermalDecelerate));
+    ASSERT(!has_effect(e, fly_loop::EffectKind::PlaybackPoll));
+    ASSERT(e.node_state == MC_STATUS_FAULT);
+    return 0;
+}
+
 static int reg_fl1 = add_test("FL1", test_loss_edge);
 static int reg_fl2 = add_test("FL2", test_busy_emits_nothing);
 static int reg_fl3 = add_test("FL3", test_recovery_clears_lost);
@@ -349,5 +449,9 @@ static int reg_fl10 = add_test("FL10", test_heartbeats_send);
 static int reg_fl11 = add_test("FL11", test_derive_home_accepted);
 static int reg_fl12 = add_test("FL12", test_derive_home_rejected);
 static int reg_fl13 = add_test("FL13", test_derive_guard_fault);
+static int reg_fl14 = add_test("FL14", test_thermal_sample_request);
+static int reg_fl15 = add_test("FL15", test_thermal_trip);
+static int reg_fl16 = add_test("FL16", test_thermal_stays_latched);
+static int reg_fl17 = add_test("FL17", test_thermal_disable_after_stop);
 
 }  // namespace

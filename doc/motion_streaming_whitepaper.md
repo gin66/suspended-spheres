@@ -1177,6 +1177,24 @@ the GPIO ISR. The runtime path consumes the latched mask with `takeDiagEvents()`
 background UART telemetry would also delay the edge service. `refresh()`,
 `stats`, `read` and the `mon` monitor are explicit requests only.
 
+**Held-DIAG thermal emergency.** A single DIAG edge stops the running axis at
+once with its configured deceleration (§5.8.2). DIAG is also the driver fault
+pin, so a level that stays
+asserted past `fly_safety::kThermalHoldMs` (1000 ms) while homing is idle is
+escalated: the node makes one explicit `refresh()` of the masked drivers,
+classifies the event from `DRV_STATUS` OT/OTPW and the MCU temperature,
+decelerates all four axes to standstill with the configured stop deceleration,
+waits until every axis reports standstill, then raises every `ENN` (drivers
+disabled) to remove the heat; it also stops
+every generator, invalidates the homes, sets `MC_STATUS_FAULT` with
+`MC_STATUS_FAULT_THERMAL` (bit 7 of `fault_flags`) and
+`diag_mask`/`ot`/`otpw` in the health frame, and ignores every further motion
+or animation frame until a power cycle. Disabling is held until standstill so
+a suspended ball is not dropped mid-move. The latch is RAM-only; boot clears it.
+A DIAG that drops before the hold restarts the timer. The policy is
+`fly_safety::thermal_step`; because the DIAG level cannot be produced on the
+bench, the host tests are its oracle (`FS6`–`FS11`, `FL14`–`FL16`, `IT11`).
+
 **The bit-bang must execute from RAM.** Both cores share the XIP flash and its
 cache. Core1 runs can2040; while the UART bit-bang was in flash, CAN activity
 moved the 1 µs sample grid: measured 2026-11-20, ~50 % of `SG_RESULT` reads

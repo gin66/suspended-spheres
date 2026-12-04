@@ -203,6 +203,10 @@ void stop() {
     if (s_active) {
         sine_bsp::ops().abort_all();
     }
+    cancel();
+}
+
+void cancel() {
     s_active = false;
     s_faulted = false;
     s_fault = 0;

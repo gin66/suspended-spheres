@@ -60,6 +60,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MOT-011 | The red stop button shall remove power from the drives. After power removal the balls shall either be held by the drives' de-energised detent torque or descend to the lower limit of travel; no powered action is required. This is an operational stop, not a safety-rated function. | MUST |
 | FR-MOT-012 | During ordinary motion the thread shall remain in tension and shall not go slack, including through control transients. Across the operating envelope the commanded downward acceleration stays below g (ASM-015). | MUST |
 | FR-MOT-015 | A digital/PC stop command shall halt all motion at the next control opportunity, decelerating within the configured limits, and shall retain each ball's position so that no re-homing is required. | MUST |
+| FR-MOT-016 | A driver fault held for 1 s (DIAG asserted while not homing) shall decelerate every axis to a confirmed standstill, then disable the motor drivers to remove the heat, reject all further motion and animation until power is cycled, and report the fault to the show controller. Drivers shall not be disabled while an axis is still moving. This is an operational stop, not a safety-rated function. | MUST |
 
 ### 3.2 Pattern Generation
 
@@ -250,6 +251,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 |----|------|----------|
 | T-SMOOTH-001 | Run the fastest acceleration/deceleration transitions and observe visually that no jerk or stepping is perceived. | FR-MOT-002, FR-MOT-006, ASM-011 |
 | T-VISUAL-001 | Move a ball in 50 µm increments and observe from the closest viewing distance (0.5 m) whether the displacement is perceptible. | ASM-014, FR-MOT-002 |
+| T-THERMAL-001 | Host tests drive the held-DIAG state machine through classification, deceleration, driver disable and command lockout. The DIAG level cannot be produced on the bench, so this host evidence is the verification. | FR-MOT-016 |
 
 ---
 
@@ -263,4 +265,4 @@ This document states **behaviour and constraints**. Specific design choices — 
 
 ---
 
-*Document version: 5.1 — `FR-ARCH-001` made outcome-based; `FR-ARCH-002` (rate-independent command load) and `NFR-REL-006` (master/network loss behaviour) added.*
+*Document version: 5.2 — `FR-MOT-016` (held driver fault: decelerating stop, drivers disabled, power-cycle latch) and its `T-THERMAL-001` host-test verification added.*

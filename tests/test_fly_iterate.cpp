@@ -30,7 +30,15 @@ uint32_t s_console_calls;
 uint32_t s_stats_calls;
 uint32_t s_send_calls;
 uint8_t s_diag_mask;
+uint8_t s_diag_present_mask;
 uint8_t s_supply_mask;
+uint32_t s_thermal_sample_calls;
+uint8_t s_thermal_last_mask;
+uint8_t s_thermal_ot;
+uint8_t s_thermal_otpw;
+bool s_thermal_valid = true;
+uint8_t s_last_status[8];
+bool s_status_seen;
 uint32_t s_tmc_poll_calls;
 uint32_t s_tmc_begin_calls;
 uint8_t s_tmc_begin_result = 0x0F;
@@ -57,8 +65,12 @@ void axis_input(void*, uint8_t, fly_loop::AxisInput* out) {
     out->steps_per_mm_q16 = 1668861;
     out->current_steps = 0;
 }
-bool send_can(void*, int, const uint8_t*, uint8_t) {
+bool send_can(void*, int id, const uint8_t* data, uint8_t dlc) {
     ++s_send_calls;
+    if (mc_id_type(id) == MC_TYPE_STATUS && dlc >= 8) {
+        for (int i = 0; i < 8; ++i) s_last_status[i] = data[i];
+        s_status_seen = true;
+    }
     return true;
 }
 const mc_geometry_t* geometry(void*) {
@@ -68,6 +80,14 @@ const mc_geometry_t* geometry(void*) {
 void poll_console(void*) { ++s_console_calls; }
 bool take_reinit(void*) { return s_reinit_request; }
 uint8_t take_diag(void*) { return s_diag_mask; }
+uint8_t diag_present(void*) { return s_diag_present_mask; }
+bool thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw) {
+    ++s_thermal_sample_calls;
+    s_thermal_last_mask = mask;
+    *ot = s_thermal_ot;
+    *otpw = s_thermal_otpw;
+    return s_thermal_valid;
+}
 uint8_t supply_lost(void*) { return s_supply_mask; }
 void tmc_poll(void*, uint32_t) { ++s_tmc_poll_calls; }
 uint8_t tmc_begin(void*) {
@@ -87,6 +107,7 @@ const fly_loop::Runtime kRuntime = {
     axis_input,     poll_console,  take_reinit,    take_diag,
     supply_lost,    tmc_poll,      tmc_begin,      mcu_temp,
     log_line,       console_stats,
+    diag_present,   thermal_sample,
 };
 
 mc_segment_t zero_seg() {
@@ -136,7 +157,14 @@ void reset(uint32_t now_ms) {
     s_stats_calls = 0;
     s_send_calls = 0;
     s_diag_mask = 0;
+    s_diag_present_mask = 0;
     s_supply_mask = 0;
+    s_thermal_sample_calls = 0;
+    s_thermal_last_mask = 0;
+    s_thermal_ot = 0;
+    s_thermal_otpw = 0;
+    s_thermal_valid = true;
+    s_status_seen = false;
     s_tmc_poll_calls = 0;
     s_tmc_begin_calls = 0;
     s_tmc_begin_result = 0x0F;
@@ -223,7 +251,8 @@ static int test_it3_diag_idle_stops_generators(void) {
 
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
 
-    ASSERT(stub::stepper_stop_now_calls(0) == 1);
+    ASSERT(stub::stepper_stop_calls(0) == 1);      // decelerating stop
+    ASSERT(stub::stepper_stop_now_calls(0) == 0);
     ASSERT(!playback::active());
     ASSERT(!sine::active());
     ASSERT(!span_measure::busy());
@@ -541,6 +570,65 @@ static int test_ft6_motor_enable_interlock(void) {
     return 0;
 }
 
+// IT8: a DIAG held for 1 s samples DRV_STATUS, trips the whole board, reports
+// the thermal fault flag, and drops later commands until power cycle.
+static int test_it8_thermal_emergency(void) {
+    reset(1000);
+    s_board_id = 1;
+    s_diag_present_mask = 0x01;
+    s_thermal_ot = 0x01;   // OT on the DIAG axis -> thermal
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    s.next_report_ms = 5000;
+
+    stub::set_now_ms(1000);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s_thermal_sample_calls == 0);
+
+    stub::set_now_ms(2000);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s_thermal_sample_calls == 1);
+    ASSERT(s_thermal_last_mask == 0x01);
+
+    stub::set_stopped(0, false);  // still moving when the trip latches
+    stub::set_now_ms(2001);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s.loop_state.thermal.latched);
+    ASSERT(s.loop_state.thermal.kind == fly_safety::ThermalKind::Thermal);
+    ASSERT(s.node_state == MC_STATUS_FAULT);
+    for (uint8_t a = 0; a < 4; ++a) {
+        ASSERT(stub::stepper_stop_calls(a) == 1);      // decelerating stop
+        ASSERT(stub::stepper_stop_now_calls(a) == 0);  // no force stop
+    }
+    ASSERT(stub::drivers_enable_calls() == 0);         // not while moving
+    for (uint8_t a = 0; a < 4; ++a) {
+        ASSERT(stub::stepper_stop_now_calls(a) == 0);  // not even to clear
+    }
+    ASSERT(s_status_seen);
+    ASSERT((s_last_status[1] & MC_STATUS_FAULT_THERMAL) != 0);
+
+    /* Standstill reached: only now raise ENN. Enabling/disabling is the whole
+     * action; no force stop is issued. */
+    stub::set_stopped(0, true);
+    stub::set_now_ms(2500);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(stub::drivers_enable_calls() == 1);
+    ASSERT(!stub::last_drivers_enable_value());
+    for (uint8_t a = 0; a < 4; ++a) {
+        ASSERT(stub::stepper_stop_now_calls(a) == 0);
+    }
+    ASSERT(s.loop_state.thermal.drivers_disabled);
+
+    /* A later MOTOR_ENABLE is drained and never reaches the stepper. */
+    push_command(MC_CMD_MOTOR_ENABLE, 0x02);
+    stub::set_now_ms(3000);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s_frame_at == s_frame_count);
+    ASSERT(stub::stepper_enable_calls(1) == 0);
+    ASSERT(s.node_state == MC_STATUS_FAULT);
+    return 0;
+}
+
 static int reg_it1 = add_test("IT1 bootloader iteration", test_it1_bootloader_iteration);
 static int reg_it2 = add_test("IT2 idle iteration", test_it2_idle_iteration);
 static int reg_it3 = add_test("IT3 diag idle stops generators", test_it3_diag_idle_stops_generators);
@@ -551,6 +639,7 @@ static int reg_it7 = add_test("IT7 bootloader order", test_it7_bootloader_order)
 static int reg_it8 = add_test("IT8 reinit order and state", test_it8_reinit_order_and_state);
 static int reg_it9 = add_test("IT9 unidentified resets beats", test_it9_unidentified_resets_beats);
 static int reg_it10 = add_test("IT10 pace", test_it10_pace);
+static int reg_it11 = add_test("IT11 thermal emergency", test_it8_thermal_emergency);
 static int reg_ft1 = add_test("FT1 home frame starts", test_ft1_home_starts_and_second_is_rejected);
 static int reg_ft2 = add_test("FT2 stop frame", test_ft2_stop_frame);
 static int reg_ft3 = add_test("FT3 motor disable", test_ft3_motor_disable);

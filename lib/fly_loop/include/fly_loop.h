@@ -4,6 +4,7 @@
 
 #include "fly_bsp.h"
 #include "fly_node.h"
+#include "fly_safety.h"
 #include "motion_core.h"
 
 // Loop composition for the Fly node: the policies the live loop runs every
@@ -35,6 +36,7 @@ inline constexpr uint8_t kTmcAll = (uint8_t)((1u << fly_bsp::kAxisCount) - 1u);
 struct State {
     uint32_t last_check_ms = 0;   // last time the supply guard ran
     bool supply_lost = false;     // the guard has latched a loss
+    fly_safety::ThermalState thermal;  // held-DIAG emergency latch
 };
 
 struct Facts {
@@ -46,6 +48,8 @@ struct Facts {
     uint8_t axis_running_mask = 0; // stepper running, bit per axis
     uint8_t supply_lost_mask = 0;  // bit per axis: VM absent / charge pump low
     uint8_t diag_latch_mask = 0;   // DIAG rising-edge latches
+    uint8_t diag_present_mask = 0; // DIAG held per axis (sticky level)
+    int8_t mcu_temp_c = 0;         // MCU temperature for the thermal classify
     int board_id = -1;             // assignment; < 0 means unidentified
     uint8_t current_state = MC_STATUS_IDLE;  // before this iteration
     bool homing_faulted = false;   // the homing machine has faulted
@@ -60,6 +64,10 @@ enum class EffectKind : uint8_t {
     DiagStopGenerators,    // stop playback, stop sine, cancel span
     DiagInvalidateHomes,   // `mask` = axes whose home bits to clear
     DiagFault,             // node state becomes FAULT
+    ThermalStopGenerators, // stop playback/span and drop sine state, no axis abort
+    ThermalDecelerate,     // `mask` = running axes: stopMove with deceleration
+    ThermalDisableDrivers, // standstill reached: clear queue, then ENN high
+    ThermalSample,         // `mask` = axes whose DRV_STATUS the caller refreshes
     PlaybackPoll,
     SinePoll,
     SupplyLoss,            // VM-loss edge: disable axes, tmc_ready 0, WAIT_DRIVER
@@ -96,6 +104,11 @@ struct Effects {
     bool tmc_ready_changed = false;
     uint8_t tmc_ready = 0;
     bool wait_driver = false;
+    // Held-DIAG thermal emergency. Once set the caller must discard every
+    // motion/animation command until a power cycle.
+    bool thermal_latched = false;
+    bool thermal_trip = false;   // true only in the iteration that latches
+    fly_safety::ThermalKind thermal_kind = fly_safety::ThermalKind::None;
 };
 
 // The one-iteration policy. `status_beat`, `health_beat` and `position_beat`
@@ -106,11 +119,14 @@ struct Effects {
 // When bootloader_pending is set, the returned list is exactly
 // [BootloaderStep] and nothing else: no DIAG, playback, tmc, homing, span,
 // reinit, heartbeats, or derive. Otherwise the list is, in order:
+//   ThermalSample (while a held DIAG is being classified),
 //   DiagGuard effects (only while homing is idle), PlaybackPoll, SinePoll,
 //   SupplyLoss (only on an edge), TmcPoll (only while homing is idle),
 //   HomingPoll, SpanPoll, Reinit effects (only when requested), Heartbeats.
 // A DIAG mask while homing is busy produces no abort. A possible abort puts
 // abort, stop-generators, invalidate-homes and fault ahead of everything.
+// When the thermal latch is set, the list is the whole-board stop (once) and
+// the heartbeats only: no poll, reinit, supply or DIAG guard runs.
 Effects poll(uint32_t now_ms, const Facts& facts, State& state,
              fly_node::Heartbeat* status_beat,
              fly_node::Heartbeat* health_beat,

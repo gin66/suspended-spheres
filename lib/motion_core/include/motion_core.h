@@ -237,6 +237,9 @@ int64_t mc_sync_time_unwrap(mc_sync_time_t *t, uint32_t low);
 #define MC_STATUS_FAULT_UNDERRUN        (1u << 4)
 #define MC_STATUS_FAULT_FOLLOWING       (1u << 5)
 #define MC_STATUS_FAULT_RESET           (1u << 6)
+/* A DIAG held past the thermal hold: the node stopped the whole board and
+ * ignores motion/animation until a power cycle. See fly_safety thermal_step. */
+#define MC_STATUS_FAULT_THERMAL         (1u << 7)
 
 typedef struct {
     uint8_t state;

@@ -78,6 +78,14 @@ struct Runtime {
     // Periodic CAN counter line. Returns true when the period should advance
     // (logs enabled); false leaves the due slot for when logging is on.
     bool (*console_stats)(void* ctx);
+
+    // Held-DIAG thermal emergency. `diag_present_mask` is the per-axis DIAG
+    // level (the sticky latch, not the consumed edge). `thermal_sample`
+    // refreshes DRV_STATUS for the masked axes, writes the OT/OTPW masks and
+    // returns whether every driver answered. Both may be null on the host.
+    uint8_t (*diag_present_mask)(void* ctx) = nullptr;
+    bool (*thermal_sample)(void* ctx, uint8_t mask, uint8_t* ot_mask,
+                           uint8_t* otpw_mask) = nullptr;
 };
 
 // The node state `main.cpp` used to keep as file-scope statics.

@@ -43,6 +43,9 @@ void sendStatus(const Runtime& rt, const AppState& s) {
     fly_node::StatusFacts facts;
     facts.state = s.node_state;
     facts.fault_flags = playback::fault_flags();
+    if (s.loop_state.thermal.latched) {
+        facts.fault_flags |= MC_STATUS_FAULT_THERMAL;
+    }
     facts.buffer_depth = playback::buffer_depth();
     facts.last_seq = playback::last_seq();
     mc_status_t st = {};
@@ -410,16 +413,22 @@ void init_homing(homing::Controller& c, const HomingHooks& hooks) {
 
 uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                  homing::Controller& homing_ctrl, AppState& state) {
+    // A held-DIAG thermal latch ignores every new motion/animation command
+    // for the rest of this power cycle. Frames are still drained so the CAN
+    // queue cannot back up; they are simply not applied.
+    const bool thermal_lock = state.loop_state.thermal.latched;
+
     // 1. CAN: tick, then decode and apply every frame the adapter pulls.
     if (rt.service_can != nullptr) rt.service_can(rt.ctx);
     if (rt.next_frame != nullptr) {
         RawFrame f;
         while (rt.next_frame(rt.ctx, &f)) {
+            if (thermal_lock) continue;
             handleFrame(bsp, rt, homing_ctrl, state, f);
         }
     }
-    if (!state.bootloader_pending && rt.take_reidentify != nullptr &&
-        rt.take_reidentify(rt.ctx)) {
+    if (!thermal_lock && !state.bootloader_pending &&
+        rt.take_reidentify != nullptr && rt.take_reidentify(rt.ctx)) {
         /* Re-identify drops the RAM board ID: stop the axes but never drive
          * them disabled. */
         FrameFacts rfacts = {};
@@ -437,8 +446,16 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     const uint32_t now = bsp.now_ms(bsp.ctx);
     const int id = boardId(rt);
 
+    int temp_c = 0;
+    if (rt.mcu_temp_c != nullptr) temp_c = rt.mcu_temp_c(rt.ctx);
+    if (temp_c < -128) temp_c = -128;
+    if (temp_c > 127) temp_c = 127;
+
     // 3. Gather the facts the loop policy reads.
     Facts facts = {};
+    facts.mcu_temp_c = (int8_t)temp_c;
+    facts.diag_present_mask =
+        rt.diag_present_mask != nullptr ? rt.diag_present_mask(rt.ctx) : 0;
     facts.tmc_ready = state.tmc_ready;
     facts.homing_busy = homing::busy(homing_ctrl);
     facts.span_busy = span_measure::busy();
@@ -458,8 +475,9 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     facts.current_state = state.node_state;
     facts.homing_faulted = homing::faulted(homing_ctrl);
     facts.playback_fault_flags = playback::fault_flags();
-    facts.reinit_requested =
+    const bool reinit_requested =
         rt.take_reinit != nullptr && rt.take_reinit(rt.ctx);
+    facts.reinit_requested = reinit_requested && !thermal_lock;
     facts.bootloader_pending = state.bootloader_pending;
 
     const Effects effects =
@@ -489,12 +507,41 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                         if (diag_position == 0) {
                             diag_position = bsp.stepper_position(bsp.ctx, a);
                         }
-                        bsp.stepper_stop_now(bsp.ctx, a);
-                        bsp.stepper_resume_commands(bsp.ctx, a);
+                        bsp.stepper_stop(bsp.ctx, a);  // decelerate, not slam
                     }
                 }
                 break;
             }
+            case EffectKind::ThermalSample: {
+                uint8_t ot = 0;
+                uint8_t otpw = 0;
+                bool valid = false;
+                if (rt.thermal_sample != nullptr) {
+                    valid = rt.thermal_sample(rt.ctx, e.mask, &ot, &otpw);
+                }
+                fly_safety::thermal_sample(&state.loop_state.thermal, ot, otpw,
+                                           valid);
+                break;
+            }
+            case EffectKind::ThermalStopGenerators:
+                // No axis abort here: the deceleration below owns the stop.
+                playback::stop();   // decelerate_all
+                sine::cancel();     // drop state only
+                span_measure::cancel();
+                break;
+            case EffectKind::ThermalDecelerate:
+                for (uint8_t a = 0; a < fly_bsp::kAxisCount; ++a) {
+                    if (e.mask & (uint8_t)(1u << a)) {
+                        bsp.stepper_stop(bsp.ctx, a);  // decelerating stop
+                    }
+                }
+                break;
+            case EffectKind::ThermalDisableDrivers:
+                // Reached only at confirmed standstill. With ENN high there
+                // is no torque, so any queued steps are harmless; the node
+                // never re-enables and requires a power cycle.
+                bsp.drivers_enable(bsp.ctx, false);
+                break;
             case EffectKind::DiagStopGenerators:
                 playback::stop();
                 sine::stop();
@@ -574,6 +621,14 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
              "endstop: emergency stop mask=0x%02X; home invalidated; "
              "position=%ld\n",
              (unsigned)diag_abort_mask, (long)diag_position);
+    }
+    if (effects.thermal_trip) {
+        emit(rt,
+             "thermal: emergency stop kind=%s; decelerating all axes, then "
+             "drivers off; power cycle required\n",
+             effects.thermal_kind == fly_safety::ThermalKind::Thermal
+                 ? "thermal"
+                 : "driver-error");
     }
 
     // 6. Idle TMC bring-up retry while nothing moves.

@@ -30,7 +30,12 @@ void begin();
 bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
            int8_t up_sign, uint32_t cycles);
 
+// Stop the waveform and abort the queued chunks at once.
 void stop();
+// Drop the waveform state without touching the axes. The caller owns the
+// stop (the thermal path decelerates the axes itself and must not force-stop
+// them here).
+void cancel();
 void poll();
 bool active();
 uint8_t faultFlags();

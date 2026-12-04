@@ -12,6 +12,60 @@ GuardAction guard_on_diag(uint8_t latch_mask, uint8_t running_mask) {
     return action;
 }
 
+ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state) {
+    ThermalAction action = {};
+    action.kind = state->kind;
+    if (state->latched) {
+        action.latched = true;
+        return action;
+    }
+
+    const uint8_t diag = (uint8_t)(facts.diag_present_mask & 0x0Fu);
+    if (diag == 0) {
+        state->timing = false;
+        state->sampled = false;
+        state->first_ms = 0;
+        return action;
+    }
+
+    if (!state->timing) {
+        state->timing = true;
+        state->sampled = false;
+        state->first_ms = facts.now_ms;
+        return action;
+    }
+
+    if (!state->sampled) {
+        if ((uint32_t)(facts.now_ms - state->first_ms) >= kThermalHoldMs) {
+            action.sample = true;
+        }
+        return action;
+    }
+
+    ThermalKind kind = ThermalKind::DriverError;
+    if (state->status_valid &&
+        ((state->ot_mask | state->otpw_mask) & diag) != 0) {
+        kind = ThermalKind::Thermal;
+    }
+    if (facts.mcu_temp_c >= kThermalMcuTempC) {
+        kind = ThermalKind::Thermal;
+    }
+    state->latched = true;
+    state->kind = kind;
+    action.trip = true;
+    action.latched = true;
+    action.kind = kind;
+    return action;
+}
+
+void thermal_sample(ThermalState* state, uint8_t ot_mask, uint8_t otpw_mask,
+                    bool status_valid) {
+    state->ot_mask = ot_mask;
+    state->otpw_mask = otpw_mask;
+    state->status_valid = status_valid;
+    state->sampled = true;
+}
+
 bool bootloader_step(const fly_bsp::Ops& ops) {
     uint8_t moving = 0;
     for (uint8_t axis = 0; axis < fly_bsp::kAxisCount; ++axis) {
