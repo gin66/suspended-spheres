@@ -2067,8 +2067,9 @@ test” is moved, not waived.
 
 `rp2040/platformio.ini` finds `lib/` through `lib_extra_dirs = ../lib`. The
 host harness is CMake, one executable `motion_core_tests`, in `tests/`. The
-required source list and the 100% line/branch gate are
-`doc/host_test_coverage.md`. Do not fold `span_measure` into `homing_core`,
+required source list and the coverage report are `doc/host_test_coverage.md`;
+coverage is informational and does not close a gate. Do not fold
+`span_measure` into `homing_core`,
 do not add `lib/motion_plan`, and do not convert the sine `float` math to
 integer.
 

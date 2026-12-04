@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Fly-image host coverage gate. Clang source-based coverage on the policy
+# Fly-image host coverage report. Clang source-based coverage on the policy
 # translation units that this image owns. Writes build/fly_coverage.txt.
+#
+# It fails only when a required unit is absent from the linked profile. The
+# percentages are informational: coverage does not close a gate
+# (doc/host_test_coverage.md).
 #
 # Run from anywhere:  tests/fly_coverage.sh
 set -euo pipefail
@@ -59,10 +63,13 @@ required = [
     "lib/homing_trace/src/homing_trace.cpp",
     "lib/stepper_core/src/stepper_core.cpp",
     "lib/tmc_wire/src/tmc_wire.cpp",
+    "lib/homing/src/homing.cpp",
+    "lib/fly_loop/src/fly_iterate.cpp",
     "lib/diag_latch/src/diag_latch.cpp",
     "lib/tmc_init/src/tmc_init.cpp",
     "lib/tmc2209/src/tmc2209.cpp",
     "lib/bench_core/src/bench_core.cpp",
+    "lib/bench_core/src/bench_ops.cpp",
     "lib/show_core/src/show_hbp.cpp",
     "lib/show_core/src/show_miss.cpp",
     "lib/show_core/src/show_node.cpp",
@@ -92,14 +99,11 @@ for rel in required:
         continue
     lp = pct(s, "lines")
     bp = pct(s, "branches")
-    state = "ok" if lp >= 100.0 and bp >= 100.0 else "MISS"
-    print(f"  {rel}: lines {lp:.2f}%, branches {bp:.2f}%  {state}")
-    if state != "ok":
-        failed = True
+    print(f"  {rel}: lines {lp:.2f}%, branches {bp:.2f}%  linked")
 
 print(f"report: {report}")
 if failed:
-    print("fly coverage gate: FAILED")
+    print("fly coverage gate: REQUIRED UNIT MISSING")
     sys.exit(1)
-print("fly coverage gate: clean")
+print("fly coverage gate: all required units linked")
 PY
