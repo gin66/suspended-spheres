@@ -290,9 +290,11 @@ static int test_hc4_adjust_limit(void) {
     return 0;
 }
 
-// HC5 — replay the recorded free band: the candidate level (band_min - 10 % of
-// band) doubled must stay at or below the free-band minimum, i.e. no false
-// trip by construction. Uses each repeatability trace's first measure_steps.
+// HC5 — replay the recorded free band: adjust_sgthrs (the production band
+// function) on the recorded band must return a level whose DIAG double stays
+// at or below the free-band minimum, i.e. no false trip by construction.
+// Uses each repeatability trace's first measure_steps. The 10 % band step is
+// the test's own reimplementation and is not used.
 static int test_hc5_recorded_band(void) {
     const char* files[] = {
         "tests/fixtures/homing/repeatability/ax0_run01.csv",
@@ -302,8 +304,8 @@ static int test_hc5_recorded_band(void) {
     for (const char* path : files) {
         std::ifstream f(path);
         if (!f) {
-            printf("  skip %s (missing)\n", path);
-            continue;
+            printf("  missing fixture: %s\n", path);
+            ASSERT(false);
         }
         std::string line;
         std::getline(f, line);  // header: traveled,sg,thr
@@ -323,16 +325,16 @@ static int test_hc5_recorded_band(void) {
             ++n;
         }
         if (n < 10) {
-            printf("  skip %s (%d samples)\n", path, n);
-            continue;
+            printf("  %s: only %d samples\n", path, n);
+            ASSERT(false);
         }
-        const int32_t band = hi - lo;
-        const int32_t trip = lo - band * 10 / 100;
-        const int32_t sgthrs = trip / 2;
+        const uint8_t sgthrs =
+            homing_core::adjust_sgthrs(90, true, (int16_t)lo, (int16_t)hi);
+        const int32_t trip = 2 * (int32_t)sgthrs;
         printf("  %s: n=%d band %d..%d trip=%d sgthrs=%d\n", path, n, lo, hi,
                trip, sgthrs);
         ASSERT(sgthrs >= 1);
-        ASSERT(2 * sgthrs <= lo);  // DIAG level stays below the free minimum
+        ASSERT(trip <= lo);  // DIAG level stays at or below the free minimum
     }
     return 0;
 }

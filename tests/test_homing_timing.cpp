@@ -1,8 +1,10 @@
-/* test_homing_timing.cpp — homing access-policy timing budget.
+/* test_homing_timing.cpp — StopWait/Search policy busy-fraction budget.
  *
- * Models the measured TMC transaction costs and the call cadence of the
- * homing loop, so a policy that hammers the single-wire UART shows up on the
- * host instead of on the bench.
+ * This is a spreadsheet of the policy's busy fraction: the measured TMC
+ * transaction costs against the call cadence of the StopWait and Search
+ * policies. It is not a measurement of homing.cpp, which is not exercised
+ * here. A policy that hammers the single-wire UART shows up on the host
+ * instead of on the bench.
  *
  * Costs (timeuart, v0.1.20):
  *   SG_RESULT read (one attempt)  ~650 us
@@ -104,4 +106,4 @@ static int test_timing_reveal(void) {
     return 0;
 }
 
-static int reg_timing = add_test("TIMING", test_timing_reveal);
+static int reg_timing = add_test("POLICY BUSY %", test_timing_reveal);

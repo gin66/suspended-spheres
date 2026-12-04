@@ -59,9 +59,10 @@ static int test_replay_min_based_loop(void) {
     };
     for (const char* p : files) {
         std::vector<Sample> s;
+        // A missing fixture fails the test; a skipped file is a false pass.
         if (!load(p, &s)) {
-            printf("  skip %s (missing)\n", p);
-            continue;
+            printf("  missing or unreadable fixture: %s\n", p);
+            ASSERT(false);
         }
         const int32_t last = s.back().travel;
 
@@ -95,6 +96,9 @@ static int test_replay_min_based_loop(void) {
                 homing_core::adjust_sgthrs(reg, seen, (int16_t)mn, (int16_t)mx);
             printf("  %s it%d: trip@%d reg %u(L%u) band %d..%d -> %u\n", p, it,
                    trip, reg, 2u * reg, mn, mx, next);
+            // next <= reg is the only assertion about the level itself: the
+            // recorded thr is not graded, and the level shape is a property of
+            // adjust_sgthrs, not of the rig.
             ASSERT(next <= reg);   // min-based, level only decreases
             ASSERT(next >= 1);
             reg = next;
@@ -185,8 +189,8 @@ static int test_replay_blank_windows(void) {
     for (const char* p : files) {
         std::vector<RawSample> raw;
         if (!load_raw(p, &raw)) {
-            printf("  skip %s (missing)\n", p);
-            continue;
+            printf("  missing or unreadable fixture: %s\n", p);
+            ASSERT(false);
         }
         auto runs = split_runs(raw);
         for (size_t i = 0; i < runs.size(); ++i) {
