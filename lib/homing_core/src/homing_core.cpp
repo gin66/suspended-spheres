@@ -417,7 +417,7 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
 
     PhaseResult r;
     r.phase = Phase::Search;
-    r.fx.stepper_start = true;
+    r.fx.start = true;
     // A finite move, not a continuous run: the PIO stops at the travel cap
     // even if the CPU wedges. Detection normally stops it much earlier.
     r.fx.start_steps = cfg.up_sign * st->search_cap;
@@ -464,7 +464,7 @@ PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
 
     PhaseResult r;
     r.phase = Phase::Measure;
-    r.fx.stepper_start = true;
+    r.fx.start = true;
     r.fx.start_steps = cfg.up_sign * st->search_cap;
     r.fx.start_fault = FaultReason::MeasureStart;
     r.reset_ring = true;
@@ -490,8 +490,8 @@ PhaseResult startAdjust(PhaseState* st, uint32_t now_ms, bool to_search) {
     st->phase = Phase::Adjust;
     PhaseResult r;
     r.phase = Phase::Adjust;
-    r.fx.stepper_abort = true;
-    r.fx.stepper_start = true;
+    r.fx.stop = StepStop::Abort;
+    r.fx.start = true;
     r.fx.start_steps = -cfg.up_sign * st->measure_travel;
     r.fx.start_fault = FaultReason::AdjustBackoff;
     return r;
@@ -506,7 +506,7 @@ PhaseResult startRetract(PhaseState* st, uint32_t now_ms) {
     st->phase = Phase::Retract;
     PhaseResult r;
     r.phase = Phase::Retract;
-    r.fx.stepper_start = true;
+    r.fx.start = true;
     r.fx.start_steps = -st->cfg.up_sign * st->cfg.measure_steps;
     r.fx.start_fault = FaultReason::RetractStart;
     return r;
@@ -535,7 +535,7 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
     if (cfg.pre_down_steps > 0) {
         st->phase = Phase::PreDown;
         r.phase = Phase::PreDown;
-        r.fx.stepper_start = true;
+        r.fx.start = true;
         r.fx.start_steps = (cfg.pre_down_along_search ? cfg.up_sign
                                                       : -cfg.up_sign) *
                            cfg.pre_down_steps;
@@ -550,7 +550,8 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
         return s;
     }
     r.phase = s.phase;
-    r.fx.stepper_start = s.fx.stepper_start;
+    r.fx.stop = s.fx.stop;
+    r.fx.start = s.fx.start;
     r.fx.start_steps = s.fx.start_steps;
     r.fx.start_fault = s.fx.start_fault;
     r.reset_ring = s.reset_ring;
@@ -564,7 +565,7 @@ PhaseResult raiseFault(PhaseState* st, FaultReason reason, uint32_t now_ms) {
     st->restore_pending = false;
     st->restore_start_ms = now_ms;
     // The mode write is only legal with the axis stopped.
-    r.fx.stepper_stop = true;
+    r.fx.stop = StepStop::Stop;
     st->phase = Phase::FaultWait;
     r.phase = Phase::FaultWait;
     return r;
@@ -611,13 +612,16 @@ PhaseResult pollSearch(PhaseState* st, const PhaseInput& in) {
         // one full excursion from the zeroed first stop.
         r.accept_position = in.stepper_position;
         st->accept_position = in.stepper_position;
-        r.fx.stepper_abort = true;
+        // Consume the accepted edge here: the runtime guard must not see the
+        // same edge twice. The stop and the rebase follow in applyEffects.
+        r.fx.diag_take = true;
+        r.fx.stop = StepStop::Abort;
         r.fx.set_position = true;
         r.fx.position = 0;
         st->phase = Phase::StopWait;
         r.phase = Phase::StopWait;
     } else if (action == Action::RaiseCurrent) {
-        r.fx.stepper_stop = true;
+        r.fx.stop = StepStop::Stop;
         st->phase = Phase::RaiseWait;
         r.phase = Phase::RaiseWait;
     } else if (action == Action::FaultTravel) {
@@ -720,9 +724,9 @@ PhaseResult pollRaiseWait(PhaseState* st, const PhaseInput& in) {
     }
 
     st->current_ma = (uint16_t)next;
-    r.raise_current = true;
-    r.current_ma = (uint16_t)next;
-    r.diag_clear = true;
+    r.fx.raise_current = true;
+    r.fx.current_ma = (uint16_t)next;
+    r.fx.diag_clear = true;
     r.reset_ring = true;
 
     // One more search on the remaining cap.
@@ -732,7 +736,7 @@ PhaseResult pollRaiseWait(PhaseState* st, const PhaseInput& in) {
     reset(&st->core, in.now_ms);
     st->phase = Phase::Search;
     r.phase = Phase::Search;
-    r.fx.stepper_start = true;
+    r.fx.start = true;
     r.fx.start_steps = cfg.up_sign * st->search_cap;
     r.fx.start_fault = FaultReason::SearchRestart;
     return r;
@@ -900,7 +904,7 @@ PhaseResult restoreApplied(PhaseState* st, bool restored_ok, uint32_t now_ms) {
             st->phase = Phase::Backoff;
             r.phase = Phase::Backoff;
             r.reconfigure = true;
-            r.fx.stepper_start = true;
+            r.fx.start = true;
             r.fx.start_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
             r.fx.start_fault = FaultReason::BackoffStart;
             break;
@@ -953,7 +957,7 @@ PhaseResult cancelPhase(PhaseState* st, uint32_t now_ms) {
         r.phase = Phase::Idle;
         return r;
     }
-    r.fx.stepper_stop = true;
+    r.fx.stop = StepStop::Stop;
     st->restore_start_ms = now_ms;
     st->phase = Phase::CancelWait;
     r.phase = Phase::CancelWait;
@@ -1017,6 +1021,46 @@ const char* faultReasonString(FaultReason reason) {
         case FaultReason::Tcoolthrs: return "tcoolthrs";
     }
     return "";
+}
+
+// The one place that turns a result into BSP calls. The order is the policy;
+// the driver file only performs the calls named here (doc/todo/hostgate-12).
+FaultReason applyEffects(const fly_bsp::Ops& ops, uint8_t axis,
+                         const PhaseResult& result) {
+    const PhaseEffects& fx = result.fx;
+    if (fx.diag_take && ops.diag_take != nullptr) {
+        ops.diag_take(ops.ctx, axis);
+    }
+    if (fx.stop == StepStop::Abort) {
+        if (ops.stepper_abort != nullptr) {
+            ops.stepper_abort(ops.ctx, axis);
+        }
+    } else if (fx.stop == StepStop::Stop) {
+        if (ops.stepper_stop != nullptr) {
+            ops.stepper_stop(ops.ctx, axis);
+        }
+    }
+    if (fx.set_position && ops.stepper_set_position != nullptr) {
+        ops.stepper_set_position(ops.ctx, axis, fx.position);
+    }
+    if (fx.enable && ops.stepper_enable != nullptr) {
+        ops.stepper_enable(ops.ctx, axis, fx.enable_value);
+    }
+    if (fx.raise_current) {
+        if (!setCurrentsRetry(ops, axis, fx.current_ma, fx.current_ma)) {
+            return FaultReason::CurrentRaise;
+        }
+    }
+    if (fx.diag_clear && ops.diag_clear != nullptr) {
+        ops.diag_clear(ops.ctx, axis);
+    }
+    if (fx.start) {
+        if (ops.stepper_start == nullptr ||
+            !ops.stepper_start(ops.ctx, axis, fx.start_steps)) {
+            return fx.start_fault;
+        }
+    }
+    return FaultReason::None;
 }
 
 }  // namespace homing_core

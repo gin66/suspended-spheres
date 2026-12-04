@@ -4,26 +4,31 @@
 
 #include "fly_bsp.h"
 
-// Host register-file stub for the Fly BSP. It has no pin levels: DIAG exists
-// only as a rising-edge latch. Tests observe it by counting reg_read /
-// reg_write calls and by reading the stored registers.
+// Host register-file stub for the Fly BSP. It models one register file, the
+// DIAG rising-edge latch and the live DIAG pin level, all of it in this
+// module's private data. `ops()` returns the one instance and its `ctx` points
+// at nothing a test can reach: a test sets a pin level or an edge with the
+// control functions below and reads it back through `Ops`. It never assigns a
+// field of `Ops`.
 
 namespace stub {
 
 void reset();
 
-// A copy of the stub BSP. The ops read and write this module's state, so the
-// returned struct and the control functions share one register file.
-fly_bsp::Ops ops();
+// The stub BSP. The ops read and write this module's state, so the returned
+// struct and the control functions share one register file.
+const fly_bsp::Ops& ops();
 
 void set_now_ms(uint32_t now_ms);
 void advance_ms(uint32_t delta);
 uint32_t now_ms();
 
-// DIAG latch only. There is deliberately no setter for a pin level.
+// DIAG latch and level.
 void diag_edge(uint8_t axis);
 void arm_diag_during_sg_read(uint8_t axis);
 bool diag_latch(uint8_t axis);
+// The live pin level. It sets no edge and clears no latch.
+void set_diag_level(uint8_t axis, bool level);
 
 // SG_RESULT script: a constant, or a FIFO consumed by each successful read.
 void set_sg(uint8_t axis, uint16_t value);

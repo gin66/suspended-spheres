@@ -17,6 +17,7 @@ struct Axis {
     uint8_t sg_count;
     bool latch;
     bool sticky;
+    bool level;          /* the live DIAG pin level; set through set_diag_level */
     bool arm_during;
     bool fail_pending;
     uint8_t fail_reg;
@@ -113,6 +114,10 @@ bool op_diag_sticky(void*, uint8_t axis) {
 void op_diag_clear(void*, uint8_t axis) {
     s_axis[axis].latch = false;
     s_axis[axis].sticky = false;
+}
+
+bool op_diag_level(void*, uint8_t axis) {
+    return s_axis[axis].level;
 }
 
 fly_bsp::SgRead op_sg_read(void*, uint8_t axis, bool stop_on_diag,
@@ -302,6 +307,7 @@ void reset() {
         a.sg_count = 0;
         a.latch = false;
         a.sticky = false;
+        a.level = false;
         a.arm_during = false;
         a.fail_pending = false;
         a.fail_reg = 0;
@@ -343,31 +349,38 @@ void reset() {
     s_set_sg_fail_first=s_set_currents_fail_first=0;
 }
 
-fly_bsp::Ops ops() {
-    fly_bsp::Ops o = {};
-    o.diag_pending = op_diag_pending;
-    o.diag_take = op_diag_take;
-    o.diag_sticky = op_diag_sticky;
-    o.diag_clear = op_diag_clear;
-    o.sg_read = op_sg_read;
-    o.reg_write = op_reg_write;
-    o.reg_read = op_reg_read;
-    o.set_stall_guard = op_set_stall_guard;
-    o.set_tcoolthrs = op_set_tcoolthrs;
-    o.set_currents = op_set_currents;
-    o.set_spread_cycle = op_set_spread_cycle;
-    o.stepper_start = op_stepper_start;
-    o.stepper_stop = op_stepper_stop;
-    o.stepper_abort = op_stepper_abort;
-    o.stepper_set_position = op_stepper_set_position;
-    o.stepper_stopped = op_stepper_stopped;
-    o.stepper_enable = op_stepper_enable;
-    o.stepper_position = op_stepper_position;
-    o.stepper_configure = op_stepper_configure;
-    o.driver_ready = op_driver_ready;
-    o.drivers_enable = op_drivers_enable;
-    o.request_bootloader_reset = op_request_bootloader_reset;
-    o.now_ms = op_now_ms;
+// The one instance. `ctx` points at this module's private data; nothing in
+// fly_bsp.h names it (doc/todo/hostgate-03).
+const fly_bsp::Ops& ops() {
+    static const fly_bsp::Ops o = [] {
+        fly_bsp::Ops o = {};
+        o.ctx = nullptr;
+        o.diag_pending = op_diag_pending;
+        o.diag_take = op_diag_take;
+        o.diag_sticky = op_diag_sticky;
+        o.diag_clear = op_diag_clear;
+        o.diag_level = op_diag_level;
+        o.sg_read = op_sg_read;
+        o.reg_write = op_reg_write;
+        o.reg_read = op_reg_read;
+        o.set_stall_guard = op_set_stall_guard;
+        o.set_tcoolthrs = op_set_tcoolthrs;
+        o.set_currents = op_set_currents;
+        o.set_spread_cycle = op_set_spread_cycle;
+        o.stepper_start = op_stepper_start;
+        o.stepper_stop = op_stepper_stop;
+        o.stepper_abort = op_stepper_abort;
+        o.stepper_set_position = op_stepper_set_position;
+        o.stepper_stopped = op_stepper_stopped;
+        o.stepper_enable = op_stepper_enable;
+        o.stepper_position = op_stepper_position;
+        o.stepper_configure = op_stepper_configure;
+        o.driver_ready = op_driver_ready;
+        o.drivers_enable = op_drivers_enable;
+        o.request_bootloader_reset = op_request_bootloader_reset;
+        o.now_ms = op_now_ms;
+        return o;
+    }();
     return o;
 }
 
@@ -382,6 +395,8 @@ void arm_diag_during_sg_read(uint8_t axis) {
 }
 
 bool diag_latch(uint8_t axis) { return s_axis[axis].latch; }
+
+void set_diag_level(uint8_t axis, bool level) { s_axis[axis].level = level; }
 
 void set_sg(uint8_t axis, uint16_t value) {
     Axis& a = s_axis[axis];

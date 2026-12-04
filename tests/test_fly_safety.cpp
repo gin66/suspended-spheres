@@ -37,7 +37,7 @@ static int test_guard_mixed_and_mask(void) {
 
 static int test_bootloader_all_stopped(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     ASSERT(fly_safety::bootloader_step(ops));
     ASSERT(stub::drivers_enable_calls() == 1);
     ASSERT(!stub::last_drivers_enable_value());
@@ -48,7 +48,7 @@ static int test_bootloader_all_stopped(void) {
 
 static int test_bootloader_waits_for_stop(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_stopped(1, false);
     ASSERT(!fly_safety::bootloader_step(ops));
     ASSERT(!fly_safety::bootloader_step(ops));

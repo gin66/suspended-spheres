@@ -26,7 +26,7 @@ Shipped on the Fly and absent from that link:
 |------|----------------------------------------|
 | `main.cpp` | `setup`, `loop`, `handle_frame`, `guard_endstop`, `apply_stop`, jog and move-to fan-out |
 | `homing.cpp` | `poll`, `applyResult`, `serviceSearchSg`, `beginAxis`, the one-shot DIAG window clear |
-| `fly_bsp_hw.cpp` | `op_stepper_abort`, `op_stepper_set_position`, `op_stepper_position` |
+| `fly_bsp_hw.cpp` | `op_stepper_abort`, `op_stepper_set_position`, `op_stepper_position` (the call order that follows them is `homing_core::applyEffects`, which the host links) |
 | `stepper_axes.cpp` | `currentPosition`, `abortAll`, `begin`, `timedChunk` over FastAccelStepper |
 | `span_measure_bsp.cpp` | fast-move mm/s→Hz, `op_homing_start`, `op_move` |
 | `bsp_rp2040.cpp` | `rp_wait16`, GPIO IRQ |
@@ -75,7 +75,7 @@ These policies exist only in `handle_frame`, `guard_endstop`, `apply_stop`, and 
 
 The bench froze on accept, then the axis failed to retract. `b0beb9e` called `getCurrentPosition()` inside `op_stepper_abort`. `89cb74f` skipped the stop. `f0ef000` dropped the position read and used `forceStopAndNewPosition(0)`. `703bf78` switched the rebase to `setCurrentPosition`, because `forceStopAndNewPosition` suspends the next command and the backoff is dropped. `89d62e5` and `ad396b3` only pin the library. No test file changes.
 
-`OVR2` asserts that `stepPhase` sets `stepper_abort` and `position == 0`. The stub (`tests/fly_bsp_stub.cpp`) increments `abort_calls` and sets `stopped`. It cannot block, keep a PIO queue, or drop the next move. The parent of `b0beb9e` would still have passed `OVR2`.
+`OVR2` asserts that `stepPhase` sets an abort and `position == 0`, and `OVR9` asserts that `applyEffects` issues that abort through `Ops`. The stub (`tests/fly_bsp_stub.cpp`) increments `abort_calls` and sets `stopped`. It cannot block, keep a PIO queue, or drop the next move. The parent of `b0beb9e` would still have passed `OVR2`.
 
 At HEAD, `homing::poll` uses `travelAt` on the search and abort uses `forceStopAndNewPosition(0)`. `guard_endstop`, `send_position`, and `jog` still call `currentPosition`.
 

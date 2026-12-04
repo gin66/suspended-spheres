@@ -64,7 +64,7 @@ static int test_stall_armed(void) {
 
 static int test_write_verified_ok(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     ASSERT(tmc_regs::write_verified(ops, 1, tmc_regs::kIholdIrun, 0x1234));
     ASSERT(stub::reg(1, tmc_regs::kIholdIrun) == 0x1234);
     ASSERT(stub::reg(1, tmc_regs::kIfcnt) == 1);
@@ -74,7 +74,7 @@ static int test_write_verified_ok(void) {
 
 static int test_write_verified_dropped(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_write_fault_every(1);
     ASSERT(!tmc_regs::write_verified(ops, 2, tmc_regs::kSgthrs, 90));
     ASSERT(stub::reg(2, tmc_regs::kIfcnt) == 0);
@@ -84,7 +84,7 @@ static int test_write_verified_dropped(void) {
 
 static int test_write_verified_read_fails(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_read_fault_every(2);
     ASSERT(!tmc_regs::write_verified(ops, 3, tmc_regs::kSgthrs, 90));
     ASSERT(stub::reg_write_calls(3) == 3);
@@ -93,7 +93,7 @@ static int test_write_verified_read_fails(void) {
 
 static int test_write_verified_before_read_fails(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::fail_next_read(0, tmc_regs::kIfcnt);
     ASSERT(tmc_regs::write_verified(ops, 0, tmc_regs::kSgthrs, 90));
     ASSERT(stub::reg_write_calls(0) == 2);
@@ -103,7 +103,7 @@ static int test_write_verified_before_read_fails(void) {
 
 static int test_write_verified_delta_not_one(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::drop_next_write();
     ASSERT(tmc_regs::write_verified(ops, 0, tmc_regs::kSgthrs, 90));
     ASSERT(stub::reg_write_calls(0) == 2);
@@ -113,7 +113,7 @@ static int test_write_verified_delta_not_one(void) {
 
 static int test_write_gconf_ok(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     const uint32_t want = tmc_regs::initGconf(true);
     uint32_t readback = 0;
     ASSERT(tmc_regs::write_gconf(ops, 1, want, &readback) ==
@@ -126,7 +126,7 @@ static int test_write_gconf_ok(void) {
 
 static int test_write_gconf_write_failed(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_write_fault_every(1);
     ASSERT(tmc_regs::write_gconf(ops, 1, tmc_regs::initGconf(true)) ==
            ConfigResult::WriteFailed);
@@ -136,7 +136,7 @@ static int test_write_gconf_write_failed(void) {
 
 static int test_write_gconf_read_failed(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::fail_next_read(1, tmc_regs::kGconf);
     ASSERT(tmc_regs::write_gconf(ops, 1, tmc_regs::initGconf(true)) ==
            ConfigResult::ReadFailed);
@@ -146,7 +146,7 @@ static int test_write_gconf_read_failed(void) {
 
 static int test_write_gconf_mismatch(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     const uint32_t want = tmc_regs::initGconf(true);
     stub::corrupt_next_write(1u << 2);
     ASSERT(tmc_regs::write_gconf(ops, 0, want) == ConfigResult::Mismatch);
@@ -157,7 +157,7 @@ static int test_write_gconf_mismatch(void) {
 
 static int test_sg_read_diag(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(0, 220);
     uint16_t sg = 7;
     ASSERT(ops.sg_read(ops.ctx, 0, true, &sg) == fly_bsp::SgRead::Ok);
@@ -182,7 +182,7 @@ static int test_sg_read_diag(void) {
 
 static int test_sg_read_diag_during(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(1, 180);
     uint16_t sg = 9;
     stub::arm_diag_during_sg_read(1);
@@ -200,7 +200,7 @@ static int test_sg_read_diag_during(void) {
 
 static int test_sg_read_faults(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(2, 103);
     uint16_t sg = 11;
     stub::fail_next_read(2, 0x41);
@@ -216,7 +216,7 @@ static int test_sg_read_faults(void) {
 
 static int test_sg_script_queue(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(3, 100);
     stub::push_sg(3, 1);
     stub::push_sg(3, 2);
@@ -232,7 +232,7 @@ static int test_sg_script_queue(void) {
 
 static int test_diag_sticky(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     ASSERT(!ops.diag_take(ops.ctx, 0));
     stub::diag_edge(0);
     ASSERT(ops.diag_pending(ops.ctx, 0));
@@ -246,7 +246,7 @@ static int test_diag_sticky(void) {
 
 static int test_reg_faults_and_counters(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     uint32_t value = 0xAA;
     stub::fail_next_read(0, tmc_regs::kIfcnt);
     ASSERT(!ops.reg_read(ops.ctx, 0, tmc_regs::kIfcnt, &value));
@@ -268,7 +268,7 @@ static int test_reg_faults_and_counters(void) {
 
 static int test_stepper_script(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     ASSERT(ops.driver_ready(ops.ctx, 0));
     stub::set_driver_ready(0, false);
     ASSERT(!ops.driver_ready(ops.ctx, 0));

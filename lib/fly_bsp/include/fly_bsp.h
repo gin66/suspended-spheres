@@ -9,8 +9,16 @@
 // The BSP moves one register transaction at a time. It does not encode UART
 // bytes and it does not implement the IFCNT retry loop; tmc_regs owns that.
 //
-// DIAG exists only as a rising-edge latch. There is no pin level and no
-// function that sets one.
+// `Ops` is the whole API: `ctx` plus function pointers and nothing else. No
+// latch, no position, no mask and no counter is stored here. Every bit of
+// state a call reads or writes lives behind `ctx`, in the driver's private
+// data (rp2040/src/hw_untested/fly_bsp_hw.cpp) or in the host stub's private
+// data (tests/fly_bsp_stub.cpp), and neither is named by this header.
+//
+// DIAG exists in two forms, both read-only through `Ops`: the rising-edge
+// latch (diag_pending/diag_take/diag_sticky/diag_clear) and the live pin
+// level (diag_level). Nothing here sets either; the level is a hardware
+// state, so no op writes it.
 
 namespace fly_bsp {
 
@@ -33,6 +41,11 @@ struct Ops {
     bool (*diag_sticky)(void* ctx, uint8_t axis);
     // Drops both the latch and the sticky bit.
     void (*diag_clear)(void* ctx, uint8_t axis);
+    // The live DIAG pin level (1 = asserted). Read-only: it raises no edge,
+    // takes no latch and clears nothing, so it is safe on every poll. Policy
+    // that needs the level reads it here and nowhere else; there is no
+    // side-channel accessor for it.
+    bool (*diag_level)(void* ctx, uint8_t axis);
 
     SgRead (*sg_read)(void* ctx, uint8_t axis, bool stop_on_diag,
                       uint16_t* sg);

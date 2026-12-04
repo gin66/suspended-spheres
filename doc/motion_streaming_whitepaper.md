@@ -1344,12 +1344,23 @@ is the whole of “becomes set before the reply completes”.
 | `stop_on_diag` is false | The latch is ignored. The read completes. |
 | Otherwise | `Ok` and the scripted `SG_RESULT`. |
 
-`fly_bsp.h` is a struct of function pointers plus a `void* ctx`. The
+`fly_bsp.h` is a struct of function pointers plus a `void* ctx`, and nothing
+else: no latch, no position, no mask and no counter is stored in it. The
 operations are `diag_pending` (does not clear), `diag_take`, `diag_sticky`,
-`diag_clear`, `sg_read`, one `reg_read`, one `reg_write`, the stepper
-start/stop/abort/stopped calls, one bank-wide `drivers_enable`, 
-`request_bootloader_reset`, and `now_ms`. Add an operation only when a moved
-branch needs it.
+`diag_clear`, `diag_level` (the live pin level, read-only), `sg_read`, one
+`reg_read`, one `reg_write`, the stepper start/stop/abort/set_position/
+stopped/enable/configure/position calls, one bank-wide `drivers_enable`,
+`driver_ready`, `request_bootloader_reset`, and `now_ms`. Add an operation only
+when a moved branch needs it.
+
+Which of those calls runs, and in which order, is decided above the API.
+`homing_core::applyEffects` is the one function that turns a phase result into
+the ordered list; the firmware file that fills `Ops` performs one call per
+function pointer and makes no decision of its own. The state a call reads or
+writes is private to the implementation behind `ctx`: the driver on the board,
+the stub on the host. A test that needs a pin level, an edge or a queue entry
+sets it in that private model and reads it back through `Ops`; it never
+assigns a field of `Ops`.
 
 ### 5.7 Homing and position reference
 

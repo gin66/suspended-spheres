@@ -43,7 +43,7 @@ int test_sg2_average_and_boundary(void) {
 
 int test_sg3_one_write_then_hold(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     homing_core::SgRing ring;
     homing_core::sg_ring_reset(&ring);
     uint32_t now = 0;
@@ -108,7 +108,7 @@ int test_sg5_open_bucket_not_threshold(void) {
 
 int test_sg6_read_fail_does_not_enter(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     homing_core::SgRing ring;
     homing_core::sg_ring_reset(&ring);
     stub::set_sg(0, 500);
@@ -127,7 +127,7 @@ int test_sg6_read_fail_does_not_enter(void) {
 
 int test_sg7_diag_abort_does_not_enter(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     homing_core::SgRing ring;
     homing_core::sg_ring_reset(&ring);
     homing_core::sg_ring_sample(&ring, 220, 0);
@@ -182,7 +182,7 @@ int test_sg9_no_decision_before_one_second(void) {
 
 int test_sg10_read_fault_every_second(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(0, 220);
     stub::set_read_fault_every(2);
     homing_core::SgRing ring;
@@ -223,7 +223,7 @@ int test_sg10_read_fault_every_second(void) {
 
 int test_sg11_three_direct_decisions(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     uint8_t written = 90;
     stub::set_write_fault_every(1);
 
@@ -250,7 +250,7 @@ int test_sg11_three_direct_decisions(void) {
 
 int test_sg12_stop_on_diag_false(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(0, 180);
     stub::diag_edge(0);
     uint16_t sg = 0;
@@ -261,7 +261,7 @@ int test_sg12_stop_on_diag_false(void) {
 
 int test_sg13_stop_on_diag_true(void) {
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     stub::set_sg(0, 180);
     stub::diag_edge(0);
     uint16_t sg = 1234;

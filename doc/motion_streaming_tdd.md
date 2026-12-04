@@ -710,8 +710,11 @@ Whitepaper §5.6.2, §5.7 and §5.8.2 are the contracts. This section does not
 restate them. The ordered work that puts the untested firmware under those
 contracts is `doc/todo/rp2040-e*.md`, in filename order.
 
-- `tests/fly_bsp_stub.cpp` is the register file and the DIAG latch from
-  §5.6.2. It is not a motor and not a second homing sequencer.
+- `tests/fly_bsp_stub.cpp` is the register file, the DIAG latch and the live
+  DIAG level from §5.6.2. It is not a motor and not a second homing sequencer.
+  Its private model is not part of `fly_bsp.h`: `stub::ops()` returns the one
+  instance and a test reaches a level or an edge through `stub::set_diag_level`
+  / `stub::diag_edge`, never by assigning a field of `Ops`.
 - A FastAccelStepper double may model only the hardware contract in §5.7:
   a position read while a move is active suspends, `forceStopAndNewPosition`
   drops the next move, and `setCurrentPosition` does not. It does not
@@ -721,6 +724,11 @@ contracts is `doc/todo/rp2040-e*.md`, in filename order.
   test. It is not skipped.
 - The window-clear test does not call `diag_clear` itself. The production
   clear does. Deleting that clear fails the test.
+- The accept test does not issue its own stop. The production
+  `homing_core::applyEffects` does, in the order the effect list names.
+  Substituting the decelerating stop or dropping the `diag_take` each fails
+  `OVR9`; the rebase value is pinned by `OVR2`, which drives the accept at a
+  commanded travel of 1234 and requires the position to be 0.
 - `uart_sim` places a reply edge outside two bit-times and inside 64, and
   another outside 64. The width is §5.6.2. An on-time reply alone does not
   pin it.

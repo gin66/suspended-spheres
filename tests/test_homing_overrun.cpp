@@ -3,10 +3,10 @@
  * the axis never stopped". They exercise the pure sequencer and the BSP DIAG
  * contract; the hw wiring only dispatches the returned effects.
  *
- * The BSP contract (lib/fly_bsp/include/fly_bsp.h) is a rising-edge latch with
- * no pin level, so a consumed edge that is not a fresh rising edge is gone.
- * Every theory below therefore checks that an observed DIAG is stored and
- * reaches homing_core::evaluate, not just polled and dropped.
+ * The BSP contract (lib/fly_bsp/include/fly_bsp.h) is a rising-edge latch plus
+ * the live pin level, so a consumed edge that is not a fresh rising edge is
+ * gone. Every theory below therefore checks that an observed DIAG is stored
+ * and reaches homing_core::evaluate, not just polled and dropped.
  */
 
 #include "assert.h"
@@ -22,6 +22,7 @@ using homing_core::PhaseConfig;
 using homing_core::PhaseInput;
 using homing_core::PhaseResult;
 using homing_core::PhaseState;
+using homing_core::StepStop;
 
 namespace {
 
@@ -67,7 +68,7 @@ homing_core::Params params() {
  * so the search never accepts and runs to the span cap. */
 static int test_ovr1_sgthrs_write_keeps_diag(void) {
     stub::reset();
-    const fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     uint8_t written = 90;
 
     stub::diag_edge(0);
@@ -90,7 +91,7 @@ static int test_ovr1_sgthrs_write_keeps_diag(void) {
  * evaluate never sees it, so the search cannot accept on a ramp spike. */
 static int test_ovr1b_pre_window_edge_does_not_accept(void) {
     stub::reset();
-    const fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     PhaseState st;
     homing_core::startPhase(&st, cfg(), 0, 300);
 
@@ -124,7 +125,7 @@ static int test_ovr1b_pre_window_edge_does_not_accept(void) {
  * emit). The accepting poll must request abort + zero immediately. */
 static int test_ovr2_accept_exits_while_busy(void) {
     stub::reset();
-    const fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     PhaseState st;
     homing_core::startPhase(&st, cfg(), 0, 300);
     ASSERT(st.phase == Phase::Search);
@@ -145,9 +146,9 @@ static int test_ovr2_accept_exits_while_busy(void) {
         if (r.accepted) {
             accepted = true;
             ASSERT(st.phase == Phase::StopWait);
-            ASSERT(r.fx.stepper_abort);           /* force stop, no deceleration */
+            ASSERT(r.fx.stop == StepStop::Abort);   /* no deceleration */
             ASSERT(r.fx.set_position && r.fx.position == 0);
-            ASSERT(!r.fx.stepper_start);
+            ASSERT(!r.fx.start);
             return 0;
         }
         if (st.phase == Phase::Fault || st.phase == Phase::FaultWait) {
@@ -164,7 +165,7 @@ static int test_ovr2_accept_exits_while_busy(void) {
  * tmc2209 event, the take would return false and the stop would be missed. */
 static int test_ovr3_diag_during_sg_read_is_latched(void) {
     stub::reset();
-    const fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
 
     stub::arm_diag_during_sg_read(0);
     uint16_t sg = 0;
@@ -241,7 +242,7 @@ static int test_ovr5_threshold_bounds(void) {
 static int test_ovr8_window_clear(void) {
     /* Case A: pre-window edge is discarded. */
     stub::reset();
-    fly_bsp::Ops ops = stub::ops();
+    const fly_bsp::Ops& ops = stub::ops();
     PhaseState st;
     homing_core::startPhase(&st, cfg(), 0, 300);
     bool accepted = false;
@@ -269,7 +270,6 @@ static int test_ovr8_window_clear(void) {
     /* Case B: an edge after the window stays pending through an SGTHRS write
        and accepts once. */
     stub::reset();
-    ops = stub::ops();
     PhaseState st2;
     homing_core::startPhase(&st2, cfg(), 0, 300);
     accepted = false;
@@ -323,7 +323,7 @@ static bool drive_band_calibrated_home(homing_core::PhaseState* st,
     homing_core::PhaseResult r =
         homing_core::startPhase(st, c, t0, 300, nullptr, 0);
     if (r.phase != Phase::PreDown || st->phase != Phase::PreDown ||
-        !r.fx.stepper_start) {
+        !r.fx.start) {
         return false;
     }
 
@@ -454,3 +454,77 @@ static int test_ovr_can_home_full_home(void) {
 }
 static int reg_can_home = add_test("CAN home full home",
                                    test_ovr_can_home_full_home);
+
+/* OVR9 — the accept's stop is one ordered sequence of BSP calls, and the pin
+ * level a test needs is driver-private data reached through `Ops`.
+ *
+ * The production function under test is `homing_core::applyEffects`, the same
+ * function homing::poll calls. The test sets the DIAG level and the edge in
+ * the stub's private model (set_diag_level / diag_edge), never in a field of
+ * `Ops`, and reads both back through `Ops`. It fails if the accept stops with
+ * the decelerating call, if the position is not rebased, if the accepted edge
+ * is left pending, or if the level is not reachable through the API.
+ * doc/todo/hostgate-03. */
+static int test_ovr9_accept_stop_order(void) {
+    stub::reset();
+    const fly_bsp::Ops& ops = stub::ops();
+
+    /* The level is high and stays high; there is no fresh rising edge. */
+    stub::set_diag_level(0, true);
+    ASSERT(ops.diag_level(ops.ctx, 0));
+    ASSERT(!stub::diag_latch(0));
+    ASSERT(!ops.diag_pending(ops.ctx, 0));
+
+    PhaseState st;
+    homing_core::startPhase(&st, cfg(), 0, 300);
+    ASSERT(st.phase == Phase::Search);
+
+    PhaseResult r;
+    bool accepted = false;
+    for (uint32_t t = 0; t < 4000u; t += 5u) {
+        if (t == 1500u) {
+            stub::diag_edge(0);   /* a real stop edge past the blank */
+        }
+        PhaseInput in;
+        in.now_ms = t;
+        in.stepper_stopped = false;   /* the axis is still moving */
+        in.diag = ops.diag_pending(ops.ctx, 0);
+        in.stepper_position = 1234;
+        in.ops = &ops;
+        in.axis = 0;
+        r = homing_core::stepPhase(&st, in);
+        if (r.accepted) {
+            accepted = true;
+            break;
+        }
+    }
+    ASSERT(accepted);
+    ASSERT(r.fx.stop == StepStop::Abort);
+    ASSERT(r.fx.set_position && r.fx.position == 0);   /* the accepted stop */
+    ASSERT(r.fx.diag_take);
+
+    /* Issue it through the production function, not by hand. */
+    const homing_core::FaultReason failed =
+        homing_core::applyEffects(ops, 0, r);
+    ASSERT(failed == homing_core::FaultReason::None);
+    ASSERT(stub::stepper_abort_calls(0) == 1);   /* the stop happened */
+    ASSERT(stub::stepper_stop_calls(0) == 0);    /* not the decel stop */
+    ASSERT(r.accept_position == 1234);
+    /* The rebase is the accepted stop (0), not the commanded travel. */
+    ASSERT(stub::position(0) == 0);
+    ASSERT(!stub::diag_latch(0));                /* the edge was taken */
+    ASSERT(ops.diag_level(ops.ctx, 0));          /* the level is unchanged */
+
+    /* A later poll of the phase issues nothing: the accept is not repeated. */
+    PhaseInput in2;
+    in2.now_ms = 2005;
+    in2.stepper_stopped = true;
+    in2.ops = &ops;
+    in2.axis = 0;
+    const PhaseResult r2 = homing_core::stepPhase(&st, in2);
+    ASSERT(homing_core::applyEffects(ops, 0, r2) ==
+           homing_core::FaultReason::None);
+    ASSERT(stub::stepper_abort_calls(0) == 1);   /* one abort in all */
+    return 0;
+}
+static int reg_ovr9 = add_test("OVR9 accept stop order", test_ovr9_accept_stop_order);

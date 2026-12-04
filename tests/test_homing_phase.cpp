@@ -14,6 +14,7 @@ using homing_core::PhaseConfig;
 using homing_core::PhaseInput;
 using homing_core::PhaseResult;
 using homing_core::PhaseState;
+using homing_core::StepStop;
 
 static PhaseConfig cfg(bool pre_down) {
     PhaseConfig c;
@@ -41,10 +42,10 @@ static int test_r1_pre_down_then_search(void) {
     PhaseResult r = homing_core::startPhase(&st, cfg(true), 100, 300);
     ASSERT(r.phase == Phase::PreDown);
     ASSERT(st.phase == Phase::PreDown);
-    ASSERT(r.fx.stepper_start);
+    ASSERT(r.fx.start);
     ASSERT(r.fx.start_steps == -1000);  // -up_sign * pre_down
-    ASSERT(!r.fx.stepper_stop && !r.fx.stepper_abort);
-    ASSERT(!r.fx.stepper_abort && !r.fx.set_position);
+    ASSERT(r.fx.stop == StepStop::None);
+    ASSERT(r.fx.stop == StepStop::None && !r.fx.set_position);
 
     // pre-down move finishes -> search
     PhaseInput in;
@@ -53,7 +54,7 @@ static int test_r1_pre_down_then_search(void) {
     r = homing_core::stepPhase(&st, in);
     ASSERT(r.phase == Phase::Search);
     ASSERT(st.phase == Phase::Search);
-    ASSERT(r.fx.stepper_start);
+    ASSERT(r.fx.start);
     ASSERT(r.fx.start_steps == st.search_cap);  // up_sign * cap
     ASSERT(r.reset_ring);
     ASSERT(st.search_cap == 128000);
@@ -63,7 +64,7 @@ static int test_r1_pre_down_then_search(void) {
     PhaseResult r2 = homing_core::startPhase(&st2, cfg(false), 100, 300);
     ASSERT(r2.phase == Phase::Search);
     ASSERT(st2.phase == Phase::Search);
-    ASSERT(r2.fx.stepper_start);
+    ASSERT(r2.fx.start);
     ASSERT(r2.fx.start_steps == 128000);
     ASSERT(r2.reset_ring);
     return 0;
@@ -96,19 +97,21 @@ static int test_r1_accept_aborts_zero_once(void) {
     in.diag = true;
     in.stepper_position = 4242;
     PhaseResult r = homing_core::stepPhase(&st, in);
-    ASSERT(r.fx.stepper_abort);
+    ASSERT(r.fx.stop == StepStop::Abort);
     ASSERT(r.fx.set_position);
-    ASSERT(r.fx.position == 0);
+    ASSERT(r.fx.position == 0);   /* the accepted stop */
     ASSERT(r.accept_position == 4242);
-    // not a start, not a stop
-    ASSERT(!r.fx.stepper_start && !r.fx.stepper_stop);
+    // not a start; the only stop is the abort above
+    ASSERT(!r.fx.start && r.fx.stop == StepStop::Abort);
+    ASSERT(r.fx.diag_take);           // the accepted edge is consumed
 
-    // Subsequent StopWait polls do not repeat abort / zero.
+    // Subsequent StopWait polls do not repeat the abort, the take or the zero.
     PhaseInput in2;
     in2.now_ms = 2005;
     in2.stepper_stopped = true;
     PhaseResult r2 = homing_core::stepPhase(&st, in2);
-    ASSERT(!r2.fx.stepper_abort && !r2.fx.set_position && !r2.fx.position);
+    ASSERT(r2.fx.stop == StepStop::None && !r2.fx.set_position &&
+           !r2.fx.diag_take && r2.fx.position == 0);
     return 0;
 }
 
@@ -127,22 +130,22 @@ static int test_r1_raise_current(void) {
     PhaseResult r = homing_core::stepPhase(&st, in);
     // RaiseCurrent stops...
     ASSERT(r.phase == Phase::RaiseWait);
-    ASSERT(r.fx.stepper_stop);
-    ASSERT(!r.fx.stepper_start);  // not restarted yet
+    ASSERT(r.fx.stop == StepStop::Stop);
+    ASSERT(!r.fx.start);  // not restarted yet
 
     // ...waits for stop, raises current, resets ring, starts one more search.
     PhaseInput in2;
     in2.now_ms = 2010;
     in2.stepper_stopped = true;
     PhaseResult r2 = homing_core::stepPhase(&st, in2);
-    ASSERT(r2.raise_current);
-    ASSERT(r2.current_ma == 125);  // +step_ma
+    ASSERT(r2.fx.raise_current);
+    ASSERT(r2.fx.current_ma == 125);  // +step_ma
     ASSERT(st.current_ma == 125);
-    ASSERT(r2.diag_clear);
+    ASSERT(r2.fx.diag_clear);
     ASSERT(r2.reset_ring);
     ASSERT(r2.phase == Phase::Search);
     ASSERT(st.phase == Phase::Search);
-    ASSERT(r2.fx.stepper_start);
+    ASSERT(r2.fx.start);
     ASSERT(r2.fx.start_steps == st.search_cap);
 
     // not a fault, not accept
@@ -160,14 +163,14 @@ static int test_r1_raise_current(void) {
     in4.now_ms = 2001;
     in4.stepper_stopped = true;
     PhaseResult r4 = homing_core::stepPhase(&st3, in4);
-    ASSERT(r4.current_ma == 300);  // clamped
+    ASSERT(r4.fx.current_ma == 300);  // clamped
     return 0;
 }
 
 // R1.4 — travel / timeout / no-progress faults do not start a backoff.
 static bool noBackoff(const PhaseResult& r) {
     // no backoff move emitted; phase is FaultWait, not Backoff
-    return r.phase == Phase::FaultWait && !r.fx.stepper_start &&
+    return r.phase == Phase::FaultWait && !r.fx.start &&
            r.phase != Phase::Backoff;
 }
 
@@ -223,7 +226,7 @@ static int test_r1_faults_no_backoff(void) {
         ASSERT(r.faulted);
         PhaseResult after = homing_core::restoreApplied(&st, true, 101);
         ASSERT(after.phase == Phase::Fault);
-        ASSERT(!after.fx.stepper_start);  // no backoff
+        ASSERT(!after.fx.start);  // no backoff
     }
     return 0;
 }
@@ -248,12 +251,12 @@ static int test_r1_backoff_after_restore(void) {
     in2.stepper_stopped = true;
     PhaseResult r2 = homing_core::stepPhase(&st, in2);
     ASSERT(r2.restore_normal);
-    ASSERT(!r2.fx.stepper_start);  // no backoff before restore
+    ASSERT(!r2.fx.start);  // no backoff before restore
     ASSERT(st.phase == Phase::StopWait);
 
     // restore fails -> no backoff; goes to fault restore wait
     PhaseResult bad = homing_core::restoreApplied(&st, false, 2006);
-    ASSERT(!bad.fx.stepper_start);
+    ASSERT(!bad.fx.start);
     ASSERT(bad.faulted);
     ASSERT(bad.fault == FaultReason::RestoreAfterHome);
     ASSERT(st.phase == Phase::FaultWait);
@@ -274,7 +277,7 @@ static int test_r1_backoff_after_restore(void) {
     PhaseResult ok = homing_core::restoreApplied(&st2, true, 2006);
     ASSERT(ok.phase == Phase::Backoff);
     ASSERT(st2.phase == Phase::Backoff);
-    ASSERT(ok.fx.stepper_start);
+    ASSERT(ok.fx.start);
     ASSERT(ok.fx.start_steps == -c.backoff_steps);  // -up_sign * backoff
     ASSERT(ok.reconfigure);
     return 0;
@@ -313,7 +316,7 @@ static int test_phase_continue_noop(void) {
     in.diag = false;
     PhaseResult r = homing_core::stepPhase(&st, in);
     ASSERT(r.phase == Phase::Search);
-    ASSERT(!r.fx.stepper_start && !r.faulted && !r.accepted);
+    ASSERT(!r.fx.start && !r.faulted && !r.accepted);
 
     // PreDown not stopped
     PhaseState st2;
@@ -322,7 +325,7 @@ static int test_phase_continue_noop(void) {
     in2.now_ms = 1;
     in2.stepper_stopped = false;
     PhaseResult r2 = homing_core::stepPhase(&st2, in2);
-    ASSERT(r2.phase == Phase::PreDown && !r2.fx.stepper_start);
+    ASSERT(r2.phase == Phase::PreDown && !r2.fx.start);
 
     // Idle + Fault are no-ops
     PhaseState st3;
@@ -421,7 +424,7 @@ static int test_phase_raise_wait(void) {
     in2.now_ms = 2010;
     in2.stepper_stopped = false;
     PhaseResult r2 = homing_core::stepPhase(&st, in2);
-    ASSERT(r2.phase == Phase::RaiseWait && !r2.raise_current);
+    ASSERT(r2.phase == Phase::RaiseWait && !r2.fx.raise_current);
 
     // remaining cap exhausted -> travel fault, no restart
     PhaseState st2;
@@ -438,7 +441,7 @@ static int test_phase_raise_wait(void) {
     in4.stepper_stopped = true;
     PhaseResult r4 = homing_core::stepPhase(&st2, in4);
     ASSERT(r4.faulted && r4.fault == FaultReason::TravelLimit);
-    ASSERT(!r4.fx.stepper_start);
+    ASSERT(!r4.fx.start);
     return 0;
 }
 
@@ -580,7 +583,7 @@ static int test_phase_cancel(void) {
     // cancel idle -> nothing
     PhaseState st;
     PhaseResult r0 = homing_core::cancelPhase(&st, 0);
-    ASSERT(r0.phase == Phase::Idle && !r0.fx.stepper_stop);
+    ASSERT(r0.phase == Phase::Idle && r0.fx.stop == StepStop::None);
 
     // cancel fault -> idle
     st.phase = Phase::Fault;
@@ -591,7 +594,7 @@ static int test_phase_cancel(void) {
     PhaseState st2;
     homing_core::startPhase(&st2, cfg(false), 0, 300);
     PhaseResult r2 = homing_core::cancelPhase(&st2, 1234);
-    ASSERT(r2.phase == Phase::CancelWait && r2.fx.stepper_stop);
+    ASSERT(r2.phase == Phase::CancelWait && r2.fx.stop == StepStop::Stop);
     ASSERT(st2.phase == Phase::CancelWait);
     ASSERT(st2.restore_start_ms == 1234);
 
@@ -633,7 +636,7 @@ static int test_phase_cancel(void) {
     // restoreApplied in a phase that didn't request it -> no-op
     PhaseState st4;
     PhaseResult r7 = homing_core::restoreApplied(&st4, true, 0);
-    ASSERT(r7.phase == Phase::Idle && !r7.fx.stepper_start);
+    ASSERT(r7.phase == Phase::Idle && !r7.fx.start);
 
     // abortPhase resets
     homing_core::startPhase(&st3, cfg(false), 0, 300);
@@ -658,7 +661,7 @@ static int test_phase_restore_pending(void) {
     PhaseResult r = homing_core::stepPhase(&st, in2);
     ASSERT(r.restore_normal);  // sets restore_pending
     PhaseResult noop = homing_core::stepPhase(&st, in2);  // guarded
-    ASSERT(!noop.fx.stepper_start && !noop.restore_normal);
+    ASSERT(!noop.fx.start && !noop.restore_normal);
     homing_core::restoreApplied(&st, true, 2006);
     return 0;
 }
@@ -777,6 +780,10 @@ static int test_r2_stale_edge_no_accept(void) {
 
 static int reg_r2 = add_test("R2 stale edge no accept after SGTHRS write", test_r2_stale_edge_no_accept);
 
+/* A minimal Ops table of this file's own, for the two cases that must prove
+ * what happens when an operation is absent. It is a table the test declares,
+ * not a field of the table it got from stub::ops(): the API holds no data
+ * member but `ctx` and function pointers (doc/todo/hostgate-03). */
 namespace {
 
 int g_clear_calls = 0;

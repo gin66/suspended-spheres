@@ -384,25 +384,37 @@ bool restoreNormal(const fly_bsp::Ops& ops, uint8_t axis, RestoreState* state);
 
 constexpr uint32_t kTcoolthrsOpen = 0xFFFFFu;
 
+// Which one of the two stop calls a poll makes. An accept aborts the
+// generator: a decelerating stop would carry the axis on into the stop. Every
+// other stop is a decelerating stopMove.
+enum class StepStop : uint8_t {
+    None,   // no stop was requested this poll
+    Stop,   // stepper_stop: a decelerating stopMove
+    Abort,  // stepper_abort: stop the generator now, no deceleration
+};
+
+// The ordered effect list of one result. `stepPhase()` fills it and the
+// caller issues it through `fly_bsp::Ops`. It is a value, not state: the
+// decision of which call runs in which order lives here and nowhere else.
 struct PhaseEffects {
-    bool stepper_stop = false;
-    bool stepper_abort = false;
-    bool set_position = false;
+    bool diag_take = false;       // consume the accepted edge
+    bool diag_clear = false;      // drop the latch and the sticky bit
+    bool raise_current = false;   // write current_ma before anything moves
+    uint16_t current_ma = 0;
+    StepStop stop = StepStop::None;
+    bool set_position = false;    // rebase the commanded position, no move
     int32_t position = 0;
-    bool stepper_start = false;
+    bool enable = false;          // stepper_enable(enable_value)
+    bool enable_value = false;
+    bool start = false;           // one finite move
     int32_t start_steps = 0;
-    FaultReason start_fault = FaultReason::SearchStart; // if start fails
-    bool stepper_enable = false;
-    bool enable = false;
+    FaultReason start_fault = FaultReason::SearchStart;  // if start fails
 };
 
 struct PhaseResult {
     Phase phase = Phase::Idle;   // resulting phase
     PhaseEffects fx;             // ordered BSP effects to apply
     bool reset_ring = false;     // reset the SG ring + evaluate state
-    bool raise_current = false;  // apply current_ma, then clear DIAG, then start
-    uint16_t current_ma = 0;
-    bool diag_clear = false;
     bool restore_normal = false; // apply restore, then call restoreApplied()
     bool reconfigure = false;    // stepper_configure(speed_hz, accel_hz2)
     bool accepted = false;       // usable DIAG stop this poll
@@ -413,6 +425,20 @@ struct PhaseResult {
     FaultReason fault = FaultReason::None;
     bool cancelled = false;
 };
+
+// Issue one result's effects through the BSP in the order the list names:
+// diag_take, the stop call, stepper_set_position, stepper_enable, the current
+// raise, diag_clear, then the move. The returned reason is the one that failed:
+// FaultReason::CurrentRaise when the current write is refused, otherwise the
+// move's `start_fault`. FaultReason::None when every call was accepted. A null
+// function pointer for a call the list names is skipped: a partial table must
+// not be called through.
+//
+// The order and the choice of call are this module's, not the driver's. The
+// firmware file that fills `Ops` performs one call per function pointer and
+// makes no decision of its own (doc/todo/hostgate-12).
+FaultReason applyEffects(const fly_bsp::Ops& ops, uint8_t axis,
+                         const PhaseResult& result);
 
 // Blanking / zone derivation previously in `params`.
 Params makeParams(const PhaseState& state);

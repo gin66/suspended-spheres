@@ -29,6 +29,13 @@ void op_diag_clear(void*, uint8_t axis) {
     tmc2209::clearDiag(axis);
 }
 
+// The live DIAG pin level. Same GPIO the latch is taken from; this call does
+// not read or acknowledge the edge register, so a running home's edge stays.
+bool op_diag_level(void*, uint8_t axis) {
+    const bsp::Ops& o = bsp::ops();
+    return o.gpio_read(o.ctx, o.diag_pin(o.ctx, axis));
+}
+
 fly_bsp::SgRead op_sg_read(void*, uint8_t axis, bool stop_on_diag,
                            uint16_t* sg) {
     uint32_t value = 0;
@@ -168,6 +175,7 @@ const fly_bsp::Ops& fly_hw_bsp() {
         o.diag_take = op_diag_take;
         o.diag_sticky = op_diag_sticky;
         o.diag_clear = op_diag_clear;
+        o.diag_level = op_diag_level;
         o.sg_read = op_sg_read;
         o.reg_write = op_reg_write;
         o.reg_read = op_reg_read;
@@ -190,9 +198,4 @@ const fly_bsp::Ops& fly_hw_bsp() {
         return o;
     }();
     return ops;
-}
-
-bool fly_hw_diag_level(uint8_t axis) {
-    const bsp::Ops& o = bsp::ops();
-    return o.gpio_read(o.ctx, o.diag_pin(o.ctx, axis));
 }

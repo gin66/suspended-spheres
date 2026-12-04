@@ -147,33 +147,15 @@ void raiseFault(homing_core::FaultReason reason, uint32_t now_ms) {
     applyResult(homing_core::raiseFault(&s_phase, reason, now_ms));
 }
 
-// Apply one pure result's ordered effects through the BSP. Register-side
-// effects (raise current) and the restore handshake are applied here; a
-// failed BSP call raises a fault, as before.
+// Apply one pure result's ordered effects through the BSP. Which call runs in
+// which order is homing_core::applyEffects; this file only adds the local
+// bookkeeping around it (reconfigure, the ring reset, the log lines) and turns
+// a refused call into a fault.
 void applyResult(const homing_core::PhaseResult& r) {
     const fly_bsp::Ops& bsp = fly_hw_bsp();
     const uint8_t axis = s_axis;
     const uint32_t now_ms = bsp.now_ms(bsp.ctx);
 
-    // An accept ends the search with a hard force-stop (the abort below), not
-    // a decelerating stopMove: decelerating would carry the axis on into the
-    // stop.
-    if (r.fx.stepper_stop && !r.accepted && validAxis(axis)) {
-        bsp.stepper_stop(bsp.ctx, axis);
-    }
-    // Accept consumes the accepted edge so the runtime guard does not see it.
-    if (r.accepted) {
-        bsp.diag_take(bsp.ctx, axis);
-    }
-    if (r.fx.stepper_abort) {
-        bsp.stepper_abort(bsp.ctx, axis);
-    }
-    if (r.fx.set_position) {
-        bsp.stepper_set_position(bsp.ctx, axis, r.fx.position);
-    }
-    if (r.fx.stepper_enable) {
-        bsp.stepper_enable(bsp.ctx, axis, r.fx.enable);
-    }
     if (r.reconfigure) {
         bsp.stepper_configure(bsp.ctx, axis, s_config.speed_hz,
                               s_config.accel_hz2);
@@ -182,24 +164,17 @@ void applyResult(const homing_core::PhaseResult& r) {
         resetRing();
     }
 
-    // Raise current first; a failed raise does not restart the search.
-    if (r.raise_current) {
-        if (!homing_core::setCurrentsRetry(bsp, axis, r.current_ma, r.current_ma)) {
-            raiseFault(homing_core::FaultReason::CurrentRaise, now_ms);
-            return;
-        }
+    // The axis must exist for any of the calls to be meaningful.
+    const homing_core::FaultReason failed = validAxis(axis)
+        ? homing_core::applyEffects(bsp, axis, r)
+        : homing_core::FaultReason::None;
+    if (failed != homing_core::FaultReason::None) {
+        raiseFault(failed, now_ms);
+        return;
+    }
+    if (r.fx.raise_current) {
         fly_log("home: tmc%u@%u raise ma=%u\n", axis, axis,
-                (unsigned)r.current_ma);
-    }
-    if (r.diag_clear) {
-        bsp.diag_clear(bsp.ctx, axis);
-    }
-
-    if (r.fx.stepper_start) {
-        if (!bsp.stepper_start(bsp.ctx, axis, r.fx.start_steps)) {
-            raiseFault(r.fx.start_fault, now_ms);
-            return;
-        }
+                (unsigned)r.fx.current_ma);
     }
 
     // Restore runs before backoff; backoff starts only when restore succeeded.
@@ -537,13 +512,14 @@ void poll(uint32_t now_ms) {
             fmtU(sgbuf, sizeof(sgbuf), s_sg_value, s_sg_reads > 0);
             fmtU(minbuf, sizeof(minbuf), s_sg_min, s_sg_reads > 0);
             fmtU(maxbuf, sizeof(maxbuf), s_sg_max, s_sg_reads > 0);
+            const fly_bsp::Ops& bsp = fly_hw_bsp();
             fly_log("home: tmc%u@%u t=%u travel=%ld ma=%u sg=%s thr=%u lvl=%u "
                     "sg_min=%s sg_max=%s sg_read=%u sg_fail=%u ev=%u abort=%u "
                     "diag=%u\n",
                     s_axis, s_axis, (unsigned)elapsed_log_ms, (long)travel,
                     (unsigned)s_phase.current_ma, sgbuf,
                     (uint16_t)(2u * s_written_sgthrs),
-                    fly_hw_diag_level(s_axis) ? 1u : 0u, minbuf, maxbuf,
+                    bsp.diag_level(bsp.ctx, s_axis) ? 1u : 0u, minbuf, maxbuf,
                     (unsigned)s_sg_reads, (unsigned)s_sg_fails,
                     diag_latched ? 1u : 0u, sg_aborted ? 1u : 0u,
                     diag_for_step ? 1u : 0u);

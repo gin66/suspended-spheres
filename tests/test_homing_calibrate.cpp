@@ -22,6 +22,7 @@ using homing_core::PhaseConfig;
 using homing_core::PhaseInput;
 using homing_core::PhaseResult;
 using homing_core::PhaseState;
+using homing_core::StepStop;
 
 static PhaseConfig cfg(int32_t pre_down, int32_t measure) {
     PhaseConfig c;
@@ -66,7 +67,7 @@ static int test_hc1_pre_down_then_measure(void) {
     PhaseResult r = homing_core::stepPhase(&st, poll(100, true, false, false, 0));
     ASSERT(r.phase == Phase::Measure);
     ASSERT(st.phase == Phase::Measure);
-    ASSERT(r.fx.stepper_start);
+    ASSERT(r.fx.start);
     ASSERT(r.fx.start_steps == 6000);  // up_sign * measure_steps
     ASSERT(st.search_cap == 6000);
     ASSERT(r.reset_ring);
@@ -79,41 +80,36 @@ static int test_hc1_pre_down_then_measure(void) {
 // a clean setup starts the bounded move over the real BSP stub.
 static int test_hc6_measure_setup_faults(void) {
     PhaseConfig c = cfg(0, 6000);  // no pre-down: startPhase enters Measure
-    static fly_bsp::Ops ops;
+    const fly_bsp::Ops& ops = stub::ops();
 
     stub::reset();
-    ops = stub::ops();
     stub::set_spread_cycle_fail(true);
     PhaseState st;
     PhaseResult r = homing_core::startPhase(&st, c, 0, 300, &ops, 0);
     ASSERT(r.faulted && r.fault == FaultReason::Mode);
 
     stub::reset();
-    ops = stub::ops();
     stub::set_currents_fail(true);
     PhaseState st2;
     r = homing_core::startPhase(&st2, c, 0, 300, &ops, 0);
     ASSERT(r.faulted && r.fault == FaultReason::Current);
 
     stub::reset();
-    ops = stub::ops();
     stub::set_stall_guard_fail(true);
     PhaseState st3;
     r = homing_core::startPhase(&st3, c, 0, 300, &ops, 0);
     ASSERT(r.faulted && r.fault == FaultReason::StallGuardThreshold);
 
     stub::reset();
-    ops = stub::ops();
     stub::set_tcoolthrs_fail(true);
     PhaseState st4;
     r = homing_core::startPhase(&st4, c, 0, 300, &ops, 0);
     ASSERT(r.faulted && r.fault == FaultReason::Tcoolthrs);
 
     stub::reset();
-    ops = stub::ops();
     PhaseState st5;
     r = homing_core::startPhase(&st5, c, 0, 300, &ops, 0);
-    ASSERT(!r.faulted && r.phase == Phase::Measure && r.fx.stepper_start);
+    ASSERT(!r.faulted && r.phase == Phase::Measure && r.fx.start);
     ASSERT(homing_core::faultReasonString(FaultReason::MeasureStart)[0] != '\0');
     ASSERT(homing_core::faultReasonString(FaultReason::AdjustBackoff)[0] != '\0');
     ASSERT(homing_core::faultReasonString(FaultReason::AdjustLimit)[0] != '\0');
@@ -195,8 +191,8 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     ASSERT(r.phase == Phase::Adjust && st.phase == Phase::Adjust);
     ASSERT(st.sg_min == 190 && st.sg_max == 240);  // edge sample raises max
     ASSERT(st.sgthrs_cur == 87);       // band 190..240 -> L=180-6=174 -> 87
-    ASSERT(r.fx.stepper_abort);        // stop the measure move
-    ASSERT(r.fx.stepper_start);
+    ASSERT(r.fx.stop == StepStop::Abort);        // stop the measure move
+    ASSERT(r.fx.start);
     ASSERT(r.fx.start_steps == -2000); // back down the travel at the trip
     ASSERT(st.measure_travel == 2000);
 
@@ -224,7 +220,7 @@ static int test_hc3_clean_measure_retracts_then_search(void) {
 
     PhaseResult r = homing_core::stepPhase(&st, poll(4000, true, false, false, 0));
     ASSERT(r.phase == Phase::Retract && st.phase == Phase::Retract);
-    ASSERT(r.fx.stepper_start);
+    ASSERT(r.fx.start);
     ASSERT(r.fx.start_steps == -6000);  // -up_sign * measure_steps
     ASSERT(r.fx.start_fault == FaultReason::RetractStart);
     ASSERT(st.measure_done);
@@ -244,7 +240,7 @@ static int test_hc3_clean_measure_retracts_then_search(void) {
     ASSERT(r.phase == Phase::Adjust && st.phase == Phase::Adjust);
     ASSERT(st.adjust_count == 1);
     ASSERT(st.sgthrs_cur == 89);
-    ASSERT(r.fx.stepper_abort);
+    ASSERT(r.fx.stop == StepStop::Abort);
     ASSERT(r.fx.start_steps == -1200);  // travelAt(1100) = 1200 steps
     r = homing_core::stepPhase(&st, poll(8000, true, false, false, 0));
     ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
