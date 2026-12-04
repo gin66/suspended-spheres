@@ -18,6 +18,14 @@ BOOTSEL corrupted the old image and the board stopped enumerating; the
 (`0x10000000`) from the same tag. Do not send the Katapult payload to this
 board by UF2 until Katapult is installed at `0x10000000`.
 
+**Later on 2026-12-04:** Katapult `3b973a4` was installed at `0x10000000`
+and the tagged `v0.1.90` payload (`0.1.90 build 1796402228`) written at
+`0x10004000` with `picotool load`, both verified. The merge-then-copy UF2
+approach above detached mid-write; two `picotool load` calls in one BOOTSEL
+session followed by `picotool reboot` worked. After a Katapult/picotool
+reboot the TMC UART did not answer until a full power cycle (pads/PDN
+state); the image itself was fine.
+
 ## Results
 
 | # | Check | Result | Evidence |

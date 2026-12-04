@@ -454,7 +454,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   | Offset | Type | Field |
   |--------|------|--------|
   | 0 | `uint8` | `state`: 0 idle, 1 homing, 2 primed, 3 playing, 4 holding, 5 fault |
-  | 1 | `uint8` | `fault_flags`: bit0 sample timeout, bit1 sync lost, bit2 out of range, bit3 acceleration exceeded, bit4 underrun, bit5 following error, bit6 reset |
+  | 1 | `uint8` | `fault_flags`: bit0 sample timeout, bit1 sync lost, bit2 out of range, bit3 acceleration exceeded, bit4 underrun, bit5 following error, bit6 reset, bit7 held-DIAG thermal emergency (`FR-MOT-016`) |
   | 2–5 | `uint8` × 4 | following-error bucket per axis, in steps, saturated at 255 |
   | 6 | `uint8` | `buffer_depth`, queued motion messages, saturated at 255 |
   | 7 | `uint8` | `last_seq`, low 8 bits of the last accepted sync `seq` |
