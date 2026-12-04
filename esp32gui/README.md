@@ -41,6 +41,11 @@ pio run -e esp32usb
 # pio run -e esp32usb --target upload
 ```
 
+The firmware uses pioarduino 61.04.00 (Arduino 4.0.0 / ESP-IDF 6.1.1) with the
+`waveshare_esp32_s3_touch_lcd_7` board JSON copied into `boards/`. The board
+JSON advertises 8 MB flash; `platformio.ini` keeps the 16 MB / `qio_opi` /
+`partitions_16m.csv` overrides for the house `ESP32-S3-WROOM-1-N16R8` module.
+
 Host preview, at 800 × 480, writing one PNG per screen:
 
 ```sh
@@ -124,7 +129,8 @@ Grid positions are host-side only; the board never learns one.
 
 ```
 esp32gui/
-├── platformio.ini          # pioarduino, 16 MB, qio_opi, LVGL 9.2, no WiFi
+├── platformio.ini          # pioarduino 61.04.00, 16 MB, qio_opi, LVGL 9.2
+├── boards/                 # local Waveshare 7" board JSON (upstream 8 MB)
 ├── partitions_16m.csv      # OTA slots + SPIFFS
 ├── include/
 │   ├── board_ws7.h         # CH422G, RGB panel, GT911, USB_SEL

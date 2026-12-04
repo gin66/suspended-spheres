@@ -112,6 +112,9 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
     pio run -d esp32gui -e esp32can_bench -t upload \
     --upload-port /dev/cu.usbmodem5C930885641
   ```
+  The build uses pioarduino 61.04.00 (Arduino 4.0.0 / ESP-IDF 6.1.1) and a
+  local copy of the upstream `waveshare_esp32_s3_touch_lcd_7` board JSON; the
+  16 MB / `qio_opi` overrides stay because the upstream JSON advertises 8 MB.
   `esp32can` never defines `SS_CAN_MOCK` or `SS_BENCH_CONSOLE`; its image has
   no serial loader and no embedded Fly image. The bench console's
   `panelota` command and the Settings **PANEL UPDATE** button write the SD

@@ -18,7 +18,7 @@ ESP32-S3 development board with 7-inch capacitive touch LCD (800×480), CAN bus,
 | Spec              | Detail                                             |
 | ----------------- | -------------------------------------------------- |
 | MCU               | ESP32-S3-WROOM-1U — Xtensa dual-core LX7, 240 MHz |
-| Flash             | 8 MB                                               |
+| Flash             | 16 MB (N16R8; upstream JSON 8 MB)                  |
 | PSRAM             | 8 MB Octal SPI                                   |
 | Wireless          | Wi-Fi 802.11 b/g/n, Bluetooth 5 + BLE              |
 | USB               | USB Type-C (UART download + OTG)                   |
@@ -210,32 +210,36 @@ i2c_master_write_to_device(I2C_NUM_0, 0x38, &0x2C, 1, portMAX_DELAY);  // TP_RST
 
 This board uses **RGB parallel interface** (not SPI), requiring a fundamentally different approach from CYD boards. No LVGL display abstraction layer like `tpl_display` will work directly — the RGB interface uses completely different GPIOs and timing.
 
+The house panel uses pioarduino 61.04.00 (Arduino 4.0.0 / ESP-IDF 6.1.1)
+with the upstream `waveshare_esp32_s3_touch_lcd_7` board JSON copied into
+`esp32gui/boards/` and `esp32cantx/boards/`. The copy omits
+`-DARDUINO_USB_MODE=1` so the project's `ARDUINO_USB_MODE=0` is not redefined.
+The upstream JSON advertises 8 MB flash; the 16 MB overrides below match the
+N16R8 house module.
+
 ```ini
 [env:esp32-s3-touch-lcd-7]
-platform = espressif32
-board = esp32-s3-devkitc-1     ; or custom board definition
-framework = arduino             ; or esp-idf
+platform = https://github.com/pioarduino/platform-espressif32/releases/download/61.04.00/platform-espressif32.zip
+board = waveshare_esp32_s3_touch_lcd_7
+framework = arduino
 monitor_speed = 115200
-board_build.partitions = default_8MB.csv
+board_build.partitions = partitions_16m.csv
 board_build.mcu = esp32s3
-board_build.flash_size = 8MB
-board_build.psram_size = 8MB
+board_build.flash_size = 16MB
+board_build.arduino.memory_type = qio_opi
+upload_protocol = esptool
 build_flags =
-  -D CONFIG_EXAMPLE_LCD_TOUCH_CONTROLLER_GT911=1
-  -D EXAMPLE_LCD_H_RES=800
-  -D EXAMPLE_LCD_V_RES=480
-  -D EXAMPLE_LCD_PIXEL_CLOCK_HZ=16000000
-  -D EXAMPLE_RGB_DATA_WIDTH=16
-  -D EXAMPLE_RGB_BIT_PER_PIXEL=16
-  -D EXAMPLE_LCD_IO_RGB_HSYNC=46
-  -D EXAMPLE_LCD_IO_RGB_VSYNC=3
-  -D EXAMPLE_LCD_IO_RGB_DE=5
-  -D EXAMPLE_LCD_IO_RGB_PCLK=7
-  ; ... (all 16 data pins)
-  -D I2C_MASTER_SDA_IO=8
-  -D I2C_MASTER_SCL_IO=9
-  ; CAN: GPIO 19/20 only active when USB_SEL=HIGH
+  -D ARDUINO_USB_MODE=0
+  -D ARDUINO_USB_CDC_ON_BOOT=0
+  -D LV_LVGL_H_INCLUDE_SIMPLE
+  -D LV_CONF_INCLUDE_SIMPLE
+  -D LV_CONF_PATH=include/lv_conf.h
+  -D BOARD_WS7_ROTATION=1
+  -D BOARD_WS7_DRAW_LINES=20
 ```
+
+The 7C is a different board (`waveshare_esp32_s3_touch_lcd_7c`, 32 MB flash,
+CH32V006 expander, different touch I2C). Do not select it for this panel.
 
 ### ESP-IDF MenuConfig Requirements
 

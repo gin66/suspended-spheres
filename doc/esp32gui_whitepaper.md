@@ -145,7 +145,7 @@ Pins come from Waveshare `waveshare_lcd_port.h` and `waveshare_twai_port.h`.
 |------|-------|
 | Module | ESP32-S3, 240 MHz, 16 MB flash, 8 MB octal PSRAM (`qio_opi`) |
 | Panel | ST7262, RGB565, 800 × 480, parallel RGB, 16 data pins |
-| Orientation | Landscape, `TPL_WS7_ROTATION=1` (LVGL rotation 0) |
+| Orientation | Landscape, `BOARD_WS7_ROTATION=1` (LVGL rotation 0) |
 | Touch | GT911, I²C GPIO 8 / 9, shared with the CH422G |
 | Expander | CH422G. IO1 touch reset, IO2 backlight, IO3 panel reset, IO4 SD CS, IO5 `USB_SEL` |
 | CAN transceiver | TJA1051, high-speed, behind an FSUSB42UMX |
@@ -176,10 +176,10 @@ Consequences, already paid for in the house panel:
   browser upload (§3.7–§3.9).
 - Diagnostics that must be read while the show runs are drawn on the panel.
   The UART0 log remains available; native USB does not, once CAN is on.
-- The pixel clock that stayed stable on this panel is 12 MHz
-  (`TPL_WS7_PCLK_HZ`), about 29 Hz scanout. The stock PlatformIO ESP32
-  platform made the RGB/LVGL path several times slower; the house panel
-  uses pioarduino `55.03.312-1` (Arduino 3.3.12 on ESP-IDF 5.5.5).
+- The build uses the 16 MHz `BOARD_WS7_PCLK_HZ` default in `board_ws7.cpp`,
+  about 39 Hz scanout. The stock PlatformIO ESP32 platform made the RGB/LVGL
+  path several times slower; the house panel uses pioarduino `61.04.00`
+  (Arduino 4.0.0 on ESP-IDF 6.1.1).
 
 The installation bitrate is 1 Mbit/s, the rate in `controller_analysis.md`.
 The TJA1051 is a high-speed transceiver and is specified for that rate. It
@@ -203,21 +203,38 @@ star ground; the panel ground joins that same star.
 drops every heater, Matter, WiFi and web dependency. It keeps:
 
 ```
-platform = pioarduino 55.03.312-1
-board = esp32-s3-devkitc-1
+platform = pioarduino 61.04.00 (Arduino 4.0.0 / ESP-IDF 6.1.1)
+board = waveshare_esp32_s3_touch_lcd_7
 board_build.flash_size = 16MB
 board_build.arduino.memory_type = qio_opi
 board_build.partitions = partitions_16m.csv
 -DARDUINO_USB_MODE=0
 -DARDUINO_USB_CDC_ON_BOOT=0
--DIS_WAVESHARE_LCD7
 -DBOARD_WS7_ROTATION=1
--DBOARD_WS7_PCLK_HZ=12000000
+-DBOARD_WS7_DRAW_LINES=20
+-DBOARD_WS7_TOUCH_X_OFFSET=-1
+-DBOARD_WS7_TOUCH_Y_OFFSET=5
 -DLV_CONF_PATH=include/lv_conf.h
+custom_sdkconfig =
+    CONFIG_LCD_RGB_RESTART_IN_VSYNC=n
+    CONFIG_TWAI_SUPPRESS_DEPRECATE_WARN=y
 ; the mock transport is opt-in: -DSS_CAN_MOCK for upper-layer tests only
 lib_deps = lvgl/lvgl@~9.2.0
 lib_extra_dirs = ../lib
 ```
+
+The board is the official `waveshare_esp32_s3_touch_lcd_7.json` copied into
+each project's `boards/` directory (`esp32gui/boards`, `esp32cantx/boards`);
+the local copy omits `-DARDUINO_USB_MODE=1`, so the project's
+`ARDUINO_USB_MODE=0` is not redefined. The upstream board JSON advertises
+8 MB flash and a different partition table, so the local 16 MB / `qio_opi` /
+`partitions_16m.csv` overrides in `platformio.ini` are intentional; the house
+module is `ESP32-S3-WROOM-1-N16R8`.
+
+Arduino 4.0 / ESP-IDF 6.1 changed the RGB panel GPIO fields to `gpio_num_t`
+and replaced the color-depth field with `in_color_format`; see
+`board_ws7.cpp`. The legacy TWAI driver is deprecated, hence
+`CONFIG_TWAI_SUPPRESS_DEPRECATE_WARN=y` until the `esp_twai.h` migration.
 
 `build_src_filter` is ignored by the ESP-IDF framework on pioarduino, so
 `src/ui_build.cpp` includes `ui/ui.cpp` into the firmware build. The host
