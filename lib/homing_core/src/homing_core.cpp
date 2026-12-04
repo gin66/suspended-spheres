@@ -740,7 +740,7 @@ PhaseResult pollStopWait(PhaseState* st, const PhaseInput& in) {
     if (!in.stepper_stopped) {
         return r;
     }
-    // The force stop already set position 0.
+    // The accept effect rebase zeroed position 0 (the accepted stop).
     st->home_steps = 0;
     if (!st->stop_timed) {
         st->stop_timed = true;

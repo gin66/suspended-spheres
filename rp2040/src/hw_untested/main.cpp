@@ -138,6 +138,8 @@ void send_position(int board_id) {
     for (uint8_t i = 0; i < board::kDriveCount; ++i) {
         uint16_t v = MC_POSITION_BITS_UNHOMED;
         if ((homed & (uint8_t)(1u << i)) != 0) {
+            /* 1 Hz telemetry read, not on the homing accept path: the PIO is
+               idle outside a search, so the read cannot suspend the loop. */
             const uint16_t payout = mc_position_payout_0p1mm(
                 stepper_axes::currentPosition(i), mc_axis_steps_per_mm_q16(i),
                 homing::upSign(i));
@@ -408,6 +410,7 @@ void handle_frame(const can_node::Frame& frame) {
                 for (uint8_t i = 0; i < board::kDriveCount; ++i) {
                     axis_facts[i].driver_ready = tmc2209::ready(i);
                     axis_facts[i].steps_per_mm_q16 = mc_axis_steps_per_mm_q16(i);
+                    /* Jog plan-time read, outside any homing accept: the PIO is idle, so the read is safe. */
                     axis_facts[i].current_steps = stepper_axes::currentPosition(i);
                     axis_facts[i].up_sign = homing::upSign(i);
                     if (facts.kind == fly_loop::FrameKind::MoveTo) {
@@ -628,7 +631,9 @@ void loop() {
                 for (uint8_t a = 0; a < board::kDriveCount; ++a) {
                     if (e.mask & (uint8_t)(1u << a)) {
                         /* The one extra line the adapter owns: the position
-                         * read for the log. */
+                         * read for the log. The guard is outside any homing
+                         * accept (the axis is being stopped), so the read does
+                         * not suspend. */
                         if (diag_position == 0) {
                             diag_position = bsp.stepper_position(bsp.ctx, a);
                         }

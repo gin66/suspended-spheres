@@ -6,6 +6,7 @@
 #include "bsp.h"
 #include "katapult_enter.h"
 #include "stepper_axes.h"
+#include "stepper_core.h"
 #include "tmc2209.h"
 
 namespace {
@@ -75,30 +76,44 @@ void op_stepper_stop(void*, uint8_t axis) {
     stepper_axes::stop(axis);
 }
 
+void force_stop_fn(void* ctx) {
+    static_cast<FastAccelStepper*>(ctx)->forceStop();
+}
+
+void resume_commands_fn(void* ctx) {
+    static_cast<FastAccelStepper*>(ctx)->resumeCommands();
+}
+
+void set_position_fn(void* ctx, int32_t position) {
+    static_cast<FastAccelStepper*>(ctx)->setCurrentPosition(position);
+}
+
+// Never called by the accept path; declared for the contract double.
+int32_t get_position_fn(void* ctx) {
+    return static_cast<FastAccelStepper*>(ctx)->getCurrentPosition();
+}
+
+const stepper_core::RebaseOps kRebaseOps = {
+    force_stop_fn, resume_commands_fn, set_position_fn, get_position_fn};
+
 void op_stepper_abort(void*, uint8_t axis) {
     FastAccelStepper* stepper = stepper_axes::axis(axis);
     if (stepper != nullptr) {
-        // forceStop() only suspends commands and stops the ramp; the PIO
-        // queue still holds the (large) finite search move, and resumeCommands
-        // then re-enables it, so the motor runs on. Empty the queue with
-        // forceStopAndNewPosition(), then re-enable commands for the next
-        // move. The homing stop zeroes the position anyway, so 0 is the right
-        // target. (FastAccelStepper 2.0.2 no longer blocks in
-        // getCurrentPosition(), but there is nothing to read here: the new
-        // position is 0.)
-        stepper->forceStopAndNewPosition(0);
-        stepper->resumeCommands();
+        // Stop the generator: forceStop() ends the ramp and drains the queue,
+        // resumeCommands() re-arms it so the backoff move is accepted. No
+        // position rebase (that is the set_position effect), no
+        // getCurrentPosition (it suspends the call and drops the move).
+        stepper_core::stop_generator(kRebaseOps, stepper);
     }
 }
 
 void op_stepper_set_position(void*, uint8_t axis, int32_t position) {
-    // Replace the commanded position without moving. Do NOT use
-    // forceStopAndNewPosition here: it suspends commands (ignore_commands),
-    // so the following backoff move would be silently dropped and the axis
-    // would never retract. setCurrentPosition only re-bases the counter.
+    // Rebase the commanded position with setCurrentPosition — never
+    // forceStopAndNewPosition (it suspends the next command and drops the
+    // backoff move) and never getCurrentPosition (it suspends the call).
     FastAccelStepper* stepper = stepper_axes::axis(axis);
     if (stepper != nullptr) {
-        stepper->setCurrentPosition(position);
+        stepper_core::rebase_position(kRebaseOps, stepper, position);
     }
 }
 
