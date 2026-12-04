@@ -126,11 +126,13 @@ target_include_directories(tmc_regs PUBLIC
 
 add_library(bench_core STATIC
     "${BENCH_CORE_DIR}/src/bench_core.cpp"
+    "${BENCH_CORE_DIR}/src/bench_ops.cpp"
 )
 target_include_directories(bench_core PUBLIC
     "${BENCH_CORE_DIR}/include"
 )
-target_link_libraries(bench_core PUBLIC homing_core)
+target_link_libraries(bench_core PUBLIC homing_core homing playback sine
+    span_measure fly_bsp)
 
 add_library(fly_safety STATIC
     "${FLY_SAFETY_DIR}/src/fly_safety.cpp"

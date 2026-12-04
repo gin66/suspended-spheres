@@ -4,6 +4,9 @@
 
 #include "assert.h"
 #include "bench_core.h"
+#include "bench_ops.h"
+#include "fly_bsp_stub.h"
+#include "homing.h"
 #include "test_list.h"
 
 using bench_core::Cmd;
@@ -571,3 +574,31 @@ static int reg_bc15 = add_test("BC15", test_bc15_gating);
 static int reg_bc16 = add_test("BC16", test_bc16_line_reader);
 static int reg_bc18 = add_test("BC18", test_bc18_console_arming);
 static int reg_bc17 = add_test("BC17", test_bc17_home_config);
+
+/* BC19 — a parsed `home` line reaches homing::start through bench_ops with
+ * the axis mask from the parser, over the BSP stub. No serial. */
+namespace {
+homing_trace::Entry s_trace[homing::kSgLogSize];
+homing::Controller s_ctrl;
+}  // namespace
+
+static int test_bc19_home_command_effect(void) {
+    stub::reset();
+    stub::set_now_ms(0);
+    homing::init(s_ctrl, homing::Config{}, s_trace);
+
+    const bench_core::ParseResult r = p("home 1 250 1500");
+    ASSERT(r.ok && r.command.cmd == Cmd::Home);
+    ASSERT(r.command.body.home.axis == 1);
+
+    ASSERT(bench_ops::homeStart(stub::ops(), s_ctrl,
+                                r.command.body.home, (uint16_t)16));
+    ASSERT(homing::busy(s_ctrl));
+    ASSERT(homing::activeAxis(s_ctrl) == 1);
+    ASSERT(stub::stepper_start_calls(1) == 1);
+    ASSERT(stub::stepper_start_calls(0) == 0);
+    bench_ops::homeCancel(stub::ops(), s_ctrl);
+    return 0;
+}
+
+static int reg_bc19 = add_test("BC19", test_bc19_home_command_effect);

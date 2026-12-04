@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "bench_core.h"
+#include "bench_ops.h"
 #include "bsp.h"
 #include "bus_sweep.h"
 #include "fly_bsp_hw.h"
@@ -274,9 +275,7 @@ void command_span(const bench_core::SpanArg& a) {
         return;
     }
     if (a.run) {
-        playback::stop();
-        sine::stop();
-        if (span_measure::start(a.axis, a.turns)) {
+        if (bench_ops::spanRun(a.axis, a.turns)) {
             Serial.println("span: start");
         } else {
             Serial.println("span: rejected");
@@ -297,7 +296,7 @@ void command_span(const bench_core::SpanArg& a) {
 
 void command_home(const bench_core::HomeArg& a) {
     if (a.sub == bench_core::HomeArg::Sub::Stop) {
-        homing::cancel(homing_ctrl, fly_hw_bsp());
+        bench_ops::homeCancel(fly_hw_bsp(), homing_ctrl);
         Serial.println("home: cancel requested");
         return;
     }
@@ -330,13 +329,8 @@ void command_home(const bench_core::HomeArg& a) {
         Serial.println("home log: cleared");
         return;
     }
-    homing::Config config =
-        bench_core::home_config(a, homing::defaults(homing_ctrl));
-    config.microsteps = tmc2209::microsteps(a.axis);
-    playback::stop();
-    sine::stop();
-    if (!homing::start(homing_ctrl, fly_hw_bsp(),
-                       (uint8_t)(1u << a.axis), &config)) {
+    if (!bench_ops::homeStart(fly_hw_bsp(), homing_ctrl, a,
+                              tmc2209::microsteps(a.axis))) {
         Serial.println("home: rejected (busy, not ready, or axis running)");
     }
 }
@@ -437,18 +431,18 @@ void command_run(const bench_core::RunArg& a) {
 }
 
 void command_stop(const bench_core::StopArg& a) {
+    if (a.all) {
+        bench_ops::stopAll(fly_hw_bsp(), homing_ctrl);
+        Serial.println("stopped all");
+        return;
+    }
     if (homing::busy(homing_ctrl)) {
-        homing::cancel(homing_ctrl, fly_hw_bsp());
+        bench_ops::homeCancel(fly_hw_bsp(), homing_ctrl);
     }
     span_measure::cancel();
     playback::stop();
     sine::stop();
-    if (a.all) {
-        stepper_axes::stopAll();
-        Serial.println("stopped all");
-        return;
-    }
-    stepper_axes::stop(a.axis);
+    bench_ops::stopAxis(fly_hw_bsp(), a.axis);
     Serial.println("stopped");
 }
 
