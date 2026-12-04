@@ -117,7 +117,7 @@ added failure modes. Confirmed by the human — implementation may proceed.
 1. lang-01: Add the language string struct (done)
 2. lang-02: Add Italian strings (Latin-1 accents; see lang-04) (done)
 3. lang-03: Route widget creation through the struct (done)
-4. lang-04: Latin-1-capable font
+4. lang-04: Latin-1-capable font (done)
 5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English
 6. lang-06: Settings screen LANGUAGE selector
 7. lang-07: Apply language switch visible-only (no full rebuild)
