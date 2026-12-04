@@ -339,7 +339,7 @@ void Sim::corrupt_reply_stop(uint8_t byte_index) {
 }
 
 uint32_t Sim::schedule_reply(uint32_t request_end, const uint8_t* bytes,
-                             size_t nbytes) {
+                             size_t nbytes, uint32_t byte1_delay_bits) {
     const uint32_t start =
         request_end + (uint32_t)cfg_.send_delay_bits * cfg_.bit_cycles;
     // When IDLE is disabled the TMC takes the line high before the start bit.
@@ -358,6 +358,9 @@ uint32_t Sim::schedule_reply(uint32_t request_end, const uint8_t* bytes,
     for (size_t i = 0; i < nbits; ++i) {
         const size_t byte = i >> 3;
         if ((i & 7u) == 0) {
+            if (byte == 1 && byte1_delay_bits > 0) {
+                t += byte1_delay_bits * period;
+            }
             push_event(t, true, false);        // start bit
             t += period;
         }

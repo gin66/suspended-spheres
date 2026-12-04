@@ -235,3 +235,53 @@ static int test_wire_reply_baud_slow(void) {
 }
 
 static int reg_w8 = add_test("TW8 reply baud slow", test_wire_reply_baud_slow);
+
+/* A reply whose byte-1 start sits outside two bit-times but inside 64:
+ * accepted. TW1-TW7 stay on-time, so they cannot pin the window. */
+static int test_wire_byte1_late_start_accepted(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8, 16u);
+
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    sim.advance_to_tmc_idle();
+    ASSERT(memcmp(out, reply, 8) == 0);
+    ASSERT(sim.line().collision_events() == 0);
+    bsp_pc::clear();
+    return 0;
+}
+
+/* The same waveform pushed past 64 bit-times: NoStart at byte 1. */
+static int test_wire_byte1_too_late(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8, 70u);
+
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(!tmc_wire::read_reply(req, len, cfg, out));
+    ASSERT(tmc_wire::fail_reason() == tmc_wire::Fail::NoStart);
+    ASSERT(tmc_wire::fail_byte() == 1);
+    bsp_pc::clear();
+    return 0;
+}
+
+static int reg_w9 =
+    add_test("TW9 reply byte-1 late start accepted",
+             test_wire_byte1_late_start_accepted);
+static int reg_w10 = add_test("TW10 reply byte-1 beyond window",
+                            test_wire_byte1_too_late);

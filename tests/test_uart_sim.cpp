@@ -7,8 +7,10 @@
  * TMC has taken it high and before the start bit. */
 
 #include "assert.h"
+#include "bsp_pc.h"
 #include "test_list.h"
 #include "tmc_uart_bits.h"
+#include "tmc_wire.h"
 #include "uart_sim.h"
 
 #include <string.h>
@@ -30,27 +32,20 @@ bool sim_at(void* ctx, uint16_t deadline) {
     return sim->read();
 }
 
-// Poll for a falling start edge one quarter bit at a time, as the firmware
-// does. Returns the 16-bit cycle of the edge.
-bool sim_wait_start(uart_sim::Sim* sim, uint16_t* start) {
-    const uint16_t step = (uint16_t)(uart_sim::kBit250k / 4u);
-    uint16_t t = (uint16_t)sim->now();
-    bool prev = sim->read();
-    for (uint32_t i = 0; i < 64u * 4u; ++i) {
-        t += step;
-        const uint16_t delta = (uint16_t)(t - (uint16_t)sim->now());
-        sim->advance_to(sim->now() + delta);
-        const bool level = sim->read();
-        if (prev && !level) {
-            *start = t;
-            return true;
-        }
-        prev = level;
-    }
-    return false;
-}
-
 }  // namespace
+
+// Call the production wait_start through the shared BSP harness: byte 0 with
+// require_high=true, later bytes false, both over the production window.
+static bool production_wait_start(uart_sim::Sim* sim, uint8_t n,
+                                  uint16_t* start) {
+    bsp_pc::bind(sim);
+    const uint16_t max_steps = (uint16_t)((n == 0) ? tmc_wire::kByte0StartWindowBits
+                                             : tmc_wire::kLaterByteStartWindowBits) * 4u;
+    const bool ok = tmc_wire::wait_start(uart_sim::kBit250k, max_steps,
+                                         n == 0, start);
+    bsp_pc::clear();
+    return ok;
+}
 
 static int test_sim_wait_until(void) {
     uart_sim::Sim sim;
@@ -155,7 +150,7 @@ static int test_sim_read_bytes(void) {
     uint8_t out[8] = {};
     for (uint8_t n = 0; n < 8; ++n) {
         uint16_t start = 0;
-        ASSERT(sim_wait_start(&sim, &start));
+        ASSERT(production_wait_start(&sim, n, &start));
         ASSERT(tmc_uart_bits::read_byte_8n1(io, start, uart_sim::kBit250k,
                                             &out[n]));
     }
@@ -174,7 +169,7 @@ static int test_sim_no_reply(void) {
     sim.hold_then_release(end, 3 * uart_sim::kBit250k);
 
     uint16_t start = 0;
-    ASSERT(!sim_wait_start(&sim, &start));        // pull-down, no edge
+    ASSERT(!production_wait_start(&sim, 0, &start));  // pull-down, no edge
     return 0;
 }
 

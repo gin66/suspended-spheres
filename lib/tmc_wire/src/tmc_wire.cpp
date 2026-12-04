@@ -4,14 +4,16 @@ namespace tmc_wire {
 
 namespace {
 
-uint8_t s_fail = 0;
-uint8_t s_fail_byte = 0;
-
 bool BSP_RAM(sample_at)(void*, uint16_t deadline) {
     const bsp::Ops& o = bsp::ops();
     o.wait_until16(o.ctx, deadline);
     return o.gpio_read(o.ctx, o.tmc_uart_pin);
 }
+
+uint8_t s_fail = 0;
+uint8_t s_fail_byte = 0;
+
+}  // namespace
 
 // Find the reply start bit: the first low after an observed high. A start is
 // only determinate from a high->low edge; a low with no preceding high could be
@@ -21,10 +23,10 @@ bool BSP_RAM(sample_at)(void*, uint16_t deadline) {
 // so the level at entry is that high; a start that begins immediately at
 // release is then a real high->low at the first quarter-bit sample. For later
 // bytes the previous stop bit provides the high (the reply is contiguous), so
-// the first low in the tight window is the start.
+// the first low in the window is the start.
 //
-// `max_steps` bounds the wait to the actual gap (SENDDELAY for byte 0, ~one bit
-// per later byte), never the whole frame, so it cannot lock onto a far edge.
+// `max_steps` bounds the wait to the window (64 bit-times for both bytes), never
+// beyond it, so a distant edge cannot be locked onto.
 bool BSP_RAM(wait_start)(uint16_t bit_cycles, uint16_t max_steps,
                          bool require_high, uint16_t* start) {
     const bsp::Ops& o = bsp::ops();
@@ -49,8 +51,6 @@ bool BSP_RAM(wait_start)(uint16_t bit_cycles, uint16_t max_steps,
     }
     return false;
 }
-
-}  // namespace
 
 size_t build_bits(const uint8_t* data, size_t len, uint8_t* out) {
     size_t nbits = 0;
@@ -153,13 +153,13 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         uint16_t start = 0;
         // First byte: the reply arrives within the SENDDELAY gap after the
         // request, and the line may still be pulled low before the TMC
-        // takeover. Later bytes are contiguous: the next start is about one
-        // bit after the previous stop sample (the reply baud is within a few
-        // percent of the request), so a two-bit window finds it and cannot
-        // skip to a distant edge.
+        // takeover. Both bytes are searched over 64 bit-times: the bench
+        // rejected a two-bit later-byte search (0c2c65c), and a later byte is
+        // still contiguous, so a distant edge inside 64 bit-times is accepted
+        // on purpose.
         const uint16_t max_steps = (n == 0)
-            ? (uint16_t)(64u * 4u)
-            : (uint16_t)(64u * 4u);
+            ? (uint16_t)(kByte0StartWindowBits * 4u)
+            : (uint16_t)(kLaterByteStartWindowBits * 4u);
         if (!wait_start(cfg.bit_cycles, max_steps, n == 0, &start)) {
             s_fail = (uint8_t)Fail::NoStart;
             s_fail_byte = n;

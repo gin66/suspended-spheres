@@ -97,8 +97,12 @@ public:
 
     // TMC reply. `schedule_reply` arms the reply relative to the request's
     // last stop bit and returns the cycle the TMC first drives high.
+    // `byte1_delay_bits`, when non-zero, pushes byte 1 (and everything after
+    // it) later by that many bit-times, leaving byte 0 on-time. Used to probe
+    // the reply-start window.
     uint32_t schedule_reply(uint32_t request_end, const uint8_t* bytes,
-                            size_t nbytes);
+                            size_t nbytes,
+                            uint32_t byte1_delay_bits = 0);
     // Drive the stop bit of `byte_index` low in the next schedule_reply, to
     // exercise a framing error. Cleared after that one reply.
     void corrupt_reply_stop(uint8_t byte_index);

@@ -18,6 +18,19 @@
 
 namespace tmc_wire {
 
+// Start-edge search windows, in bit-times. Both bytes are searched over
+// 64 bit-times: the bench rejected a two-bit later-byte search (0c2c65c),
+// and a later byte is still contiguous, so a distant edge inside 64 bit-times
+// is accepted on purpose.
+constexpr uint16_t kByte0StartWindowBits = 64;
+constexpr uint16_t kLaterByteStartWindowBits = 64;
+
+// Start the wait for a low start edge: byte 0 sees require_high=true, later
+// bytes false (the previous stop bit provides the high). Returns true and
+// sets *start to the 16-bit cycle of the falling edge.
+bool wait_start(uint16_t bit_cycles, uint16_t max_steps, bool require_high,
+                uint16_t* start);
+
 struct Config {
     uint16_t bit_cycles;      // one bit, in clk_sys cycles
     uint8_t idle_bits = 4;    // driven high after the request stop bit
