@@ -362,7 +362,7 @@ lv_obj_t *make_button(lv_obj_t *parent, const char *text, int w, int h,
   lv_obj_set_style_opa(b, LV_OPA_70, LV_STATE_DISABLED);
   lv_obj_t *l = lv_label_create(b);
   set_label_text(l, text);
-  lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_font(l, &lv_font_ss_montserrat_14, 0);
   lv_obj_set_style_text_color(l, C_TEXT, 0);
   lv_obj_center(l);
   if (cb != nullptr) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
@@ -370,9 +370,9 @@ lv_obj_t *make_button(lv_obj_t *parent, const char *text, int w, int h,
 }
 
 lv_obj_t *make_kv(lv_obj_t *parent, const char *key, int y) {
-  lv_obj_t *k = make_label(parent, key, &lv_font_montserrat_12, C_MUTED);
+  lv_obj_t *k = make_label(parent, key, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(k, 12, y);
-  lv_obj_t *v = make_label(parent, "--", &lv_font_montserrat_14, C_TEXT);
+  lv_obj_t *v = make_label(parent, "--", &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(v, 116, y - 2);
   return v;
 }
@@ -424,7 +424,7 @@ void make_back_button(lv_obj_t *head, int target) {
   lv_obj_t *b = make_button(head, LV_SYMBOL_LEFT, 40, 40, on_tab,
                             (void *)(intptr_t)target);
   lv_obj_set_pos(b, 0, 0);
-  lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_ss_montserrat_16, 0);
 }
 
 void on_node_row(lv_event_t *e) {
@@ -1036,7 +1036,7 @@ void add_key(lv_obj_t *parent, const char *label, int x, int y, int w, int h,
   lv_obj_t *b = make_button(parent, label, w, h, on_wifi_key,
                             (void *)(intptr_t)code);
   lv_obj_set_pos(b, x, y);
-  lv_obj_set_style_text_font(b, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(b, &lv_font_ss_montserrat_20, 0);
 }
 
 void wifi_build_keypad(void) {
@@ -1260,7 +1260,7 @@ void nav_icon_sliders(lv_obj_t *parent, int cx, int cy, lv_color_t color) {
 }
 
 void nav_icon_symbol(lv_obj_t *parent, const char *symbol, lv_color_t color) {
-  lv_obj_t *l = make_label(parent, symbol, &lv_font_montserrat_24, color);
+  lv_obj_t *l = make_label(parent, symbol, &lv_font_ss_montserrat_24, color);
   lv_obj_set_width(l, kRailW);
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(l, 0, 2);
@@ -1332,7 +1332,7 @@ void build_nav(int active_screen) {
                         (void *)(intptr_t)section_home(i));
 
     if (i == 0) {
-      lv_obj_t *sym = make_label(tab, LV_SYMBOL_PLAY, &lv_font_montserrat_24,
+      lv_obj_t *sym = make_label(tab, LV_SYMBOL_PLAY, &lv_font_ss_montserrat_24,
                                  color);
       lv_obj_set_width(sym, size);
       lv_obj_set_style_text_align(sym, LV_TEXT_ALIGN_CENTER, 0);
@@ -1340,7 +1340,7 @@ void build_nav(int active_screen) {
     } else if (i == 1) {
       nav_icon_sliders(tab, size / 2, size / 2, color);
     } else if (i == 2) {
-      lv_obj_t *sym = make_label(tab, LV_SYMBOL_WIFI, &lv_font_montserrat_24,
+      lv_obj_t *sym = make_label(tab, LV_SYMBOL_WIFI, &lv_font_ss_montserrat_24,
                                  color);
       lv_obj_set_width(sym, size);
       lv_obj_set_style_text_align(sym, LV_TEXT_ALIGN_CENTER, 0);
@@ -1384,12 +1384,12 @@ void build_home_overlay(void) {
   lv_obj_t *card = make_panel(s_home_overlay, 100, 110, 600, 260);
   lv_obj_set_style_border_width(card, 3, 0);
   lv_obj_set_style_border_color(card, C_ERR, 0);
-  lv_obj_t *title = make_label(card, lang.home_required, &lv_font_montserrat_28,
+  lv_obj_t *title = make_label(card, lang.home_required, &lv_font_ss_montserrat_28,
                                C_ERR);
   lv_obj_set_width(title, 552);
   lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(title, 0, 0);
-  s_home_msg = make_label(card, "", &lv_font_montserrat_16, C_TEXT);
+  s_home_msg = make_label(card, "", &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_width(s_home_msg, 552);
   lv_label_set_long_mode(s_home_msg, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_align(s_home_msg, LV_TEXT_ALIGN_CENTER, 0);
@@ -1411,13 +1411,13 @@ void build_update_overlay(void) {
   lv_obj_add_flag(s_update_overlay, LV_OBJ_FLAG_HIDDEN);
 
   s_update_title = make_label(s_update_overlay, lang.updating_panel,
-                              &lv_font_montserrat_28, C_ACCENT);
+                              &lv_font_ss_montserrat_28, C_ACCENT);
   lv_obj_set_width(s_update_title, kWidth);
   lv_obj_set_style_text_align(s_update_title, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_update_title, 0, 128);
 
   s_update_stage = make_label(s_update_overlay, lang.preparing,
-                              &lv_font_montserrat_20, C_TEXT);
+                              &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_width(s_update_stage, kWidth);
   lv_obj_set_style_text_align(s_update_stage, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_update_stage, 0, 188);
@@ -1433,7 +1433,7 @@ void build_update_overlay(void) {
   lv_obj_set_style_radius(s_update_bar, 7, LV_PART_INDICATOR);
 
   s_update_result = make_label(s_update_overlay, "",
-                               &lv_font_montserrat_14, C_MUTED);
+                               &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_set_width(s_update_result, 600);
   lv_obj_set_style_text_align(s_update_result, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_update_result, 100, 264);
@@ -1442,7 +1442,7 @@ void build_update_overlay(void) {
   lv_obj_t *note = make_label(
       s_update_overlay,
       lang.hint_no_power_off,
-      &lv_font_montserrat_12, C_MUTED);
+      &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_width(note, kWidth);
   lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(note, 0, 330);
@@ -1465,11 +1465,11 @@ void build_status_strip(void) {
   lv_obj_set_style_border_color(strip, C_LINE, 0);
   lv_obj_clear_flag(strip, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t *title = make_label(strip, lang.suspended_spheres, &lv_font_montserrat_12,
+  lv_obj_t *title = make_label(strip, lang.suspended_spheres, &lv_font_ss_montserrat_12,
                                C_MUTED);
   lv_obj_set_pos(title, 12, 7);
 
-  s_link_label = make_label(strip, "", &lv_font_montserrat_12, C_MUTED);
+  s_link_label = make_label(strip, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_link_label, LV_ALIGN_TOP_RIGHT, -12, 7);
 }
 
@@ -1477,15 +1477,15 @@ void build_show(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SHOW];
 
   lv_obj_t *now = make_panel(s, 12, 8, 688, 96);
-  make_label(now, lang.now_playing, &lv_font_montserrat_12, C_MUTED);
-  s_show_pattern = make_label(now, lang.no_animation, &lv_font_montserrat_28,
+  make_label(now, lang.now_playing, &lv_font_ss_montserrat_12, C_MUTED);
+  s_show_pattern = make_label(now, lang.no_animation, &lv_font_ss_montserrat_28,
                               C_TEXT);
   lv_obj_set_pos(s_show_pattern, 0, 20);
   lv_obj_set_width(s_show_pattern, 470);
   lv_label_set_long_mode(s_show_pattern, LV_LABEL_LONG_CLIP);
-  s_show_state = make_label(now, lang.status_idle, &lv_font_montserrat_12, C_MUTED);
+  s_show_state = make_label(now, lang.status_idle, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_show_state, LV_ALIGN_TOP_RIGHT, -2, 4);
-  s_show_elapsed = make_label(now, "0:00", &lv_font_montserrat_20, C_MUTED);
+  s_show_elapsed = make_label(now, "0:00", &lv_font_ss_montserrat_20, C_MUTED);
   lv_obj_align(s_show_elapsed, LV_ALIGN_TOP_RIGHT, -2, 30);
   s_show_progress = lv_bar_create(now);
   lv_obj_set_pos(s_show_progress, 0, 64);
@@ -1513,17 +1513,17 @@ void build_show(void) {
                              on_anim_cycle, nullptr);
   lv_obj_t *cycle_icon = lv_obj_get_child(s_show_cycle, 0);
   if (cycle_icon != nullptr)
-    lv_obj_set_style_text_font(cycle_icon, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(cycle_icon, &lv_font_ss_montserrat_20, 0);
   lv_obj_set_pos(s_show_cycle, 304, 0);
-  s_show_transport = make_label(transport, lang.state_idle, &lv_font_montserrat_12,
+  s_show_transport = make_label(transport, lang.state_idle, &lv_font_ss_montserrat_12,
                                 C_MUTED);
   lv_obj_set_pos(s_show_transport, 364, 12);
   lv_obj_set_width(s_show_transport, 288);
   lv_label_set_long_mode(s_show_transport, LV_LABEL_LONG_WRAP);
 
   lv_obj_t *playlist = make_panel(s, 12, 184, 332, 220);
-  make_label(playlist, lang.playlist, &lv_font_montserrat_14, C_MUTED);
-  s_show_anim_summary = make_label(playlist, "", &lv_font_montserrat_12,
+  make_label(playlist, lang.playlist, &lv_font_ss_montserrat_14, C_MUTED);
+  s_show_anim_summary = make_label(playlist, "", &lv_font_ss_montserrat_12,
                                    C_MUTED);
   lv_obj_align(s_show_anim_summary, LV_ALIGN_TOP_RIGHT, -2, 0);
   s_show_list = lv_obj_create(playlist);
@@ -1538,8 +1538,8 @@ void build_show(void) {
   add_scroll_buttons(playlist, s_show_list, 268, 30, 32, 34, 8, true);
 
   lv_obj_t *library = make_panel(s, 356, 184, 344, 220);
-  make_label(library, lang.library, &lv_font_montserrat_14, C_MUTED);
-  s_show_library_summary = make_label(library, "", &lv_font_montserrat_12,
+  make_label(library, lang.library, &lv_font_ss_montserrat_14, C_MUTED);
+  s_show_library_summary = make_label(library, "", &lv_font_ss_montserrat_12,
                                       C_MUTED);
   lv_obj_align(s_show_library_summary, LV_ALIGN_TOP_RIGHT, -2, 0);
   s_show_library = lv_obj_create(library);
@@ -1570,12 +1570,12 @@ void build_show(void) {
   lv_obj_add_event_cb(s_show_big_stop, on_anim_stop_now, LV_EVENT_CLICKED,
                       nullptr);
   lv_obj_t *stop_lbl = make_label(s_show_big_stop, lang.stop,
-                                  &lv_font_montserrat_48, lv_color_white());
+                                  &lv_font_ss_montserrat_48, lv_color_white());
   lv_obj_set_width(stop_lbl, 320);
   lv_obj_set_style_text_align(stop_lbl, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(stop_lbl, LV_ALIGN_CENTER, 0, -12);
   lv_obj_t *stop_sub = make_label(s_show_big_stop, lang.immediate_stop,
-                                  &lv_font_montserrat_14, lv_color_white());
+                                  &lv_font_ss_montserrat_14, lv_color_white());
   lv_obj_set_width(stop_sub, 320);
   lv_obj_set_style_text_align(stop_sub, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(stop_sub, LV_ALIGN_CENTER, 0, 40);
@@ -1583,12 +1583,12 @@ void build_show(void) {
 
   lv_obj_t *status = make_panel(s, 12, 412, 688, 32);
   lv_obj_set_style_pad_all(status, 8, 0);
-  s_show_status = make_label(status, "", &lv_font_montserrat_12, C_MUTED);
+  s_show_status = make_label(status, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_show_status, 0, 4);
   lv_obj_set_width(s_show_status, 656);
   lv_label_set_long_mode(s_show_status, LV_LABEL_LONG_CLIP);
   s_show_bus = s_show_status;
-  s_show_hold = make_label(status, "", &lv_font_montserrat_12, C_ERR);
+  s_show_hold = make_label(status, "", &lv_font_ss_montserrat_12, C_ERR);
   lv_obj_set_pos(s_show_hold, 0, 4);
   lv_obj_add_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
 }
@@ -1596,8 +1596,8 @@ void build_show(void) {
 void build_animations(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_ANIMATIONS];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, lang.library, &lv_font_montserrat_20, C_TEXT);
-  s_anim_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  make_label(head, lang.library, &lv_font_ss_montserrat_20, C_TEXT);
+  s_anim_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_anim_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *controls = make_panel(s, 12, 64, 688, 84);
@@ -1607,7 +1607,7 @@ void build_animations(void) {
   lv_obj_t *load = make_button(controls, lang.load_selected, 190, 44,
                                on_anim_load, nullptr);
   lv_obj_set_pos(load, 156, 8);
-  s_anim_status = make_label(controls, lang.state_idle, &lv_font_montserrat_12, C_MUTED);
+  s_anim_status = make_label(controls, lang.state_idle, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_anim_status, 356, 10);
   lv_label_set_long_mode(s_anim_status, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_anim_status, 200);
@@ -1635,12 +1635,12 @@ void build_grid(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_GRID];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 58);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, lang.grid, &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *title = make_label(head, lang.grid, &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_grid_summary = make_label(head, "", &lv_font_montserrat_14, C_MUTED);
+  s_grid_summary = make_label(head, "", &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_set_pos(s_grid_summary, 150, 8);
   lv_obj_t *hint = make_label(head, lang.hint_grid_readonly,
-                              &lv_font_montserrat_12, C_MUTED);
+                              &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *body = lv_obj_create(s);
@@ -1711,7 +1711,7 @@ void rebuild_grid(int cols, int rows) {
       lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_t *l = lv_label_create(cell);
       set_label_text_fmt(l, "%d", pos);
-      lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+      lv_obj_set_style_text_font(l, &lv_font_ss_montserrat_12, 0);
       lv_obj_set_style_text_color(l, C_MUTED, 0);
       lv_obj_center(l);
       s_grid_cells[pos] = cell;
@@ -1776,10 +1776,10 @@ void draw_grid_cell(lv_layer_t *layer, int pos, int cols, int rows,
   lv_draw_label_dsc_init(&td);
   td.text = num;
   td.text_local = 1;
-  td.font = &lv_font_montserrat_12;
+  td.font = &lv_font_ss_montserrat_12;
   td.color = assigned ? C_BG : C_MUTED;
   td.align = LV_TEXT_ALIGN_CENTER;
-  td.ofs_y = (ch - lv_font_get_line_height(&lv_font_montserrat_12)) / 2;
+  td.ofs_y = (ch - lv_font_get_line_height(&lv_font_ss_montserrat_12)) / 2;
   lv_draw_label(layer, &td, &area);
 }
 
@@ -1816,10 +1816,10 @@ void draw_motor_cell(lv_layer_t *layer, int pos, int cols, int rows,
   lv_draw_label_dsc_init(&td);
   td.text = num;
   td.text_local = 1;
-  td.font = &lv_font_montserrat_12;
+  td.font = &lv_font_ss_montserrat_12;
   td.color = assigned ? C_BG : C_TEXT;
   td.align = LV_TEXT_ALIGN_CENTER;
-  td.ofs_y = (ch - lv_font_get_line_height(&lv_font_montserrat_12)) / 2;
+  td.ofs_y = (ch - lv_font_get_line_height(&lv_font_ss_montserrat_12)) / 2;
   lv_draw_label(layer, &td, &area);
 }
 
@@ -1912,9 +1912,9 @@ void build_nodes(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_NODES];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 58);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, lang.boards_title, &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *title = make_label(head, lang.boards_title, &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_nodes_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_nodes_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_nodes_summary, LV_ALIGN_RIGHT_MID, -120, 0);
 
   lv_obj_t *list = lv_obj_create(s);
@@ -1940,14 +1940,14 @@ void build_motor(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_MOTOR];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 64);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, lang.align_motors, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.align_motors, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_motor_node = make_label(head, lang.no_board, &lv_font_montserrat_14, C_TEXT);
+  s_motor_node = make_label(head, lang.no_board, &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(s_motor_node, 56, 34);
-  s_motor_flash = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_motor_flash = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_motor_flash, 220, 36);
-  s_motor_board = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_motor_board = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_motor_board, 450, 36);
   lv_obj_t *prev = make_button(head, "<", 36, 36, on_node_prev, nullptr);
   lv_obj_set_pos(prev, 580, 8);
@@ -1956,18 +1956,18 @@ void build_motor(void) {
 
   lv_obj_t *axis = make_panel(s, 12, 80, 332, 112);
   make_label(axis, lang.hint_motor_colors,
-             &lv_font_montserrat_12, C_MUTED);
+             &lv_font_ss_montserrat_12, C_MUTED);
   for (int i = 0; i < 4; ++i) {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "AX %d", i);
     s_motor_axis_btn[i] = make_button(axis, buf, 68, 36, on_axis,
                                       (void *)(intptr_t)i);
     lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 18);
-    s_motor_pos[i] = make_label(axis, "--", &lv_font_montserrat_12, C_TEXT);
+    s_motor_pos[i] = make_label(axis, "--", &lv_font_ss_montserrat_12, C_TEXT);
     lv_obj_set_pos(s_motor_pos[i], 8 + i * 75, 60);
     lv_obj_set_width(s_motor_pos[i], 68);
     lv_obj_set_style_text_align(s_motor_pos[i], LV_TEXT_ALIGN_CENTER, 0);
-    s_motor_span[i] = make_label(axis, "--", &lv_font_montserrat_10,
+    s_motor_span[i] = make_label(axis, "--", &lv_font_ss_montserrat_10,
                                  C_MUTED);
     lv_obj_set_pos(s_motor_span[i], 8 + i * 75, 74);
     lv_obj_set_width(s_motor_span[i], 68);
@@ -1975,7 +1975,7 @@ void build_motor(void) {
   }
 
   lv_obj_t *jog = make_panel(s, 356, 80, 344, 112);
-  make_label(jog, lang.jog_home, &lv_font_montserrat_14, C_MUTED);
+  make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_t *home = make_button(jog, lang.home, 60, 46, on_motor, (void *)0);
   lv_obj_set_pos(home, 8, 42);
   lv_obj_t *span = make_button(jog, lang.home_x2, 76, 46, on_motor, (void *)4);
@@ -1994,7 +1994,7 @@ void build_motor(void) {
   lv_obj_set_pos(stop, 276, 42);
 
   lv_obj_t *assign = make_panel(s, 12, 200, 688, 244);
-  make_label(assign, lang.assign_to_grid_position, &lv_font_montserrat_14, C_MUTED);
+  make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);
 
   lv_obj_t *grid = lv_obj_create(assign);
   lv_obj_remove_style_all(grid);
@@ -2028,12 +2028,12 @@ void build_motor(void) {
   s_motor_rows = 0;
   add_scroll_buttons(assign, grid, 0, 196, 52, 24, 8, false);
 
-  lv_obj_t *pos_lbl = make_label(assign, lang.position, &lv_font_montserrat_12,
+  lv_obj_t *pos_lbl = make_label(assign, lang.position, &lv_font_ss_montserrat_12,
                                  C_MUTED);
   lv_obj_set_pos(pos_lbl, 420, 12);
-  s_motor_assign_pos = make_label(assign, "0", &lv_font_montserrat_28, C_TEXT);
+  s_motor_assign_pos = make_label(assign, "0", &lv_font_ss_montserrat_28, C_TEXT);
   lv_obj_set_pos(s_motor_assign_pos, 420, 26);
-  s_motor_result = make_label(assign, "", &lv_font_montserrat_12, C_MUTED);
+  s_motor_result = make_label(assign, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_motor_result, 420, 72);
   lv_label_set_long_mode(s_motor_result, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_motor_result, 236);
@@ -2089,7 +2089,7 @@ void rebuild_motor_grid(int cols, int rows) {
                           (void *)(intptr_t)pos);
       lv_obj_t *l = lv_label_create(cell);
       set_label_text_fmt(l, "%d", pos);
-      lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+      lv_obj_set_style_text_font(l, &lv_font_ss_montserrat_12, 0);
       lv_obj_center(l);
       s_motor_cells[pos] = cell;
     }
@@ -2100,41 +2100,41 @@ void build_config(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_CONFIG];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, lang.test_config, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.test_config, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  lv_obj_t *hint = make_label(head, lang.hint_saved_spiffs, &lv_font_montserrat_12,
+  lv_obj_t *hint = make_label(head, lang.hint_saved_spiffs, &lv_font_ss_montserrat_12,
                               C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *grid = make_panel(s, 12, 64, 332, 178);
-  make_label(grid, lang.grid_size, &lv_font_montserrat_14, C_MUTED);
+  make_label(grid, lang.grid_size, &lv_font_ss_montserrat_14, C_MUTED);
 
-  lv_obj_t *cols_lbl = make_label(grid, lang.columns, &lv_font_montserrat_12,
+  lv_obj_t *cols_lbl = make_label(grid, lang.columns, &lv_font_ss_montserrat_12,
                                   C_MUTED);
   lv_obj_set_pos(cols_lbl, 0, 38);
   lv_obj_t *cm = make_button(grid, "-", 42, 36, on_grid_minus, nullptr);
   lv_obj_set_pos(cm, 96, 30);
-  s_cfg_cols = make_label(grid, "10", &lv_font_montserrat_20, C_TEXT);
+  s_cfg_cols = make_label(grid, "10", &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_width(s_cfg_cols, 88);
   lv_obj_set_style_text_align(s_cfg_cols, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_cols, 150, 32);
   lv_obj_t *cp = make_button(grid, "+", 42, 36, on_grid_plus, nullptr);
   lv_obj_set_pos(cp, 250, 30);
 
-  lv_obj_t *rows_lbl = make_label(grid, lang.rows, &lv_font_montserrat_12,
+  lv_obj_t *rows_lbl = make_label(grid, lang.rows, &lv_font_ss_montserrat_12,
                                   C_MUTED);
   lv_obj_set_pos(rows_lbl, 0, 76);
   lv_obj_t *rm = make_button(grid, "-", 42, 36, on_rows_minus, nullptr);
   lv_obj_set_pos(rm, 96, 68);
-  s_cfg_rows = make_label(grid, "12", &lv_font_montserrat_20, C_TEXT);
+  s_cfg_rows = make_label(grid, "12", &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_width(s_cfg_rows, 88);
   lv_obj_set_style_text_align(s_cfg_rows, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_rows, 150, 70);
   lv_obj_t *rp = make_button(grid, "+", 42, 36, on_rows_plus, nullptr);
   lv_obj_set_pos(rp, 250, 68);
 
-  lv_obj_t *presets = make_label(grid, lang.presets, &lv_font_montserrat_12,
+  lv_obj_t *presets = make_label(grid, lang.presets, &lv_font_ss_montserrat_12,
                                  C_MUTED);
   lv_obj_set_pos(presets, 0, 112);
   lv_obj_t *p10 = make_button(grid, "10 x 10", 100, 30, on_preset_10x10,
@@ -2145,17 +2145,17 @@ void build_config(void) {
   lv_obj_set_pos(p12, 108, 128);
 
   lv_obj_t *test = make_panel(s, 356, 64, 344, 178);
-  make_label(test, lang.commissioning_test_run, &lv_font_montserrat_14, C_MUTED);
+  make_label(test, lang.commissioning_test_run, &lv_font_ss_montserrat_14, C_MUTED);
   static const struct {
     const char *label;
     int y;
   } rows_ui[3] = {{lang.drop_mm, 26}, {lang.speed_mm_s, 58}, {lang.gap_ms, 90}};
   lv_obj_t *drop_lbl = make_label(test, rows_ui[0].label,
-                                  &lv_font_montserrat_12, C_MUTED);
+                                  &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(drop_lbl, 0, rows_ui[0].y + 4);
   lv_obj_t *dm = make_button(test, "-", 40, 30, on_drop_minus, nullptr);
   lv_obj_set_pos(dm, 96, rows_ui[0].y);
-  s_cfg_drop = make_label(test, "100", &lv_font_montserrat_16, C_TEXT);
+  s_cfg_drop = make_label(test, "100", &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_width(s_cfg_drop, 88);
   lv_obj_set_style_text_align(s_cfg_drop, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_drop, 144, rows_ui[0].y + 2);
@@ -2163,11 +2163,11 @@ void build_config(void) {
   lv_obj_set_pos(dp, 240, rows_ui[0].y);
 
   lv_obj_t *speed_lbl = make_label(test, rows_ui[1].label,
-                                   &lv_font_montserrat_12, C_MUTED);
+                                   &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(speed_lbl, 0, rows_ui[1].y + 4);
   lv_obj_t *sm = make_button(test, "-", 40, 30, on_speed_minus, nullptr);
   lv_obj_set_pos(sm, 96, rows_ui[1].y);
-  s_cfg_speed = make_label(test, "20", &lv_font_montserrat_16, C_TEXT);
+  s_cfg_speed = make_label(test, "20", &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_width(s_cfg_speed, 88);
   lv_obj_set_style_text_align(s_cfg_speed, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_speed, 144, rows_ui[1].y + 2);
@@ -2175,11 +2175,11 @@ void build_config(void) {
   lv_obj_set_pos(sp, 240, rows_ui[1].y);
 
   lv_obj_t *gap_lbl = make_label(test, rows_ui[2].label,
-                                 &lv_font_montserrat_12, C_MUTED);
+                                 &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(gap_lbl, 0, rows_ui[2].y + 4);
   lv_obj_t *gm = make_button(test, "-", 40, 30, on_delay_minus, nullptr);
   lv_obj_set_pos(gm, 96, rows_ui[2].y);
-  s_cfg_delay = make_label(test, "300", &lv_font_montserrat_16, C_TEXT);
+  s_cfg_delay = make_label(test, "300", &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_width(s_cfg_delay, 88);
   lv_obj_set_style_text_align(s_cfg_delay, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_delay, 144, rows_ui[2].y + 2);
@@ -2189,7 +2189,7 @@ void build_config(void) {
   s_cfg_serp = make_button(test, lang.serpentine_on, 190, 30, on_serp, nullptr);
   lv_obj_set_pos(s_cfg_serp, 0, 124);
   lv_obj_set_style_text_font(lv_obj_get_child(s_cfg_serp, 0),
-                             &lv_font_montserrat_12, 0);
+                             &lv_font_ss_montserrat_12, 0);
 
   lv_obj_t *actions = make_panel(s, 12, 250, 688, 180);
   lv_obj_t *save = make_button(actions, lang.save_to_spiffs, 180, 42, on_save,
@@ -2201,10 +2201,10 @@ void build_config(void) {
   lv_obj_t *clear = make_button(actions, lang.clear_mapping, 160, 42, on_clear_map,
                                 nullptr);
   lv_obj_set_pos(clear, 374, 8);
-  s_cfg_status = make_label(actions, "", &lv_font_montserrat_12, C_MUTED);
+  s_cfg_status = make_label(actions, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_cfg_status, 548, 22);
   lv_obj_t *test_head = make_label(actions, lang.commissioning_test,
-                                   &lv_font_montserrat_12, C_MUTED);
+                                   &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(test_head, 8, 62);
   lv_obj_t *run = make_button(actions, lang.run_test, 140, 40, on_test_start,
                               nullptr);
@@ -2214,11 +2214,11 @@ void build_config(void) {
   lv_obj_set_pos(stop, 156, 84);
 
   lv_obj_t *drum_lbl = make_label(actions, lang.drum_circ_mm,
-                                  &lv_font_montserrat_12, C_MUTED);
+                                  &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(drum_lbl, 8, 140);
   lv_obj_t *drm = make_button(actions, "-", 40, 30, on_drum_minus, nullptr);
   lv_obj_set_pos(drm, 150, 132);
-  s_cfg_drum = make_label(actions, lang.default_value, &lv_font_montserrat_16, C_TEXT);
+  s_cfg_drum = make_label(actions, lang.default_value, &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_width(s_cfg_drum, 96);
   lv_obj_set_style_text_align(s_cfg_drum, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_drum, 196, 134);
@@ -2240,11 +2240,11 @@ void build_log(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_LOG];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, lang.log, &lv_font_montserrat_20, C_TEXT);
+  lv_obj_t *title = make_label(head, lang.log, &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   lv_obj_t *clear = make_button(head, lang.clear, 100, 36, on_log_clear, nullptr);
   lv_obj_align(clear, LV_ALIGN_RIGHT_MID, -12, 0);
-  s_log_status = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_log_status = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_log_status, LV_ALIGN_LEFT_MID, 120, 0);
 
   s_log_text = lv_textarea_create(s);
@@ -2254,7 +2254,7 @@ void build_log(void) {
   lv_obj_set_style_bg_color(s_log_text, C_PANEL, 0);
   lv_obj_set_style_bg_opa(s_log_text, LV_OPA_COVER, 0);
   lv_obj_set_style_text_color(s_log_text, C_TEXT, 0);
-  lv_obj_set_style_text_font(s_log_text, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_log_text, &lv_font_ss_montserrat_12, 0);
   lv_obj_set_style_pad_left(s_log_text, 8, 0);
   lv_obj_set_style_pad_top(s_log_text, 8, 0);
   lv_obj_set_style_border_color(s_log_text, C_LINE, 0);
@@ -2267,12 +2267,12 @@ void build_can(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_CAN];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, lang.can_scope, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.can_scope, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_can_bus = make_label(head, lang.bus_dash, &lv_font_montserrat_12, C_MUTED);
+  s_can_bus = make_label(head, lang.bus_dash, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_can_bus, LV_ALIGN_LEFT_MID, 196, 0);
-  s_can_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_can_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_can_summary, LV_ALIGN_LEFT_MID, 272, 0);
   lv_obj_t *clear = make_button(head, lang.clear, 100, 36, on_can_clear, nullptr);
   lv_obj_align(clear, LV_ALIGN_RIGHT_MID, -12, 0);
@@ -2280,7 +2280,7 @@ void build_can(void) {
   /* Fixed label columns. A proportional font cannot keep space-padded
    * columns aligned, so every field has its own x and the rows are a small
    * pool of labels that is refilled from the first visible entry. */
-  const lv_font_t *can_font = &lv_font_montserrat_16;
+  const lv_font_t *can_font = &lv_font_ss_montserrat_16;
   lv_obj_t *header = make_panel(s, 12, 62, 624, 32);
   lv_obj_set_style_pad_all(header, 0, 0);
   lv_obj_set_style_bg_color(header, C_PANEL2, 0);
@@ -2340,10 +2340,10 @@ void build_upgrade(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_UPGRADE];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, lang.firmware_title, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.firmware_title, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_upgrade_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_upgrade_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_upgrade_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *controls = make_panel(s, 12, 120, 688, 84);
@@ -2362,7 +2362,7 @@ void build_upgrade(void) {
   s_upgrade_stop = make_button(controls, lang.stop, 80, 40, on_upgrade_stop,
                                nullptr);
   lv_obj_set_pos(s_upgrade_stop, 528, 0);
-  s_upgrade_status = make_label(controls, lang.state_idle, &lv_font_montserrat_12, C_MUTED);
+  s_upgrade_status = make_label(controls, lang.state_idle, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_upgrade_status, 8, 44);
   lv_label_set_long_mode(s_upgrade_status, LV_LABEL_LONG_CLIP);
   lv_obj_set_width(s_upgrade_status, 400);
@@ -2381,29 +2381,29 @@ void build_upgrade(void) {
    * not under SYSTEM. */
   lv_obj_t *src = make_panel(s, 12, 62, 688, 52);
   lv_obj_set_style_pad_all(src, 8, 0);
-  lv_obj_t *pl = make_label(src, "PANEL", &lv_font_montserrat_12, C_MUTED);
+  lv_obj_t *pl = make_label(src, "PANEL", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(pl, 0, 10);
   s_upg_panel_update = make_button(src, lang.from_sd, 88, 28, on_panel_update,
                                    nullptr);
   lv_obj_set_pos(s_upg_panel_update, 44, 0);
-  lv_obj_set_style_text_font(s_upg_panel_update, &lv_font_montserrat_12, 0);
-  s_upg_panel_status = make_label(src, "", &lv_font_montserrat_12, C_MUTED);
+  lv_obj_set_style_text_font(s_upg_panel_update, &lv_font_ss_montserrat_12, 0);
+  s_upg_panel_status = make_label(src, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_upg_panel_status, 138, 6);
   lv_obj_set_width(s_upg_panel_status, 156);
   lv_label_set_long_mode(s_upg_panel_status, LV_LABEL_LONG_CLIP);
 
-  lv_obj_t *gl = make_label(src, "GITHUB", &lv_font_montserrat_12, C_MUTED);
+  lv_obj_t *gl = make_label(src, "GITHUB", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(gl, 304, 10);
   s_upg_github_check = make_button(src, lang.check, 64, 28, on_github_check,
                                    nullptr);
   lv_obj_set_pos(s_upg_github_check, 356, 0);
-  lv_obj_set_style_text_font(s_upg_github_check, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_upg_github_check, &lv_font_ss_montserrat_12, 0);
   s_upg_github_install = make_button(src, lang.install, 70, 28, on_github_install,
                                      nullptr);
   lv_obj_set_pos(s_upg_github_install, 426, 0);
-  lv_obj_set_style_text_font(s_upg_github_install, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_upg_github_install, &lv_font_ss_montserrat_12, 0);
   s_upg_github_status = make_label(src, lang.not_queried,
-                                   &lv_font_montserrat_12, C_MUTED);
+                                   &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_upg_github_status, 502, 6);
   lv_obj_set_width(s_upg_github_status, 166);
   lv_label_set_long_mode(s_upg_github_status, LV_LABEL_LONG_CLIP);
@@ -2426,10 +2426,10 @@ void build_home_all(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_HOME_ALL];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SETUP);
-  lv_obj_t *title = make_label(head, lang.axis_home, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.axis_home, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_home_summary = make_label(head, "", &lv_font_montserrat_12, C_MUTED);
+  s_home_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_home_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *controls = make_panel(s, 12, 62, 688, 76);
@@ -2450,7 +2450,7 @@ void build_home_all(void) {
   lv_obj_t *poff = make_button(controls, lang.pwr_off, 100, 40, on_motor_power,
                                (void *)(intptr_t)0);
   lv_obj_set_pos(poff, 540, 0);
-  s_home_status = make_label(controls, lang.state_idle, &lv_font_montserrat_12,
+  s_home_status = make_label(controls, lang.state_idle, &lv_font_ss_montserrat_12,
                              C_MUTED);
   lv_obj_set_pos(s_home_status, 8, 46);
   lv_obj_set_width(s_home_status, 640);
@@ -2469,14 +2469,14 @@ void build_home_all(void) {
 void build_wifi(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_WIFI];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, lang.network, &lv_font_montserrat_20, C_TEXT);
-  s_wifi_status = make_label(head, lang.off, &lv_font_montserrat_12, C_MUTED);
+  make_label(head, lang.network, &lv_font_ss_montserrat_20, C_TEXT);
+  s_wifi_status = make_label(head, lang.off, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_wifi_status, LV_ALIGN_RIGHT_MID, -12, 0);
   lv_obj_set_width(s_wifi_status, 420);
   lv_obj_set_style_text_align(s_wifi_status, LV_TEXT_ALIGN_RIGHT, 0);
 
   lv_obj_t *mode = make_panel(s, 12, 62, 688, 64);
-  make_label(mode, lang.mode, &lv_font_montserrat_12, C_MUTED);
+  make_label(mode, lang.mode, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(lv_obj_get_child(mode, 0), 0, 8);
   s_wifi_mode_off = make_button(mode, lang.off, 86, 30, on_wifi_off, nullptr);
   lv_obj_set_pos(s_wifi_mode_off, 54, 2);
@@ -2487,13 +2487,13 @@ void build_wifi(void) {
   lv_obj_set_pos(s_wifi_mode_ap, 268, 2);
   lv_obj_t *mode_hint = make_label(
       mode, lang.hint_wifi_mode,
-      &lv_font_montserrat_12, C_MUTED);
+      &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(mode_hint, 360, 7);
   lv_obj_set_width(mode_hint, 292);
 
   lv_obj_t *list = make_panel(s, 12, 132, 300, 312);
   s_wifi_list_panel = list;
-  s_wifi_list_title = make_label(list, lang.networks, &lv_font_montserrat_14,
+  s_wifi_list_title = make_label(list, lang.networks, &lv_font_ss_montserrat_14,
                                  C_MUTED);
   s_wifi_scan_btn = make_button(list, lang.scan, 92, 30, on_wifi_scan, nullptr);
   lv_obj_set_pos(s_wifi_scan_btn, 184, -2);
@@ -2513,13 +2513,13 @@ void build_wifi(void) {
 
   lv_obj_t *right = make_panel(s, 324, 132, 364, 184);
   s_wifi_connect_panel = right;
-  make_label(right, lang.selected, &lv_font_montserrat_12, C_MUTED);
-  s_wifi_selected = make_label(right, "--", &lv_font_montserrat_14, C_TEXT);
+  make_label(right, lang.selected, &lv_font_ss_montserrat_12, C_MUTED);
+  s_wifi_selected = make_label(right, "--", &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(s_wifi_selected, 80, 0);
   lv_obj_set_width(s_wifi_selected, 230);
   lv_label_set_long_mode(s_wifi_selected, LV_LABEL_LONG_CLIP);
 
-  lv_obj_t *pass_lbl = make_label(right, lang.password, &lv_font_montserrat_12,
+  lv_obj_t *pass_lbl = make_label(right, lang.password, &lv_font_ss_montserrat_12,
                                   C_MUTED);
   lv_obj_set_pos(pass_lbl, 0, 30);
   s_wifi_pass = lv_textarea_create(right);
@@ -2533,34 +2533,34 @@ void build_wifi(void) {
   lv_obj_t *kbd = make_button(right, lang.key, 60, 40, on_wifi_pass_focus,
                               nullptr);
   lv_obj_set_pos(kbd, 280, 48);
-  lv_obj_set_style_text_font(kbd, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(kbd, &lv_font_ss_montserrat_12, 0);
   s_wifi_connect = make_button(right, lang.connect, 170, 40, on_wifi_join, nullptr);
   lv_obj_set_pos(s_wifi_connect, 0, 102);
   s_wifi_connect_hint = make_label(
-      right, lang.hint_wifi_no_selection, &lv_font_montserrat_12,
+      right, lang.hint_wifi_no_selection, &lv_font_ss_montserrat_12,
       C_MUTED);
   lv_obj_set_pos(s_wifi_connect_hint, 0, 150);
 
   lv_obj_t *service = make_panel(s, 324, 322, 364, 122);
   s_wifi_service_panel = service;
-  make_label(service, lang.service_upload, &lv_font_montserrat_12, C_MUTED);
+  make_label(service, lang.service_upload, &lv_font_ss_montserrat_12, C_MUTED);
   s_wifi_service = make_button(service, lang.srv, 82, 32, on_service_toggle,
                                nullptr);
   lv_obj_set_pos(s_wifi_service, 0, 18);
-  lv_obj_set_style_text_font(s_wifi_service, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_wifi_service, &lv_font_ss_montserrat_12, 0);
   s_wifi_forget = make_button(service, lang.forget, 82, 32, on_wifi_forget_btn,
                               nullptr);
   lv_obj_set_pos(s_wifi_forget, 90, 18);
-  lv_obj_set_style_text_font(s_wifi_forget, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_wifi_forget, &lv_font_ss_montserrat_12, 0);
   s_wifi_admin_btn = make_button(service, lang.admin, 82, 32, on_wifi_admin_focus,
                                  nullptr);
   lv_obj_set_pos(s_wifi_admin_btn, 180, 18);
-  lv_obj_set_style_text_font(s_wifi_admin_btn, &lv_font_montserrat_12, 0);
-  s_wifi_ap_info = make_label(service, "", &lv_font_montserrat_12, C_MUTED);
+  lv_obj_set_style_text_font(s_wifi_admin_btn, &lv_font_ss_montserrat_12, 0);
+  s_wifi_ap_info = make_label(service, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_wifi_ap_info, 0, 56);
   lv_obj_set_width(s_wifi_ap_info, 340);
   lv_label_set_long_mode(s_wifi_ap_info, LV_LABEL_LONG_CLIP);
-  s_wifi_reason = make_label(service, "", &lv_font_montserrat_12, C_MUTED);
+  s_wifi_reason = make_label(service, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_wifi_reason, 0, 76);
   lv_obj_set_width(s_wifi_reason, 340);
   lv_label_set_long_mode(s_wifi_reason, LV_LABEL_LONG_CLIP);
@@ -2589,11 +2589,11 @@ void build_wifi(void) {
   lv_qrcode_set_light_color(s_wifi_qr, lv_color_white());
   lv_obj_set_pos(s_wifi_qr, 12, 8);
   lv_obj_t *join_lbl = make_label(s_wifi_qr_card, lang.join_wifi,
-                                  &lv_font_montserrat_14, C_BG);
+                                  &lv_font_ss_montserrat_14, C_BG);
   lv_obj_set_width(join_lbl, 184);
   lv_obj_set_style_text_align(join_lbl, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(join_lbl, 0, 180);
-  lv_obj_t *ap_name = make_label(s_wifi_qr_card, "", &lv_font_montserrat_12,
+  lv_obj_t *ap_name = make_label(s_wifi_qr_card, "", &lv_font_ss_montserrat_12,
                                  C_BG);
   lv_obj_set_width(ap_name, 160);
   lv_obj_set_style_text_align(ap_name, LV_TEXT_ALIGN_CENTER, 0);
@@ -2602,11 +2602,11 @@ void build_wifi(void) {
   s_wifi_ap_name = ap_name;
 
   lv_obj_t *middle = make_panel(s_wifi_ap_panel, 196, 0, 296, 312);
-  make_label(middle, lang.ap_upload, &lv_font_montserrat_14, C_MUTED);
-  lv_obj_t *pw = make_label(middle, lang.password, &lv_font_montserrat_12,
+  make_label(middle, lang.ap_upload, &lv_font_ss_montserrat_14, C_MUTED);
+  lv_obj_t *pw = make_label(middle, lang.password, &lv_font_ss_montserrat_12,
                             C_MUTED);
   lv_obj_set_pos(pw, 0, 26);
-  s_wifi_ap_key = make_label(middle, "--------", &lv_font_montserrat_20,
+  s_wifi_ap_key = make_label(middle, "--------", &lv_font_ss_montserrat_20,
                              C_TEXT);
   lv_obj_set_pos(s_wifi_ap_key, 0, 40);
   s_wifi_new_key_btn = make_button(middle, lang.new_key, 128, 36, on_wifi_new_key,
@@ -2616,27 +2616,27 @@ void build_wifi(void) {
                                    on_wifi_set_ap_key, nullptr);
   lv_obj_set_pos(s_wifi_set_key_btn, 136, 78);
   lv_obj_t *url = make_label(middle, "http://192.168.4.1",
-                             &lv_font_montserrat_14, C_ACCENT);
+                             &lv_font_ss_montserrat_14, C_ACCENT);
   lv_obj_set_pos(url, 0, 126);
   lv_obj_t *help = make_label(middle,
                               lang.hint_scan,
-                              &lv_font_montserrat_12, C_TEXT);
+                              &lv_font_ss_montserrat_12, C_TEXT);
   lv_obj_set_pos(help, 0, 150);
   lv_obj_set_width(help, 272);
   lv_label_set_long_mode(help, LV_LABEL_LONG_WRAP);
   s_wifi_ap_service = make_button(middle, lang.srv, 82, 36, on_service_toggle,
                                   nullptr);
   lv_obj_set_pos(s_wifi_ap_service, 0, 204);
-  lv_obj_set_style_text_font(s_wifi_ap_service, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_wifi_ap_service, &lv_font_ss_montserrat_12, 0);
   s_wifi_ap_forget = make_button(middle, lang.forget, 82, 36, on_wifi_forget_btn,
                                  nullptr);
   lv_obj_set_pos(s_wifi_ap_forget, 90, 204);
-  lv_obj_set_style_text_font(s_wifi_ap_forget, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(s_wifi_ap_forget, &lv_font_ss_montserrat_12, 0);
   s_wifi_ap_admin = make_button(middle, lang.admin, 82, 36, on_wifi_admin_focus,
                                 nullptr);
   lv_obj_set_pos(s_wifi_ap_admin, 180, 204);
-  lv_obj_set_style_text_font(s_wifi_ap_admin, &lv_font_montserrat_12, 0);
-  s_wifi_ap_reason = make_label(middle, "", &lv_font_montserrat_12, C_MUTED);
+  lv_obj_set_style_text_font(s_wifi_ap_admin, &lv_font_ss_montserrat_12, 0);
+  s_wifi_ap_reason = make_label(middle, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_wifi_ap_reason, 0, 252);
   lv_obj_set_width(s_wifi_ap_reason, 272);
   lv_label_set_long_mode(s_wifi_ap_reason, LV_LABEL_LONG_WRAP);
@@ -2655,12 +2655,12 @@ void build_wifi(void) {
   lv_qrcode_set_light_color(s_wifi_url_qr, lv_color_white());
   lv_obj_set_pos(s_wifi_url_qr, 12, 8);
   lv_obj_t *url_lbl = make_label(s_wifi_url_qr_card, lang.open_browser,
-                                 &lv_font_montserrat_14, C_BG);
+                                 &lv_font_ss_montserrat_14, C_BG);
   lv_obj_set_width(url_lbl, 184);
   lv_obj_set_style_text_align(url_lbl, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(url_lbl, 0, 180);
   lv_obj_t *url_hint = make_label(s_wifi_url_qr_card, "192.168.4.1",
-                                  &lv_font_montserrat_12, C_BG);
+                                  &lv_font_ss_montserrat_12, C_BG);
   lv_obj_set_width(url_hint, 184);
   lv_obj_set_style_text_align(url_hint, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(url_hint, 0, 206);
@@ -2679,13 +2679,13 @@ void build_wifi(void) {
   lv_obj_add_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
 
   s_wifi_modal_title = make_label(s_wifi_modal, lang.key_wifi_password,
-                                  &lv_font_montserrat_20, C_TEXT);
+                                  &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_pos(s_wifi_modal_title, 16, 10);
 
   s_wifi_modal_show_btn = make_button(s_wifi_modal, lang.show, 92, 40,
                                       on_wifi_modal_show, nullptr);
   lv_obj_set_style_text_font(s_wifi_modal_show_btn,
-                             &lv_font_montserrat_14, 0);
+                             &lv_font_ss_montserrat_14, 0);
   lv_obj_set_pos(s_wifi_modal_show_btn, 470, 8);
   lv_obj_t *done = make_button(s_wifi_modal, lang.done, 92, 40, on_wifi_modal_done,
                                nullptr);
@@ -2699,7 +2699,7 @@ void build_wifi(void) {
   s_wifi_modal_ta = lv_textarea_create(s_wifi_modal);
   lv_obj_set_pos(s_wifi_modal_ta, 12, 58);
   lv_obj_set_size(s_wifi_modal_ta, 776, 56);
-  lv_obj_set_style_text_font(s_wifi_modal_ta, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(s_wifi_modal_ta, &lv_font_ss_montserrat_20, 0);
   lv_textarea_set_one_line(s_wifi_modal_ta, true);
   lv_textarea_set_password_mode(s_wifi_modal_ta, true);
   lv_textarea_set_max_length(s_wifi_modal_ta, 63);
@@ -2719,15 +2719,15 @@ void build_settings(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SETTINGS];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
-  lv_obj_t *title = make_label(head, lang.system, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.system, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
   lv_obj_t *hint = make_label(head, lang.hint_settings,
-                              &lv_font_montserrat_12, C_MUTED);
+                              &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *sys = make_panel(s, 12, 64, 332, 180);
-  make_label(sys, lang.build, &lv_font_montserrat_14, C_MUTED);
+  make_label(sys, lang.build, &lv_font_ss_montserrat_14, C_MUTED);
   s_set_firmware = make_kv(sys, lang.key_firmware, 30);
   s_set_boot = make_kv(sys, lang.key_boot, 52);
   s_set_uptime = make_kv(sys, lang.key_uptime, 74);
@@ -2738,7 +2738,7 @@ void build_settings(void) {
   s_set_can = make_kv(sys, "CAN", 140);
 
   lv_obj_t *state = make_panel(s, 356, 64, 344, 180);
-  make_label(state, lang.runtime, &lv_font_montserrat_14, C_MUTED);
+  make_label(state, lang.runtime, &lv_font_ss_montserrat_14, C_MUTED);
   s_set_wifi = make_kv(state, lang.key_wifi, 30);
   s_set_ip = make_kv(state, lang.key_ip, 52);
   s_set_boards = make_kv(state, lang.key_boards, 74);
@@ -2749,9 +2749,9 @@ void build_settings(void) {
   lv_label_set_long_mode(s_set_sd, LV_LABEL_LONG_CLIP);
 
   lv_obj_t *display = make_panel(s, 12, 256, 688, 188);
-  make_label(display, lang.display, &lv_font_montserrat_14, C_MUTED);
+  make_label(display, lang.display, &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_t *display_text = make_label(display, lang.key_backlight_off_after,
-                                      &lv_font_montserrat_14, C_TEXT);
+                                      &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(display_text, 0, 34);
   static const uint16_t kPresets[4] = {0, 30, 60, 300};
   static const char *kPresetText[4] = {lang.off, "30 s", "60 s", "300 s"};
@@ -2764,13 +2764,13 @@ void build_settings(void) {
   lv_obj_t *display_hint = make_label(
       display,
       lang.hint_wake_touch,
-      &lv_font_montserrat_12, C_MUTED);
+      &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(display_hint, 0, 112);
   lv_obj_set_width(display_hint, 640);
   lv_label_set_long_mode(display_hint, LV_LABEL_LONG_WRAP);
   lv_obj_t *display_hint2 = make_label(
       display, lang.hint_screen_on,
-      &lv_font_montserrat_12, C_MUTED);
+      &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(display_hint2, 0, 148);
 }
 
@@ -2794,13 +2794,13 @@ lv_obj_t *hub_card(lv_obj_t *parent, int x, int y, int w, int h,
   lv_obj_add_event_cb(card, on_tab, LV_EVENT_CLICKED,
                       (void *)(intptr_t)target);
 
-  lv_obj_t *t = make_label(card, title, &lv_font_montserrat_16, C_TEXT);
+  lv_obj_t *t = make_label(card, title, &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_pos(t, 0, 0);
-  lv_obj_t *d = make_label(card, desc, &lv_font_montserrat_12, C_MUTED);
+  lv_obj_t *d = make_label(card, desc, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(d, 0, 30);
   lv_label_set_long_mode(d, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(d, w - 54);
-  lv_obj_t *arrow = make_label(card, LV_SYMBOL_RIGHT, &lv_font_montserrat_16,
+  lv_obj_t *arrow = make_label(card, LV_SYMBOL_RIGHT, &lv_font_ss_montserrat_16,
                                C_ACCENT);
   lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -2, 0);
   return card;
@@ -2809,9 +2809,9 @@ lv_obj_t *hub_card(lv_obj_t *parent, int x, int y, int w, int h,
 void build_setup_hub(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SETUP];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, lang.build, &lv_font_montserrat_20, C_TEXT);
+  make_label(head, lang.build, &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_t *hint = make_label(head, lang.hint_build,
-                              &lv_font_montserrat_14, C_MUTED);
+                              &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   struct setup_item {
@@ -2851,17 +2851,17 @@ void build_setup_hub(void) {
 
     char num[4];
     std::snprintf(num, sizeof(num), "%02d", i + 1);
-    lv_obj_t *n = make_label(row, num, &lv_font_montserrat_20, C_ACCENT);
+    lv_obj_t *n = make_label(row, num, &lv_font_ss_montserrat_20, C_ACCENT);
     lv_obj_set_pos(n, 14, 18);
     lv_obj_t *title = make_label(row, items[i].title,
-                                 &lv_font_montserrat_20, C_TEXT);
+                                 &lv_font_ss_montserrat_20, C_TEXT);
     lv_obj_set_pos(title, 58, 8);
     lv_obj_t *desc = make_label(row, items[i].desc,
-                                &lv_font_montserrat_14, C_MUTED);
+                                &lv_font_ss_montserrat_14, C_MUTED);
     lv_obj_set_pos(desc, 58, 36);
     lv_obj_set_width(desc, 540);
     lv_obj_t *arrow = make_label(row, LV_SYMBOL_RIGHT,
-                                 &lv_font_montserrat_20, C_ACCENT);
+                                 &lv_font_ss_montserrat_20, C_ACCENT);
     lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -16, 0);
   }
 
@@ -2869,7 +2869,7 @@ void build_setup_hub(void) {
   lv_obj_t *text = make_label(
       foot,
       lang.hint_build_flow,
-      &lv_font_montserrat_14, C_TEXT);
+      &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(text, 12, 12);
   lv_obj_set_width(text, 640);
   lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
@@ -2878,11 +2878,11 @@ void build_setup_hub(void) {
 void build_service_hub(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_SERVICE];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  lv_obj_t *title = make_label(head, lang.service, &lv_font_montserrat_20,
+  lv_obj_t *title = make_label(head, lang.service, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 0, 0);
   lv_obj_t *hint = make_label(head, lang.hint_service,
-                              &lv_font_montserrat_12, C_MUTED);
+                              &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   struct service_item {
@@ -2917,26 +2917,26 @@ void build_service_hub(void) {
 
     char num[4];
     std::snprintf(num, sizeof(num), "%02d", i + 1);
-    lv_obj_t *n = make_label(row, num, &lv_font_montserrat_20, C_ACCENT);
+    lv_obj_t *n = make_label(row, num, &lv_font_ss_montserrat_20, C_ACCENT);
     lv_obj_set_pos(n, 14, 18);
-    lv_obj_t *t = make_label(row, items[i].title, &lv_font_montserrat_20,
+    lv_obj_t *t = make_label(row, items[i].title, &lv_font_ss_montserrat_20,
                              C_TEXT);
     lv_obj_set_pos(t, 58, 8);
-    lv_obj_t *d = make_label(row, items[i].desc, &lv_font_montserrat_14,
+    lv_obj_t *d = make_label(row, items[i].desc, &lv_font_ss_montserrat_14,
                              C_MUTED);
     lv_obj_set_pos(d, 58, 36);
     lv_obj_set_width(d, 540);
     lv_obj_t *arrow = make_label(row, LV_SYMBOL_RIGHT,
-                                 &lv_font_montserrat_20, C_ACCENT);
+                                 &lv_font_ss_montserrat_20, C_ACCENT);
     lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -16, 0);
   }
 
   lv_obj_t *status = make_panel(s, 12, 352, 688, 92);
-  s_diag_can = make_label(status, "", &lv_font_montserrat_14, C_TEXT);
+  s_diag_can = make_label(status, "", &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(s_diag_can, 0, 6);
-  s_diag_radio = make_label(status, "", &lv_font_montserrat_14, C_TEXT);
+  s_diag_radio = make_label(status, "", &lv_font_ss_montserrat_14, C_TEXT);
   lv_obj_set_pos(s_diag_radio, 0, 30);
-  s_diag_fly = make_label(status, "", &lv_font_montserrat_14, C_MUTED);
+  s_diag_fly = make_label(status, "", &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_set_pos(s_diag_fly, 0, 54);
 }
 
@@ -3249,12 +3249,12 @@ void ui_update(const ui_snapshot_t *snapshot) {
     if (playlist_count == 0) {
       lv_obj_t *l = make_label(s_show_list,
                                lang.playlist_empty,
-                               &lv_font_montserrat_12, C_MUTED);
+                               &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_style_pad_all(l, 8, 0);
     }
     if (valid_count - playlist_count == 0) {
       lv_obj_t *l = make_label(s_show_library, lang.playlist_all_added,
-                               &lv_font_montserrat_12, C_MUTED);
+                               &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_style_pad_all(l, 8, 0);
     }
     for (int i = 0; i < s_snap->animation_count; ++i) {
@@ -3278,19 +3278,19 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_add_event_cb(row, on_anim_row, LV_EVENT_CLICKED,
                           (void *)(intptr_t)i);
       lv_obj_t *mark = make_label(row, selected ? LV_SYMBOL_PLAY : "",
-                                  &lv_font_montserrat_12,
+                                  &lv_font_ss_montserrat_12,
                                   selected ? C_ACCENT : C_MUTED);
       lv_obj_set_width(mark, 12);
-      lv_obj_t *name = make_label(row, a->name, &lv_font_montserrat_12, C_TEXT);
+      lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_12, C_TEXT);
       lv_obj_set_width(name, 138);
-      lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
+      lv_obj_t *duration = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 46);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
       set_label_text_fmt(duration, lang.fmt_seconds,
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *remove = make_button(row, LV_SYMBOL_MINUS, 24, 22,
                                      on_anim_remove, (void *)(intptr_t)i);
-      lv_obj_set_style_text_font(remove, &lv_font_montserrat_14, 0);
+      lv_obj_set_style_text_font(remove, &lv_font_ss_montserrat_14, 0);
     }
     for (int i = 0; i < s_snap->animation_count; ++i) {
       const ui_animation_t *a = &s_snap->animations[i];
@@ -3311,16 +3311,16 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_set_style_pad_column(row, 5, 0);
       lv_obj_add_event_cb(row, on_anim_row, LV_EVENT_CLICKED,
                           (void *)(intptr_t)i);
-      lv_obj_t *name = make_label(row, a->name, &lv_font_montserrat_12, C_TEXT);
+      lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_12, C_TEXT);
       lv_obj_set_width(name, 154);
-      lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
+      lv_obj_t *duration = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 46);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
       set_label_text_fmt(duration, lang.fmt_seconds,
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *add = make_button(row, LV_SYMBOL_PLUS, 24, 22, on_anim_add,
                                   (void *)(intptr_t)i);
-      lv_obj_set_style_text_font(add, &lv_font_montserrat_14, 0);
+      lv_obj_set_style_text_font(add, &lv_font_ss_montserrat_14, 0);
     }
   }
   set_label_text_fmt(s_show_anim_summary, lang.fmt_playlist_count, playlist_count);
@@ -3381,7 +3381,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     if (s_snap->animation_count == 0) {
       lv_obj_t *l = make_label(s_anim_list,
                                lang.library_none,
-                               &lv_font_montserrat_16, C_MUTED);
+                               &lv_font_ss_montserrat_16, C_MUTED);
       lv_obj_set_style_pad_all(l, 12, 0);
     }
     for (int i = 0; i < s_snap->animation_count; ++i) {
@@ -3405,20 +3405,20 @@ void ui_update(const ui_snapshot_t *snapshot) {
       lv_obj_add_event_cb(row, on_anim_row, LV_EVENT_CLICKED,
                           (void *)(intptr_t)i);
 
-      lv_obj_t *name = make_label(row, a->name, &lv_font_montserrat_14, C_TEXT);
+      lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_14, C_TEXT);
       lv_obj_set_width(name, 300);
-      lv_obj_t *size = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
+      lv_obj_t *size = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_width(size, 100);
       lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
       set_label_text_fmt(size, lang.fmt_kb,
                             (unsigned long)(a->size_bytes / 1024u));
-      lv_obj_t *duration = make_label(row, "", &lv_font_montserrat_12, C_MUTED);
+      lv_obj_t *duration = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_width(duration, 90);
       lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
       set_label_text_fmt(duration, lang.fmt_seconds,
                             (unsigned long)(a->duration_ms / 1000u));
       lv_obj_t *state = make_label(row, a->valid ? lang.ok : lang.invalid,
-                                   &lv_font_montserrat_12,
+                                   &lv_font_ss_montserrat_12,
                                    a->valid ? C_OK : C_ERR);
       lv_obj_set_width(state, 80);
       lv_obj_set_style_text_align(state, LV_TEXT_ALIGN_RIGHT, 0);
@@ -3492,7 +3492,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_clean(s_nodes_list);
     if (s_snap->node_count == 0) {
       lv_obj_t *l = make_label(s_nodes_list, lang.boards_none,
-                               &lv_font_montserrat_16, C_MUTED);
+                               &lv_font_ss_montserrat_16, C_MUTED);
       lv_obj_set_style_pad_all(l, 12, 0);
     }
     for (int i = 0; i < s_snap->node_count; ++i) {
@@ -3557,18 +3557,18 @@ void ui_update(const ui_snapshot_t *snapshot) {
                            ? C_ERR
                            : ((drv && n->otpw_mask) ? C_WARN : C_MUTED);
       }
-      make_label(row, flash, &lv_font_montserrat_12, C_TEXT);
-      make_label(row, board, &lv_font_montserrat_14,
+      make_label(row, flash, &lv_font_ss_montserrat_12, C_TEXT);
+      make_label(row, board, &lv_font_ss_montserrat_14,
                  n->board_id >= 0 ? C_OK : C_WARN);
-      make_label(row, state, &lv_font_montserrat_12, C_MUTED);
+      make_label(row, state, &lv_font_ss_montserrat_12, C_MUTED);
       char sw[28];
       std::snprintf(sw, sizeof(sw), "sw %s",
                     n->version_seen && n->sw_version[0] ? n->sw_version
                                                         : "--");
-      make_label(row, sw, &lv_font_montserrat_12,
+      make_label(row, sw, &lv_font_ss_montserrat_12,
                  n->version_seen ? C_TEXT : C_MUTED);
-      make_label(row, pos, &lv_font_montserrat_12, C_MUTED);
-      make_label(row, health, &lv_font_montserrat_12, health_color);
+      make_label(row, pos, &lv_font_ss_montserrat_12, C_MUTED);
+      make_label(row, health, &lv_font_ss_montserrat_12, health_color);
     }
   }
   set_label_text_fmt(s_nodes_summary, lang.fmt_fleet_summary,
@@ -3919,7 +3919,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
         std::snprintf(id, sizeof(id), "%02d", n->board_id);
       else
         std::snprintf(id, sizeof(id), "--");
-      lv_obj_t *idlabel = make_label(tile, id, &lv_font_montserrat_12, fg);
+      lv_obj_t *idlabel = make_label(tile, id, &lv_font_ss_montserrat_12, fg);
       lv_obj_set_pos(idlabel, 6, 3);
       lv_obj_set_width(idlabel, 18);
       lv_label_set_long_mode(idlabel, LV_LABEL_LONG_CLIP);
@@ -3927,7 +3927,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
         const char *ver = (n->version_seen && n->sw_version[0])
                               ? n->sw_version
                               : "--";
-        lv_obj_t *verlabel = make_label(tile, ver, &lv_font_montserrat_12, fg);
+        lv_obj_t *verlabel = make_label(tile, ver, &lv_font_ss_montserrat_12, fg);
         lv_obj_set_pos(verlabel, 28, 3);
         lv_obj_set_width(verlabel, 73);
         lv_obj_set_style_text_align(verlabel, LV_TEXT_ALIGN_RIGHT, 0);
@@ -3940,7 +3940,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                       (unsigned)n->upgrade_progress);
         phase = phase_txt;
       }
-      lv_obj_t *pl = make_label(tile, phase, &lv_font_montserrat_12, fg);
+      lv_obj_t *pl = make_label(tile, phase, &lv_font_ss_montserrat_12, fg);
       lv_obj_set_pos(pl, 6, 22);
       lv_obj_set_width(pl, 95);
       lv_label_set_long_mode(pl, LV_LABEL_LONG_CLIP);
@@ -4070,7 +4070,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                           (void *)(intptr_t)slot);
       lv_obj_set_style_shadow_width(tile, 0, 0);
       if (n == nullptr) {
-        lv_obj_t *l = make_label(tile, "--", &lv_font_montserrat_12, C_MUTED);
+        lv_obj_t *l = make_label(tile, "--", &lv_font_ss_montserrat_12, C_MUTED);
         lv_obj_set_pos(l, 6, 2);
         continue;
       }
@@ -4079,7 +4079,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
         std::snprintf(id, sizeof(id), "%02d", n->board_id);
       else
         std::snprintf(id, sizeof(id), "--");
-      lv_obj_t *idl = make_label(tile, id, &lv_font_montserrat_12,
+      lv_obj_t *idl = make_label(tile, id, &lv_font_ss_montserrat_12,
                                  n->online ? C_TEXT : C_MUTED);
       lv_obj_set_pos(idl, 6, 2);
       for (int a = 0; a < 4; ++a) {
@@ -4109,7 +4109,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
         lv_obj_set_style_border_width(sq, 0, 0);
         char ax[4];
         std::snprintf(ax, sizeof(ax), "%d", a);
-        lv_obj_t *al = make_label(sq, ax, &lv_font_montserrat_12, fg);
+        lv_obj_t *al = make_label(sq, ax, &lv_font_ss_montserrat_12, fg);
         lv_obj_center(al);
       }
     }
@@ -4174,7 +4174,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                     (int)s_snap->wifi_scan_rssi[i]);
       lv_obj_t *b = make_button(s_wifi_list, row, 264, 44, on_wifi_row,
                                 (void *)(intptr_t)i);
-      lv_obj_set_style_text_font(b, &lv_font_montserrat_14, 0);
+      lv_obj_set_style_text_font(b, &lv_font_ss_montserrat_14, 0);
     }
   }
   const bool wifi_connected = s_snap->wifi_connected;

@@ -60,6 +60,25 @@
 #define LV_FONT_UNSCII_8 1
 #define LV_FONT_UNSCII_16 1
 
+/* lang-04: Latin-1-capable panel fonts (esp32gui/fonts/). */
+#define LV_FONT_SS_MONTSERRAT_10 1
+#define LV_FONT_SS_MONTSERRAT_12 1
+#define LV_FONT_SS_MONTSERRAT_14 1
+#define LV_FONT_SS_MONTSERRAT_16 1
+#define LV_FONT_SS_MONTSERRAT_20 1
+#define LV_FONT_SS_MONTSERRAT_24 1
+#define LV_FONT_SS_MONTSERRAT_28 1
+#define LV_FONT_SS_MONTSERRAT_48 1
+#define LV_FONT_CUSTOM_DECLARE \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_10) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_12) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_14) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_16) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_20) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_24) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_28) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_48)
+
 #define LV_USE_SDL 0
 #define LV_SDL_BUF_COUNT 1
 

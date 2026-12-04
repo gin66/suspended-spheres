@@ -75,6 +75,23 @@ LANG_TEST(test_lang_fields_present) {
     return 0;
 }
 
+LANG_TEST(test_lang_it_accents) {
+    /* lang-04: the Italian table uses real Latin-1 accents, not "e'".
+     * The embedded font carries these glyphs (esp32gui/fonts). */
+    ASSERT(strstr(lang_it.motor_not_homed, "è") != nullptr);
+    ASSERT(strstr(lang_it.motor_not_homed, "e'") == nullptr);
+    ASSERT(strstr(lang_it.fmt_board_not_homed, "è") != nullptr);
+    ASSERT(strstr(lang_it.speed_mm_s, "ità") != nullptr);
+    ASSERT(strstr(lang_it.hint_test_config, "velocità") != nullptr);
+    ASSERT(strstr(lang_it.hint_wifi_off, "finché") != nullptr);
+    ASSERT(strstr(lang_it.hint_ap_upload, "modalità") != nullptr);
+    ASSERT(strcmp(lang_it.key_capacity, "Capacità") == 0);
+    ASSERT(strcmp(lang_it.mode, "MODALITÀ") == 0);
+    /* The apostrophe in "l'alimentazione" stays a real apostrophe. */
+    ASSERT(strstr(lang_it.hint_no_power_off, "l'alimentazione") != nullptr);
+    return 0;
+}
+
 LANG_TEST(test_lang_name) {
     ASSERT(strcmp(lang_name(LANG_EN), "en") == 0);
     ASSERT(strcmp(lang_name(LANG_IT), "it") == 0);

@@ -286,9 +286,9 @@ const lang_strings_t lang_it = {
     "vedi il log",  /* see_the_log */
     "CHIUDI",  /* dismiss */
     "Non rimuovere l'alimentazione. Lo schermo potrebbe spegnersi mentre l'immagine viene scritta.",  /* hint_no_power_off */
-    "Un motore non e' riferito.",  /* motor_not_homed */
+    "Un motore non è riferito.",  /* motor_not_homed */
     "Riavvio nella nuova immagine.",  /* rebooting_image */
-    "La scheda %d asse %u non e' riferita.\nRiferiscila in ALLINEA MOTORI.",  /* fmt_board_not_homed */
+    "La scheda %d asse %u non è riferita.\nRiferiscila in ALLINEA MOTORI.",  /* fmt_board_not_homed */
     "FATTO",  /* done */
     "ANNULLA",  /* cancel */
     "MOSTRA",  /* show */
@@ -338,7 +338,7 @@ const lang_strings_t lang_it = {
     "colonne",  /* columns */
     "righe",  /* rows */
     "discesa mm",  /* drop_mm */
-    "velocita' mm/s",  /* speed_mm_s */
+    "velocità mm/s",  /* speed_mm_s */
     "intervallo ms",  /* gap_ms */
     "circ. tamburo mm",  /* drum_circ_mm */
     "predefinito",  /* default_value */
@@ -357,22 +357,22 @@ const lang_strings_t lang_it = {
     "Individua schede, ID e salute.",  /* hint_boards */
     "Sposta un asse e assegnalo a una posizione.",  /* hint_motor */
     "Tutte le schede; quattro flag di home per asse.",  /* hint_axis_home */
-    "Discesa, velocita', intervallo; salva o rimuovi la mappa.",  /* hint_test_config */
+    "Discesa, velocità, intervallo; salva o rimuovi la mappa.",  /* hint_test_config */
     "OFF al reset; COLLEGA ritenta; AP carica.",  /* hint_wifi_mode */
     "Nessuna selezione usa la coppia salvata.",  /* hint_wifi_no_selection */
     "Collegamento... nuovo tentativo automatico.",  /* hint_connecting */
     "Collegato.",  /* msg_connected */
-    "WiFi disattivato. Nulla parte finche' non scegli una modalita'.",  /* hint_wifi_off */
+    "WiFi disattivato. Nulla parte finché non scegli una modalità.",  /* hint_wifi_off */
     "Il primo tocco sveglia solo il display; viene assorbito e non preme il controllo sottostante.",  /* hint_wake_touch */
     "Un test in esecuzione o una coda firmware tiene lo schermo acceso.",  /* hint_screen_on */
     "Scansiona a sinistra per collegarti; a destra per aprire il browser.",  /* hint_scan */
     "COLLEGA per i download; AP per il caricamento via browser.",  /* hint_connect_ap */
     "WiFi spento. Collega per i download o avvia AP per caricare.",  /* hint_wifi_off_2 */
-    "La modalita' AP carica tramite browser.",  /* hint_ap_upload */
+    "La modalità AP carica tramite browser.",  /* hint_ap_upload */
     "Firmware",  /* key_firmware */
     "Boot",  /* key_boot */
     "Uptime",  /* key_uptime */
-    "Capacita'",  /* key_capacity */
+    "Capacità",  /* key_capacity */
     "Ultimo aggiornamento",  /* key_last_update */
     "WiFi",  /* key_wifi */
     "IP",  /* key_ip */
@@ -388,7 +388,7 @@ const lang_strings_t lang_it = {
     "SELEZIONATA",  /* selected */
     "PASSWORD",  /* password */
     "RETI",  /* networks */
-    "MODALITA'",  /* mode */
+    "MODALITÀ",  /* mode */
     "SERVIZIO / CARICAMENTO",  /* service_upload */
     "COLLEGATI WIFI",  /* join_wifi */
     "CARICAMENTO AP",  /* ap_upload */

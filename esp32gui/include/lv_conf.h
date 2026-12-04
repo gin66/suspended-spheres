@@ -116,6 +116,27 @@
 #define LV_FONT_MONTSERRAT_48 1
 #define LV_FONT_MONTSERRAT_52 0
 
+/* lang-04: Latin-1-capable panel fonts.  The bundled Montserrat covers only
+ * 0x20..0x7E; these generated fonts carry 0x20..0xFF plus the nine FontAwesome
+ * symbols the UI draws (esp32gui/fonts/, regenerate with gen_fonts.sh). */
+#define LV_FONT_SS_MONTSERRAT_10 1
+#define LV_FONT_SS_MONTSERRAT_12 1
+#define LV_FONT_SS_MONTSERRAT_14 1
+#define LV_FONT_SS_MONTSERRAT_16 1
+#define LV_FONT_SS_MONTSERRAT_20 1
+#define LV_FONT_SS_MONTSERRAT_24 1
+#define LV_FONT_SS_MONTSERRAT_28 1
+#define LV_FONT_SS_MONTSERRAT_48 1
+#define LV_FONT_CUSTOM_DECLARE \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_10) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_12) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_14) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_16) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_20) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_24) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_28) \
+    LV_FONT_DECLARE(lv_font_ss_montserrat_48)
+
 /*S21.01: Generate custom font set at 110/52/32/21/21 px with degree + level glyphs*/
 /*Custom fonts loaded at runtime from flash, not embedded here*/
 
@@ -246,7 +267,7 @@
 
 /*Default font*/
 #define LV_FONT_UNSCII_16 1
-#define LV_FONT_DEFAULT &lv_font_montserrat_16
+#define LV_FONT_DEFAULT &lv_font_ss_montserrat_16
 
 /*Enable scalable theme*/
 #define LV_USE_THEME_SCALABLE 1

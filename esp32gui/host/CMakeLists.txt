@@ -40,6 +40,14 @@ target_include_directories(lvgl PUBLIC ${LVGL_ROOT_DIR}/src/libs/lodepng)
 add_executable(esp32gui_host
   src/main.cpp
   ${CMAKE_SOURCE_DIR}/../ui/ui.cpp
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_10.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_12.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_14.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_16.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_20.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_24.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_28.c
+  ${CMAKE_SOURCE_DIR}/../fonts/lv_font_ss_montserrat_48.c
   ${CMAKE_SOURCE_DIR}/../../lib/lang_core/src/lang_core.cpp
 )
 
