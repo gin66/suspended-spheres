@@ -88,7 +88,7 @@ jobs:
           hash -r
           which -a pio
           pio --version
-          .platformio-venv/bin/pio platform install "https://github.com/pioarduino/platform-espressif32/releases/download/55.03.312-1/platform-espressif32.zip"
+          .platformio-venv/bin/pio platform install "https://github.com/pioarduino/platform-espressif32/releases/download/61.04.00/platform-espressif32.zip"
           for d in "$HOME"/.platformio/platforms/espressif32*; do
             [ -f "$d/builder/frameworks/espidf.py" ] || continue
             sed -i 's|pio_exe_path = str(Path(os.path.dirname(PYTHON_EXE)) / ("pio" + (".exe" if IS_WINDOWS else "")))|pio_exe_path = os.environ["SS_PIO_EXE"]|' "$d/builder/frameworks/espidf.py"
