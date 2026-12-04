@@ -39,6 +39,7 @@ bench_core::LineReader s_reader(s_line, (uint32_t)kLineLength);
 bench_core::ConsoleArmer s_armer;
 bool s_quiet = false;
 bool s_reinit_requested = false;
+bool s_motion_locked = false;
 
 void print_result(bool ok) {
     Serial.println(ok ? "ok" : "FAILED");
@@ -600,6 +601,10 @@ void execute(char* line) {
         return;
     }
     const bench_core::Cmd cmd = parsed.command.cmd;
+    if (s_motion_locked && bench_core::blocked_by_thermal_latch(cmd)) {
+        Serial.println("thermal latch: power cycle required");
+        return;
+    }
     if (homing::busy(homing_ctrl) && bench_core::blocked_by_homing(cmd)) {
         Serial.println("home in progress; use stop");
         return;
@@ -732,6 +737,7 @@ void begin() {
     s_armer.reset();
     s_quiet = false;
     s_reinit_requested = false;
+    s_motion_locked = false;
 }
 
 bool take_reinit_request() {
@@ -739,6 +745,10 @@ bool take_reinit_request() {
     s_reinit_requested = false;
     return requested;
 }
+
+void set_motion_locked(bool locked) { s_motion_locked = locked; }
+
+bool motion_locked() { return s_motion_locked; }
 
 bool logs_enabled() {
     return s_armer.armed() && !s_quiet;

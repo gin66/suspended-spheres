@@ -133,15 +133,24 @@ uint8_t rt_diag_level(void*) {
 }
 
 // Called once when the held-DIAG policy asks for a classification sample.
-// Production motion does no UART work, so this is the one read at trip time.
-bool rt_thermal_sample(void*, uint8_t mask, uint8_t* ot_mask,
-                       uint8_t* otpw_mask) {
+// DRV_STATUS only (~650 us per axis); an axis whose read failed this time is
+// not trusted, so its diagnosis is retried rather than read from stale data.
+uint8_t rt_thermal_sample(void*, uint8_t mask, uint8_t* ot_mask,
+                          uint8_t* otpw_mask) {
+    uint8_t fresh = 0;
     for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
-        if (mask & (uint8_t)(1u << i)) tmc2209::refresh(i);
+        const uint8_t bit = (uint8_t)(1u << i);
+        if ((mask & bit) != 0 && tmc2209::refreshDrvStatus(i)) {
+            fresh |= bit;
+        }
     }
     *ot_mask = tmc2209::otMask();
     *otpw_mask = tmc2209::otpwMask();
-    return tmc2209::statusValid();
+    return fresh;
+}
+
+void rt_set_motion_lock(void*, bool locked) {
+    bench_console::set_motion_locked(locked);
 }
 
 uint8_t rt_supply_lost(void*) { return tmc2209::supplyLostMask(); }
@@ -171,7 +180,7 @@ const fly_loop::Runtime s_runtime = {
     rt_poll_console,  rt_take_reinit,      rt_take_diag_events,
     rt_supply_lost,   rt_tmc_poll,         rt_tmc_begin,
     rt_mcu_temp,      rt_log_line,         rt_console_stats,
-    rt_diag_level,    rt_thermal_sample,
+    rt_diag_level,    rt_thermal_sample,  rt_set_motion_lock,
 };
 
 }  // namespace

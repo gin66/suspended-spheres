@@ -56,7 +56,7 @@ struct ThermalState {
     uint32_t first_ms = 0;
     uint8_t ot_mask = 0;
     uint8_t otpw_mask = 0;
-    bool status_valid = false;
+    uint8_t valid_mask = 0;  // axes whose DRV_STATUS read succeeded this sample
     ThermalKind kind = ThermalKind::None;
 };
 
@@ -69,10 +69,11 @@ struct ThermalAction {
 
 ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state);
 
-// Supply the fresh DRV_STATUS sample the policy asked for. Call only after a
-// `sample` action; the next thermal_step latches and classifies.
+// Supply the fresh DRV_STATUS sample the policy asked for. `valid_mask` is
+// the set of axes whose read succeeded in this sample; an axis that failed
+// is not trusted for classification. Call only after a `sample` action.
 void thermal_sample(ThermalState* state, uint8_t ot_mask, uint8_t otpw_mask,
-                    bool status_valid);
+                    uint8_t valid_mask);
 
 // One poll of the "stop, wait until stopped, disable, then reset" order.
 // Returns true only in the poll that disables the drivers and requests the

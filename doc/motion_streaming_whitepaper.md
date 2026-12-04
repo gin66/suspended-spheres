@@ -1191,8 +1191,13 @@ disabled) to remove the heat; it also stops
 every generator, invalidates the homes, sets `MC_STATUS_FAULT` with
 `MC_STATUS_FAULT_THERMAL` (bit 7 of `fault_flags`) and
 `diag_mask`/`ot`/`otpw` in the health frame, and ignores every further motion
-or animation frame until a power cycle. Disabling is held until standstill so
-a suspended ball is not dropped mid-move. The latch is RAM-only; boot clears it.
+or animation frame until a power cycle. The bench console is told the latch
+state and refuses `move`, `run`, `home`, `span`, `cosine`, `enable` and
+`reinit` while it is set, so USB cannot re-energise the board. The
+classification trusts only axes whose `DRV_STATUS` read succeeded in that
+sample; a failed read is retried, not read from the cached value. Disabling is
+held until standstill so a suspended ball is not dropped mid-move. The latch
+is RAM-only; boot clears it.
 A DIAG that drops before the hold restarts the timer. The policy is
 `fly_safety::thermal_step`; because the DIAG level cannot be produced on the
 bench, the host tests are its oracle (`FS6`–`FS11`, `FL14`–`FL16`, `IT11`).

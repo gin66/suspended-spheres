@@ -36,9 +36,10 @@ uint32_t s_thermal_sample_calls;
 uint8_t s_thermal_last_mask;
 uint8_t s_thermal_ot;
 uint8_t s_thermal_otpw;
-bool s_thermal_valid = true;
+uint8_t s_thermal_fresh;
 uint8_t s_last_status[8];
 bool s_status_seen;
+bool s_motion_lock;
 uint32_t s_tmc_poll_calls;
 uint32_t s_tmc_begin_calls;
 uint8_t s_tmc_begin_result = 0x0F;
@@ -81,13 +82,14 @@ void poll_console(void*) { ++s_console_calls; }
 bool take_reinit(void*) { return s_reinit_request; }
 uint8_t take_diag(void*) { return s_diag_mask; }
 uint8_t diag_level(void*) { return s_diag_level_mask; }
-bool thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw) {
+uint8_t thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw) {
     ++s_thermal_sample_calls;
     s_thermal_last_mask = mask;
     *ot = s_thermal_ot;
     *otpw = s_thermal_otpw;
-    return s_thermal_valid;
+    return s_thermal_fresh;
 }
+void set_motion_lock(void*, bool locked) { s_motion_lock = locked; }
 uint8_t supply_lost(void*) { return s_supply_mask; }
 void tmc_poll(void*, uint32_t) { ++s_tmc_poll_calls; }
 uint8_t tmc_begin(void*) {
@@ -107,7 +109,7 @@ const fly_loop::Runtime kRuntime = {
     axis_input,     poll_console,  take_reinit,    take_diag,
     supply_lost,    tmc_poll,      tmc_begin,      mcu_temp,
     log_line,       console_stats,
-    diag_level,     thermal_sample,
+    diag_level,     thermal_sample, set_motion_lock,
 };
 
 mc_segment_t zero_seg() {
@@ -163,8 +165,9 @@ void reset(uint32_t now_ms) {
     s_thermal_last_mask = 0;
     s_thermal_ot = 0;
     s_thermal_otpw = 0;
-    s_thermal_valid = true;
+    s_thermal_fresh = 0x0F;
     s_status_seen = false;
+    s_motion_lock = false;
     s_tmc_poll_calls = 0;
     s_tmc_begin_calls = 0;
     s_tmc_begin_result = 0x0F;
@@ -614,6 +617,7 @@ static int test_it8_thermal_emergency(void) {
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
     ASSERT(stub::drivers_enable_calls() == 1);
     ASSERT(!stub::last_drivers_enable_value());
+    ASSERT(s_motion_lock);  // console motion commands are now refused
     for (uint8_t a = 0; a < 4; ++a) {
         ASSERT(stub::stepper_stop_now_calls(a) == 0);
     }

@@ -368,7 +368,7 @@ static int test_thermal_trip(void) {
     ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1000),
                       fly_loop::EffectKind::ThermalSample));
 
-    fly_safety::thermal_sample(&state.thermal, 0x02, 0x00, true);
+    fly_safety::thermal_sample(&state.thermal, 0x02, 0x00, 0x0F);
     facts.axis_running_mask = 0x02;  // still moving: decelerate, no disable yet
     const fly_loop::Effects e = effects_for(facts, state, &sb, &hb, &pb, 1001);
     ASSERT(has_effect(e, fly_loop::EffectKind::ThermalDecelerate, 0x0F));
@@ -396,7 +396,7 @@ static int test_thermal_disable_after_stop(void) {
     facts.diag_present_mask = 0x01;
     effects_for(facts, state, &sb, &hb, &pb, 0);
     effects_for(facts, state, &sb, &hb, &pb, 1000);
-    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, true);
+    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, 0x0F);
 
     facts.axis_running_mask = 0x01;
     ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1001),
@@ -424,7 +424,7 @@ static int test_thermal_stays_latched(void) {
     facts.diag_present_mask = 0x01;
     effects_for(facts, state, &sb, &hb, &pb, 0);
     effects_for(facts, state, &sb, &hb, &pb, 1000);
-    fly_safety::thermal_sample(&state.thermal, 0x00, 0x01, true);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x01, 0x0F);
     ASSERT(effects_for(facts, state, &sb, &hb, &pb, 1001).thermal_latched);
 
     facts.diag_present_mask = 0;
@@ -452,7 +452,7 @@ static int test_thermal_homing_reads_flags(void) {
     ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1000),
                       fly_loop::EffectKind::ThermalSample));
 
-    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, true);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, 0x0F);
     const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1001);
     ASSERT(!e1.thermal_latched);
     ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDecelerate));
@@ -464,7 +464,7 @@ static int test_thermal_homing_reads_flags(void) {
                       fly_loop::EffectKind::ThermalSample));
 
     /* A real OT during the search trips. */
-    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, true);
+    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, 0x0F);
     const fly_loop::Effects e2 = effects_for(facts, state, &sb, &hb, &pb, 2002);
     ASSERT(e2.thermal_latched);
     ASSERT(e2.thermal_trip);
@@ -483,7 +483,7 @@ static int test_thermal_waits_for_all_stopped(void) {
     facts.diag_present_mask = 0x01;
     effects_for(facts, state, &sb, &hb, &pb, 0);
     effects_for(facts, state, &sb, &hb, &pb, 1000);
-    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, true);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, 0x0F);
 
     facts.axis_running_mask = 0x04;  // axis 2 still moving
     const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1001);
@@ -510,7 +510,7 @@ static int test_thermal_blocks_reinit(void) {
     facts.diag_present_mask = 0x01;
     effects_for(facts, state, &sb, &hb, &pb, 0);
     effects_for(facts, state, &sb, &hb, &pb, 1000);
-    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, true);
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, 0x0F);
     ASSERT(effects_for(facts, state, &sb, &hb, &pb, 1001).thermal_latched);
 
     facts.diag_present_mask = 0;

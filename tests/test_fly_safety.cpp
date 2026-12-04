@@ -95,7 +95,7 @@ static int test_thermal_classify_thermal(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x02, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x02, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x02, 0x00, true);
+    fly_safety::thermal_sample(&st, 0x02, 0x00, 0x0F);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x02, 25), &st);
     ASSERT(a.trip);
@@ -109,7 +109,7 @@ static int test_thermal_classify_driver_error(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x02, 0x00, true);
+    fly_safety::thermal_sample(&st, 0x02, 0x00, 0x0F);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
     ASSERT(a.trip);
@@ -122,7 +122,7 @@ static int test_thermal_classify_mcu(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x00, false);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x00);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x01, 85), &st);
     ASSERT(a.trip);
@@ -135,7 +135,7 @@ static int test_thermal_latch_needs_power_cycle(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x00, true);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
     ASSERT(fly_safety::thermal_step(tf(1001, 0x01, 25), &st).trip);
 
     const fly_safety::ThermalAction after =
@@ -168,7 +168,7 @@ static int test_thermal_classify_otpw_and_validity(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x04, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x04, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x04, true);
+    fly_safety::thermal_sample(&st, 0x00, 0x04, 0x0F);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x04, 25), &st);
     ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
@@ -176,7 +176,7 @@ static int test_thermal_classify_otpw_and_validity(void) {
     fly_safety::ThermalState st2;
     fly_safety::thermal_step(tf(0, 0x04, 25), &st2);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x04, 25), &st2).sample);
-    fly_safety::thermal_sample(&st2, 0x04, 0x00, false);
+    fly_safety::thermal_sample(&st2, 0x04, 0x00, 0x00);
     const fly_safety::ThermalAction b =
         fly_safety::thermal_step(tf(1001, 0x04, 25), &st2);
     ASSERT(b.kind == fly_safety::ThermalKind::DriverError);
@@ -190,7 +190,7 @@ static int test_thermal_mcu_boundary(void) {
         fly_safety::ThermalState st;
         fly_safety::thermal_step(tf(0, 0x01, 25), &st);
         ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-        fly_safety::thermal_sample(&st, 0x00, 0x00, true);
+        fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
         const fly_safety::ThermalAction a =
             fly_safety::thermal_step(tf(1001, 0x01, temp), &st);
         ASSERT(a.trip);
@@ -218,7 +218,7 @@ static int test_thermal_samples_once(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x00, true);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
     ASSERT(!a.sample);
@@ -233,7 +233,7 @@ static int test_thermal_homing_rereads(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25, true), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25, true), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x00, true);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x01, 25, true), &st);
     ASSERT(!a.trip);
@@ -241,11 +241,37 @@ static int test_thermal_homing_rereads(void) {
     /* Re-armed: another hold asks for a fresh sample. */
     ASSERT(!fly_safety::thermal_step(tf(1500, 0x01, 25, true), &st).sample);
     ASSERT(fly_safety::thermal_step(tf(2001, 0x01, 25, true), &st).sample);
-    fly_safety::thermal_sample(&st, 0x01, 0x00, true);
+    fly_safety::thermal_sample(&st, 0x01, 0x00, 0x0F);
     const fly_safety::ThermalAction b =
         fly_safety::thermal_step(tf(2002, 0x01, 25, true), &st);
     ASSERT(b.trip);
     ASSERT(b.kind == fly_safety::ThermalKind::Thermal);
+    return 0;
+}
+
+/* FS17: an OT bit from a failed read is not trusted. Outside homing the
+ * board still stops (driver error); during homing the hold re-arms instead of
+ * misreading it as the endstop. */
+static int test_thermal_unfresh_not_trusted(void) {
+    fly_safety::ThermalState st;
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x01, 0x00, 0x00);  // OT bit, read failed
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
+    ASSERT(a.trip);
+    ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
+
+    fly_safety::ThermalState sh;
+    fly_safety::thermal_step(tf(0, 0x01, 25, true), &sh);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25, true), &sh).sample);
+    fly_safety::thermal_sample(&sh, 0x00, 0x00, 0x00);
+    const fly_safety::ThermalAction b =
+        fly_safety::thermal_step(tf(1001, 0x01, 25, true), &sh);
+    ASSERT(!b.trip);
+    ASSERT(!b.latched);
+    ASSERT(!fly_safety::thermal_step(tf(1500, 0x01, 25, true), &sh).sample);
+    ASSERT(fly_safety::thermal_step(tf(2001, 0x01, 25, true), &sh).sample);
     return 0;
 }
 
@@ -265,3 +291,4 @@ static int reg_fs13 = add_test("FS13", test_thermal_mcu_boundary);
 static int reg_fs14 = add_test("FS14", test_thermal_ignores_spare_bits);
 static int reg_fs15 = add_test("FS15", test_thermal_samples_once);
 static int reg_fs16 = add_test("FS16", test_thermal_homing_rereads);
+static int reg_fs17 = add_test("FS17", test_thermal_unfresh_not_trusted);

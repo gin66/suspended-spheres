@@ -14,6 +14,11 @@ void poll();
 // applied without unplugging USB.
 bool take_reinit_request();
 
+// Thermal latch (FR-MOT-016). While locked, motion and re-energise commands
+// are refused; diagnostics and stop stay available.
+void set_motion_locked(bool locked);
+bool motion_locked();
+
 // Runtime serial-log switch. False — disarmed or quiet — suppresses the
 // periodic CAN statistics and the per-command logs; CAN traffic itself is
 // unchanged. Arming lasts until reboot; `quiet` does not disarm.

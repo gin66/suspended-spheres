@@ -147,6 +147,12 @@ void poll(uint32_t now_ms);
 // Read DRV_STATUS, SG_RESULT, TSTEP and the current/SG registers now.
 void refresh(uint8_t index);
 
+// Read only DRV_STATUS for one driver and update the cached OT/OTPW/UV
+// telemetry. Returns true only when this read succeeded; on failure the
+// previous value is kept. One register frame (~650 us), so a 1 Hz poll of
+// every driver costs ~2.6 ms per second rather than refresh()'s six reads.
+bool refreshDrvStatus(uint8_t index);
+
 // Bench-only motion monitor: sample SG_RESULT, PWM_SCALE and DRV_STATUS once
 // per interval_ms and print one line per sample. A continuous UART read would
 // stall the motion loop, so this is explicit and time-limited.

@@ -81,12 +81,16 @@ struct Runtime {
 
     // Held-DIAG thermal emergency. `diag_level_mask` is the live per-axis
     // DIAG pin level, not the consumed edge (a held level has no new edge).
-    // `thermal_sample` refreshes DRV_STATUS for the masked axes, writes the
-    // OT/OTPW masks and returns whether every driver answered. Both may be
-    // null on the host.
+    // `thermal_sample` reads DRV_STATUS for the masked axes, writes the
+    // OT/OTPW masks and returns the axes whose read succeeded this call.
+    // Both may be null on the host.
     uint8_t (*diag_level_mask)(void* ctx) = nullptr;
-    bool (*thermal_sample)(void* ctx, uint8_t mask, uint8_t* ot_mask,
-                           uint8_t* otpw_mask) = nullptr;
+    uint8_t (*thermal_sample)(void* ctx, uint8_t mask, uint8_t* ot_mask,
+                              uint8_t* otpw_mask) = nullptr;
+
+    // Told the thermal latch state so the bench console can refuse motion
+    // commands that would otherwise re-energise the board. May be null.
+    void (*set_motion_lock)(void* ctx, bool locked) = nullptr;
 };
 
 // The node state `main.cpp` used to keep as file-scope statics.

@@ -42,9 +42,9 @@ ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state) {
         return action;
     }
 
+    const uint8_t fresh = (uint8_t)(state->valid_mask & diag);
     ThermalKind kind = ThermalKind::DriverError;
-    if (state->status_valid &&
-        ((state->ot_mask | state->otpw_mask) & diag) != 0) {
+    if (((state->ot_mask | state->otpw_mask) & fresh) != 0) {
         kind = ThermalKind::Thermal;
     }
     if (facts.mcu_temp_c >= kThermalMcuTempC) {
@@ -53,7 +53,8 @@ ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state) {
 
     if (kind != ThermalKind::Thermal && facts.homing_busy) {
         // The search is pressing the stop, not faulting. Keep the sample
-        // watch alive: re-arm the hold so a later OT still trips.
+        // watch alive: re-arm the hold so a later OT still trips. If any
+        // held-DIAG axis did not read, do not call it an endstop either.
         state->first_ms = facts.now_ms;
         state->sampled = false;
         return action;
@@ -68,10 +69,10 @@ ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state) {
 }
 
 void thermal_sample(ThermalState* state, uint8_t ot_mask, uint8_t otpw_mask,
-                    bool status_valid) {
+                    uint8_t valid_mask) {
     state->ot_mask = ot_mask;
     state->otpw_mask = otpw_mask;
-    state->status_valid = status_valid;
+    state->valid_mask = (uint8_t)(valid_mask & 0x0Fu);
     state->sampled = true;
 }
 

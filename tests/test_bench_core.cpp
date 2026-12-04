@@ -643,4 +643,19 @@ static int test_bc20_guards(void) {
     ASSERT(!bench_core::micro_rescale_steps_per_mm(1600000, 16, 32, nullptr));
     return 0;
 }
-static int reg_bc20 = add_test("BC20", test_bc20_guards);
+static int test_bc21_thermal_lock(void) {
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Move));
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Run));
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Home));
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Span));
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Cosine));
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Enable));
+    ASSERT(bench_core::blocked_by_thermal_latch(bench_core::Cmd::Reinit));
+    ASSERT(!bench_core::blocked_by_thermal_latch(bench_core::Cmd::Status));
+    ASSERT(!bench_core::blocked_by_thermal_latch(bench_core::Cmd::Pos));
+    ASSERT(!bench_core::blocked_by_thermal_latch(bench_core::Cmd::Stop));
+    ASSERT(!bench_core::blocked_by_thermal_latch(bench_core::Cmd::Diag));
+    ASSERT(!bench_core::blocked_by_thermal_latch(bench_core::Cmd::Bootsel));
+    return 0;
+}
+static int reg_bc21 = add_test("BC21", test_bc21_thermal_lock);

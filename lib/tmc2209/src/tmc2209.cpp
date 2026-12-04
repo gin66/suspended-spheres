@@ -1113,6 +1113,20 @@ uint8_t supplyLostMask() {
     return mask;
 }
 
+bool refreshDrvStatus(uint8_t index) {
+    if (index >= kDriverCount) {
+        return false;
+    }
+    uint32_t value = 0;
+    if (!readDriverReg(index, kDrvStatus, &value)) {
+        return false;
+    }
+    s_status[index].drv_status = value;
+    s_status[index].cs_actual = (uint8_t)((value >> 16) & 0x1Fu);
+    s_seen_mask |= (uint8_t)(1u << index);
+    return true;
+}
+
 void refresh(uint8_t index) {
     if (index >= kDriverCount) {
         return;
@@ -1124,10 +1138,7 @@ void refresh(uint8_t index) {
     bool any_ok = false;
     bool drv_ok = false;
 
-    if (readDriverReg(index, kDrvStatus, &value)) {
-        s_status[index].drv_status = value;
-        s_status[index].cs_actual = (uint8_t)((value >> 16) & 0x1Fu);
-        s_seen_mask |= (uint8_t)(1u << index);
+    if (refreshDrvStatus(index)) {
         any_ok = true;
         drv_ok = true;
     }

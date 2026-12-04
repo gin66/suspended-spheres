@@ -417,6 +417,9 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     // for the rest of this power cycle. Frames are still drained so the CAN
     // queue cannot back up; they are simply not applied.
     const bool thermal_lock = state.loop_state.thermal.latched;
+    if (rt.set_motion_lock != nullptr) {
+        rt.set_motion_lock(rt.ctx, thermal_lock);
+    }
 
     // 1. CAN: tick, then decode and apply every frame the adapter pulls.
     if (rt.service_can != nullptr) rt.service_can(rt.ctx);
@@ -515,7 +518,7 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
             case EffectKind::ThermalSample: {
                 uint8_t ot = 0;
                 uint8_t otpw = 0;
-                bool valid = false;
+                uint8_t valid = 0;
                 if (rt.thermal_sample != nullptr) {
                     valid = rt.thermal_sample(rt.ctx, e.mask, &ot, &otpw);
                 }

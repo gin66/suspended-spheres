@@ -724,6 +724,21 @@ bool blocked_by_homing(Cmd cmd) {
     }
 }
 
+bool blocked_by_thermal_latch(Cmd cmd) {
+    switch (cmd) {
+        case Cmd::Move:
+        case Cmd::Run:
+        case Cmd::Home:
+        case Cmd::Span:
+        case Cmd::Cosine:
+        case Cmd::Enable:
+        case Cmd::Reinit:
+            return true;
+        default:
+            return false;
+    }
+}
+
 bool allowed_during_sine(Cmd cmd) {
     switch (cmd) {
         case Cmd::Cosine:

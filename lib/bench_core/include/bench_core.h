@@ -286,6 +286,10 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]);
 bool blocked_by_homing(Cmd cmd);
 bool allowed_during_sine(Cmd cmd);
 
+// A latched thermal emergency (FR-MOT-016) permits diagnostics and stop but
+// not any command that can move an axis or re-energise the drivers.
+bool blocked_by_thermal_latch(Cmd cmd);
+
 // Line assembly for the serial console. `feed` returns true once per complete
 // non-empty line (CR or LF terminates); a line longer than the buffer is
 // discarded up to the next terminator. The buffer is caller-owned.
