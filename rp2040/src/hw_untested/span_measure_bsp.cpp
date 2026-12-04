@@ -40,8 +40,8 @@ bool op_homing_faulted() { return homing::faulted(homing_ctrl); }
 bool op_homing_busy() { return homing::busy(homing_ctrl); }
 void op_homing_cancel() { homing::cancel(homing_ctrl, fly_hw_bsp()); }
 bool op_homing_start(uint8_t axis, const homing_core::Config& cfg) {
-    return homing::start(homing_ctrl, fly_hw_bsp(), (uint8_t)(1u << axis),
-                         &cfg);
+    return homing::start(homing_ctrl, fly_hw_bsp(),
+                         span_measure::axisMask(axis), &cfg);
 }
 int32_t op_last_accept() {
     return homing::lastAcceptPositionSteps(homing_ctrl);
@@ -57,7 +57,7 @@ HomingDefaults op_homing_defaults(uint8_t axis) {
     d.fast_accel_mm_s2 = hc.fast_accel_mm_s2;
     d.steps_per_mm_q16 = mc_axis_steps_per_mm_q16(axis);
     d.microsteps = tmc2209::microsteps(axis);
-    d.settle_ms = 1000;  /* two short homes per double-home */
+    d.settle_ms = span_measure::kSettleMs;
     d.up_sign = homing::upSign(homing_ctrl, axis);
     return d;
 }
@@ -67,12 +67,6 @@ bool op_set_span(uint8_t axis, uint16_t turns) {
 
 void op_send_report(uint8_t axis, uint8_t status, uint16_t turns_x100,
                     int32_t accept_steps) {
-    char line[64];
-    if (span_measure::format_report(axis, status, turns_x100, accept_steps,
-                                    line, sizeof(line)) > 0) {
-        fly_log("%s\n", line);
-    }
-
     const int board = can_core::assigned_board_id(can_node::state());
     if (board < 0) return;
     mc_span_report_t report = {};
@@ -80,10 +74,12 @@ void op_send_report(uint8_t axis, uint8_t status, uint16_t turns_x100,
     report.status = status;
     report.turns_x100 = turns_x100;
     report.accept_steps = accept_steps;
-    uint8_t payload[8];
+    uint8_t payload[span_measure::kPayloadBytes];
     if (mc_pack_span_report(&report, payload) != 0) return;
     const int id = mc_id_make(board, MC_TYPE_SPAN_REPORT);
-    if (id >= 0) can_node::send((uint16_t)id, payload, 8);
+    if (id >= 0) {
+        can_node::send((uint16_t)id, payload, span_measure::kPayloadBytes);
+    }
 }
 
 }  // namespace

@@ -7,6 +7,15 @@
 
 namespace span_measure {
 
+// Time the final home holds at the stop before retract: two short homes per
+// double-home. This is policy, so it is a lib value, not a BSP literal.
+constexpr uint32_t kSettleMs = 1000;
+
+// One axis as a mask bit and one CAN payload, named here so the BSP does not
+// carry those literals.
+inline uint8_t axisMask(uint8_t axis) { return (uint8_t)(1u << axis); }
+constexpr uint8_t kPayloadBytes = 8;
+
 bool start(uint8_t axis, uint16_t max_turns);
 
 /* Nominal fast moves are in millimetres/second; convert with the axis

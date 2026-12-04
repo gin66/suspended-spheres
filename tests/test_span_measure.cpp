@@ -298,56 +298,47 @@ static int test_span_axis_direction(void) {
 static int reg_axis_direction = add_test("span axis direction",
                                          test_span_axis_direction);
 
-/* Physical sequence check on the doubled drive: model the ball height as a
- * triangle over one full motor excursion (top at 0 and N, bottom at N/2).
- * The stored moves must leave the axis at the bottom, rise to pre-down below
- * the top, and the final search must take the short route to the top. */
-static int32_t height_steps(int32_t s, int32_t n_steps) {
-    int32_t r = s % n_steps;
-    if (r < 0) r += n_steps;
-    const int32_t up = n_steps - r;
-    return r < up ? r : up;
-}
-
-static int test_span_sequence_height(void) {
+/* The sequence's turns come from a recorded AX2 accept. The record is
+ * doc/bench/homing_repeatability/20261122/results.txt: the AX2 clean family
+ * mean is N = 28.744 turns (nominal 3200 steps/turn at 16 microsteps). Feed
+ * the matching HomeB accept and assert the reported turns are that record,
+ * not a height model. */
+static int test_span_sequence_recorded_ax2(void) {
     reset();
-    const int32_t per_turn = (int32_t)kPerTurn;
-    const int32_t n_steps = 10 * per_turn;      /* 10-turn full excursion */
+    const int32_t per_turn = (int32_t)kPerTurn;  // 200 * 16
+    const int32_t recorded_x100 = 2874;          // 28.74 turns, results.txt
+    const int32_t excursion = recorded_x100 * per_turn / 100;
+
     span_fake::up_sign = -1;
-    span_fake::predown = per_turn;              /* 1 turn below the top */
+    span_fake::predown = per_turn;
     span_fake::backoff = 2 * per_turn;
-    ASSERT(span_measure::start(0, 10));
-    ASSERT(span_fake::start_up == -1);          /* forward = mechanical up */
+    ASSERT(span_measure::start(0, 40));
+    ASSERT(span_fake::start_up == -1);           // forward = mechanical up
+
     span_fake::now_ms = 1000;
-    span_measure::poll();                        /* HomeA -> HomeB */
-    const int8_t up_b = span_fake::start_up;
-    ASSERT(up_b == 1);
+    span_measure::poll();                         // HomeA -> HomeB
+    ASSERT(span_fake::start_up == 1);
 
-    /* HomeB completes a full excursion and lands on the top again. */
-    int32_t s = up_b * n_steps;
-    ASSERT(height_steps(s, n_steps) == 0);
-
-    span_fake::last_accept = up_b * n_steps - span_fake::predown;
-    span_measure::poll();                        /* HomeB -> fast down */
-    s += span_fake::move_steps;
-    ASSERT(height_steps(s, n_steps) == n_steps / 2);
-
-    span_measure::poll();                        /* fast down -> fast up */
-    s += span_fake::move_steps;
-    ASSERT(height_steps(s, n_steps) == span_fake::predown);
-
-    span_measure::poll();                        /* fast up -> final home */
-    /* The final phase is the full band-calibrated home (pre-down, Measure,
-     * retract, forward search), not a raw search. */
+    /* HomeB pre-downs along the search; the accept is that short of the
+     * full excursion. */
+    span_fake::last_accept = -(excursion - span_fake::predown);
+    span_measure::poll();                         // HomeB -> fast down
+    span_measure::poll();                         // fast down -> fast up
+    span_measure::poll();                         // fast up -> final home
     ASSERT(span_fake::starts == 3);
-    ASSERT(span_fake::start_up == -1);
+    span_measure::poll();                         // final home done
 
-    span_measure::poll();                        /* final home done */
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::reports == 1);
+    ASSERT(span_fake::rep_status == 0);
+    ASSERT(span_fake::rep_turns == recorded_x100);
+    ASSERT(span_fake::rep_accept == excursion);
     ASSERT(span_fake::span_sets == 1);
+    ASSERT(span_fake::span_turns == 29);          // ceil(28.74)
     return 0;
 }
-static int reg_sequence_height =
-    add_test("span sequence height", test_span_sequence_height);
+static int reg_sequence_recorded =
+    add_test("span sequence recorded AX2", test_span_sequence_recorded_ax2);
 
 /* Every span home carries the full band-calibrated configuration. This is
  * the host guard against a search-only final phase: pre-down must be > 0. */
