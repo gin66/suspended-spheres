@@ -1,4 +1,4 @@
-/* test_homing_phase.cpp — pure homing phase sequencing (doc/todo.md R1).
+/* test_homing_phase.cpp — pure homing phase sequencing (lib/homing_core).
  *
  * The wiring feeds observations in and applies ordered effects; every phase
  * decision is homing_core, no pin/register/timer work here.

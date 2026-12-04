@@ -701,3 +701,26 @@ tests stay on a bench.
   device open.
 - The whitepaper tables cited in B2, B3, S3, and U1–U5 still match the
   tests. If a number changes, the paper and the test change together.
+
+---
+
+## 15. Fly boundary doubles
+
+Whitepaper §5.6.2, §5.7 and §5.8.2 are the contracts. This section does not
+restate them. The ordered work that puts the untested firmware under those
+contracts is `doc/todo/rp2040-e*.md`, in filename order.
+
+- `tests/fly_bsp_stub.cpp` is the register file and the DIAG latch from
+  §5.6.2. It is not a motor and not a second homing sequencer.
+- A FastAccelStepper double may model only the hardware contract in §5.7:
+  a position read while a move is active suspends, `forceStopAndNewPosition`
+  drops the next move, and `setCurrentPosition` does not. It does not
+  reimplement the phase machine.
+- A test does not recompute `adjust_sgthrs`, the 10% band, or the span
+  margin beside the production function. A missing homing fixture fails the
+  test. It is not skipped.
+- The window-clear test does not call `diag_clear` itself. The production
+  clear does. Deleting that clear fails the test.
+- `uart_sim` places a reply edge outside two bit-times and inside 64, and
+  another outside 64. The width is §5.6.2. An on-time reply alone does not
+  pin it.

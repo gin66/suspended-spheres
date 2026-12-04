@@ -1007,8 +1007,8 @@ Housekeeping (10–50 Hz)
 - **UART:** one bus, addresses 0–3 via MS1/MS2. Configure at boot and during
   homing only. Never put motion on UART.
 - **DIAG:** push-pull, asserts on stall, overtemperature pre-warning, short/
-  open load. Route all four to interrupt-capable GPIOs. On a DIAG event, read
-  `DRV_STATUS`/`SG_RESULT` and decide: hold, retry, or fault the board.
+  open load. Route all four to interrupt-capable GPIOs. The only observation
+  the node may use is the rising-edge latch (§5.7). A pin read is not a stall.
 - **Temperature:** the TMC2209 has no numeric temperature register.
   `DRV_STATUS` exposes `otpw` (pre-warning) and `ot` (shutdown) plus threshold
   flags, all boolean. The RP2040 internal sensor on ADC4 gives an approximate
@@ -1026,22 +1026,18 @@ Housekeeping (10–50 Hz)
 
 #### 5.6.1 Bring-up implementation and bench tuning
 
-The firmware implements §5.6 in `rp2040/src/tmc2209.cpp`. All four `PDN_UART`
-pins share GPIO9, and both PIO blocks are fully allocated (can2040 and four
-FastAccelStepper state machines), so the core's PIO-based `SoftwareSerial`
-cannot be used. GPIO9 is a UART1 **RX** pin, not a TX pin, and the firmware
-does not use a UART peripheral or a TMC library at all: SIO drives the whole
-request as one continuous bit stream on an absolute cycle-deadline grid from
-one start instant, then releases the pad and samples the reply every 1 µs.
-All scheduling is 16-bit cycle arithmetic: the low half of SysTick's 24-bit
-down counter, XOR-inverted into an up count, wraps every 65,536 cycles
-(~524 µs at 125 MHz), every deadline sum is exact modulo 2^16 across wraps,
-and the signed difference decode only ever targets one bit or one sample
-away — no wider counter or wrap mask is needed. Telemetry µs come from the
-1 MHz timer in a separate 16-bit field. Masking interrupts
-across both halves keeps the request and the reply back-to-back; no PIO state
-machine or background UART ISR is involved. The pure bit-level code is in
-`lib/tmc_uart_bits/`, which is also built and tested on the host.
+The November 2026 bring-up notes below describe the sampler as it was in
+`rp2040/src/tmc2209.cpp`. The live engine and the rules it keeps are §5.6.2.
+All four `PDN_UART` pins share GPIO9, and both PIO blocks are fully allocated
+(can2040 and four FastAccelStepper state machines), so the core's PIO-based
+`SoftwareSerial` cannot be used. GPIO9 is a UART1 **RX** pin, not a TX pin.
+SIO drives the request. Reply timing is §5.6.2. The 1 µs oversampled capture
+from those notes is retired.
+
+The cycle clock is 16-bit (`lib/bsp`): the low half of SysTick, deadlines
+modulo 2^16. The byte codec is `lib/tmc_uart_bits`. The byte loop is
+`lib/tmc_wire`. Both are host-tested. No PIO state machine and no UART ISR
+are on this wire.
 
 The UART address follows the address printed on the board and the pin poster:
 `0, 1, 2, 3` for Drive0–Drive3 (`boards/Fly-Micro4/Fly_Micro4_pinmap.md` §1).
@@ -1089,8 +1085,16 @@ the 250–300 mA design point and is only an experiment limit, not an operating
 recommendation.
 
 **Bench console.** USB serial accepts the following commands
-(`rp2040/src/bench_console.cpp`). It is a bring-up tool, not an operator
-interface, and it can command motion.
+(`rp2040/src/hw_untested/bench_console.cpp`). It can command motion. It is
+not an operator interface.
+
+The field image contains this console. It prints nothing and executes
+nothing until a completed, non-whitespace line arrives on USB. That line
+arms the console and is then executed. Arming lasts until reboot. `quiet`
+only suppresses the periodic logs after arming. Axes stay disabled until
+`enable`. The panel release image does not follow this rule: its bench
+console stays compiled out. Until `doc/todo/rp2040-e10-serial-arm.md` lands, a Fly build
+with `SS_RELEASE` still compiles this console out.
 
 | Command | Meaning |
 |---------|---------|
@@ -1298,6 +1302,54 @@ loop. The 1 Hz health frame carries the resulting `otpw`/`ot` masks. On-demand `
 milliseconds per driver, which is acceptable at the bench but must not be
 used while motion is playing.
 
+#### 5.6.2 Wire contract
+
+GPIO9 is the single half-duplex `PDN_UART` for all four drivers. It is UART1
+RX. It is not a TX pin. The request is driven with SIO. PWM on GPIO9 does not
+produce a UART frame. Do not move the wire to GPIO8 (status LED, UART1 TX),
+GPIO4 (CAN RX), or GPIO20 (heater).
+
+The baud is 250 kBaud (4 µs/bit). Both reply bytes are searched for 64
+bit-times. A later byte is still contiguous, so an edge inside that window
+and outside two bit-times is accepted on purpose: the bench rejected a
+two-bit later-byte search (`0c2c65c`). Do not narrow the window in a
+host-only change. `read_byte_8n1` is shifts and adds only.
+
+An abort while the TMC is clocking never drives the line. An incomplete
+request may be abandoned. A complete request or reply is waited out, then
+the idle-high line is restored (`doc/lessons_learned.md`).
+
+A write has no reply. `tmc_regs::write_verified` is the only verify path:
+three attempts of read `IFCNT`, write, read `IFCNT`, success only when the
+unsigned 8-bit delta is 1. It is not a BSP operation. `tmc_regs::write_gconf`
+calls it and then reads `GCONF` under mask `0x1C7`. `CHOPCONF` is not read
+back while the axis is moving. A failed read is not `SG_RESULT = 0`, not a
+stall, and not a reason to write the register again. A dropped write is the
+rare fault. The host stub injects read faults by default and write faults
+only in the tests that name them.
+
+The host stub (`tests/fly_bsp_stub.cpp`) is a register file for addresses
+0–3 plus the DIAG latches. It does not call `tmc_uart_bits`, it has no byte
+buffer, and it has no pin level. `SG_RESULT` is scripted by the test.
+`stub_diag_edge` sets the rising-edge latch. `stub_arm_diag_during_sg_read`
+sets it after the request is accepted and before the result would be stored.
+The bit loop on the board polls between bits. The stub has no bits. That arm
+is the whole of “becomes set before the reply completes”.
+
+| `sg_read` condition | Result |
+|---------------------|--------|
+| Read fault armed | `ReadFail`. The output is unchanged. The latch is unchanged. |
+| `stop_on_diag` and the latch is set at entry or before the scripted reply completes | `DiagAbort`. The output is unchanged. The latch stays pending. |
+| `stop_on_diag` is false | The latch is ignored. The read completes. |
+| Otherwise | `Ok` and the scripted `SG_RESULT`. |
+
+`fly_bsp.h` is a struct of function pointers plus a `void* ctx`. The
+operations are `diag_pending` (does not clear), `diag_take`, `diag_sticky`,
+`diag_clear`, `sg_read`, one `reg_read`, one `reg_write`, the stepper
+start/stop/abort/stopped calls, one bank-wide `drivers_enable`, 
+`request_bootloader_reset`, and `now_ms`. Add an operation only when a moved
+branch needs it.
+
 ### 5.7 Homing and position reference
 
 **Chosen reference:** the **ball-top (upper) mechanical stop**, detected by the
@@ -1371,6 +1423,63 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
    pre-down, so keep `backoff > pre-down`.
 
 The threshold is measured on every home; no per-axis `SGTHRS` is stored.
+
+**SG ring.** One full step at 2000 µstep/s and 16 µstep is 16 µsteps and
+takes 8 ms, so the torque ripple repeats every 8 ms. Ten milliseconds is
+20 µsteps, 1.25 full steps. At `steps/mm = 200 × microsteps / C` the speed is
+`0.625 × C` mm/s: 18.75 mm/s and 0.1875 mm per 10 ms on the c30 spool (C = 30
+mm), 50 mm/s and 0.50 mm per 10 ms on the c80 spool (C = 80 mm). `78 mm/s` is
+the old 40 mm diameter drum (`0.625 × 124.8 mm`). Do not put 78, 125.7, or
+π×40 into the ring, a test, or a comment. A 10 ms bucket does not smooth the
+ripple. The deadband does. Do not widen the bucket to hide it.
+
+`kBucketMs = 10` and `kRingBuckets = 100` (`10 × 100 = 1000`). The open
+bucket collects for 10 ms and stores one average, `(sum + count/2) / count`.
+There is no open bucket until the first sample. The constructor does not
+start a window at time 0. An empty bucket copies the previous average once a
+bucket has already completed. The threshold is the completed bucket that is
+1 s old, at `(head − 100) mod 100`. The open bucket and the newest completed
+buckets are not the threshold. `sg_ring_delayed` stays false until 100
+buckets are complete.
+
+Poll order is roll, then at most one decision when that roll closed a bucket
+and a delayed value exists, then the sample. One roll is one decision even
+if several buckets closed. A failed read does not enter the bucket.
+
+`sgthrs_decision` uses `adaptive_sgthrs_free_mean`: DIAG fires at
+`SG_RESULT <= 2 × SGTHRS`, and the register byte is `(free_mean + 2) / 4`,
+clamped to 0…255, and 0 when `free_mean < 4`. The pinned points are 226→57,
+180→45, 103→26, 4→1, 3→0, 0→0. Candidate 0 is Hold: do not write 0 over the
+bootstrap. A byte change of 1, 2, or 4 is Hold (`kSgthrsDeadband = 4`, which
+is 16 counts of `SG_RESULT`). A change of 5 writes. Bootstrap `SGTHRS` is 90
+until the ring has 1 s of samples. 90 is not rewritten at the start of the
+search. The search calls `write_verified` only on Write. A failed write
+leaves the stored byte unchanged and is not retried inside the same bucket.
+The search calibration's `adjust_sgthrs` sits on top of this byte. Do not add
+a third scale, and do not add a test whose only oracle is today's
+`adjust_sgthrs` constant.
+
+`homing_core::evaluate` is the 8-parameter function. `sg` and `sg_valid` are
+not parameters. There is no `homing_core::step`. The software compare does
+not accept a home. The accept is the DIAG latch, or `DiagAbort` of the SG
+read, which is the same latch.
+
+**DIAG observation.** The only legal sample is the RP2040 IO-bank
+rising-edge latch (`GPIO_IRQ_EDGE_RISE`), or the sticky flag stored when that
+latch is accepted. `gpio_get` and `digitalRead` of a DIAG pin are forbidden,
+including logs, the health frame, the bench `diag` command, and
+`printDriver`. Health and the bench print read the sticky bit. They must not
+take the edge. A high pin with no latched rise does not abort a transfer and
+does not accept a home. A latch that is set still aborts once the pin has gone
+low. `diag_clear` drops the latch and the sticky bit. An `SGTHRS` write does
+not clear by itself. The search clears the latch once, when the detection
+window opens, so an edge from the ramp cannot accept. An edge after that
+clear stays pending. `cal_start_steps`, `cal_end_steps`, `monitor_sg`, and
+the bench `home` `[mon]` argument are gone. `MC_HOME_FLAG_MONITOR_SG` stays
+on the wire. The node ignores the bit. The trace is always recorded.
+
+There is no CAL frame. Drum circumference is `MC_PARAM_DRUM`. Span is the
+span report.
 
 **Band-calibrated Measure/Adjust/Retract (2026-12-02).** The Measure is a
 bounded copy of the Search over the lower 15/16 of the pre-down region. It
@@ -1470,12 +1579,15 @@ the per-axis span `N` (endstop-to-endstop rotations, set by the panel or
 (3200 steps per turn at the default 16 microsteps) and the timeout to the
 search time plus 10 s. It is a `FastAccelStepper::move()`, not
 a continuous run, so the PIO stops at the cap even if the CPU wedges.
-Commanded travel comes from the trapezoid (`homing_core::travelAt`);
-`getCurrentPosition()` is not called in the search loop because it drains the
-Pico PIO RX FIFO and stalls the loop. On a valid stop
-`forceStopAndNewPosition(0)` stops the pulse generator immediately and sets
-the top; the normal current and SpreadCycle are restored and the axis backs
-off 60 mm. A CAN HOME mask is homed sequentially. The direction is
+Commanded travel comes from the trapezoid (`homing_core::travelAt`).
+`getCurrentPosition()` is not called in the search loop, and it is not called
+on the accept path: that read drains the Pico PIO RX FIFO and stalls the
+loop. `forceStopAndNewPosition` also suspends the next command, so the
+backoff move is dropped. The accept stops the generator and rebases with
+`setCurrentPosition`. At the 2026-12-04 audit the firmware still called
+`forceStopAndNewPosition(0)` on abort. Replacing that call is
+`doc/todo/rp2040-e06-stepper-rebase.md`. The normal current and SpreadCycle are restored
+and the axis backs off 60 mm. A CAN HOME mask is homed sequentially. The direction is
 `up_sign = {-1, +1, +1, -1}` for AX0..AX3 (`homing.cpp`); AX3 follows AX0's
 wiring until measured. The bench procedure parks at the bottom before a flash:
 drive down, then disable.
@@ -1830,6 +1942,56 @@ Implementation requirements:
 - Timing tolerance is ±20%. The pattern table is pure and can be host-tested
   if the engine is moved into `lib/`.
 
+#### 5.8.2 Node loop and the runtime endstop
+
+The loop composition is `fly_loop::poll(now_ms, facts)`. It returns effects.
+`main.cpp` gathers CAN, `millis`, the DIAG latch, the stepper, the UART, and
+USB, and applies the effects. It does not decide them. The 250 µs delay
+while playback or sine is active, and the 1 ms delay otherwise, stay in
+`main.cpp`. They are pacing. Until `doc/todo/rp2040-e04-main-adapter.md` this composition
+is still inline in `main.cpp` and is outside the host binary.
+
+One iteration, in order:
+
+- A DIAG guard runs only while homing is idle, and it runs before playback,
+  sine, and homing poll. `fly_safety::guard_on_diag` is pure. It takes the
+  latch mask and the mask of axes that are running. It does not take
+  callbacks, and playback, sine, and span are not BSP operations.
+
+  | Field | Meaning |
+  |-------|---------|
+  | `abort_mask` | Running axes whose latch is set. The wiring aborts those steppers. |
+  | `invalidate_mask` | The same axes. The wiring clears those home bits. |
+  | `stop_generators` | True when `abort_mask` is non-zero. Stop playback and sine, cancel span. |
+  | `fault` | True in that same case. Node state becomes `FAULT`. |
+
+  An edge on an axis that is not running is an empty action. The policy
+  does not read position.
+- `tmc2209::poll` is absent while homing is busy.
+- While a bootloader entry is pending, the only effect is
+  `fly_safety::bootloader_step` (`doc/katapult_whitepaper.md` §3).
+- Supply loss is sampled once a second, and only when the drivers were
+  ready and nothing is homing, spanning, playing, running sine, or
+  stepping. The effect is disable every axis, clear ready, and
+  `WAIT_DRIVER`. A later sample with supply present clears the lost flag
+  and sets ready to 0 so the idle retry brings the drivers up. It does not
+  enable the axes.
+- `MOTOR_DISABLE` cancels homing, span, playback, and sine, then disables
+  the mask. `MOTOR_ENABLE` does not cancel.
+- A HOME frame stops playback and sine, then starts span or homing.
+  `HOMING` is set only when that start is accepted. A rejected home leaves
+  the previous state.
+- `STOP` and re-identify apply `fly_node::plan_stop` in order: cancel span,
+  cancel homing, stop playback, stop sine, stop axes. Re-identify does not
+  disable the drivers.
+- `derive_node_state` runs at the end of the same iteration and is the
+  state that is sent. A home, a fault, or a hold stored earlier in the
+  iteration survives only when derive agrees.
+- With no board id the three heartbeats are reset and nothing is sent.
+
+`fly_node` stays the pure planners. `fly_loop` is the composition. Do not
+grow a second copy of either in `main.cpp`.
+
 ### 5.9 Bring-up tests (before the full build)
 
 1. **PIO coexistence:** can2040 + FastAccelStepper on one board, 4 axes,
@@ -1851,29 +2013,44 @@ Implementation requirements:
 ### 5.10 PlatformIO project layout
 
 ```
-rp2040/                       # firmware-only
+rp2040/                          # firmware-only
 ├── platformio.ini
-├── include/
-│   ├── board_pins.h          # per board revision; verify from schematic
-│   └── app_config.h          # node id, limits, timing
-├── src/
-│   ├── main.cpp
-│   ├── can_node.cpp/.h       # can2040 adapter, RX ring, discovery, TX
-│   ├── status_led.cpp/.h     # D5/GPIO8 status patterns (§5.8.1)
-│   ├── motion_node.cpp/.h    # sample buffers, interpolator, chunker
-│   ├── homing.cpp/.h
-│   ├── tmc2209.cpp/.h        # UART, register setup, current/StallGuard
-│   ├── bench_console.cpp/.h  # USB-serial current/StallGuard tuning
-│   └── config_store.cpp/.h
-└── test/
-    └── test_motion_core.cpp  # on-target self-test for W0 bench
+└── src/hw_untested/             # hardware binding and thin wiring
+    ├── main.cpp                 # gathers facts, applies fly_loop effects
+    ├── fly_bsp_hw.cpp           # fills fly_bsp for this board
+    ├── bsp_rp2040.cpp           # GPIO, systick, IRQ
+    ├── homing.cpp               # applies homing_core through the BSP
+    ├── stepper_axes.cpp         # FastAccelStepper
+    ├── can_node.cpp             # can2040
+    ├── bench_console.cpp        # USB. Silent until armed (§5.6.1)
+    └── *_bsp.cpp                # one hardware fill per lib module
+
+lib/                             # every decision, host-tested
+├── motion_core/                 # frames, steps, ids
+├── homing_core/                 # phase, ring, calibration (§5.7)
+├── fly_node/                    # plans, heartbeat, node-state ladder
+├── fly_loop/                    # loop composition (§5.8.2). Added by the audit.
+├── fly_safety/                  # guard_on_diag, bootloader_step
+├── tmc_wire/  tmc_uart_bits/  tmc_regs/  tmc_init/  tmc2209/
+├── diag_latch/  span_measure/  sine/  playback/  bench_core/
+└── fly_bsp/                     # the ops struct. Header only.
+
+tests/                           # host harness, motion_core_tests
 ```
 
-The portable core itself lives **outside** `rp2040/`, in `lib/motion_core/`
-(`include/` + `src/`), so the firmware folder stays firmware-only. It is the only
-source exchanged between the PC harness and the firmware; `rp2040/platformio.ini`
-finds it through `lib_extra_dirs = ../lib`. The host harness (CMake, one
-executable `motion_core_tests`) lives in `tests/` at the repository root.
+There is no `rp2040/src/app_tested/`. No `.cpp` under `rp2040/src/` sits
+outside `hw_untested/`. Policy includes one header and nothing from the Pico
+SDK, Arduino, FastAccelStepper, or `hardware/gpio.h`. A branch that decides
+motion, current, a register value, or a phase does not live in
+`hw_untested/`. A file whose coverage excuse is “Arduino” or “too hard to
+test” is moved, not waived.
+
+`rp2040/platformio.ini` finds `lib/` through `lib_extra_dirs = ../lib`. The
+host harness is CMake, one executable `motion_core_tests`, in `tests/`. The
+required source list and the 100% line/branch gate are
+`doc/host_test_coverage.md`. Do not fold `span_measure` into `homing_core`,
+do not add `lib/motion_plan`, and do not convert the sine `float` math to
+integer.
 
 `platformio.ini` outline:
 
@@ -1891,7 +2068,7 @@ lib_deps =
     ; vendor that commit (or a pinned fork), do not track master
     https://github.com/.../FastAccelStepper.git#<commit-with-FasTimed>
     https://github.com/KevinOConnor/can2040.git#<commit>
-    ; the TMC2209 wire is bit-banged in rp2040/src/tmc2209.cpp;
+    ; the TMC2209 wire is lib/tmc_wire on lib/bsp (§5.6.2);
     ; no TMC library is linked
 ```
 

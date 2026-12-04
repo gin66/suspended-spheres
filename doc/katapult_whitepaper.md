@@ -90,8 +90,15 @@ controller is the flasher, and it uses node byte 116 only.
 
 Entering Katapult resets the RP2040. The four TMC2209s on that board stop
 being stepped. Update one board at a time, with the show stopped, and with
-those four axes already disabled or mechanically safe. The enter-bootloader
-command in §6 disables the four drivers before it writes the request word.
+those four axes already disabled or mechanically safe.
+
+The application does not disable the drivers while an axis is still
+stepping. `fly_safety::bootloader_step` stops any axis that is moving. Only
+when every axis reports stopped does that same poll call
+`drivers_enable(false)` and then the Katapult request. The two calls are not
+split: hardware does not return from the reset. The watchdog write stays
+inside the hardware request. The host records the calls and does not reset.
+The signature check in §6.2 runs after that order.
 
 The other boards stay in the application. They keep their board IDs. They do
 not see a valid show frame on `0x3F0`, `0x3F1`, `0x1E8`, or `0x1E9`.
@@ -446,10 +453,9 @@ Do not run a CAN Katapult session against a master that still emits motor 63.
 Until `motion_core` skips field 63, keep the show transmitter idle for the
 whole session, which this procedure already requires.
 
-- [ ] Update `lib/motion_core` and `esp32gui` to this contract. `motion_core`
-  skips motor field 63, and the host tests in `motion_streaming_tdd.md` §3,
-  P7, P8, and §9 follow. `esp32gui` discovers and stores the 6-byte UUID,
-  and `UPGRADE SELECTED` runs the §7 writer. The image it sends is the
-  `rp2040/` build linked at `0x10004000`, and that firmware handles
-  opcode 4 (§6.1, §6.2). The host-test order for that work, the release
-  image and the fleet queue is `firmware_release_tdd.md`.
+Bringing `lib/motion_core` and `esp32gui` up to this contract is the host
+test order in `doc/firmware_release_tdd.md`: `motion_core` skips motor
+field 63, and the checks in `motion_streaming_tdd.md` §3, P7, P8, and §9
+follow. `esp32gui` discovers and stores the 6-byte UUID, and `UPGRADE
+SELECTED` runs the §7 writer. The image it sends is the `rp2040/` build
+linked at `0x10004000`, and that firmware handles opcode 4 (§6.1, §6.2).

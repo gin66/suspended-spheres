@@ -73,10 +73,11 @@ only from `hw_untested/`.
 
 ## Fail-closed gate
 
-There is no advisory list. Every file from `doc/todo.md` §2 is required: a
+There is no advisory list. Every file in the table above is required: a
 required file missing from the profile, or either percentage under 100.0, is
 non-zero. A line that cannot be covered needs one entry here (file, line,
 condition, why); "pre-existing" is not a reason. `build/fly_coverage.txt`
 carries the generated numbers; this doc never hand-writes percentages.
-`sine.cpp` and `span_measure.cpp` stay listed above as deferred policy.
+The placement rule and the behaviour under test are
+`doc/motion_streaming_whitepaper.md` §5.10, §5.6.2, §5.7 and §5.8.2.
 `hw_untested` stays off the gate.

@@ -43,7 +43,7 @@ summary = sys.argv[2]
 report = sys.argv[3]
 
 required = [
-    # every file from doc/todo.md section 2
+    # every file in doc/host_test_coverage.md
     "lib/motion_core/src/motion_core.cpp",
     "lib/homing_core/src/homing_core.cpp",
     "lib/tmc_uart_bits/src/tmc_uart_bits.cpp",

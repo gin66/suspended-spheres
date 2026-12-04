@@ -5,6 +5,8 @@
 - **Method:** source read of the BSP layers, the shared policy libs, and the host fakes; cross-checked against `doc/todo.md` §1–§11 and `doc/host_test_coverage.md`.
 - **Out of scope:** hardware bring-up, release packaging, `esp32gui/`, the web app, `lib/panel_core`, `lib/net_core`, `lib/fleet_core`, `lib/pattern_core`, `lib/release_core` (except where they touch the Fly path).
 
+The §1–§11 and R9/R10 citations below refer to the work order this audit was checked against. That order is retired. The placement rule it named is now `doc/motion_streaming_whitepaper.md` §5.10. Open Fly work is `doc/todo/rp2040-e*.md`.
+
 ## 1. The rule under audit
 
 The board-support split must be:
@@ -91,10 +93,11 @@ No variables or states were modified during this audit.
 
 §2 stated the state rule as "policy modules **or** node wiring", while Finding 2
 treated node-wiring state as a violation. The binding project rule is
-`doc/todo.md` R9/R10: `rp2040/src/hw_untested/` holds hardware binding and thin
-wiring/state; every **decision** belongs in a gated lib with a host test. The
-review-failure trigger is "a decision branch lives in `hw_untested`", not the
-presence of a state holder.
+`doc/todo.md` R9/R10, now `doc/motion_streaming_whitepaper.md` §5.10:
+`rp2040/src/hw_untested/` holds hardware binding and thin wiring/state; every
+**decision** belongs in a gated lib with a host test. The review-failure
+trigger is "a decision branch lives in `hw_untested`", not the presence of a
+state holder.
 
 Consequences:
 
