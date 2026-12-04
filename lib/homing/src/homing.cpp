@@ -439,6 +439,7 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
     // SGTHRS ring/decision is Search-only and is skipped once a Measure
     // calibrated the level, so the calibrated SGTHRS is not overwritten.
     bool diag_latched = false;
+    bool diag_level = false;
     bool sg_aborted = false;
     bool diag_for_step = false;
     uint16_t sg_for_step = 0;
@@ -455,6 +456,10 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
         }
 
         diag_latched = bsp.diag_pending(bsp.ctx, c.axis);
+        // The live level every search/measure poll: a stop that holds DIAG
+        // high after the window-open clear raises no new edge. The core gates
+        // it with the same ramp/settle/decel window as the edge.
+        diag_level = bsp.diag_level(bsp.ctx, c.axis);
 
         bool sg_sampled = false;
         if (homing_core::sg_sample_due(now_ms, c.last_sg_ms)) {
@@ -517,9 +522,8 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
                     "ev=%u abort=%u diag=%u\n",
                  c.axis, c.axis, (unsigned)elapsed_log_ms, (long)travel,
                  (unsigned)c.phase.current_ma, sgbuf,
-                 (uint16_t)(2u * c.written_sgthrs),
-                 bsp.diag_level(bsp.ctx, c.axis) ? 1u : 0u, minbuf, maxbuf,
-                 (unsigned)c.sg_reads, (unsigned)c.sg_fails,
+                 (uint16_t)(2u * c.written_sgthrs), diag_level ? 1u : 0u,
+                 minbuf, maxbuf, (unsigned)c.sg_reads, (unsigned)c.sg_fails,
                  diag_latched ? 1u : 0u, sg_aborted ? 1u : 0u,
                  diag_for_step ? 1u : 0u);
         }
@@ -529,6 +533,7 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
     in.now_ms = now_ms;
     in.stepper_stopped = stopped(bsp, c.axis);
     in.diag = diag_for_step;
+    in.diag_level = diag_level;
     // The commanded travel from travelAt is the search model; the executed
     // position is not read every poll. The stepper's position read no longer
     // blocks for the move, but the accept still uses the commanded travel,

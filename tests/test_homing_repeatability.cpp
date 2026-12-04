@@ -1,23 +1,23 @@
 /* test_homing_repeatability.cpp — 30 recorded homes (10 per axis) kept as a
  * recording of the rig, plus the invariants the live path still claims.
  *
- * The trace rows are `traveled,sg,thr` at 20 ms.  The DIAG trigger itself is
- * NOT in the rows: the firmware accepts on the ISR-latched DIAG between two
- * 20 ms samples (the last row is 4..116 steps before the accept).  So the
- * test injects the recorded accept travel as the synthetic DIAG edge and
- * checks:
- *   1. the recorded accept travel is inside the cap, and the recorded DIAG
- *      (the accept) is after the acceleration blank;
- *   2. no row before the injected edge accepts; the edge accepts;
+ * The trace rows are `traveled,sg,thr` at 20 ms.  The `thr` column is the
+ * DIAG level the rig ran (2*SGTHRS).  Each row's `sg` is fed through the
+ * production trip comparator (`sg_trip(sg, thr/2)`) and the production
+ * search evaluator (`evaluate`); a row-level trip is an accept at that
+ * travel.  When no row crosses, the accept is the ISR-latched edge between
+ * two samples (the last row is 0..116 steps before the recorded accept), and
+ * the gap is checked.  Then:
+ *   1. the accept travel is inside the cap and after the acceleration blank;
+ *   2. no row accepts before the accept; a row-level trip is the accept;
  *   3. the settle/accel-blank/decel gates reject a DIAG where the firmware
  *      would ignore it;
  *   4. N = accept + backoff - pre_down matches the recorded N, and the
  *      run-on rows are still run-on.
  *
- * The free-mean threshold (adaptive_sgthrs_free_mean, thr = 2*byte) is NOT
- * graded here. The recording of `thr` stays in the fixture as evidence of
- * what the rig ran; the live accept rule is the DIAG latch, not the host
- * threshold arithmetic.
+ * The threshold value itself is not graded: `thr` is recorded evidence of
+ * what the rig ran, and the live accept rule is the DIAG latch.  The trip
+ * decision and the search gating are the production functions.
  *
  * Fixtures: tests/fixtures/homing/repeatability/ (raw traces and manifest.csv).
  * Raw evidence: doc/bench/homing_repeatability/20261122/.
@@ -58,6 +58,10 @@ static const int kRunMa[3] = {300, 600, 300};
  * must stay within 0.25 turn of its axis mean; a run-on must exceed it by
  * 0.5 turn. */
 static const double kCleanMean[3] = {98.7675125, 36.0952222, 28.7437};
+/* A 20 ms sample is 40 steps at 2000 step/s; the recorded accept is at most
+ * 116 steps past the last row. 200 steps bounds the inter-sample latch and
+ * also the one-row disagreement a row-level trip may have with it. */
+static const int32_t kSampleGapSteps = 200;
 static const char* kManifest =
     "tests/fixtures/homing/repeatability/manifest.csv";
 static const char* kTraceDir = "tests/fixtures/homing/repeatability/";
@@ -170,35 +174,59 @@ static int test_repeatability(void) {
             ASSERT(false);
         }
 
-        /* No row before the recorded stop may accept. */
+        /* Feed each row's SG through the production threshold and the
+         * production search evaluator. A row-level trip is the accept; when
+         * no row crosses, the recorded accept is the ISR edge between two
+         * samples, and it must sit within one sample of the last row. */
         homing_core::reset(&s, 0);
+        int32_t accept = -1;
         for (const Row& r : rows) {
-            if (r.traveled >= c.accept) break;
             const uint32_t t = (uint32_t)(r.traveled / 2);
+            /* `thr` is the recorded DIAG level (2*SGTHRS): the production
+             * comparator must assert exactly on the samples at or below it. */
+            const bool diag =
+                homing_core::sg_trip((uint16_t)r.sg, (uint8_t)(r.thr / 2));
+            if (diag != (r.sg <= r.thr)) {
+                printf("  %s: sg_trip(sg=%d, thr=%d) = %d\n",
+                       c.name.c_str(), r.sg, r.thr, diag ? 1 : 0);
+                ASSERT(false);
+            }
             const homing_core::Action a = homing_core::evaluate(
-                p, &s, t, t, r.traveled, false, ma, ma);
+                p, &s, t, t, r.traveled, diag, ma, ma);
+            if (a == homing_core::Action::Accept) {
+                accept = r.traveled;
+                break;
+            }
             if (a != homing_core::Action::Continue) {
-                printf("  %s: early action %d at travel=%d\n",
+                printf("  %s: row action %d at travel=%d\n",
                        c.name.c_str(), (int)a, r.traveled);
                 ASSERT(false);
             }
         }
-
-        /* Injected DIAG at the recorded accept travel. */
-        homing_core::Action a = homing_core::evaluate(
-            p, &s, accept_elapsed, accept_elapsed, c.accept, true, ma, ma);
-        if (a != homing_core::Action::Accept) {
-            printf("  %s: injected DIAG action %d (expected Accept)\n",
-                   c.name.c_str(), (int)a);
+        if (accept < 0) {
+            const int32_t gap = c.accept - rows.back().traveled;
+            if (gap < 0 || gap > kSampleGapSteps) {
+                printf("  %s: no row trip and recorded accept gap %d\n",
+                       c.name.c_str(), gap);
+                ASSERT(false);
+            }
+            accept = c.accept;
+        } else if (accept < c.accept - kSampleGapSteps ||
+                   accept > c.accept + kSampleGapSteps) {
+            printf("  %s: row accept %d vs recorded %d\n", c.name.c_str(),
+                   accept, c.accept);
             ASSERT(false);
         }
 
-        /* N from the recorded stop. */
+        /* N from the accepted stop. */
         const int32_t backoff = (30 * 6400) / c.circ;
         const int32_t pre_down = (30 * 3200 + c.circ / 2) / c.circ;
-        const double n =
-            (double)(c.accept + backoff - pre_down) / 3200.0;
-        if (std::fabs(n - c.expected_n) > 0.0002) {
+        const double n = (double)(accept + backoff - pre_down) / 3200.0;
+        /* A row-level accept may differ from the recorded edge by under one
+         * sample (kSampleGapSteps), so N inherits that bound. run_on needs
+         * 0.5 turn, far above it. */
+        const double n_tol = (double)kSampleGapSteps / 3200.0;
+        if (std::fabs(n - c.expected_n) > n_tol) {
             printf("  %s: N=%.4f expected=%.4f\n", c.name.c_str(), n,
                    c.expected_n);
             ASSERT(false);
@@ -220,15 +248,16 @@ static int test_repeatability(void) {
 
         /* A DIAG inside the settle window, the acceleration blank, or the
          * deceleration zone is ignored. */
+        homing_core::Action a;
         homing_core::reset(&s, 0);
-        a = homing_core::evaluate(p, &s, accept_elapsed, accept_elapsed, p.settle_steps - 1,
-                              true, ma, ma);
+        a = homing_core::evaluate(p, &s, accept_elapsed, accept_elapsed,
+                                  p.settle_steps - 1, true, ma, ma);
         if (a != homing_core::Action::Continue) {
             printf("  %s: DIAG inside settle accepted\n", c.name.c_str());
             ASSERT(false);
         }
         homing_core::reset(&s, 0);
-        a = homing_core::evaluate(p, &s, 0, 0, c.accept, true, ma, ma);
+        a = homing_core::evaluate(p, &s, 0, 0, accept, true, ma, ma);
         if (a != homing_core::Action::Continue) {
             printf("  %s: DIAG inside accel blank accepted\n",
                    c.name.c_str());

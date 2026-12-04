@@ -314,6 +314,82 @@ static int test_hc_ctrl12_log_room_gates_lines(void) {
     return 0;
 }
 
+/* A config that enters Search at once: no pre-down, so no Measure/Retract.
+ * speed/accel 2000 gives the 1020 ms acceleration blank. */
+Config search_config() {
+    Config c = bench_config();
+    c.pre_down_steps = 0;
+    return c;
+}
+
+// 13. A held DIAG level inside the open window is a stop: the first poll past
+//     the acceleration blank aborts, with no edge and sg_read returning Ok.
+//     The search does not run the rest of the 1200 ms.
+static int test_hc_ctrl13_level_inside_window_aborts(void) {
+    reset();
+    stub::set_driver_ready(0, true);
+    stub::set_stopped(0, true);
+    stub::set_sg(0, 200);
+    Config c = search_config();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
+
+    uint32_t abort_at = 0;
+    for (uint32_t t = 0; t <= 1200; t += 20) {
+        if (t == 1020) stub::set_diag_level(0, true);
+        stub::set_now_ms(t);
+        homing::poll(s_ctrl, stub::ops(), t);
+        if (abort_at == 0 && stub::stepper_abort_calls(0) > 0) {
+            abort_at = t;
+            /* The accept stop is the abort; the reference is zeroed. */
+            ASSERT(s_ctrl.phase.phase == homing_core::Phase::StopWait);
+            ASSERT(stub::position(0) == 0);
+        }
+    }
+    ASSERT(abort_at == 1020);
+    ASSERT(stub::stepper_abort_calls(0) == 1);
+    /* The 1200 ms input did not keep searching to a later accept. */
+    ASSERT(s_ctrl.phase.phase != homing_core::Phase::Search);
+    return 0;
+}
+
+// 14. The same 1200 ms with the level low and no edge keeps searching.
+static int test_hc_ctrl14_level_low_keeps_searching(void) {
+    reset();
+    stub::set_driver_ready(0, true);
+    stub::set_stopped(0, true);
+    stub::set_sg(0, 200);
+    Config c = search_config();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    for (uint32_t t = 0; t <= 1200; t += 20) {
+        stub::set_now_ms(t);
+        homing::poll(s_ctrl, stub::ops(), t);
+    }
+    ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
+    ASSERT(stub::stepper_abort_calls(0) == 0);
+    ASSERT(homing::busy(s_ctrl));
+    return 0;
+}
+
+// 15. A level that is high only before the window opens is discarded; the
+//     window-open clear is not a new edge, so the search must not abort.
+static int test_hc_ctrl15_pre_window_level_discarded(void) {
+    reset();
+    stub::set_driver_ready(0, true);
+    stub::set_stopped(0, true);
+    stub::set_sg(0, 200);
+    Config c = search_config();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    for (uint32_t t = 0; t <= 1200; t += 20) {
+        stub::set_diag_level(0, t < 1020);
+        stub::set_now_ms(t);
+        homing::poll(s_ctrl, stub::ops(), t);
+    }
+    ASSERT(stub::stepper_abort_calls(0) == 0);
+    ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
+    return 0;
+}
+
 static int reg1 = add_test("HC1", test_hc_ctrl1_queue_starts_lowest_axis);
 static int reg2 = add_test("HC2", test_hc_ctrl2_rejects_busy_or_unready_axis);
 static int reg3 = add_test("HC3", test_hc_ctrl3_busy_and_fault_gate);
@@ -326,3 +402,6 @@ static int reg9 = add_test("HC9", test_hc_ctrl9_up_sign_is_wiring);
 static int reg10 = add_test("HC10", test_hc_ctrl10_format_state);
 static int reg11 = add_test("HC11", test_hc_ctrl11_trace_rows);
 static int reg12 = add_test("HC12", test_hc_ctrl12_log_room_gates_lines);
+static int reg13 = add_test("HC13", test_hc_ctrl13_level_inside_window_aborts);
+static int reg14 = add_test("HC14", test_hc_ctrl14_level_low_keeps_searching);
+static int reg15 = add_test("HC15", test_hc_ctrl15_pre_window_level_discarded);

@@ -471,6 +471,13 @@ struct PhaseInput {
     uint32_t now_ms = 0;
     bool stepper_stopped = false;
     bool diag = false;
+    // The live DIAG pin level (1 = asserted). Search and Measure treat a held
+    // level as a stop once their usable window is open; the core gates it with
+    // the same accel-blank/settle/decel rule as the edge, so a level seen
+    // before the window or in the decel tail is discarded. The latch bite is
+    // still `diag`; a level that stays high after the window-open clear
+    // produces no new edge, which is why the live level is an input too.
+    bool diag_level = false;
     int32_t stepper_position = 0;
     const fly_bsp::Ops* ops = nullptr;  // for startSearch inside stepPhase
     uint8_t axis = 0;

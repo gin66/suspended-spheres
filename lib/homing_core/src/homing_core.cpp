@@ -587,6 +587,16 @@ PhaseResult pollSearch(PhaseState* st, const PhaseInput& in) {
 
     const Params p = makeParams(*st);
 
+    // A latched edge and a held level inside the usable window are the same
+    // stop. The level is needed because a stop that keeps DIAG high after the
+    // window-open clear raises no new edge: without it the search runs on.
+    // The level is gated exactly like the edge (ramp blank + settle), and the
+    // decel tail stays the edge's job in evaluate below.
+    const bool level_stop = in.diag_level &&
+                            elapsed_ms >= p.accel_blank_ms &&
+                            traveled >= p.settle_steps;
+    const bool diag = in.diag || level_stop;
+
     // The prefix the last clean Measure traversed is known free. The Search
     // re-traverses it from the backed-down position, so a DIAG there means the
     // calibrated level is still too high: lower it, back down to the same
@@ -597,14 +607,14 @@ PhaseResult pollSearch(PhaseState* st, const PhaseInput& in) {
     // to 0..8 there) and must never be read as a false trip.
     const bool in_decel_tail =
         traveled > st->search_cap - p.decel_zone_steps;
-    if (st->confirm_steps > 0 && in.diag && !in_decel_tail &&
+    if (st->confirm_steps > 0 && diag && !in_decel_tail &&
         elapsed_ms >= p.accel_blank_ms && traveled < st->confirm_steps) {
         st->measure_travel = traveled;
         return startAdjust(st, in.now_ms, /*to_search=*/true);
     }
 
     const Action action =
-        evaluate(p, &st->core, in.now_ms, elapsed_ms, traveled, in.diag,
+        evaluate(p, &st->core, in.now_ms, elapsed_ms, traveled, diag,
                  st->current_ma, cfg.run_ma);
     if (action == Action::Accept) {
         r.accepted = true;
@@ -643,6 +653,13 @@ PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
     const int32_t traveled =
         travelAt(elapsed_ms, cfg.speed_hz, cfg.accel_hz2, st->search_cap);
 
+    // A held level is a false trip in the bounded Measure exactly like an
+    // edge (see pollSearch); the same ramp/settle gate applies.
+    const bool level_stop = in.diag_level &&
+                            elapsed_ms >= p.accel_blank_ms &&
+                            traveled >= p.settle_steps;
+    const bool diag = in.diag || level_stop;
+
     // Free-band width for the adjust step: only the armed constant-speed
     // window. The acceleration ramp, the deceleration tail and the slow-speed
     // ends can pulse DIAG and drop SG on their own, so they are blanked for the
@@ -664,7 +681,7 @@ PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
     }
 
     const Action action =
-        evaluate(p, &st->core, in.now_ms, elapsed_ms, traveled, in.diag,
+        evaluate(p, &st->core, in.now_ms, elapsed_ms, traveled, diag,
                  st->current_ma, cfg.run_ma);
 
     if (action == Action::Accept || action == Action::RaiseCurrent) {

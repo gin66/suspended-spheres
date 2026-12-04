@@ -1775,7 +1775,7 @@ replays the rows with DIAG low, injects one synthetic DIAG at the recorded
 does, that `N = accept + backoff − pre_down` matches, and that the three run-on
 rows stay classified as run-on. It also injects a DIAG inside the settle,
 acceleration blank and deceleration zone and expects `Continue`.
-`tests/test_homing_trace.cpp` keeps the N-only fixture check.
+`tests/test_homing_repeatability.cpp` keeps the fixture check.
 
 The trigger is not in the rows. Replaying `homing_core::evaluate` with the sampled
 SG (instantaneous or EMA) against `thr` accepted in only 5 of 30 traces (3 with
@@ -1783,13 +1783,14 @@ strict `<`); in the other 25 the sampled SG never reaches `thr`. The accept
 follows the last sample by 0–116 steps (median 22; up to 58 ms), and in 25
 traces that last sample is strictly above `thr`: the DIAG edge lies in the
 20 ms sampling gap. The firmware accepts on the ISR-latched DIAG (`pin`/`ev`)
-or the EMA (`sgs`); the AX2 log is all `src=pin`. The trace is deliberately
+or a held level; the AX2 log is all `src=pin`. The trace is deliberately
 gated at 20 ms (`kSgSampleMs`), not at the ~2 ms SG-only read: a 2 ms
 full-search trace needs ~88,000 entries (~0.7 MB) for AX0 and does not fit the
-80 kB ring. The synthetic DIAG in the host test is therefore the recorded
-accept travel, not a re-derived sub-sample edge. To replay the real edge,
-record `pin`, `ev`, `sgs` and the effective `diag` with each row (or a row per
-ISR edge).
+80 kB ring. `TRACE-10X` therefore feeds each row's SG through the production
+`sg_trip` and `evaluate`; a row-level trip is the accept, and where no row
+crosses the recorded accept is the inter-sample latch and its gap is checked.
+To replay the real edge, record `pin`, `ev`, `sgs` and the effective `diag`
+with each row (or a row per ISR edge).
 
 **Per-full-step SG and DIAG acceptance (measured 2026-11-22).** `SG_RESULT` is
 not constant during a stall. At 1/16 microstepping and 200 full steps/rev the
@@ -1844,8 +1845,11 @@ press. `stall_hold_ms` is removed. Instead, DIAG is **blanked through the
 acceleration ramp** (`accel_blank_ms = speed_hz/accel_hz2 + margin`) and through
 the finite move's deceleration tail, so the false positives at speed change
 cannot be seen. After those windows the accept is the **first usable DIAG edge
-(0→1)**; there is no hold, duty count or majority test. The legacy
-`stall_ms·2 ≥ elapsed_ms` and free-time gates are removed with it.
+(0→1) or the live level held high on that poll**; there is no hold, duty count
+or majority test. The level is read on every Search/Measure poll because a stop
+that keeps DIAG high after the window-open latch clear raises no new edge
+(`doc/todo/hostgate-05`). The legacy `stall_ms·2 ≥ elapsed_ms` and free-time
+gates are removed with it.
 
 **Bench SG trace (2026-11-22).** `homing.cpp` keeps the last search in a
 position-stamped ring: 10,000 entries of `(commanded travel, SG_RESULT,
