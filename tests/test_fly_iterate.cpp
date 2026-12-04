@@ -1,13 +1,23 @@
-/* test_fly_iterate.cpp — one Fly loop iteration above the BSP.
+/* test_fly_iterate.cpp — one Fly loop iteration above the BSP, and its order.
  *
  * The production `fly_loop::iterate` is called with the host BSP stub and a
- * Runtime of fakes. This is the loop body, not a re-implementation: the test
- * sees the effects it applies and the pace it returns. */
+ * Runtime of fakes. The module state (playback, sine, span, homing) is the
+ * real lib state over its PC BSP; the TMC facts are deterministic fakes so a
+ * DIAG/supply condition is an input, not a side effect of another test.
+ * Each test names one order claim from doc/todo/hostgate-08. */
 
 #include "assert.h"
 #include "fly_bsp_stub.h"
 #include "fly_iterate.h"
 #include "homing.h"
+#include "motion_core.h"
+#include "playback.h"
+#include "playback_bsp_pc.h"
+#include "show_core/show_core.h"
+#include "sine.h"
+#include "sine_bsp_pc.h"
+#include "span_measure.h"
+#include "span_measure_bsp_pc.h"
 #include "test_list.h"
 
 namespace {
@@ -19,6 +29,12 @@ uint32_t s_service_calls;
 uint32_t s_console_calls;
 uint32_t s_stats_calls;
 uint32_t s_send_calls;
+uint8_t s_diag_mask;
+uint8_t s_supply_mask;
+uint32_t s_tmc_poll_calls;
+uint32_t s_tmc_begin_calls;
+uint8_t s_tmc_begin_result = 0x0F;
+bool s_reinit_request;
 
 void service_can(void*) { ++s_service_calls; }
 int board_id(void*) { return -1; }
@@ -31,7 +47,14 @@ const mc_geometry_t* geometry(void*) {
     return &g;
 }
 void poll_console(void*) { ++s_console_calls; }
-bool take_reinit(void*) { return false; }
+bool take_reinit(void*) { return s_reinit_request; }
+uint8_t take_diag(void*) { return s_diag_mask; }
+uint8_t supply_lost(void*) { return s_supply_mask; }
+void tmc_poll(void*, uint32_t) { ++s_tmc_poll_calls; }
+uint8_t tmc_begin(void*) {
+    ++s_tmc_begin_calls;
+    return s_tmc_begin_result;
+}
 int mcu_temp(void*) { return 25; }
 void log_line(void*, const char*) {}
 bool console_stats(void*) {
@@ -40,18 +63,77 @@ bool console_stats(void*) {
 }
 
 const fly_loop::Runtime kRuntime = {
-    nullptr,        service_can, board_id,  send_can,      geometry,
-    poll_console,   take_reinit, mcu_temp,  log_line,      console_stats,
+    nullptr,        service_can, board_id,        send_can,
+    geometry,       poll_console, take_reinit,    take_diag,
+    supply_lost,    tmc_poll,    tmc_begin,       mcu_temp,
+    log_line,       console_stats,
 };
+
+mc_segment_t zero_seg() {
+    mc_segment_t s = {};
+    return s;
+}
+
+void make_playback_active() {
+    playback_fake::reset();
+    playback::begin();
+    mc_posmap_t map = {};
+    for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
+    map.seq = 1;
+    playback::set_posmap(map);
+    mc_sync_t sync = {};
+    sync.t_us_low = 100000;
+    sync.dt_us = 2000;
+    sync.n = 1;
+    playback_fake::now_us = 100000 - SHOW_SYNC_LEAD_US;
+    playback::on_sync(sync);
+    for (int axis = 0; axis < 4; ++axis) {
+        playback::on_motion(axis, 0, zero_seg());
+    }
+    playback_fake::now_us = 100000;
+    playback::poll();  // activate the timeline
+}
+
+void make_sine_active() {
+    sine_fake::reset();
+    sine::start(1, 10, 2000, 80, -1, 1);
+}
+
+void make_span_busy() {
+    span_fake::reset();
+    span_measure::start(2, 10);
+}
 
 void reset(uint32_t now_ms) {
     stub::reset();
     stub::set_now_ms(now_ms);
     homing::init(s_ctrl, homing::Config{}, s_trace);
+    playback::stop();
+    sine::stop();
+    span_measure::cancel();
     s_service_calls = 0;
     s_console_calls = 0;
     s_stats_calls = 0;
     s_send_calls = 0;
+    s_diag_mask = 0;
+    s_supply_mask = 0;
+    s_tmc_poll_calls = 0;
+    s_tmc_begin_calls = 0;
+    s_tmc_begin_result = 0x0F;
+    s_reinit_request = false;
+}
+
+/* A homing search that is busy but not moving the stub: it starts PreDown and
+ * the first poll with a stopped stepper advances it to Measure. */
+bool start_homing_busy() {
+    homing::Config hc;
+    hc.pre_down_steps = 200;
+    hc.use_span_cap = false;
+    hc.max_travel_steps = 100000;
+    if (!homing::start(s_ctrl, stub::ops(), 0x01u, &hc)) return false;
+    /* The finite pre-down has run out: the next poll may leave PreDown. */
+    stub::set_stopped(0, true);
+    return s_ctrl.phase.phase == homing_core::Phase::PreDown;
 }
 
 }  // namespace
@@ -74,6 +156,7 @@ static int test_it1_bootloader_iteration(void) {
     ASSERT(stub::reset_calls() == 1);  // request_bootloader_reset
     ASSERT(stub::last_drivers_enable_value() == false);
     ASSERT(s_stats_calls == 0);
+    ASSERT(s_tmc_poll_calls == 0);
     return 0;
 }
 
@@ -83,15 +166,7 @@ static int test_it2_idle_iteration(void) {
     reset(1000);
     fly_loop::AppState s;
     s.tmc_ready = fly_loop::kTmcAll;
-    s.node_state = MC_STATUS_IDLE;
     s.next_report_ms = 0;  // due
-    /* Keep homing busy so the iteration does not run tmc2209::poll(); that
-     * would leave the TMC UART state changed for later tests. */
-    homing::Config hc;
-    hc.pre_down_steps = 0;
-    hc.use_span_cap = false;
-    hc.max_travel_steps = 100000;
-    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &hc));
 
     const uint32_t pace =
         fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
@@ -102,8 +177,203 @@ static int test_it2_idle_iteration(void) {
     ASSERT(s_stats_calls == 1);
     ASSERT(s.next_report_ms == 2000);
     ASSERT(stub::reset_calls() == 0);
+    ASSERT(s_tmc_poll_calls == 1);
+    return 0;
+}
+
+// IT3: a DIAG latch while homing is idle aborts the running axis and stops
+// playback, sine, and span before their poll effects run.
+static int test_it3_diag_idle_stops_generators(void) {
+    reset(1000);
+    make_playback_active();
+    make_sine_active();
+    make_span_busy();
+    ASSERT(playback::active());
+    ASSERT(sine::active());
+    ASSERT(span_measure::busy());
+
+    stub::set_stopped(0, false);  // the axis is running
+    s_diag_mask = 0x01;
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(stub::stepper_abort_calls(0) == 1);
+    ASSERT(!playback::active());
+    ASSERT(!sine::active());
+    ASSERT(!span_measure::busy());
+    ASSERT(s.node_state == MC_STATUS_FAULT);
+    return 0;
+}
+
+// IT4: a DIAG latch while homing is busy does not abort, and homing::poll
+// still runs (PreDown -> Measure on the stopped-stepper poll).
+static int test_it4_diag_busy_still_homes(void) {
+    reset(1000);
+    ASSERT(start_homing_busy());
+    s_diag_mask = 0x01;
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(stub::stepper_abort_calls(0) == 0);
+    ASSERT(s_ctrl.phase.phase == homing_core::Phase::Search);
+    return 0;
+}
+
+// IT5: tmc poll is skipped for the whole search and runs on an idle
+// iteration.
+static int test_it5_tmc_poll_only_when_idle(void) {
+    reset(1000);
+    ASSERT(start_homing_busy());
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s_tmc_poll_calls == 0);
+
+    homing::abort(s_ctrl);
+    stub::set_now_ms(2000);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s_tmc_poll_calls == 1);
+    return 0;
+}
+
+// IT6: supply loss disables the axes, clears ready and reports wait-driver;
+// the next idle iteration retries bring-up; a moving axis does not.
+static int test_it6_supply_loss_and_retry(void) {
+    reset(1000);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    s_supply_mask = 0xFF;
+    s_tmc_begin_result = 0;  // the supply is still absent: bring-up fails
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(stub::last_drivers_enable_value() == false);
+    ASSERT(s.tmc_ready == 0);
+    ASSERT(s.node_state == MC_STATUS_WAIT_DRIVER);
+
+    s_supply_mask = 0;
+    s_tmc_begin_result = fly_loop::kTmcAll;
+    stub::set_now_ms(2000);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(s.tmc_ready == fly_loop::kTmcAll);
+    ASSERT(s.node_state == MC_STATUS_IDLE);
+
+    reset(3000);
+    fly_loop::AppState moving;
+    moving.tmc_ready = 0;
+    s_supply_mask = 0xFF;
+    stub::set_stopped(0, false);  // one axis still moving
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, moving);
+    ASSERT(s_tmc_begin_calls == 0);
+    return 0;
+}
+
+// IT7: bootloader_pending returns after the bootloader step: no homing poll,
+// no playback poll, no TMC poll.
+static int test_it7_bootloader_order(void) {
+    reset(1000);
+    ASSERT(start_homing_busy());
+    make_playback_active();
+    const int timed_before = playback_fake::timed_calls;
+    fly_loop::AppState s;
+    s.bootloader_pending = true;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(stub::reset_calls() == 1);
+    ASSERT(s_ctrl.phase.phase == homing_core::Phase::PreDown);
+    ASSERT(playback_fake::timed_calls == timed_before);
+    ASSERT(s_tmc_poll_calls == 0);
+    return 0;
+}
+
+// IT8: reinit aborts homing, stops and disables the axes, then begins the
+// drivers; the node state is idle only when every axis answered.
+static int test_it8_reinit_order_and_state(void) {
+    reset(1000);
+    ASSERT(start_homing_busy());
+    s_reinit_request = true;
+    s_tmc_begin_result = fly_loop::kTmcAll;
+    fly_loop::AppState s;
+    s.tmc_ready = 0;
+    s.node_state = MC_STATUS_HOMING;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(!homing::busy(s_ctrl));
+    for (uint8_t a = 0; a < fly_bsp::kAxisCount; ++a) {
+        ASSERT(stub::stepper_stop_calls(a) == 1);
+    }
+    ASSERT(stub::last_drivers_enable_value() == false);
+    ASSERT(s_tmc_begin_calls == 1);
+    ASSERT(s.node_state == MC_STATUS_IDLE);
+
+    reset(2000);
+    ASSERT(start_homing_busy());
+    s_reinit_request = true;
+    s_tmc_begin_result = 0x07;  // one axis missing
+    fly_loop::AppState partial;
+    partial.tmc_ready = 0;
+    partial.node_state = MC_STATUS_HOMING;
+    partial.tmc_retry.next_ms = 5000;  // no second begin in this iteration
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, partial);
+    ASSERT(partial.node_state == MC_STATUS_WAIT_DRIVER);
+    return 0;
+}
+
+// IT9: board id below zero resets the heartbeat timers and sends nothing.
+static int test_it9_unidentified_resets_beats(void) {
+    reset(1000);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    s.status_beat.board_id = 7;
+    s.status_beat.next_ms = 123;
+    s.status_beat.last_state = MC_STATUS_IDLE;
+    s.health_beat.board_id = 7;
+    s.position_beat.board_id = 7;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(s.status_beat.board_id == -1);
+    ASSERT(s.status_beat.next_ms == 0);
+    ASSERT(s.status_beat.last_state == 0xFF);
+    ASSERT(s.health_beat.board_id == -1);
+    ASSERT(s.position_beat.board_id == -1);
+    ASSERT(s_send_calls == 0);
+    return 0;
+}
+
+// IT10: the pace is 250 us while playback or sine is active, otherwise 1 ms.
+static int test_it10_pace(void) {
+    reset(1000);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    s.next_report_ms = 5000;
+
+    make_sine_active();
+    ASSERT(fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s) == 250);
+
+    sine::stop();
+    ASSERT(!sine::active());
+    ASSERT(fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s) == 1000);
+
+    make_playback_active();
+    ASSERT(playback::active());
+    ASSERT(fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s) == 250);
     return 0;
 }
 
 static int reg_it1 = add_test("IT1 bootloader iteration", test_it1_bootloader_iteration);
 static int reg_it2 = add_test("IT2 idle iteration", test_it2_idle_iteration);
+static int reg_it3 = add_test("IT3 diag idle stops generators", test_it3_diag_idle_stops_generators);
+static int reg_it4 = add_test("IT4 diag busy still homes", test_it4_diag_busy_still_homes);
+static int reg_it5 = add_test("IT5 tmc poll only when idle", test_it5_tmc_poll_only_when_idle);
+static int reg_it6 = add_test("IT6 supply loss and retry", test_it6_supply_loss_and_retry);
+static int reg_it7 = add_test("IT7 bootloader order", test_it7_bootloader_order);
+static int reg_it8 = add_test("IT8 reinit order and state", test_it8_reinit_order_and_state);
+static int reg_it9 = add_test("IT9 unidentified resets beats", test_it9_unidentified_resets_beats);
+static int reg_it10 = add_test("IT10 pace", test_it10_pace);

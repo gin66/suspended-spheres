@@ -85,6 +85,12 @@ void begin() {
     s_axis = 0xFF;
     s_chunk_index = 0;
     s_chunk_total = 0;
+    /* Power-on snapshot: a later begin must not report the previous run's
+     * peak or amplitude (test isolation, and a bench restart). */
+    s_v_peak = 0.0f;
+    s_a_peak = 0.0f;
+    s_amp_mm = 0;
+    s_period_ms = 0;
 }
 
 bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,

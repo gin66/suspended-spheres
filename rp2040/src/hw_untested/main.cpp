@@ -127,6 +127,14 @@ void rt_poll_console(void*) { bench_console::poll(); }
 
 bool rt_take_reinit(void*) { return bench_console::take_reinit_request(); }
 
+uint8_t rt_take_diag_events(void*) { return tmc2209::takeDiagEvents(); }
+
+uint8_t rt_supply_lost(void*) { return tmc2209::supplyLostMask(); }
+
+void rt_tmc_poll(void*, uint32_t now_ms) { tmc2209::poll(now_ms); }
+
+uint8_t rt_tmc_begin(void*) { return tmc2209::begin(); }
+
 int rt_mcu_temp(void*) {
     float t = analogReadTemp();
     if (t < -128.0f) t = -128.0f;
@@ -145,8 +153,10 @@ bool rt_console_stats(void*) {
 }
 
 const fly_loop::Runtime s_runtime = {
-    nullptr,          rt_service_can, rt_board_id,     rt_send_can,
-    rt_geometry,      rt_poll_console, rt_take_reinit, rt_mcu_temp,
+    nullptr,          rt_service_can,    rt_board_id,
+    rt_send_can,      rt_geometry,       rt_poll_console,
+    rt_take_reinit,   rt_take_diag_events, rt_supply_lost,
+    rt_tmc_poll,      rt_tmc_begin,      rt_mcu_temp,
     rt_log_line,      rt_console_stats,
 };
 

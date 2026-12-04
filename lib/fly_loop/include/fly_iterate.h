@@ -40,6 +40,13 @@ struct Runtime {
     void (*poll_console)(void* ctx);
     bool (*take_reinit)(void* ctx);
 
+    // Driver facts and actions. These are the TMC2209 module's boundary: main
+    // fills them with tmc2209::, the host test fills deterministic fakes.
+    uint8_t (*take_diag_events)(void* ctx);
+    uint8_t (*supply_lost_mask)(void* ctx);
+    void (*tmc_poll)(void* ctx, uint32_t now_ms);
+    uint8_t (*tmc_begin)(void* ctx);
+
     // Health facts.
     int (*mcu_temp_c)(void* ctx);
 

@@ -147,8 +147,10 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
             facts.axis_running_mask |= (uint8_t)(1u << i);
         }
     }
-    facts.supply_lost_mask = tmc2209::supplyLostMask();
-    facts.diag_latch_mask = tmc2209::takeDiagEvents();
+    facts.supply_lost_mask =
+        rt.supply_lost_mask != nullptr ? rt.supply_lost_mask(rt.ctx) : 0;
+    facts.diag_latch_mask =
+        rt.take_diag_events != nullptr ? rt.take_diag_events(rt.ctx) : 0;
     facts.board_id = id;
     facts.current_state = state.node_state;
     facts.homing_faulted = homing::faulted(homing_ctrl);
@@ -217,7 +219,7 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                 }
                 break;
             case EffectKind::TmcPoll:
-                tmc2209::poll(now);
+                if (rt.tmc_poll != nullptr) rt.tmc_poll(rt.ctx, now);
                 break;
             case EffectKind::HomingPoll:
                 homing::poll(homing_ctrl, bsp, bsp.now_ms(bsp.ctx));
@@ -237,7 +239,8 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                 bsp.drivers_enable(bsp.ctx, false);
                 break;
             case EffectKind::ReinitTmcBegin: {
-                const uint8_t ready = tmc2209::begin();
+                const uint8_t ready =
+                    rt.tmc_begin != nullptr ? rt.tmc_begin(rt.ctx) : 0;
                 state.tmc_ready = ready;
                 state.node_state = reinit_state(ready);
                 if (ready == kTmcAll) status_led::clear_fault();
@@ -275,7 +278,8 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                           !anyAxisRunning(bsp);
     if (state.tmc_ready != kTmcAll &&
         fly_node::tmc_idle_retry_due(&state.tmc_retry, now, tmc_idle)) {
-        const uint8_t ready = tmc2209::begin();
+        const uint8_t ready =
+            rt.tmc_begin != nullptr ? rt.tmc_begin(rt.ctx) : 0;
         state.tmc_ready = ready;
         if (ready == kTmcAll) {
             status_led::clear_fault();
