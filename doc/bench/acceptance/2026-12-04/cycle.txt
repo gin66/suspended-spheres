@@ -1,0 +1,6 @@
+start 23922
+  0.33 sine: span unset; no travel check
+  0.33 sine: started
+  2.28 sine: done
+done True elapsed 2.28 end pos 23922
+['sine: state=idle ax=0 amp=15 mm period=2000 ms chunk=2000 us v_peak=47.12 mm/s a_peak=148.04 mm/s2 chunk=1000/1000']

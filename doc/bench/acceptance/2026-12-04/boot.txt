@@ -1,0 +1,27 @@
+pre-arm 4s bytes: 0 b''
+### move 0 100 1000
+axis 0 disabled; use enable 0 1
+can rx=6 tx=42 err=0 drop=0
+can rx=6 tx=45 err=0 drop=0
+can rx=7 tx=48 err=0 drop=0
+### diag
+diag=0000 lvl=0000 irq=0000
+can rx=7 tx=51 err=0 drop=0
+### status 0
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857can rx=7 tx=54 err=0 drop=0
+can rx=7 tx=57 err=0 drop=0
+can rx=7 tx=60 err=0 drop=0
+### enable 0 1
+ok
+can rx=8 tx=63 err=0 drop=0
+### move 0 100 1000
+queued 100 steps at 1000 Hz
+can rx=8 tx=66 err=0 drop=0
+can rx=8 tx=69 err=0 drop=0
+can rx=8 tx=72 err=0 drop=0
+### pos 0
+pos 0 = 100
+can rx=8 tx=75 err=0 drop=0
+### stop 0
+stopped
+can rx=9 tx=78 err=0 drop=0

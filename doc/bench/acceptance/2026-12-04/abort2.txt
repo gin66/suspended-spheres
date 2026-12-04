@@ -1,0 +1,8 @@
+pos 19977
+at crest 23977
+start: ['sine: span unset; no travel check', 'sine: started']
+status: []
+['sine: state=running ax=0 amp=15 mm period=2000 ms chunk=2000 us v_peak=47.12 mm/s a_peak=148.04 mm/s2 chunk=741/50000']
+after stop seq: [(0.002, 23789), (0.028, 23845), (0.054, 23892), (0.081, 23922), (0.107, 23922), (0.133, 23922), (0.159, 23922), (0.182, 23922), (0.215, 23922), (0.241, 23922), (0.265, 23922), (0.286, 23922)] ... [(1.937, 23922), (1.966, 23922), (1.992, 23922), (2.018, 23922), (2.044, 23922), (2.07, 23922)]
+lines: []
+status after: ['sine: state=idle']

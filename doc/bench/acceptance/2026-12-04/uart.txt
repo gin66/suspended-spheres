@@ -1,0 +1,23 @@
+### timeuart 0
+timeuart tmc0@0 sg_read_us min=646 mean=651 max=670 ok=20/20 nostart=0 stoplow=0 diag=0 badframe=0 lastfailbyte=0 mask_us min=632 mean=639 max=658 refresh_us min=3898 mean=3908 max=3967 refrecan rx=89 tx=943 err=0 drop=8
+can rx=89 tx=946 err=0 drop=8
+can rx=89 tx=949 err=0 drop=8
+can rx=89 tx=952 err=0 drop=8
+can rx=89 tx=955 err=0 drop=8
+can rx=90 tx=958 err=0 drop=8
+### sample
+can rx=90 tx=961 err=0 drop=8
+sample 133 cyc, 250000 Baud
+can rx=90 tx=964 err=0 drop=8
+can rx=90 tx=967 err=0 drop=8
+can rx=90 tx=970 err=0 drop=8
+can rx=91 tx=973 err=0 drop=8
+can rx=91 tx=976 err=0 drop=8
+can rx=91 tx=979 err=0 drop=8
+### status 0
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857can rx=91 tx=982 err=0 drop=8
+can rx=91 tx=985 err=0 drop=8
+can rx=92 tx=988 err=0 drop=8
+can rx=92 tx=991 err=0 drop=8
+can rx=92 tx=994 err=0 drop=8
+can rx=92 tx=997 err=0 drop=8

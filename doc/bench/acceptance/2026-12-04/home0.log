@@ -1,0 +1,113 @@
+>>> home 0 300 2000 90 64000 500 -1 5 30
+   0.206 home: tmc0@0 pre_down steps=5333 measure=4800 settle=4307
+   0.814 can rx=67 tx=628 err=0 drop=8
+   1.838 can rx=68 tx=631 err=0 drop=8
+   2.857 can rx=68 tx=634 err=0 drop=8
+   3.267 home: tmc0@0 t=502 travel=972 ma=300 sg=230 thr=180 lvl=0 sg_min=0 sg_max=256 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+   3.878 home: tmc0@0 t=1000 travel=1968 ma=300 sg=214 thr=180 lvl=0 sg_min=0 sg_max=256 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+   3.878 can rx=68 tx=637 err=0 drop=8
+   4.284 home: tmc0@0 t=1501 travel=2970 ma=300 sg=212 thr=180 lvl=0 sg_min=0 sg_max=256 sg_read=71 sg_fail=0 ev=0 abort=0 diag=0
+   4.894 home: tmc0@0 t=2002 travel=3972 ma=300 sg=236 thr=180 lvl=0 sg_min=0 sg_max=256 sg_read=95 sg_fail=0 ev=0 abort=0 diag=0
+   4.894 can rx=68 tx=640 err=0 drop=8
+   5.916 can rx=68 tx=643 err=0 drop=8
+   6.934 can rx=69 tx=646 err=0 drop=8
+   7.953 can rx=69 tx=649 err=0 drop=8
+   8.157 home: tmc0@0 t=501 travel=970 ma=300 sg=214 thr=180 lvl=0 sg_min=82 sg_max=238 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+   8.767 home: tmc0@0 t=1003 travel=1974 ma=300 sg=230 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=48 sg_fail=0 ev=0 abort=0 diag=0
+   8.970 can rx=69 tx=652 err=0 drop=8
+   9.174 home: tmc0@0 t=1502 travel=2972 ma=300 sg=214 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=72 sg_fail=0 ev=0 abort=0 diag=0
+   9.578 home: tmc0@0 t=2000 travel=3968 ma=300 sg=228 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=96 sg_fail=0 ev=0 abort=0 diag=0
+   9.780 can rx=69 tx=655 err=0 drop=8
+  10.187 home: tmc0@0 t=2503 travel=4974 ma=300 sg=216 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=120 sg_fail=0 ev=0 abort=0 diag=0
+  10.597 home: tmc0@0 t=3000 travel=5968 ma=300 sg=212 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=144 sg_fail=0 ev=0 abort=0 diag=0
+  10.801 can rx=69 tx=658 err=0 drop=8
+  11.209 home: tmc0@0 t=3503 travel=6974 ma=300 sg=232 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=168 sg_fail=0 ev=0 abort=0 diag=0
+  11.620 home: tmc0@0 t=4001 travel=7970 ma=300 sg=214 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=192 sg_fail=0 ev=0 abort=0 diag=0
+  11.825 can rx=70 tx=661 err=0 drop=8
+  12.235 home: tmc0@0 t=4500 travel=8968 ma=300 sg=226 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=216 sg_fail=0 ev=0 abort=0 diag=0
+  12.646 home: tmc0@0 t=5002 travel=9972 ma=300 sg=210 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=240 sg_fail=0 ev=0 abort=0 diag=0
+  12.850 can rx=70 tx=664 err=0 drop=8
+  13.257 home: tmc0@0 t=5501 travel=10970 ma=300 sg=220 thr=180 lvl=0 sg_min=82 sg_max=242 sg_read=264 sg_fail=0 ev=0 abort=0 diag=0
+  13.458 home: tmc0@0 accept t=5840 travel=11648 pos=-11648 ev=0 abort=0
+  13.458 home: tmc0@0 accept-sg sg_read=280 sg_fail=0 sg_min=82 sg_max=242 sg_thr=180
+  13.865 can rx=70 tx=667 err=0 drop=8
+  14.269 home: tmc0@0 ok-sg sg_read=280 sg_fail=0 sg_min=82 sg_max=242 sg_thr=180
+  14.881 can rx=70 tx=671 err=0 drop=8
+  15.898 can rx=71 tx=673 err=0 drop=8
+  16.916 can rx=71 tx=676 err=0 drop=8
+  17.929 can rx=71 tx=679 err=0 drop=8
+  18.945 can rx=71 tx=682 err=0 drop=8
+  19.963 can rx=71 tx=685 err=0 drop=8
+  20.980 can rx=71 tx=688 err=0 drop=8
+  22.004 can rx=72 tx=691 err=0 drop=8
+  22.815 can rx=72 tx=694 err=0 drop=8
+  23.832 can rx=72 tx=697 err=0 drop=8
+  24.848 can rx=72 tx=700 err=0 drop=8
+  25.862 can rx=72 tx=703 err=0 drop=8
+  26.878 can rx=73 tx=706 err=0 drop=8
+  27.890 can rx=73 tx=709 err=0 drop=8
+  28.913 can rx=73 tx=712 err=0 drop=8
+  29.931 can rx=73 tx=715 err=0 drop=8
+  30.952 can rx=74 tx=718 err=0 drop=8
+  31.969 can rx=74 tx=721 err=0 drop=8
+  32.990 can rx=74 tx=724 err=0 drop=8
+  34.010 can rx=74 tx=727 err=0 drop=8
+  34.820 can rx=74 tx=730 err=0 drop=8
+  35.835 can rx=75 tx=733 err=0 drop=8
+  36.849 can rx=75 tx=736 err=0 drop=8
+  37.866 can rx=75 tx=739 err=0 drop=8
+  38.885 can rx=75 tx=742 err=0 drop=8
+  39.903 can rx=75 tx=745 err=0 drop=8
+  40.921 can rx=76 tx=748 err=0 drop=8
+  41.934 can rx=76 tx=751 err=0 drop=8
+  42.953 can rx=76 tx=754 err=0 drop=8
+  43.970 can rx=76 tx=757 err=0 drop=8
+  44.986 can rx=76 tx=760 err=0 drop=8
+  46.011 can rx=77 tx=763 err=0 drop=8
+  47.029 can rx=77 tx=766 err=0 drop=8
+  47.840 can rx=77 tx=769 err=0 drop=8
+  48.859 can rx=77 tx=772 err=0 drop=8
+  49.873 can rx=77 tx=775 err=0 drop=8
+  50.893 can rx=78 tx=778 err=0 drop=8
+  51.909 can rx=78 tx=781 err=0 drop=8
+  52.916 can rx=78 tx=784 err=0 drop=8
+  53.931 can rx=78 tx=787 err=0 drop=8
+  54.946 can rx=78 tx=790 err=0 drop=8
+  55.958 can rx=79 tx=793 err=0 drop=8
+  56.976 can rx=79 tx=796 err=0 drop=8
+  57.993 can rx=79 tx=799 err=0 drop=8
+  59.018 can rx=79 tx=802 err=0 drop=8
+  60.043 can rx=79 tx=805 err=0 drop=8
+  61.064 can rx=80 tx=808 err=0 drop=8
+  61.883 can rx=80 tx=811 err=0 drop=8
+  62.907 can rx=80 tx=814 err=0 drop=8
+  63.929 can rx=80 tx=817 err=0 drop=8
+  64.947 can rx=80 tx=820 err=0 drop=8
+  65.970 can rx=81 tx=823 err=0 drop=8
+  66.988 can rx=81 tx=826 err=0 drop=8
+  68.009 can rx=81 tx=829 err=0 drop=8
+  69.029 can rx=81 tx=832 err=0 drop=8
+  70.046 can rx=81 tx=835 err=0 drop=8
+  71.066 can rx=82 tx=838 err=0 drop=8
+  71.877 can rx=82 tx=841 err=0 drop=8
+  72.895 can rx=82 tx=844 err=0 drop=8
+  73.917 can rx=82 tx=847 err=0 drop=8
+  74.931 can rx=82 tx=850 err=0 drop=8
+>>> pos
+  75.338 pos 0 = 477
+  75.338 pos 1 = 0
+  75.338 pos 2 = 0
+  75.338 pos 3 = 0
+  75.952 can rx=83 tx=853 err=0 drop=8
+  76.965 can rx=83 tx=856 err=0 drop=8
+  77.980 can rx=83 tx=859 err=0 drop=8
+>>> diag
+  78.388 diag=1000 lvl=0000 irq=0000
+  78.996 can rx=83 tx=862 err=0 drop=8
+  80.009 can rx=83 tx=865 err=0 drop=8
+  81.031 can rx=84 tx=868 err=0 drop=8
+>>> stats 0
+  81.442 tmc0@0: ready=1 rd_ok=79195 rd_att=79199 rd_fail=4 rd_nostart=3 rd_stoplow=0 rd_diag=0 rd_badframe=1 wr=24 wr_ok=12 wr_fail=0 ifcnt=0x18 checks=2 mism=0 pending=0
+  82.054 can rx=84 tx=871 err=0 drop=8
+  83.080 can rx=84 tx=874 err=0 drop=8
+  84.092 can rx=84 tx=877 err=0 drop=8
