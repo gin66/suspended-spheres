@@ -84,7 +84,7 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   ```sh
   cd rp2040 && pio run
   ```
-  PlatformIO finds the shared core through `lib_extra_dirs = ../lib`; do not copy `motion_core` into `rp2040/`. A build with `SS_RELEASE=1` (the tagged release workflow) compiles out the bench console and the sine stimulus; a plain local build keeps both. The bench console drives the same CAN HOME/homing/span implementation, not a second one.
+  PlatformIO finds the shared core through `lib_extra_dirs = ../lib`; do not copy `motion_core` into `rp2040/`. A build with `SS_RELEASE=1` (the tagged release workflow) is the same program as a plain local build, with only the version stamp: the bench console ships in the field image, silent and inert until a completed, non-whitespace USB line arms it (`doc/motion_streaming_whitepaper.md` §5.6.1). The bench console drives the same CAN HOME/homing/span implementation, not a second one.
 - **TMC2209 bring-up console.** USB serial on the Fly-Micro4 accepts `help`.
   Current and StallGuard commands are in `doc/motion_streaming_whitepaper.md`
   §5.6.1. It can command motion and is a bench tool, not a production interface.

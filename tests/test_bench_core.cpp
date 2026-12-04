@@ -453,6 +453,54 @@ static int test_bc16_line_reader(void) {
     return 0;
 }
 
+/* BC18 — console arming: a completed non-whitespace line arms and executes;
+ * empty and whitespace-only lines stay disarmed; quiet never disarms; a
+ * discarded over-long line never arms. */
+static int test_bc18_console_arming(void) {
+    char buf[32];
+    bench_core::LineReader reader(buf, sizeof(buf));
+    bench_core::ConsoleArmer armer;
+
+    // Empty line: no completed line, never armed.
+    ASSERT(!reader.feed('\n'));
+    ASSERT(!armer.armed());
+
+    // Whitespace-only line: completes but never arms and never executes.
+    ASSERT(!reader.feed(' '));
+    ASSERT(!reader.feed(' '));
+    ASSERT(reader.feed('\n'));
+    ASSERT(!armer.feed(reader.line()));
+    ASSERT(!armer.armed());
+
+    // First real line arms and executes.
+    ASSERT(!reader.feed('h'));
+    ASSERT(!reader.feed('e'));
+    ASSERT(!reader.feed('l'));
+    ASSERT(!reader.feed('p'));
+    ASSERT(reader.feed('\n'));
+    ASSERT(armer.feed(reader.line()));
+    ASSERT(armer.armed());
+
+    // Next line executes without re-arming.
+    ASSERT(!reader.feed('s'));
+    ASSERT(!reader.feed('t'));
+    ASSERT(reader.feed('\n'));
+    ASSERT(armer.feed(reader.line()));
+    ASSERT(armer.armed());
+
+    // quiet does not clear armed.
+    ASSERT(armer.feed("quiet"));
+    ASSERT(armer.armed());
+
+    // Over-long discarded line never arms: LineReader reports nothing for it.
+    bench_core::LineReader long_reader(buf, sizeof(buf));
+    bench_core::ConsoleArmer long_armer;
+    for (int i = 0; i < 40; ++i) ASSERT(!long_reader.feed('a'));
+    ASSERT(!long_reader.feed('\n'));
+    ASSERT(!long_armer.armed());
+    return 0;
+}
+
 /* BC17 — `home` argument mapping: only the fields the command set override
  * the base config; everything else is preserved. */
 static int test_bc17_home_config(void) {
@@ -511,4 +559,5 @@ static int reg_bc13 = add_test("BC13", test_bc13_move_run_stop_enable);
 static int reg_bc14 = add_test("BC14", test_bc14_quiet_diag_bbprobe);
 static int reg_bc15 = add_test("BC15", test_bc15_gating);
 static int reg_bc16 = add_test("BC16", test_bc16_line_reader);
+static int reg_bc18 = add_test("BC18", test_bc18_console_arming);
 static int reg_bc17 = add_test("BC17", test_bc17_home_config);

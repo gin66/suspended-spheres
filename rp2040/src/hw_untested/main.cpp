@@ -20,9 +20,11 @@
 
 #include <Arduino.h>
 #include <math.h>
+#include <stdio.h>
 #include <pico/stdlib.h>
 
 #include "bench_console.h"
+#include "fly_log.h"
 #include "board_pins.h"
 #include "can_node.h"
 #include "fly_bsp_hw.h"
@@ -41,21 +43,11 @@
 
 namespace {
 
-void tmc_log_line(const char* text) { Serial.print(text); }
+void tmc_log_line(const char* text) { fly_log("%s", text); }
 
-#if defined(SS_RELEASE)
-/* The bench sine stimulus is not part of the field image; keep the call sites
- * so the CAN/stop paths stay identical. These stubs swallow the stop-sine and
- * poll-sine effects — the two-program gap stays visibly here (release keeps
- * no sine) until rp2040-e10-serial-arm removes them. */
-inline void stop_sine() {}
-inline bool sine_active() { return false; }
-inline void poll_sine() {}
-#else
 inline void stop_sine() { sine::stop(); }
 inline bool sine_active() { return sine::active(); }
 inline void poll_sine() { sine::poll(); }
-#endif
 
 uint8_t s_node_state = MC_STATUS_IDLE;
 uint8_t s_tmc_ready = 0;
@@ -230,97 +222,67 @@ void apply_frame(const fly_loop::FrameEffects& fx) {
 }
 
 void handle_jog(const fly_loop::FrameEffects& fx, bool up, uint8_t mask,
-                uint8_t seq, bool logs) {
+                uint8_t seq) {
     for (uint8_t k = 0; k < fx.plan_count; ++k) {
         stepper_axes::setSpeed(fx.plans[k].axis, fx.plans[k].speed_hz);
         stepper_axes::setAcceleration(fx.plans[k].axis, fx.plans[k].accel_hz2);
         stepper_axes::move(fx.plans[k].axis, fx.plans[k].steps);
     }
 
-    if (logs) {
-        const uint8_t shown_mask = mask == 0 ? MC_AXIS_MASK_ALL : mask;
-        Serial.print("command: ");
-        Serial.print(up ? "UP" : "DOWN");
-        Serial.print(" mask=0x");
-        Serial.print((unsigned)shown_mask, HEX);
-        Serial.print(" steps=");
-        Serial.print(fx.plan_count > 0 ? fx.plans[0].steps : 0);
-        Serial.print(" hz=");
-        Serial.print(fx.plan_count > 0 ? fx.plans[0].speed_hz : 0);
-        Serial.print(" seq=");
-        Serial.println((unsigned)seq);
-    }
+    const uint8_t shown_mask = mask == 0 ? MC_AXIS_MASK_ALL : mask;
+    fly_log("command: %s mask=0x%02X steps=%ld hz=%u seq=%u\n",
+            up ? "UP" : "DOWN", (unsigned)shown_mask,
+            (long)(fx.plan_count > 0 ? fx.plans[0].steps : 0),
+            (unsigned)(fx.plan_count > 0 ? fx.plans[0].speed_hz : 0),
+            (unsigned)seq);
 }
 
 void handle_move_to(const fly_loop::FrameEffects& fx, uint16_t target_mm,
-                    const fly_node::AxisFacts* axis_facts, bool logs) {
+                    const fly_node::AxisFacts* axis_facts) {
     for (uint8_t k = 0; k < fx.plan_count; ++k) {
         stepper_axes::setSpeed(fx.plans[k].axis, fx.plans[k].speed_hz);
         stepper_axes::setAcceleration(fx.plans[k].axis, fx.plans[k].accel_hz2);
         stepper_axes::move(fx.plans[k].axis, fx.plans[k].steps);
-        if (logs) {
-            Serial.print("move_to: axis ");
-            Serial.print(fx.plans[k].axis);
-            Serial.print(" target_mm=");
-            Serial.print(target_mm);
-            if (axis_facts != nullptr) {
-                Serial.print(" current=");
-                Serial.print(axis_facts[fx.plans[k].axis].current_steps);
-            }
-            Serial.print(" delta=");
-            Serial.print(fx.plans[k].steps);
-            Serial.print(" speed=");
-            Serial.print(fx.plans[k].speed_hz);
-            Serial.print(" accel=");
-            Serial.println(fx.plans[k].accel_hz2);
+        char currentbuf[24] = "";
+        if (axis_facts != nullptr) {
+            snprintf(currentbuf, sizeof(currentbuf), " current=%ld",
+                     (long)axis_facts[fx.plans[k].axis].current_steps);
         }
+        fly_log("move_to: axis %u target_mm=%u%s delta=%ld speed=%u accel=%u\n",
+                (unsigned)fx.plans[k].axis, (unsigned)target_mm, currentbuf,
+                (long)fx.plans[k].steps, (unsigned)fx.plans[k].speed_hz,
+                (unsigned)fx.plans[k].accel_hz2);
     }
 }
 
-void handle_home(const fly_loop::FrameEffects& fx, const mc_home_t& home,
-                 bool logs) {
+void handle_home(const fly_loop::FrameEffects& fx, const mc_home_t& home) {
     if (fx.home.kind == fly_node::HomeKind::Reject) {
-        if (logs) {
-            Serial.println("span: rejected");
-        }
+        fly_log("span: rejected\n");
         return;
     }
 
     if (fx.start_pending) {
         if (fx.home.kind == fly_node::HomeKind::Span) {
             if (!span_measure::start(fx.home.span_axis, fx.home.span_turns)) {
-                if (logs) {
-                    Serial.println("span: rejected");
-                }
+                fly_log("span: rejected\n");
                 return;
             }
             s_node_state = fly_loop::home_frame_state(true, s_node_state);
-            if (logs) {
-                Serial.print("span: start axis ");
-                Serial.println(fx.home.span_axis);
-            }
+            fly_log("span: start axis %u\n", (unsigned)fx.home.span_axis);
             return;
         }
 
         homing::Config cfg = homing::defaults();
         fly_node::apply_home_plan(fx.home, &cfg);
         if (!homing::start(home.axis_mask, &cfg)) {
-            if (logs) {
-                Serial.print("home: rejected (mask=0x");
-                Serial.print((unsigned)home.axis_mask, HEX);
-                Serial.println(")");
-            }
+            fly_log("home: rejected (mask=0x%02X)\n",
+                    (unsigned)home.axis_mask);
             s_node_state = fly_loop::home_frame_state(false, s_node_state);
             return;
         }
         s_node_state = fly_loop::home_frame_state(true, s_node_state);
-        if (logs) {
-            Serial.print("home: start (mask=0x");
-            Serial.print((unsigned)home.axis_mask, HEX);
-            Serial.print(" turns=");
-            Serial.print(home.max_turns);
-            Serial.println(")");
-        }
+        fly_log("home: start (mask=0x%02X turns=%u)\n",
+                (unsigned)home.axis_mask, (unsigned)home.max_turns);
     }
 }
 
@@ -335,8 +297,6 @@ void handle_frame(const can_node::Frame& frame) {
     in.homing_busy = homing::busy();
     in.node_state = s_node_state;
     in.owns_motion_field = can_node::owns_motion_field(field);
-
-    const bool logs = bench_console::logs_enabled();
 
     switch (fly_node::classify(in)) {
         case fly_node::Incoming::Ignore:
@@ -424,30 +384,25 @@ void handle_frame(const can_node::Frame& frame) {
             apply_frame(fx);
 
             if (facts.kind == fly_loop::FrameKind::Jog) {
-                handle_jog(fx, facts.jog_up, cmd.axis_mask, cmd.seq, logs);
+                handle_jog(fx, facts.jog_up, cmd.axis_mask, cmd.seq);
             } else if (facts.kind == fly_loop::FrameKind::MoveTo) {
-                handle_move_to(fx, cmd.distance_mm, axis_facts, logs);
+                handle_move_to(fx, cmd.distance_mm, axis_facts);
             } else if (facts.kind == fly_loop::FrameKind::Bootloader) {
                 /* The effects set s_bootloader_pending; nothing else here. */
             } else if (facts.kind == fly_loop::FrameKind::MotorDisable ||
                        facts.kind == fly_loop::FrameKind::MotorEnable) {
-                if (logs) {
-                    const uint8_t mask = cmd.axis_mask == 0
-                                             ? MC_AXIS_MASK_ALL
-                                             : cmd.axis_mask;
-                    Serial.print("command: MOTORS ");
-                    Serial.print(facts.kind == fly_loop::FrameKind::MotorEnable
-                                     ? "ON"
-                                     : "OFF");
-                    Serial.print(" mask=0x");
-                    Serial.println((unsigned)mask, HEX);
-                }
+                const uint8_t mask = cmd.axis_mask == 0
+                                         ? MC_AXIS_MASK_ALL
+                                         : cmd.axis_mask;
+                fly_log("command: MOTORS %s mask=0x%02X\n",
+                        facts.kind == fly_loop::FrameKind::MotorEnable
+                            ? "ON"
+                            : "OFF",
+                        (unsigned)mask);
             } else {
                 /* Stop/Reidentify share the plan; STOP is applied inside
                  * apply_frame. */
-                if (logs) {
-                    Serial.println("command: STOP");
-                }
+                fly_log("command: STOP\n");
             }
             return;
         }
@@ -473,7 +428,7 @@ void handle_frame(const can_node::Frame& frame) {
 
             const fly_loop::FrameEffects fx = fly_loop::frame_effects(facts);
             apply_frame(fx);
-            handle_home(fx, home, logs);
+            handle_home(fx, home);
             return;
         }
     }
@@ -484,11 +439,11 @@ void handle_frame(const can_node::Frame& frame) {
 void setup() {
     Serial.begin(115200);
     delay(100);
-    Serial.println("Fly boot: serial");
+    fly_log("Fly boot: serial\n");
     /* Bring the console up before any blocking init so a stuck CAN/PIO
      * claim can be diagnosed over USB instead of looking like a dead board. */
     bench_console::begin();
-    Serial.println("Fly boot: console");
+    fly_log("Fly boot: console\n");
     (void)mc_get_ticks_per_s();
 
     /* The fly_loop composition state: the supply-loss guard's
@@ -502,14 +457,14 @@ void setup() {
         delay(1);
     }
     if (!can_node::ready()) {
-        Serial.println("Fly boot: CAN not ready after 2 s");
+        fly_log("Fly boot: CAN not ready after 2 s\n");
         s_node_state = MC_STATUS_FAULT;
     } else {
-        Serial.println("Fly boot: CAN ready");
+        fly_log("Fly boot: CAN ready\n");
     }
 
     stepper_axes::begin();
-    Serial.println("Fly boot: stepper");
+    fly_log("Fly boot: stepper\n");
     playback::begin();
 
     tmc2209::set_log_sink(tmc_log_line);
@@ -521,16 +476,13 @@ void setup() {
     for (uint8_t attempt = 1;
          attempt <= fly_node::kTmcBootRetries && tmc_ready != tmc_all;
          ++attempt) {
-        Serial.print("TMC init incomplete (ready=0x");
-        Serial.print(tmc_ready, HEX);
-        Serial.print("); retry ");
-        Serial.println(attempt);
+        fly_log("TMC init incomplete (ready=0x%02X); retry %u\n",
+                (unsigned)tmc_ready, (unsigned)attempt);
         delay(fly_node::kTmcBootRetryMs);
         tmc_ready = tmc2209::begin();
     }
     s_tmc_ready = tmc_ready;
-    Serial.print("Fly boot: tmc ready=0x");
-    Serial.println(tmc_ready, HEX);
+    fly_log("Fly boot: tmc ready=0x%02X\n", (unsigned)tmc_ready);
     uint8_t axes_configured = 0;
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         if (stepper_axes::axis(i) != nullptr) {
@@ -545,11 +497,9 @@ void setup() {
     status_led::set(status_led::State::Boot);
     s_boot_start_ms = millis();
 
-    Serial.print("Fly-Micro4: CAN core=1, stepper axes on PIO0=");
-    Serial.print(axes_configured);
-    Serial.print(", TMC ready=0x");
-    Serial.print(tmc_ready, HEX);
-    Serial.println("; axes stay disabled until enable <axis> 1");
+    fly_log("Fly-Micro4: CAN core=1, stepper axes on PIO0=%u, TMC ready=0x%02X; "
+            "axes stay disabled until enable <axis> 1\n",
+            (unsigned)axes_configured, (unsigned)tmc_ready);
 }
 
 void setup1() {
@@ -573,9 +523,7 @@ void loop() {
         rfacts.axis_mask = MC_AXIS_MASK_ALL;
         const fly_loop::FrameEffects rex = fly_loop::frame_effects(rfacts);
         apply_frame(rex);
-        if (bench_console::logs_enabled()) {
-            Serial.println("command: re-identify; axes stopped");
-        }
+        fly_log("command: re-identify; axes stopped\n");
     }
 
     /* Drain the bench console before gathering facts so a `reinit` command
@@ -663,15 +611,10 @@ void loop() {
                 if (effects.wait_driver) {
                     /* VM-loss edge: the disable and tmc_ready reset happen
                      * in the flag application below. */
-                    if (bench_console::logs_enabled()) {
-                        Serial.print("tmc: motor supply lost (mask=0x");
-                        Serial.print(facts.supply_lost_mask, HEX);
-                        Serial.println("); axes disabled");
-                    }
+                    fly_log("tmc: motor supply lost (mask=0x%02X); axes disabled\n",
+                            (unsigned)facts.supply_lost_mask);
                 } else {
-                    if (bench_console::logs_enabled()) {
-                        Serial.println("tmc: motor supply present; re-init");
-                    }
+                    fly_log("tmc: motor supply present; re-init\n");
                 }
                 break;
             case fly_loop::EffectKind::TmcPoll:
@@ -699,9 +642,8 @@ void loop() {
                 if (ready == kTmcAll) {
                     status_led::clear_fault();
                 }
-                Serial.print("reinit: TMC ready=0x");
-                Serial.print(ready, HEX);
-                Serial.println("; axes stay disabled");
+                fly_log("reinit: TMC ready=0x%02X; axes stay disabled\n",
+                        (unsigned)ready);
                 break;
             }
             case fly_loop::EffectKind::HeartbeatReset:
@@ -734,11 +676,9 @@ void loop() {
     if (effects.tmc_ready_changed) {
         s_tmc_ready = effects.tmc_ready;
     }
-    if (diag_aborted && bench_console::logs_enabled()) {
-        Serial.print("endstop: emergency stop mask=0x");
-        Serial.print(diag_abort_mask, HEX);
-        Serial.print("; home invalidated; position=");
-        Serial.println(diag_position);
+    if (diag_aborted) {
+        fly_log("endstop: emergency stop mask=0x%02X; home invalidated; position=%ld\n",
+                (unsigned)diag_abort_mask, (long)diag_position);
     }
 
     // A TMC UART that is unpowered at boot is not a fault: retry the
@@ -754,11 +694,10 @@ void loop() {
         if (ready == kTmcAll) {
             status_led::clear_fault();
             s_node_state = MC_STATUS_IDLE;
-            Serial.println("tmc: driver power ready");
-        } else if (bench_console::logs_enabled()) {
-            Serial.print("tmc: still not ready (0x");
-            Serial.print(ready, HEX);
-            Serial.println("); retrying");
+            fly_log("tmc: driver power ready\n");
+        } else {
+            fly_log("tmc: still not ready (0x%02X); retrying\n",
+                    (unsigned)ready);
         }
     }
 
@@ -778,14 +717,8 @@ void loop() {
     if (bench_console::logs_enabled() && (int32_t)(now - next_report_ms) >= 0) {
         next_report_ms = now + 1000;
         can_node::Stats s = can_node::stats();
-        Serial.print("can rx=");
-        Serial.print(s.rx);
-        Serial.print(" tx=");
-        Serial.print(s.tx);
-        Serial.print(" err=");
-        Serial.print(s.error);
-        Serial.print(" drop=");
-        Serial.println(s.dropped);
+        fly_log("can rx=%u tx=%u err=%u drop=%u\n", (unsigned)s.rx,
+                (unsigned)s.tx, (unsigned)s.error, (unsigned)s.dropped);
     }
 
     if (playback::active() || sine_active()) {

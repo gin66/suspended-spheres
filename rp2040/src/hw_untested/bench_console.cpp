@@ -1,7 +1,5 @@
 #include "bench_console.h"
 
-#if !defined(SS_RELEASE)
-
 #include <Arduino.h>
 #include <pico/bootrom.h>
 #include <string.h>
@@ -34,6 +32,7 @@ int32_t s_move_accel[tmc2209::kDriverCount] = {kBenchAccel, kBenchAccel,
 
 char s_line[kLineLength];
 bench_core::LineReader s_reader(s_line, (uint32_t)kLineLength);
+bench_core::ConsoleArmer s_armer;
 bool s_quiet = false;
 bool s_reinit_requested = false;
 
@@ -693,9 +692,9 @@ void execute(char* line) {
 
 void begin() {
     s_reader.reset();
+    s_armer.reset();
     s_quiet = false;
     s_reinit_requested = false;
-    Serial.println("bench console: type help");
 }
 
 bool take_reinit_request() {
@@ -705,7 +704,7 @@ bool take_reinit_request() {
 }
 
 bool logs_enabled() {
-    return !s_quiet;
+    return s_armer.armed() && !s_quiet;
 }
 
 void poll() {
@@ -717,7 +716,7 @@ void poll() {
         if (c < 0) {
             break;
         }
-        if (s_reader.feed(c)) {
+        if (s_reader.feed(c) && s_armer.feed(s_line)) {
             execute(s_line);
         }
     }
@@ -725,4 +724,3 @@ void poll() {
 
 }  // namespace bench_console
 
-#endif  // !defined(SS_RELEASE)

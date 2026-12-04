@@ -6,6 +6,7 @@
 #include "playback.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
+#include "fly_log.h"
 
 // Platform implementation of the bench-cosine BSP. The waveform and chunk
 // state live in lib/sine.
@@ -29,7 +30,7 @@ int op_timed_chunk(uint8_t axis, int16_t steps, uint16_t ticks) {
 bool op_homing_busy() { return homing::busy(); }
 uint16_t op_span_turns(uint8_t axis) { return homing::spanTurns(axis); }
 bool op_playback_active() { return playback::active(); }
-void op_log(const char* text) { Serial.println(text); }
+void op_log(const char* text) { fly_log("%s\n", text); }
 
 }  // namespace
 

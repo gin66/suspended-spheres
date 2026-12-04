@@ -1092,9 +1092,10 @@ The field image contains this console. It prints nothing and executes
 nothing until a completed, non-whitespace line arrives on USB. That line
 arms the console and is then executed. Arming lasts until reboot. `quiet`
 only suppresses the periodic logs after arming. Axes stay disabled until
-`enable`. The panel release image does not follow this rule: its bench
-console stays compiled out. Until `doc/todo/rp2040-e10-serial-arm.md` lands, a Fly build
-with `SS_RELEASE` still compiles this console out.
+`enable`. The field Fly image follows this rule: the console is compiled in and stays
+silent and unresponsive until a completed, non-whitespace USB line arms it. `SS_RELEASE`
+is a version stamp only; it no longer selects a different program. The panel release
+image does not follow this rule: its bench console stays compiled out.
 
 | Command | Meaning |
 |---------|---------|

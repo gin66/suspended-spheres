@@ -3,9 +3,7 @@
 #include <pico/stdlib.h>
 
 #include "can_node.h"
-#if !defined(SS_RELEASE)
 #include "sine.h"
-#endif
 #include "stepper_axes.h"
 
 // Platform implementation of the playback BSP. No show policy here: the
@@ -30,11 +28,7 @@ bool op_send_miss(const uint8_t out[8]) {
     if (id < 0) return false;
     return can_node::send((uint16_t)id, out, 8);
 }
-#if !defined(SS_RELEASE)
 void op_sine_stop() { sine::stop(); }
-#else
-void op_sine_stop() {}
-#endif
 int64_t op_now_us() { return time_us_64(); }
 void op_decelerate_all() {
     for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {

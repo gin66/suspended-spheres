@@ -281,7 +281,7 @@ GitHub API. Nothing else creates or replaces a release.
 | Order | Read `release.json` from the newest existing release. The new build id must be strictly greater, or the workflow publishes nothing. |
 | Once | A release that already exists for the tag is left unchanged. The workflow fails. |
 | Tests | `./build/motion_core_tests` exits 0 before any image is packed. A failing test publishes nothing. |
-| Images | `pio run -e fly_micro4_katapult` and `pio run -e esp32can` with `SS_RELEASE=1`, without `SS_CAN_MOCK`, and with the version and build flags. |
+| Images | `pio run -e fly_micro4_katapult` and `pio run -e esp32can` with `SS_RELEASE=1`, without `SS_CAN_MOCK`, and with the version and build flags. The Fly image ships the bench console compiled in; it is silent until a completed, non-whitespace USB line arms it (see `motion_streaming_whitepaper.md` §5.6.1). `SS_RELEASE` is a version stamp, not a build-time switch. |
 | Factory | Merge the ESP32 image at `0x0` from the bootloader, partition table, otadata and the app. `kind` is `factory`. The OTA asset is the app `.bin`. |
 | Publish | The last step is `gh release create --generate-notes` with the tag and the packed assets. |
 | Katapult UF2 | Built from the Katapult tree at the bench. This workflow does not build it and does not attach it. |

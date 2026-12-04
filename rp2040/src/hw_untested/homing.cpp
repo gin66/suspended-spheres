@@ -2,8 +2,10 @@
 #include "motion_core.h"
 
 #include <Arduino.h>
+#include <stdio.h>
 
 #include "fly_bsp.h"
+#include "fly_log.h"
 #include "fly_bsp_hw.h"
 #include "homing_core.h"
 #include "homing_trace.h"
@@ -83,14 +85,6 @@ bool stopped(uint8_t axis) {
     return bsp.stepper_stopped(bsp.ctx, axis);
 }
 
-void printPrefix(uint8_t axis) {
-    Serial.print("home: tmc");
-    Serial.print(axis);
-    Serial.print("@");
-    Serial.print(axis);
-    Serial.print(" ");
-}
-
 // Debug output must never stall the control loop: SerialUSB::write() blocks
 // until the host drains, for up to 1 s per call. Drop a line when the TX FIFO
 // has no room instead of blocking the search (the axis is open-loop).
@@ -106,28 +100,20 @@ void resetSgStats() {
     s_sg_fails = 0;
 }
 
+static void fmtU(char* out, size_t cap, uint32_t v, bool valid) {
+    if (valid) snprintf(out, cap, "%u", (unsigned)v);
+    else snprintf(out, cap, "-");
+}
+
 void printSgStats(const char* tag) {
     if (!log_room()) return;
-    printPrefix(s_axis);
-    Serial.print(tag);
-    Serial.print(" sg_read=");
-    Serial.print(s_sg_reads);
-    Serial.print(" sg_fail=");
-    Serial.print(s_sg_fails);
-    Serial.print(" sg_min=");
-    if (s_sg_reads == 0) {
-        Serial.print("-");
-    } else {
-        Serial.print(s_sg_min);
-    }
-    Serial.print(" sg_max=");
-    if (s_sg_reads == 0) {
-        Serial.print("-");
-    } else {
-        Serial.print(s_sg_max);
-    }
-    Serial.print(" sg_thr=");
-    Serial.println((uint16_t)(2u * s_written_sgthrs));
+    char minbuf[16], maxbuf[16];
+    fmtU(minbuf, sizeof(minbuf), s_sg_min, s_sg_reads > 0);
+    fmtU(maxbuf, sizeof(maxbuf), s_sg_max, s_sg_reads > 0);
+    fly_log("home: tmc%u@%u %s sg_read=%u sg_fail=%u sg_min=%s sg_max=%s "
+            "sg_thr=%u\n",
+            s_axis, s_axis, tag, (unsigned)s_sg_reads, (unsigned)s_sg_fails,
+            minbuf, maxbuf, (uint16_t)(2u * s_written_sgthrs));
 }
 
 
@@ -202,9 +188,8 @@ void applyResult(const homing_core::PhaseResult& r) {
             raiseFault(homing_core::FaultReason::CurrentRaise, now_ms);
             return;
         }
-        printPrefix(axis);
-        Serial.print("raise ma=");
-        Serial.println(r.current_ma);
+        fly_log("home: tmc%u@%u raise ma=%u\n", axis, axis,
+                (unsigned)r.current_ma);
     }
     if (r.diag_clear) {
         bsp.diag_clear(bsp.ctx, axis);
@@ -236,8 +221,7 @@ void applyResult(const homing_core::PhaseResult& r) {
         if (s_axis < tmc2209::kDriverCount) s_homed_mask |= (uint8_t)(1u << s_axis);
     }
     if (r.cancelled) {
-        printPrefix(s_axis);
-        Serial.println("cancelled");
+        fly_log("home: tmc%u@%u cancelled\n", s_axis, s_axis);
     }
     if (r.phase == homing_core::Phase::Fault || r.cancelled) {
         s_axis = 0xFF;
@@ -246,9 +230,8 @@ void applyResult(const homing_core::PhaseResult& r) {
 
 void finishOk() {
     if (log_room()) {
-        printPrefix(s_axis);
-        Serial.print("ok home_steps=");
-        Serial.println(s_phase.home_steps);
+        fly_log("home: tmc%u@%u ok home_steps=%ld\n", s_axis, s_axis,
+                (long)s_phase.home_steps);
     }
     s_axis = 0xFF;
     s_phase.restore.saved = false;
@@ -336,29 +319,16 @@ void beginAxis(uint8_t axis) {
     }
 
     if (pc.pre_down_steps > 0) {
-        printPrefix(axis);
-        Serial.print("pre_down steps=");
-        Serial.print(pc.pre_down_steps);
-        Serial.print(" measure=");
-        Serial.print(pc.measure_steps);
-        Serial.print(" settle=");
-        Serial.println(pc.settle_steps);
+        fly_log("home: tmc%u@%u pre_down steps=%ld measure=%ld settle=%ld\n",
+                axis, axis, (long)pc.pre_down_steps, (long)pc.measure_steps,
+                (long)pc.settle_steps);
     } else {
-        printPrefix(axis);
-        Serial.print("start ma=");
-        Serial.print(current_ma);
-        Serial.print(" hz=");
-        Serial.print(s_config.speed_hz);
-        Serial.print(" sgthrs=");
-        Serial.print(s_config.sgthrs);
-        Serial.print(" thr=");
-        Serial.print((uint16_t)(2u * s_config.sgthrs));
-        Serial.print(" settle=");
-        Serial.print(pc.settle_steps);
-        Serial.print(" cap=");
-        Serial.print(s_phase.search_cap);
-        Serial.print(" timeout=");
-        Serial.println(s_phase.search_timeout_ms);
+        fly_log("home: tmc%u@%u start ma=%u hz=%u sgthrs=%u thr=%u settle=%ld "
+                "cap=%ld timeout=%u\n",
+                axis, axis, (unsigned)current_ma,
+                (unsigned)s_config.speed_hz, (unsigned)s_config.sgthrs,
+                (uint16_t)(2u * s_config.sgthrs), (long)pc.settle_steps,
+                (long)s_phase.search_cap, (unsigned)s_phase.search_timeout_ms);
     }
 
     applyResult(r);
@@ -401,13 +371,9 @@ void serviceSearchSg(uint32_t now_ms) {
     // which keeps the base config) and the CAN home (which uses defaults())
     // both start from the same value. s_written_sgthrs is the live value.
     if (!log_room()) return;
-    printPrefix(s_axis);
-    Serial.print("sgthrs write=");
-    Serial.print(s_written_sgthrs);
-    Serial.print(" delayed=");
-    Serial.print(delayed);
-    Serial.print(" thr=");
-    Serial.println((uint16_t)(2u * s_written_sgthrs));
+    fly_log("home: tmc%u@%u sgthrs write=%u delayed=%u thr=%u\n",
+            s_axis, s_axis, (unsigned)s_written_sgthrs, (unsigned)delayed,
+            (uint16_t)(2u * s_written_sgthrs));
 }
 
 }  // namespace
@@ -564,48 +530,23 @@ void poll(uint32_t now_ms) {
                 (now_ms >= s_phase.start_ms)
                     ? (uint32_t)(now_ms - s_phase.start_ms)
                     : 0;
-            printPrefix(s_axis);
-            Serial.print("t=");
-            Serial.print(elapsed_log_ms);
-            Serial.print(" travel=");
-            Serial.print(homing_core::travelAt(elapsed_log_ms,
-                                               s_config.speed_hz,
-                                               s_config.accel_hz2,
-                                               s_phase.search_cap));
-            Serial.print(" ma=");
-            Serial.print(s_phase.current_ma);
-            Serial.print(" sg=");
-            if (s_sg_reads == 0) {
-                Serial.print("-");
-            } else {
-                Serial.print(s_sg_value);
-            }
-            Serial.print(" thr=");
-            Serial.print((uint16_t)(2u * s_written_sgthrs));
-            Serial.print(" lvl=");
-            Serial.print(fly_hw_diag_level(s_axis) ? 1 : 0);
-            Serial.print(" sg_min=");
-            if (s_sg_reads == 0) {
-                Serial.print("-");
-            } else {
-                Serial.print(s_sg_min);
-            }
-            Serial.print(" sg_max=");
-            if (s_sg_reads == 0) {
-                Serial.print("-");
-            } else {
-                Serial.print(s_sg_max);
-            }
-            Serial.print(" sg_read=");
-            Serial.print(s_sg_reads);
-            Serial.print(" sg_fail=");
-            Serial.print(s_sg_fails);
-            Serial.print(" ev=");
-            Serial.print(diag_latched ? 1 : 0);
-            Serial.print(" abort=");
-            Serial.print(sg_aborted ? 1 : 0);
-            Serial.print(" diag=");
-            Serial.println(diag_for_step ? 1 : 0);
+            const int32_t travel =
+                homing_core::travelAt(elapsed_log_ms, s_config.speed_hz,
+                                      s_config.accel_hz2, s_phase.search_cap);
+            char sgbuf[16], minbuf[16], maxbuf[16];
+            fmtU(sgbuf, sizeof(sgbuf), s_sg_value, s_sg_reads > 0);
+            fmtU(minbuf, sizeof(minbuf), s_sg_min, s_sg_reads > 0);
+            fmtU(maxbuf, sizeof(maxbuf), s_sg_max, s_sg_reads > 0);
+            fly_log("home: tmc%u@%u t=%u travel=%ld ma=%u sg=%s thr=%u lvl=%u "
+                    "sg_min=%s sg_max=%s sg_read=%u sg_fail=%u ev=%u abort=%u "
+                    "diag=%u\n",
+                    s_axis, s_axis, (unsigned)elapsed_log_ms, (long)travel,
+                    (unsigned)s_phase.current_ma, sgbuf,
+                    (uint16_t)(2u * s_written_sgthrs),
+                    fly_hw_diag_level(s_axis) ? 1u : 0u, minbuf, maxbuf,
+                    (unsigned)s_sg_reads, (unsigned)s_sg_fails,
+                    diag_latched ? 1u : 0u, sg_aborted ? 1u : 0u,
+                    diag_for_step ? 1u : 0u);
             }
         }
     }
@@ -644,17 +585,10 @@ void poll(uint32_t now_ms) {
     applyResult(r);
 
     if (r.accepted && log_room()) {
-        printPrefix(s_axis);
-        Serial.print("accept t=");
-        Serial.print((uint32_t)(now_ms - s_phase.start_ms));
-        Serial.print(" travel=");
-        Serial.print(s_detect_travel);
-        Serial.print(" pos=");
-        Serial.print(r.accept_position);
-        Serial.print(" ev=");
-        Serial.print(diag_latched ? 1 : 0);
-        Serial.print(" abort=");
-        Serial.println(sg_aborted ? 1 : 0);
+        fly_log("home: tmc%u@%u accept t=%u travel=%ld pos=%ld ev=%u abort=%u\n",
+                s_axis, s_axis, (uint32_t)(now_ms - s_phase.start_ms),
+                (long)s_detect_travel, (long)r.accept_position,
+                diag_latched ? 1u : 0u, sg_aborted ? 1u : 0u);
         printSgStats("accept-sg");
     }
 
@@ -736,64 +670,42 @@ int8_t upSign(uint8_t axis) {
 }
 
 void printState() {
-    Serial.print("home: state=");
+    const char* state_str = "idle";
     switch (state()) {
         case State::Idle:
-            Serial.print("idle");
+            state_str = "idle";
             break;
         case State::Search:
-            Serial.print("search");
+            state_str = "search";
             break;
         case State::Backoff:
-            Serial.print("backoff");
+            state_str = "backoff";
             break;
         case State::Fault:
-            Serial.print("fault");
+            state_str = "fault";
             break;
     }
-    Serial.print(" axis=");
+    char axisbuf[8], sgbuf[16], minbuf[16], maxbuf[16], reasonbuf[96];
     if (validAxis(s_axis)) {
-        Serial.print(s_axis);
+        snprintf(axisbuf, sizeof(axisbuf), "%u", (unsigned)s_axis);
     } else {
-        Serial.print("-");
+        snprintf(axisbuf, sizeof(axisbuf), "-");
     }
-    Serial.print(" ma=");
-    Serial.print(s_phase.current_ma);
-    Serial.print(" speed_hz=");
-    Serial.print(s_config.speed_hz);
-    Serial.print(" sgthrs=");
-    Serial.print(s_config.sgthrs);
-    Serial.print(" max_steps=");
-    Serial.print(s_config.max_travel_steps);
-    Serial.print(" home_steps=");
-    Serial.print(s_phase.home_steps);
-    Serial.print(" sg=");
-    if (s_sg_reads == 0) {
-        Serial.print("-");
-    } else {
-        Serial.print(s_sg_value);
-    }
-    Serial.print(" sg_min=");
-    if (s_sg_reads == 0) {
-        Serial.print("-");
-    } else {
-        Serial.print(s_sg_min);
-    }
-    Serial.print(" sg_max=");
-    if (s_sg_reads == 0) {
-        Serial.print("-");
-    } else {
-        Serial.print(s_sg_max);
-    }
-    Serial.print(" sg_read=");
-    Serial.print(s_sg_reads);
-    Serial.print(" sg_fail=");
-    Serial.print(s_sg_fails);
+    fmtU(sgbuf, sizeof(sgbuf), s_sg_value, s_sg_reads > 0);
+    fmtU(minbuf, sizeof(minbuf), s_sg_min, s_sg_reads > 0);
+    fmtU(maxbuf, sizeof(maxbuf), s_sg_max, s_sg_reads > 0);
     if (s_reason[0] != '\0') {
-        Serial.print(" reason=");
-        Serial.print(s_reason);
+        snprintf(reasonbuf, sizeof(reasonbuf), " reason=%s", s_reason);
+    } else {
+        snprintf(reasonbuf, sizeof(reasonbuf), "");
     }
-    Serial.println();
+    fly_log("home: state=%s axis=%s ma=%u speed_hz=%u sgthrs=%u max_steps=%ld "
+            "home_steps=%ld sg=%s sg_min=%s sg_max=%s sg_read=%u sg_fail=%u%s\n",
+            state_str, axisbuf, (unsigned)s_phase.current_ma,
+            (unsigned)s_config.speed_hz, (unsigned)s_config.sgthrs,
+            (long)s_config.max_travel_steps, (long)s_phase.home_steps, sgbuf,
+            minbuf, maxbuf, (unsigned)s_sg_reads, (unsigned)s_sg_fails,
+            reasonbuf);
 }
 
 void logClear() {
@@ -801,19 +713,16 @@ void logClear() {
 }
 
 void logPrint() {
-    Serial.print("home log: samples=");
-    Serial.print(s_sg_log.total());
-    Serial.print(" kept=");
-    Serial.print(s_sg_log.kept());
-    Serial.println();
-    Serial.println("traveled,sg,thr");
+    fly_log("home log: samples=%u kept=%u\n", (unsigned)s_sg_log.total(),
+            (unsigned)s_sg_log.kept());
+    fly_log("traveled,sg,thr\n");
     char row[32];
     for (uint32_t i = 0; i < s_sg_log.kept(); ++i) {
         if (homing_trace::format_row(s_sg_log.at(i), row, sizeof(row)) > 0) {
-            Serial.println(row);
+            fly_log("%s\n", row);
         }
     }
-    Serial.println("home log: end");
+    fly_log("home log: end\n");
 }
 
 }  // namespace homing

@@ -8,6 +8,7 @@
 #include "span_measure.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
+#include "fly_log.h"
 
 // Platform implementation of the span-measurement BSP. The sequencer lives in
 // lib/span_measure.
@@ -64,7 +65,7 @@ void op_send_report(uint8_t axis, uint8_t status, uint16_t turns_x100,
     char line[64];
     if (span_measure::format_report(axis, status, turns_x100, accept_steps,
                                     line, sizeof(line)) > 0) {
-        Serial.println(line);
+        fly_log("%s\n", line);
     }
 
     const int board = can_node::assigned_board_id();

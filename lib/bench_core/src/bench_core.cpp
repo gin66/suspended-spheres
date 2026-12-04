@@ -767,4 +767,21 @@ bool LineReader::feed(int byte) {
     return false;
 }
 
+bool arm_line(const char* line) {
+    if (line == nullptr) return false;
+    for (const char* p = line; *p != '\0'; ++p) {
+        const unsigned char c = (unsigned char)*p;
+        if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return true;
+    }
+    return false;
+}
+
+bool ConsoleArmer::feed(const char* line) {
+    if (!s_armed) {
+        if (!arm_line(line)) return false;
+        s_armed = true;
+    }
+    return true;
+}
+
 }  // namespace bench_core

@@ -281,4 +281,26 @@ class LineReader {
     bool discard_;
 };
 
+// Returns true when `line` contains at least one non-whitespace character.
+bool arm_line(const char* line);
+
+// Arming rule for the bench console. A completed, non-whitespace line arms
+// the console and is executed. Whitespace-only lines and over-long discarded
+// lines do not arm. Arming lasts until reset (reboot) and is not affected
+// by `quiet`.
+class ConsoleArmer {
+  public:
+    bool armed() const { return s_armed; }
+
+    void reset() { s_armed = false; }
+
+    // Feed a completed line (LineReader::feed returned true). Returns true
+    // when the line may be executed: the line armed the console, or it was
+    // already armed. A whitespace-only line never arms and never executes.
+    bool feed(const char* line);
+
+  private:
+    bool s_armed = false;
+};
+
 }  // namespace bench_core
