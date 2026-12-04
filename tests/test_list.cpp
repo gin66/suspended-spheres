@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-static const int MAX_TESTS = 512;
+static const int MAX_TESTS = 1024;
 static Test g_tests[MAX_TESTS];
 static int g_count = 0;
 const char *g_current_test_name = "";
