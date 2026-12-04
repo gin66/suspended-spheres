@@ -196,6 +196,32 @@ struct StopArg {
     uint8_t axis;
 };
 
+// Preconditions the console checks before it touches motion. They are here
+// so the decision is host tested; the console only prints the result.
+enum class Guard : uint8_t {
+    Ok,
+    NotReady,     // driver did not finish bring-up
+    Disabled,     // axis outputs are off
+    Running,      // an axis is moving
+    Busy,         // homing/span/playback/sine owns the machine
+    NoBaud,       // UART has not been brought up
+};
+
+Guard move_guard(bool driver_ready, bool axis_enabled);
+Guard enable_guard(bool driver_ready);
+Guard mode_guard(bool axis_running);
+Guard micro_guard(bool axis_running, bool homing_busy, bool playback_active,
+                  bool sine_active, bool span_busy);
+Guard sample_guard(bool any_axis_running);
+Guard sweep_guard(bool uart_baud_known, bool homing_busy);
+
+// Rescale the Q16.16 steps/mm model after a microstep change. `old_q16` is
+// the axis model, `old_micro`/`new_micro` the driver values. Returns false
+// when the inputs cannot produce a positive result or the new value is out
+// of the motion_core range. Pure; the console keeps the prints.
+bool micro_rescale_steps_per_mm(int32_t old_q16, uint16_t old_micro,
+                                uint16_t new_micro, int32_t* out);
+
 struct EnableArg {
     uint8_t axis;
     bool enable;

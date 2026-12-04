@@ -303,7 +303,7 @@ static int test_stepper_script(void) {
     ops.drivers_enable(ops.ctx, true);
     ASSERT(stub::last_drivers_enable_value());
     ASSERT(ops.stepper_enable(ops.ctx, 0, true));
-    ASSERT(!ops.stepper_enable(ops.ctx, 0, false));
+    ASSERT(ops.stepper_enable(ops.ctx, 0, false));
     return 0;
 }
 

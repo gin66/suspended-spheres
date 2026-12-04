@@ -283,7 +283,7 @@ bool op_stepper_stopped(void*, uint8_t axis) {
 bool op_stepper_enable(void*, uint8_t axis, bool enable) {
     s_axis[axis].enable_calls++;
     s_axis[axis].last_enable = enable;
-    return enable;
+    return true;
 }
 
 int32_t op_stepper_position(void*, uint8_t axis) {

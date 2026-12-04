@@ -102,9 +102,6 @@ bool op_stepper_stopped(void*, uint8_t axis) {
 }
 
 bool op_stepper_enable(void*, uint8_t axis, bool enable) {
-    if (enable && !tmc2209::ready(axis)) {
-        return false;
-    }
     stepper_axes::setAxisEnabled(axis, enable);
     return true;
 }

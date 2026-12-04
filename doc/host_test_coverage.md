@@ -27,6 +27,10 @@ tests/fly_coverage.sh
 | `lib/span_measure/src/span_measure.cpp` | double-home span measurement sequencer |
 | `lib/sine/src/sine.cpp` | bench cosine validation, chunk timing and waveform |
 | `lib/playback/src/playback.cpp` | show motion/sync policy, chunk pump, miss report, fault latch |
+| `lib/can_core/src/can_core.cpp` | identity, POSMAP, geometry, due-time and drum policy |
+| `lib/homing_trace/src/homing_trace.cpp` | SG trace ring storage and formatting |
+| `lib/stepper_core/src/stepper_core.cpp` | timed-chunk retry loop, abort order, decel sign, result mapping |
+| `lib/tmc_wire/src/tmc_wire.cpp` | bit-banged 8N1 request/reply over `bsp::Ops` |
 | `lib/tmc_init/src/tmc_init.cpp` | per-motor bring-up: SENDDELAY, IDLE off, verified writes |
 | `lib/bench_core/src/bench_core.cpp` | bench line parser and field checks |
 | `lib/bench_core/src/bench_ops.cpp` | bench command effects over the BSP |
@@ -58,20 +62,25 @@ to test” is not acceptable.
 | File | Reason |
 |------|--------|
 | `fly_bsp_hw.cpp` | GPIO/SIO bit-bang, PIO stepper, systick, watchdog/Katapult reset |
-| `stepper_axes.cpp` | PIO step generators through FastAccelStepper |
-| `can_node.cpp` | CAN PIO block, interrupt handler and USB-side identity |
-| `status_led.cpp` | status LED GPIO/PIO |
-| `bench_console.cpp` | USB serial read/prints and the boot ROM reset |
+| `stepper_axes.cpp` | PIO step generators through FastAccelStepper; the abort order, decel sign and result mapping are now pure `stepper_core` calls |
+| `can_node.cpp` | CAN PIO block, interrupt handler, SPSC queue and can2040 transmit; version stamping is `mc_version_stamp` and the identity/maps are `can_core` |
+| `bsp_rp2040.cpp` | GPIO/SIO/system-tick/IRQ-save primitives behind `bsp::Ops` |
+| `bench_console.cpp` | USB serial read/prints and the boot ROM reset; the guards are `bench_core` and the effects are `bench_ops` |
 | `katapult_enter.cpp` | flash vector read, watchdog reboot |
-| `main.cpp` | CAN poll, `millis`, GPIO DIAG take, stepper and UART calls, USB prints |
-| `homing.cpp` | applies `homing_core::PhaseResult` through the BSP (start, stop, abort, set position, enable); hardware pins/PIO/UART, TMC register writes, restore, prints |
+| `main.cpp` | CAN poll, `millis`, GPIO DIAG take, stepper and UART calls, USB prints; boot decisions are `fly_node` and the adapters are `fly_loop::Runtime` |
 | `playback_bsp.cpp` | FastAccelStepper, CAN send, `time_us_64()` only |
 | `sine_bsp.cpp` | FastAccelStepper, tmc2209, homing/playback state and the log only |
 | `status_led_bsp.cpp` | LED GPIO and `millis()` only |
 | `span_measure_bsp.cpp` | homing, FastAccelStepper and the CAN span report only |
+| `fly_log.h` | Serial gate and formatting; no decision |
 
-`board_pins.h` has no functions and therefore no coverage line. It is included
-only from `hw_untested/`.
+`rp2040/include/board_pins.h` has no functions and therefore no coverage line.
+It is included only from `hw_untested/`; it is not under `hw_untested/`.
+`homing_ctrl.cpp` no longer exists: the one controller object is defined in
+`main.cpp` next to its hooks.
+
+The per-function justification for this table, and the items that are covered
+by a named bench gate instead, is `doc/hw_untested_audit.md`.
 
 ## Fail condition
 

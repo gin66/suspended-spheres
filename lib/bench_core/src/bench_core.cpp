@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "motion_core.h"
+
 namespace bench_core {
 namespace {
 
@@ -781,6 +783,54 @@ bool ConsoleArmer::feed(const char* line) {
         if (!arm_line(line)) return false;
         s_armed = true;
     }
+    return true;
+}
+
+Guard move_guard(bool driver_ready, bool axis_enabled) {
+    if (!driver_ready) return Guard::NotReady;
+    if (!axis_enabled) return Guard::Disabled;
+    return Guard::Ok;
+}
+
+Guard enable_guard(bool driver_ready) {
+    return driver_ready ? Guard::Ok : Guard::NotReady;
+}
+
+Guard mode_guard(bool axis_running) {
+    return axis_running ? Guard::Running : Guard::Ok;
+}
+
+Guard micro_guard(bool axis_running, bool homing_busy, bool playback_active,
+                  bool sine_active, bool span_busy) {
+    if (axis_running || homing_busy || playback_active || sine_active ||
+        span_busy) {
+        return Guard::Busy;
+    }
+    return Guard::Ok;
+}
+
+Guard sample_guard(bool any_axis_running) {
+    return any_axis_running ? Guard::Running : Guard::Ok;
+}
+
+Guard sweep_guard(bool uart_baud_known, bool homing_busy) {
+    if (!uart_baud_known) return Guard::NoBaud;
+    if (homing_busy) return Guard::Busy;
+    return Guard::Ok;
+}
+
+bool micro_rescale_steps_per_mm(int32_t old_q16, uint16_t old_micro,
+                                uint16_t new_micro, int32_t* out) {
+    if (out == nullptr || old_q16 <= 0 || old_micro == 0 || new_micro == 0) {
+        return false;
+    }
+    const int64_t scaled =
+        (int64_t)old_q16 * (int64_t)new_micro / (int64_t)old_micro;
+    if (scaled < MC_STEPS_PER_MM_Q16_MIN ||
+        scaled > MC_STEPS_PER_MM_Q16_MAX) {
+        return false;
+    }
+    *out = (int32_t)scaled;
     return true;
 }
 

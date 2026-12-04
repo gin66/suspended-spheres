@@ -43,6 +43,10 @@
 #include "tmc2209.h"
 #include "tmc_log.h"
 
+// The one homing policy instance of the node. Every consumer below the policy
+// commands this same machine; nothing keeps a second state.
+homing::Controller homing_ctrl;
+
 namespace {
 
 void tmc_log_line(const char* text) { fly_log("%s", text); }
@@ -60,19 +64,14 @@ void homing_log_line(const char* text, void*) { Serial.print(text); }
 bool homing_driver_config(void*, uint8_t axis,
                           homing_core::RestoreState* out) {
     const tmc2209::Config& cfg = tmc2209::config(axis);
-    out->run_ma = cfg.run_ma;
-    out->hold_ma = cfg.hold_ma;
-    out->sgthrs = cfg.sgthrs;
-    out->tcoolthrs = cfg.tcoolthrs;
-    return true;
+    homing_core::fill_restore_state(cfg.run_ma, cfg.hold_ma, cfg.sgthrs,
+                                    cfg.tcoolthrs, out);
+    return out->saved;
 }
 
 int32_t homing_steps_per_mm(void*, uint8_t axis) {
-    const int32_t q = mc_axis_steps_per_mm_q16(axis);
-    return q > 0 ? q : mc_steps_per_mm_q16();
+    return mc_steps_per_mm_or_default_q16(mc_axis_steps_per_mm_q16(axis));
 }
-
-constexpr uint8_t kTmcAll = (1u << board::kDriveCount) - 1u;
 
 /* The loop policy state. It used to be file-scope statics in this file; the
  * iteration that owns it is lib/fly_loop `iterate` (doc/todo/hostgate-07). */
@@ -130,10 +129,7 @@ void rt_tmc_poll(void*, uint32_t now_ms) { tmc2209::poll(now_ms); }
 uint8_t rt_tmc_begin(void*) { return tmc2209::begin(); }
 
 int rt_mcu_temp(void*) {
-    float t = analogReadTemp();
-    if (t < -128.0f) t = -128.0f;
-    if (t > 127.0f) t = 127.0f;
-    return (int)lroundf(t);
+    return fly_node::round_temp_c(analogReadTemp());
 }
 
 void rt_log_line(void*, const char* text) { fly_log("%s", text); }
@@ -180,13 +176,15 @@ void setup() {
 
     // can_node::begin() claims PIO1. Wait for that claim so the stepper
     // engine can only select PIO0. Do not hang the whole node on it.
-    for (uint32_t start = millis(); !can_node::ready() &&
-         (uint32_t)(millis() - start) < 2000u;) {
+    const uint32_t boot_start = millis();
+    while (!can_node::ready() &&
+           !fly_node::can_boot_timed_out(boot_start, millis())) {
         delay(1);
     }
+    s_app.node_state = fly_node::boot_can_state(can_node::ready());
     if (!can_node::ready()) {
-        fly_log("Fly boot: CAN not ready after 2 s\n");
-        s_app.node_state = MC_STATUS_FAULT;
+        fly_log("Fly boot: CAN not ready after %u ms\n",
+                (unsigned)fly_node::kCanBootWaitMs);
     } else {
         fly_log("Fly boot: CAN ready\n");
     }
@@ -196,13 +194,11 @@ void setup() {
     playback::begin();
 
     tmc2209::set_log_sink(tmc_log_line);
-    const uint8_t tmc_all = kTmcAll;
     uint8_t tmc_ready = tmc2209::begin();
     // The UART occasionally loses a write-verification frame at power-on.
     // Re-run the (idempotent, write-only) bring-up before declaring a
     // non-fault wait state. An unpowered TMC UART is retried from loop().
-    for (uint8_t attempt = 1;
-         attempt <= fly_node::kTmcBootRetries && tmc_ready != tmc_all;
+    for (uint8_t attempt = 1; fly_node::tmc_boot_retry(attempt, tmc_ready);
          ++attempt) {
         fly_log("TMC init incomplete (ready=0x%02X); retry %u\n",
                 (unsigned)tmc_ready, (unsigned)attempt);
@@ -217,8 +213,8 @@ void setup() {
             axes_configured++;
         }
     }
-    if (tmc_ready != tmc_all) {
-        s_app.node_state = MC_STATUS_WAIT_DRIVER;
+    if (tmc_ready != fly_node::kTmcAllAxes) {
+        s_app.node_state = fly_node::boot_tmc_state(tmc_ready);
     }
 
     status_led::init();

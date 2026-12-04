@@ -828,3 +828,28 @@ static int test_cov_accepts(void) {
     return 0;
 }
 static int reg_cov_acc = add_test("cov accepts", test_cov_accepts);
+
+/* PV-S — stamping a build identity. A malformed tag still carries the build
+ * id and the dirty flag; only the version components fall back to 0.0.0. */
+static int test_version_stamp(void) {
+    mc_version_t v = {};
+    ASSERT(mc_version_stamp("v1.4.2", 1794848904u, 0, &v) == 0);
+    ASSERT(v.major == 1 && v.minor == 4 && v.patch == 2);
+    ASSERT(v.flags == 0);
+    ASSERT(v.build == 1794848904u);
+
+    ASSERT(mc_version_stamp("nonsense", 7u, 1, &v) == 0);
+    ASSERT(v.major == 0 && v.minor == 0 && v.patch == 0);
+    ASSERT(v.flags == MC_VERSION_FLAG_DIRTY);
+    ASSERT(v.build == 7u);
+
+    ASSERT(mc_version_stamp(nullptr, 9u, 0, &v) == 0);
+    ASSERT(v.major == 0 && v.build == 9u);
+    ASSERT(mc_version_stamp("1.2.3", 1, 0, nullptr) == -1);
+
+    ASSERT(mc_steps_per_mm_or_default_q16(123456) == 123456);
+    ASSERT(mc_steps_per_mm_or_default_q16(0) == MC_STEPS_PER_MM_Q16);
+    ASSERT(mc_steps_per_mm_or_default_q16(-5) == MC_STEPS_PER_MM_Q16);
+    return 0;
+}
+static int reg_version_stamp = add_test("PV-S", test_version_stamp);

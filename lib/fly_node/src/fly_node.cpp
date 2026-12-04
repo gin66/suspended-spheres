@@ -1,5 +1,7 @@
 #include "fly_node.h"
 
+#include <math.h>
+
 namespace fly_node {
 
 namespace {
@@ -393,6 +395,29 @@ bool tmc_idle_retry_due(TmcRetry* retry, uint32_t now_ms, bool idle) {
     }
     retry->next_ms = now_ms + kTmcIdleRetryMs;
     return true;
+}
+
+bool tmc_boot_retry(uint8_t attempt, uint8_t ready) {
+    return attempt <= kTmcBootRetries && ready != kTmcAllAxes;
+}
+
+bool can_boot_timed_out(uint32_t start_ms, uint32_t now_ms) {
+    return (uint32_t)(now_ms - start_ms) >= kCanBootWaitMs;
+}
+
+uint8_t boot_can_state(bool can_ready) {
+    return can_ready ? MC_STATUS_IDLE : MC_STATUS_FAULT;
+}
+
+uint8_t boot_tmc_state(uint8_t tmc_ready) {
+    return tmc_ready == kTmcAllAxes ? MC_STATUS_IDLE : MC_STATUS_WAIT_DRIVER;
+}
+
+int8_t round_temp_c(float celsius) {
+    long rounded = (long)lroundf(celsius);
+    if (rounded < -128) rounded = -128;
+    if (rounded > 127) rounded = 127;
+    return (int8_t)rounded;
 }
 
 }  // namespace fly_node

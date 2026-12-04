@@ -165,7 +165,10 @@ void applyFrameEffect(const fly_bsp::Ops& bsp, const Runtime& rt,
         case FrameEffectKind::EnableAxes:
             for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
                 if (fx.mask & (uint8_t)(1u << i)) {
-                    bsp.stepper_enable(bsp.ctx, i, true);
+                    // Safety interlock: never enable an unready driver.
+                    if (bsp.driver_ready(bsp.ctx, i)) {
+                        bsp.stepper_enable(bsp.ctx, i, true);
+                    }
                 }
             }
             break;

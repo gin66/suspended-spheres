@@ -350,6 +350,16 @@ bool setSpreadCycleRetry(const fly_bsp::Ops& ops, uint8_t axis, bool enable) {
     return false;
 }
 
+void fill_restore_state(uint16_t run_ma, uint16_t hold_ma, uint8_t sgthrs,
+                        uint32_t tcoolthrs, RestoreState* out) {
+    if (out == nullptr) return;
+    out->saved = true;
+    out->run_ma = run_ma;
+    out->hold_ma = hold_ma;
+    out->sgthrs = sgthrs;
+    out->tcoolthrs = tcoolthrs;
+}
+
 bool restoreNormal(const fly_bsp::Ops& ops, uint8_t axis, RestoreState* st) {
     if (!st->saved) {
         return false;  // nothing saved -> no BSP call
@@ -1067,7 +1077,13 @@ FaultReason applyEffects(const fly_bsp::Ops& ops, uint8_t axis,
         ops.stepper_resume_commands(ops.ctx, axis);
     }
     if (fx.enable && ops.stepper_enable != nullptr) {
-        ops.stepper_enable(ops.ctx, axis, fx.enable_value);
+        // Enabling is a safety interlock, not a blind driver call: never
+        // enable an axis whose driver did not finish bring-up. Disabling is
+        // always allowed.
+        if (!fx.enable_value || ops.driver_ready == nullptr ||
+            ops.driver_ready(ops.ctx, axis)) {
+            ops.stepper_enable(ops.ctx, axis, fx.enable_value);
+        }
     }
     if (fx.raise_current) {
         if (!setCurrentsRetry(ops, axis, fx.current_ma, fx.current_ma)) {

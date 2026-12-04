@@ -342,6 +342,11 @@ struct RestoreState {
     uint32_t tcoolthrs = 0;
 };
 
+// Fill a restore record from the driver's normal settings and mark it saved.
+// Pure: the caller reads the driver values, this function only maps them.
+void fill_restore_state(uint16_t run_ma, uint16_t hold_ma, uint8_t sgthrs,
+                        uint32_t tcoolthrs, RestoreState* out);
+
 struct PhaseState {
     Phase phase = Phase::Idle;
     PhaseConfig cfg;

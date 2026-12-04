@@ -522,6 +522,25 @@ static int test_ft5_foreign_motion_field(void) {
     return 0;
 }
 
+// FT6: MOTOR_ENABLE never enables an unready driver; a ready driver is
+// enabled. The interlock is the lib call, not the adapter.
+static int test_ft6_motor_enable_interlock(void) {
+    reset(1000);
+    s_board_id = 1;
+    stub::set_driver_ready(1, false);
+    stub::set_driver_ready(2, true);
+    push_command(MC_CMD_MOTOR_ENABLE, 0x06);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(stub::stepper_enable_calls(1) == 0);
+    ASSERT(stub::stepper_enable_calls(2) == 1);
+    ASSERT(stub::stepper_last_enable(2));
+    return 0;
+}
+
 static int reg_it1 = add_test("IT1 bootloader iteration", test_it1_bootloader_iteration);
 static int reg_it2 = add_test("IT2 idle iteration", test_it2_idle_iteration);
 static int reg_it3 = add_test("IT3 diag idle stops generators", test_it3_diag_idle_stops_generators);
@@ -537,3 +556,4 @@ static int reg_ft2 = add_test("FT2 stop frame", test_ft2_stop_frame);
 static int reg_ft3 = add_test("FT3 motor disable", test_ft3_motor_disable);
 static int reg_ft4 = add_test("FT4 enter bootloader", test_ft4_enter_bootloader);
 static int reg_ft5 = add_test("FT5 foreign motion field", test_ft5_foreign_motion_field);
+static int reg_ft6 = add_test("FT6 motor enable interlock", test_ft6_motor_enable_interlock);

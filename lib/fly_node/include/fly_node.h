@@ -111,6 +111,29 @@ constexpr uint8_t kTmcBootRetries = 3;
 constexpr uint32_t kTmcBootRetryMs = 50;
 constexpr uint32_t kTmcIdleRetryMs = 1000;
 
+// CAN bring-up wait before the node declares FAULT. The adapter performs the
+// wait; this constant and the decision are policy.
+constexpr uint32_t kCanBootWaitMs = 2000;
+
+// All four drivers answered bring-up.
+constexpr uint8_t kTmcAllAxes = (uint8_t)((1u << MC_AXES_PER_NODE) - 1u);
+
+// True when the boot retry loop should run another attempt. `attempt` is the
+// 1-based retry number that just failed, so attempt == kTmcBootRetries is the
+// last allowed retry.
+bool tmc_boot_retry(uint8_t attempt, uint8_t ready);
+
+// Wrap-safe CAN boot timeout: elapsed >= kCanBootWaitMs.
+bool can_boot_timed_out(uint32_t start_ms, uint32_t now_ms);
+
+// Node state after CAN bring-up and after TMC bring-up. IDLE on success;
+// FAULT when CAN never became ready; WAIT_DRIVER when any driver is missing.
+uint8_t boot_can_state(bool can_ready);
+uint8_t boot_tmc_state(uint8_t tmc_ready);
+
+// Round a measured MCU temperature to the int8 range the health frame carries.
+int8_t round_temp_c(float celsius);
+
 struct TmcRetry {
     uint32_t next_ms = 0;
 };

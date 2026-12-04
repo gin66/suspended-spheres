@@ -683,6 +683,20 @@ int mc_version_parse(const char *text, mc_version_t *v) {
     return 0;
 }
 
+int mc_version_stamp(const char *text, uint32_t build, int dirty,
+                     mc_version_t *v) {
+    if (v == 0)
+        return -1;
+    if (mc_version_parse(text, v) != 0) {
+        v->major = 0;
+        v->minor = 0;
+        v->patch = 0;
+    }
+    v->flags = dirty ? MC_VERSION_FLAG_DIRTY : 0;
+    v->build = build;
+    return 0;
+}
+
 int mc_pack_health(const mc_health_t *h, uint8_t buf[8]) {
     if (h == 0 || buf == 0)
         return -1;
@@ -1307,6 +1321,10 @@ int32_t mc_axis_steps_per_mm_q16(int axis) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return -1;
     return g_steps_per_mm_q16[axis];
+}
+
+int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16) {
+    return axis_q16 > 0 ? axis_q16 : mc_steps_per_mm_q16();
 }
 
 int32_t mc_stop_decel_steps_s2(int axis) {

@@ -385,6 +385,13 @@ int mc_unpack_version_rsp(const uint8_t buf[8], mc_version_t *v);
  * success, -1 on any malformed input (including a null pointer). */
 int mc_version_parse(const char *text, mc_version_t *v);
 
+/* Stamp the build identity onto a version. Parse "MAJOR.MINOR.PATCH" as
+ * mc_version_parse() does; a malformed or null text stamps 0.0.0. `flags` is
+ * MC_VERSION_FLAG_DIRTY when `dirty` is non-zero, and `build` is stored
+ * unchanged. Returns 0 on success and -1 when `v` is null. */
+int mc_version_stamp(const char *text, uint32_t build, int dirty,
+                     mc_version_t *v);
+
 /* Health / temperature frame, type 14, exactly 8 bytes, little-endian:
  *   [0] mcu_temp_c (s8) [1] otpw_mask low nibble | ot_mask high nibble
  *   [2] diag_mask low nibble [3] ntc_t0_c (s8) [4] ntc_bed_c (s8)
@@ -644,6 +651,10 @@ int32_t mc_steps_per_mm_q16(void);
 #define MC_STEPS_PER_MM_Q16_MAX 20000000    /* 305.2  steps/mm */
 int mc_set_axis_steps_per_mm_q16(int axis, int32_t q16);
 int32_t mc_axis_steps_per_mm_q16(int axis);
+
+/* Use the per-axis value when it is positive, otherwise the firmware default
+ * MC_STEPS_PER_MM_Q16. Pure; the caller has already read the axis value. */
+int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16);
 
 /* Stop deceleration cap for a lost master/frame, in steps/s². The shared
  * limit is MC_STOP_DECEL_UM_S2 converted with the axis calibration, so the

@@ -529,3 +529,41 @@ static int test_ovr9_accept_stop_order(void) {
     return 0;
 }
 static int reg_ovr9 = add_test("OVR9 accept stop order", test_ovr9_accept_stop_order);
+
+/* OVR10 — enable is an interlock: an unready driver is never enabled, while
+ * disabling is always issued. This is the gate the adapter used to hold. */
+static int test_ovr10_enable_interlock(void) {
+    stub::reset();
+    const fly_bsp::Ops& ops = stub::ops();
+    homing_core::PhaseResult r;
+    r.fx.enable = true;
+    r.fx.enable_value = true;
+
+    stub::set_driver_ready(0, false);
+    ASSERT(homing_core::applyEffects(ops, 0, r) ==
+           homing_core::FaultReason::None);
+    ASSERT(stub::stepper_enable_calls(0) == 0);
+
+    stub::set_driver_ready(0, true);
+    ASSERT(homing_core::applyEffects(ops, 0, r) ==
+           homing_core::FaultReason::None);
+    ASSERT(stub::stepper_enable_calls(0) == 1);
+    ASSERT(stub::stepper_last_enable(0));
+
+    r.fx.enable_value = false;
+    stub::set_driver_ready(0, false);
+    ASSERT(homing_core::applyEffects(ops, 0, r) ==
+           homing_core::FaultReason::None);
+    ASSERT(stub::stepper_enable_calls(0) == 2);
+    ASSERT(!stub::stepper_last_enable(0));
+
+    homing_core::RestoreState st;
+    homing_core::fill_restore_state(300, 150, 90, 0xFFFFFu, &st);
+    ASSERT(st.saved);
+    ASSERT(st.run_ma == 300 && st.hold_ma == 150);
+    ASSERT(st.sgthrs == 90 && st.tcoolthrs == 0xFFFFFu);
+    homing_core::fill_restore_state(1, 2, 3, 4, nullptr);
+    return 0;
+}
+static int reg_ovr10 = add_test("OVR10 enable interlock",
+                                test_ovr10_enable_interlock);

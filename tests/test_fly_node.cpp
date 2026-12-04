@@ -565,3 +565,31 @@ static int test_tmc_idle_retry(void) {
     return 0;
 }
 static int reg_fn24 = add_test("FN24", test_tmc_idle_retry);
+
+/* FN25 — boot policy: the CAN/TMC decisions are values, not adapter code. */
+static int test_boot_policy(void) {
+    ASSERT(!fly_node::tmc_boot_retry(0, fly_node::kTmcAllAxes));
+    ASSERT(!fly_node::tmc_boot_retry(1, fly_node::kTmcAllAxes));
+    ASSERT(fly_node::tmc_boot_retry(1, 0x03));
+    ASSERT(fly_node::tmc_boot_retry(fly_node::kTmcBootRetries, 0x00));
+    ASSERT(!fly_node::tmc_boot_retry((uint8_t)(fly_node::kTmcBootRetries + 1),
+                                     0x00));
+
+    ASSERT(!fly_node::can_boot_timed_out(1000, 2999));
+    ASSERT(fly_node::can_boot_timed_out(1000, 3000));
+    ASSERT(fly_node::can_boot_timed_out(0xFFFFF800u, 0x00000010u));
+    ASSERT(!fly_node::can_boot_timed_out(1000, 2999));
+
+    ASSERT(fly_node::boot_can_state(true) == MC_STATUS_IDLE);
+    ASSERT(fly_node::boot_can_state(false) == MC_STATUS_FAULT);
+    ASSERT(fly_node::boot_tmc_state(fly_node::kTmcAllAxes) == MC_STATUS_IDLE);
+    ASSERT(fly_node::boot_tmc_state(0x07) == MC_STATUS_WAIT_DRIVER);
+
+    ASSERT(fly_node::round_temp_c(24.4f) == 24);
+    ASSERT(fly_node::round_temp_c(24.5f) == 25);
+    ASSERT(fly_node::round_temp_c(-24.5f) == -25);
+    ASSERT(fly_node::round_temp_c(-500.0f) == -128);
+    ASSERT(fly_node::round_temp_c(500.0f) == 127);
+    return 0;
+}
+static int reg_fn25 = add_test("FN25", test_boot_policy);

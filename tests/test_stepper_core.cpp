@@ -84,3 +84,74 @@ static int reg_sc3 = add_test("SC3", test_retry_then_fail_reports_code);
 static int reg_sc4 = add_test("SC4", test_exhausted);
 static int reg_sc5 = add_test("SC5", test_bad_arguments);
 
+namespace {
+
+int g_order[4] = {};
+int g_order_n = 0;
+int32_t g_accel = 0;
+
+void record_force_stop(void*) { g_order[g_order_n++] = 1; }
+void record_resume(void*) { g_order[g_order_n++] = 2; }
+void record_accel(void*, int32_t a) {
+    g_order[g_order_n++] = 3;
+    g_accel = a;
+}
+
+}  // namespace
+
+/* SC6 — the abort sequence is force_stop then resume, the order the library
+ * needs: forceStop drains queued steps, resumeCommands re-arms the next move. */
+static int test_abort_order(void) {
+    g_order_n = 0;
+    stepper_core::AbortCalls calls;
+    calls.ctx = nullptr;
+    calls.force_stop = record_force_stop;
+    calls.resume = record_resume;
+    stepper_core::abort_axis(calls);
+    ASSERT(g_order_n == 2);
+    ASSERT(g_order[0] == 1 && g_order[1] == 2);
+
+    g_order_n = 0;
+    calls.force_stop = nullptr;
+    stepper_core::abort_axis(calls);
+    ASSERT(g_order_n == 1 && g_order[0] == 2);
+    stepper_core::abort_axis(stepper_core::AbortCalls{});
+    return 0;
+}
+
+/* SC7 — a decelerating stop is one negative moveByAcceleration, never a
+ * positive acceleration that would keep the axis moving. */
+static int test_decelerate_sign(void) {
+    g_order_n = 0;
+    g_accel = 0;
+    stepper_core::DecelCalls calls;
+    calls.ctx = nullptr;
+    calls.move_by_acceleration = record_accel;
+    stepper_core::decelerate_axis(calls, 4000);
+    ASSERT(g_order_n == 1 && g_accel == -4000);
+    stepper_core::decelerate_axis(stepper_core::DecelCalls{}, 4000);
+    return 0;
+}
+
+/* SC8 — the FastAccelStepper moveTimed mapping: OK/MoveEmpty are done, the
+ * two direction pauses retry, every other code fails. */
+static int test_timed_classification(void) {
+    using stepper_core::AttemptKind;
+    ASSERT(stepper_core::classify_timed(stepper_core::kTimedOk) ==
+           AttemptKind::Done);
+    ASSERT(stepper_core::classify_timed(stepper_core::kTimedMoveEmpty) ==
+           AttemptKind::Done);
+    ASSERT(stepper_core::classify_timed(
+               stepper_core::kTimedDirPin2msPauseAdded) == AttemptKind::Retry);
+    ASSERT(stepper_core::classify_timed(
+               stepper_core::kTimedDirChangePauseInjected) ==
+           AttemptKind::Retry);
+    ASSERT(stepper_core::classify_timed(1) == AttemptKind::Fail);
+    ASSERT(stepper_core::classify_timed(-5) == AttemptKind::Fail);
+    return 0;
+}
+
+static int reg_sc6 = add_test("SC6", test_abort_order);
+static int reg_sc7 = add_test("SC7", test_decelerate_sign);
+static int reg_sc8 = add_test("SC8", test_timed_classification);
+

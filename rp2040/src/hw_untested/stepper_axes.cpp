@@ -10,12 +10,38 @@
 static_assert(board::kDriveCount == NUM_PIO_STATE_MACHINES,
               "FastAccelStepper needs one PIO state machine per Fly-Micro4 drive");
 
+// The pure retry mapping is host tested; these pin its numbers to the library
+// enum so a library update cannot change the meaning silently.
+static_assert((int)MoveTimedResultCode::OK == stepper_core::kTimedOk,
+              "FastAccelStepper OK value changed");
+static_assert((int)MoveTimedResultCode::DirPin2msPauseAdded ==
+                  stepper_core::kTimedDirPin2msPauseAdded,
+              "FastAccelStepper DirPin2msPauseAdded value changed");
+static_assert((int)MoveTimedResultCode::DirChangePauseInjected ==
+                  stepper_core::kTimedDirChangePauseInjected,
+              "FastAccelStepper DirChangePauseInjected value changed");
+static_assert((int)MoveTimedResultCode::MoveEmpty ==
+                  stepper_core::kTimedMoveEmpty,
+              "FastAccelStepper MoveEmpty value changed");
+
 namespace stepper_axes {
 namespace {
 
 FastAccelStepperEngine engine;
 FastAccelStepper* axes[board::kDriveCount] = {};
 bool s_enabled[board::kDriveCount] = {};
+
+void force_stop_call(void* p) {
+    static_cast<FastAccelStepper*>(p)->forceStop();
+}
+
+void resume_call(void* p) {
+    static_cast<FastAccelStepper*>(p)->resumeCommands();
+}
+
+void move_by_acceleration_call(void* p, int32_t acceleration) {
+    static_cast<FastAccelStepper*>(p)->moveByAcceleration(acceleration, false);
+}
 
 struct TimedChunkCtx {
     FastAccelStepper* stepper;
@@ -28,19 +54,6 @@ int timed_attempt(void* p) {
     TimedChunkCtx* ctx = static_cast<TimedChunkCtx*>(p);
     return (int)ctx->stepper->moveTimed(ctx->steps, (uint32_t)ctx->ticks,
                                         &ctx->actual, true);
-}
-
-stepper_core::AttemptKind classify_timed(int code) {
-    switch ((MoveTimedResultCode)code) {
-        case MoveTimedResultCode::OK:
-        case MoveTimedResultCode::MoveEmpty:
-            return stepper_core::AttemptKind::Done;
-        case MoveTimedResultCode::DirChangePauseInjected:
-        case MoveTimedResultCode::DirPin2msPauseAdded:
-            return stepper_core::AttemptKind::Retry;
-        default:
-            return stepper_core::AttemptKind::Fail;
-    }
 }
 
 }  // namespace
@@ -125,7 +138,10 @@ void decelerate(uint8_t index, uint32_t accel_steps_s2) {
     FastAccelStepper* stepper = axis(index);
     if (stepper != nullptr) {
         /* Negative: apply this acceleration, then stopMove(). */
-        (void)stepper->moveByAcceleration(-(int32_t)accel_steps_s2, false);
+        stepper_core::DecelCalls calls;
+        calls.ctx = stepper;
+        calls.move_by_acceleration = move_by_acceleration_call;
+        stepper_core::decelerate_axis(calls, accel_steps_s2);
     }
 }
 
@@ -165,8 +181,11 @@ void abortAll() {
         if (stepper == nullptr) {
             continue;
         }
-        stepper->forceStop();
-        stepper->resumeCommands();
+        stepper_core::AbortCalls calls;
+        calls.ctx = stepper;
+        calls.force_stop = force_stop_call;
+        calls.resume = resume_call;
+        stepper_core::abort_axis(calls);
     }
 }
 
@@ -176,7 +195,8 @@ int timedChunk(uint8_t index, int16_t steps, uint16_t ticks) {
         return -1;
     }
     TimedChunkCtx ctx{stepper, steps, ticks, 0};
-    return stepper_core::run(timed_attempt, &ctx, classify_timed, 4);
+    return stepper_core::run(timed_attempt, &ctx, stepper_core::classify_timed,
+                             4);
 }
 
 int32_t currentPosition(uint8_t index) {

@@ -68,16 +68,13 @@ volatile bool s_geometry_l_pending = false;
 volatile uint8_t s_geometry_l_data[8];
 
 void parse_version(void) {
-    if (mc_version_parse(SS_FW_VERSION, &own_version) != 0) {
-        own_version.major = 0;
-        own_version.minor = 0;
-        own_version.patch = 0;
-    }
-    own_version.flags = 0;
+    (void)mc_version_stamp(SS_FW_VERSION, (uint32_t)SS_BUILD_ID,
 #ifdef SS_FW_DIRTY
-    own_version.flags |= MC_VERSION_FLAG_DIRTY;
+                           1,
+#else
+                           0,
 #endif
-    own_version.build = (uint32_t)SS_BUILD_ID;
+                           &own_version);
 }
 
 /* The ACK must be armed within about 7 µs at 1 Mbit/s. These two run inside
@@ -314,7 +311,7 @@ void tick() {
     if (send((uint16_t)mc_id_make(0, MC_TYPE_DISC), payload, 8)) {
         disc_pending = false;
     } else {
-        disc_due_us = time_us_32() + 1000u;
+        disc_due_us = time_us_32() + 1000u * can_core::kSendRetryMs;
     }
 }
 

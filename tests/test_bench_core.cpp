@@ -602,3 +602,45 @@ static int test_bc19_home_command_effect(void) {
 }
 
 static int reg_bc19 = add_test("BC19", test_bc19_home_command_effect);
+
+/* BC20 — bench command guards and the microstep steps/mm rescale are pure. */
+static int test_bc20_guards(void) {
+    using bench_core::Guard;
+    ASSERT(bench_core::move_guard(false, true) == Guard::NotReady);
+    ASSERT(bench_core::move_guard(true, false) == Guard::Disabled);
+    ASSERT(bench_core::move_guard(true, true) == Guard::Ok);
+    ASSERT(bench_core::enable_guard(false) == Guard::NotReady);
+    ASSERT(bench_core::enable_guard(true) == Guard::Ok);
+    ASSERT(bench_core::mode_guard(true) == Guard::Running);
+    ASSERT(bench_core::mode_guard(false) == Guard::Ok);
+    ASSERT(bench_core::micro_guard(false, false, false, false, false) ==
+           Guard::Ok);
+    ASSERT(bench_core::micro_guard(true, false, false, false, false) ==
+           Guard::Busy);
+    ASSERT(bench_core::micro_guard(false, true, false, false, false) ==
+           Guard::Busy);
+    ASSERT(bench_core::micro_guard(false, false, true, false, false) ==
+           Guard::Busy);
+    ASSERT(bench_core::micro_guard(false, false, false, true, false) ==
+           Guard::Busy);
+    ASSERT(bench_core::micro_guard(false, false, false, false, true) ==
+           Guard::Busy);
+    ASSERT(bench_core::sample_guard(true) == Guard::Running);
+    ASSERT(bench_core::sample_guard(false) == Guard::Ok);
+    ASSERT(bench_core::sweep_guard(false, false) == Guard::NoBaud);
+    ASSERT(bench_core::sweep_guard(true, true) == Guard::Busy);
+    ASSERT(bench_core::sweep_guard(true, false) == Guard::Ok);
+
+    int32_t out = 0;
+    ASSERT(bench_core::micro_rescale_steps_per_mm(1600000, 16, 32, &out));
+    ASSERT(out == 3200000);
+    ASSERT(bench_core::micro_rescale_steps_per_mm(1600000, 32, 16, &out));
+    ASSERT(out == 800000);
+    ASSERT(!bench_core::micro_rescale_steps_per_mm(1600000, 0, 16, &out));
+    ASSERT(!bench_core::micro_rescale_steps_per_mm(1600000, 16, 0, &out));
+    ASSERT(!bench_core::micro_rescale_steps_per_mm(0, 16, 32, &out));
+    ASSERT(!bench_core::micro_rescale_steps_per_mm(19000000, 1, 4, &out));
+    ASSERT(!bench_core::micro_rescale_steps_per_mm(1600000, 16, 32, nullptr));
+    return 0;
+}
+static int reg_bc20 = add_test("BC20", test_bc20_guards);
