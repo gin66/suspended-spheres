@@ -480,6 +480,131 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
     return 0;
 }
 
+struct CaptureRow {
+    int32_t travel;
+    uint16_t sg;
+    uint16_t thr;  // recorded DIAG level, 2*SGTHRS
+};
+
+static bool load_capture(const char* path, std::vector<CaptureRow>* out) {
+    std::ifstream f(path);
+    if (!f) return false;
+    std::string line;
+    std::getline(f, line);  // traveled,sg,thr
+    while (std::getline(f, line)) {
+        if (line.empty()) continue;
+        const size_t c1 = line.find(',');
+        const size_t c2 = line.find(',', c1 == std::string::npos ? 0 : c1 + 1);
+        if (c1 == std::string::npos || c2 == std::string::npos) continue;
+        CaptureRow r;
+        r.travel = (int32_t)std::stol(line.substr(0, c1));
+        r.sg = (uint16_t)std::stol(line.substr(c1 + 1, c2 - c1 - 1));
+        r.thr = (uint16_t)std::stol(line.substr(c2 + 1));
+        out->push_back(r);
+    }
+    return out->size() > 100;
+}
+
+/* FH1 — every recorded home replayed through homing::poll. The SG result is
+ * the row's sg; the commanded travel is the production travelAt time for that
+ * row's travel. The DIAG level is high only where the production `sg_trip`
+ * says the sample is a stall inside the open window. When no sample crosses
+ * (the recorded edge is between 20 ms samples), the last in-window sample is
+ * the collapse and the level is raised there: that is the sub-sample edge,
+ * not the manifest accept column. Clean rows must abort at that collapse;
+ * run-on rows must not abort earlier than their recorded accept. */
+static int test_fh1_captures_through_poll(void) {
+    const struct {
+        const char* name;
+        int axis;
+        int circ;
+        const char* flag;
+        int32_t accept;
+    } cases[] = {
+        {"ax0_run01", 0, 30, "clean", 312746}, {"ax0_run02", 0, 30, "clean", 313436},
+        {"ax0_run03", 0, 30, "clean", 313180}, {"ax0_run04", 0, 30, "clean", 313052},
+        {"ax0_run05", 0, 30, "clean", 312348}, {"ax0_run06", 0, 30, "clean", 312428},
+        {"ax0_run07", 0, 30, "run_on", 315118}, {"ax0_run08", 0, 30, "clean", 312668},
+        {"ax0_run09", 0, 30, "clean", 312990}, {"ax0_run10", 0, 30, "run_on", 314894},
+        {"ax1_run01", 1, 100, "clean", 114284}, {"ax1_run02", 1, 100, "run_on", 117434},
+        {"ax1_run03", 1, 100, "clean", 114332}, {"ax1_run04", 1, 100, "clean", 115148},
+        {"ax1_run05", 1, 100, "clean", 114992}, {"ax1_run06", 1, 100, "clean", 114624},
+        {"ax1_run07", 1, 100, "clean", 114788}, {"ax1_run08", 1, 100, "clean", 114144},
+        {"ax1_run09", 1, 100, "clean", 114112}, {"ax1_run10", 1, 100, "clean", 114478},
+        {"ax2_run01", 2, 126, "clean", 91166}, {"ax2_run02", 2, 126, "clean", 91294},
+        {"ax2_run03", 2, 126, "clean", 91166}, {"ax2_run04", 2, 126, "clean", 91230},
+        {"ax2_run05", 2, 126, "clean", 91308}, {"ax2_run06", 2, 126, "clean", 91182},
+        {"ax2_run07", 2, 126, "clean", 91230}, {"ax2_run08", 2, 126, "clean", 91166},
+        {"ax2_run09", 2, 126, "clean", 91182}, {"ax2_run10", 2, 126, "clean", 91264},
+    };
+    const int32_t kGap = 120;  // recorded accept lags the last sample by <=116
+
+    for (const auto& tc : cases) {
+        reset();
+        stub::set_driver_ready((uint8_t)tc.axis, true);
+        stub::set_stopped((uint8_t)tc.axis, true);
+        Config c = search_config();
+        c.speed_hz = 2000;
+        c.accel_hz2 = 1000000;  // travel == speed * t / 1000 for the mapping
+        c.max_travel_steps = tc.accept + 5000;
+        c.timeout_ms = 400000;  // the mapped time of a full AX0 search
+        c.settle_ms = 0;
+        c.use_span_cap = false;
+        ASSERT(homing::start(s_ctrl, stub::ops(), (uint8_t)(1u << tc.axis), &c));
+
+        std::string path = std::string("tests/fixtures/homing/repeatability/") +
+                           tc.name + ".csv";
+        std::vector<CaptureRow> rows;
+        if (!load_capture(path.c_str(), &rows)) {
+            printf("  missing or unreadable capture: %s\n", path.c_str());
+            ASSERT(false);
+        }
+
+        const homing_core::Params p = homing_core::makeParams(s_ctrl.phase);
+        /* The early rows carry the bootstrap level (180); the Search level is
+         * the calibrated one at the end of the run. */
+        const uint8_t level_sgthrs = (uint8_t)(rows.back().thr / 2);
+        int32_t trip = -1;
+        int32_t last_in_window = -1;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].travel > c.max_travel_steps - p.decel_zone_steps)
+                break;
+            last_in_window = rows[i].travel;
+            const uint32_t t = time_for_travel(rows[i].travel, c,
+                                               c.max_travel_steps);
+            if (homing_core::sg_trip(rows[i].sg, level_sgthrs) &&
+                t >= p.accel_blank_ms) {
+                trip = rows[i].travel;
+                break;
+            }
+        }
+        if (trip < 0) trip = last_in_window;  // sub-sample collapse
+        ASSERT(trip >= 0);
+
+        const uint32_t trip_t = time_for_travel(trip, c, c.max_travel_steps);
+        for (const CaptureRow& r : rows) {
+            const uint32_t t = time_for_travel(r.travel, c, c.max_travel_steps);
+            stub::set_sg((uint8_t)tc.axis, r.sg);
+            stub::set_diag_level((uint8_t)tc.axis, t >= trip_t);
+            stub::set_now_ms(t);
+            homing::poll(s_ctrl, stub::ops(), t);
+            if (t >= trip_t) break;
+        }
+        homing::poll(s_ctrl, stub::ops(), stub::now_ms());
+
+        const int32_t got = homing::lastAcceptPositionSteps(s_ctrl);
+        const int32_t magnitude = got < 0 ? -got : got;
+        ASSERT(magnitude >= trip - 40 && magnitude <= trip + 40);
+        if (std::string(tc.flag) == "run_on") {
+            ASSERT(magnitude >= tc.accept - kGap);
+        } else {
+            ASSERT(magnitude >= tc.accept - kGap &&
+                   magnitude <= tc.accept + kGap);
+        }
+    }
+    return 0;
+}
+
 static int reg1 = add_test("HC1", test_hc_ctrl1_queue_starts_lowest_axis);
 static int reg2 = add_test("HC2", test_hc_ctrl2_rejects_busy_or_unready_axis);
 static int reg3 = add_test("HC3", test_hc_ctrl3_busy_and_fault_gate);
@@ -496,3 +621,4 @@ static int reg13 = add_test("HC13", test_hc_ctrl13_level_inside_window_aborts);
 static int reg14 = add_test("HC14", test_hc_ctrl14_level_low_keeps_searching);
 static int reg15 = add_test("HC15", test_hc_ctrl15_pre_window_level_discarded);
 static int reg16 = add_test("HC16", test_hc_ctrl16_accept_order_and_backoff);
+static int reg_fh1 = add_test("FH1", test_fh1_captures_through_poll);
