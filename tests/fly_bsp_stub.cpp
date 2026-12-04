@@ -61,6 +61,17 @@ uint32_t s_op_seq, s_set_sg_seq, s_set_tcoolthrs_seq, s_set_currents_seq, s_set_
 bool s_set_sg_fail, s_set_tcoolthrs_fail, s_set_currents_fail, s_set_sc_fail;
 uint32_t s_set_sg_fail_first, s_set_currents_fail_first;
 
+// Ordered stepper-call record (see fly_bsp_stub.h).
+constexpr uint32_t kStepCalls = 1024;
+StepCallEntry s_step_calls[kStepCalls];
+uint32_t s_step_call_n;
+
+void record_step(StepCall call, int32_t value) {
+    if (s_step_call_n < kStepCalls) {
+        s_step_calls[s_step_call_n++] = StepCallEntry{call, value};
+    }
+}
+
 bool take_read_fault(uint8_t axis, uint8_t reg) {
     Axis& a = s_axis[axis];
     if (a.fail_pending && a.fail_reg == reg) {
@@ -237,20 +248,24 @@ bool op_stepper_start(void*, uint8_t axis, int32_t steps) {
     s_axis[axis].start_calls++;
     s_axis[axis].last_steps = steps;
     s_axis[axis].stopped = false;
+    record_step(StepCall::Start, steps);
     return true;
 }
 
 void op_stepper_stop(void*, uint8_t axis) {
     s_axis[axis].stop_calls++;
+    record_step(StepCall::Stop, 0);
 }
 
 void op_stepper_abort(void*, uint8_t axis) {
     s_axis[axis].abort_calls++;
     s_axis[axis].stopped = true;
+    record_step(StepCall::Abort, 0);
 }
 
 void op_stepper_set_position(void*, uint8_t axis, int32_t position) {
     s_axis[axis].pos = position;
+    record_step(StepCall::SetPosition, position);
 }
 
 bool op_stepper_stopped(void*, uint8_t axis) {
@@ -263,6 +278,7 @@ bool op_stepper_enable(void*, uint8_t axis, bool enable) {
 }
 
 int32_t op_stepper_position(void*, uint8_t axis) {
+    record_step(StepCall::Position, s_axis[axis].pos);
     return s_axis[axis].pos;
 }
 
@@ -347,6 +363,7 @@ void reset() {
     s_op_seq=s_set_sg_seq=s_set_tcoolthrs_seq=s_set_currents_seq=s_set_sc_seq=0;
     s_set_sg_fail=s_set_tcoolthrs_fail=s_set_currents_fail=s_set_sc_fail=false;
     s_set_sg_fail_first=s_set_currents_fail_first=0;
+    s_step_call_n = 0;
 }
 
 // The one instance. `ctx` points at this module's private data; nothing in
@@ -478,6 +495,23 @@ uint32_t stepper_abort_calls(uint8_t axis) {
 }
 int32_t last_start_steps(uint8_t axis) {
     return s_axis[axis].last_steps;
+}
+
+void clear_step_calls() { s_step_call_n = 0; }
+
+uint32_t step_call_count() { return s_step_call_n; }
+
+StepCallEntry step_call_at(uint32_t index) {
+    return index < s_step_call_n ? s_step_calls[index]
+                                 : StepCallEntry{StepCall::Stop, 0};
+}
+
+uint32_t step_call_count(StepCall what) {
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < s_step_call_n; ++i) {
+        if (s_step_calls[i].call == what) ++n;
+    }
+    return n;
 }
 
 

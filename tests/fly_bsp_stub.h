@@ -61,6 +61,27 @@ bool last_drivers_enable_value();
 uint32_t reset_calls();
 bool reset_saw_disabled();
 
+// Ordered stepper-call record. The accept path is a sequence, not a set of
+// counters: a test checks stop-now, then set-position 0, then the backoff
+// start, and that no position read happens during the search.
+enum class StepCall : uint8_t {
+    Stop,
+    Abort,
+    SetPosition,
+    Start,
+    Position,
+};
+
+struct StepCallEntry {
+    StepCall call;
+    int32_t value;  // steps for Start, position for SetPosition/Position
+};
+
+void clear_step_calls();
+uint32_t step_call_count();
+StepCallEntry step_call_at(uint32_t index);
+uint32_t step_call_count(StepCall what);
+
 // Stepper script.
 void set_stopped(uint8_t axis, bool stopped);
 void set_position(uint8_t axis, int32_t position);

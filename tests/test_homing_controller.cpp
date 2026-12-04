@@ -8,7 +8,11 @@
  * is tests/fly_bsp_stub.cpp and the state is a Controller the test owns.
  */
 
+#include <fstream>
+#include <sstream>
 #include <string.h>
+#include <string>
+#include <vector>
 
 #include "assert.h"
 #include "fly_bsp_stub.h"
@@ -390,6 +394,89 @@ static int test_hc_ctrl15_pre_window_level_discarded(void) {
     return 0;
 }
 
+/* The commanded travel the search model reaches at `elapsed_ms`. Inverted here
+ * with the production `travelAt` so a poll lands exactly on a trace travel. */
+static uint32_t time_for_travel(int32_t target, const Config& c, int32_t cap) {
+    uint32_t lo = 0, hi = 200000;
+    while (lo < hi) {
+        const uint32_t mid = lo + (hi - lo) / 2;
+        if (homing_core::travelAt(mid, c.speed_hz, c.accel_hz2, cap) >= target) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return lo;
+}
+
+static bool load_travels(const char* path, std::vector<int32_t>* out) {
+    std::ifstream f(path);
+    if (!f) return false;
+    std::string line;
+    std::getline(f, line);  // traveled,sg,thr
+    while (std::getline(f, line)) {
+        if (line.empty()) continue;
+        const size_t c1 = line.find(',');
+        if (c1 == std::string::npos) continue;
+        out->push_back((int32_t)std::stol(line.substr(0, c1)));
+    }
+    return out->size() > 100;
+}
+
+// 16. The accept path through the production poll is an ordered sequence:
+//     stop-now, set position 0, then the backoff start once restore finishes.
+//     No stepper position read while the search move is active, no second
+//     abort. The trace supplies the accept travel: the level is raised at the
+//     last recorded sample, and the abort position is that sample, not later.
+static int test_hc_ctrl16_accept_order_and_backoff(void) {
+    reset();
+    stub::set_driver_ready(2, true);
+    stub::set_stopped(2, true);
+    stub::set_sg(2, 200);
+    Config c = search_config();
+    c.settle_ms = 0;
+    c.max_travel_steps = 100000;
+    c.backoff_steps = 50;
+    c.use_span_cap = false;
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x04u, &c));  // axis 2, up_sign +1
+
+    std::vector<int32_t> travels;
+    ASSERT(load_travels("tests/fixtures/homing/repeatability/ax2_run01.csv",
+                        &travels));
+    const int32_t collapse = travels.back();  // last row: SG 58 at the stop
+    for (const int32_t travel : travels) {
+        stub::set_diag_level(2, travel >= collapse);
+        stub::set_now_ms(time_for_travel(travel, c, c.max_travel_steps));
+        homing::poll(s_ctrl, stub::ops(), stub::now_ms());
+    }
+    // A few polls finish StopWait (restore) and issue the backoff start.
+    for (uint32_t i = 0; i < 5; ++i) {
+        stub::advance_ms(1);
+        homing::poll(s_ctrl, stub::ops(), stub::now_ms());
+    }
+
+    ASSERT(homing::lastAcceptPositionSteps(s_ctrl) == collapse);
+    ASSERT(stub::stepper_abort_calls(2) == 1);
+    ASSERT(stub::step_call_count(stub::StepCall::Position) == 0);
+
+    int32_t i_abort = -1, i_set = -1, i_start = -1;
+    for (uint32_t i = 0; i < stub::step_call_count(); ++i) {
+        const stub::StepCallEntry e = stub::step_call_at(i);
+        if (e.call == stub::StepCall::Abort && i_abort < 0) i_abort = (int32_t)i;
+        if (e.call == stub::StepCall::SetPosition && e.value == 0)
+            i_set = (int32_t)i;
+        if (e.call == stub::StepCall::Start && e.value == -50)
+            i_start = (int32_t)i;
+        if (e.call == stub::StepCall::Position && i_abort < 0) {
+            ASSERT(false);  // position read during the search move
+        }
+    }
+    ASSERT(i_abort >= 0);
+    ASSERT(i_set > i_abort);
+    ASSERT(i_start > i_set);
+    return 0;
+}
+
 static int reg1 = add_test("HC1", test_hc_ctrl1_queue_starts_lowest_axis);
 static int reg2 = add_test("HC2", test_hc_ctrl2_rejects_busy_or_unready_axis);
 static int reg3 = add_test("HC3", test_hc_ctrl3_busy_and_fault_gate);
@@ -405,3 +492,4 @@ static int reg12 = add_test("HC12", test_hc_ctrl12_log_room_gates_lines);
 static int reg13 = add_test("HC13", test_hc_ctrl13_level_inside_window_aborts);
 static int reg14 = add_test("HC14", test_hc_ctrl14_level_low_keeps_searching);
 static int reg15 = add_test("HC15", test_hc_ctrl15_pre_window_level_discarded);
+static int reg16 = add_test("HC16", test_hc_ctrl16_accept_order_and_backoff);
