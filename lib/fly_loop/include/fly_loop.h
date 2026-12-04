@@ -30,6 +30,13 @@ namespace fly_loop {
 // `last_check_ms` only when the guard's condition is met.
 constexpr uint32_t kSupplyCheckMs = 1000;
 
+// One DRV_STATUS read every kTmcStatusPeriodMs, round-robin over the ready
+// drivers. One register frame (~650 us) each, so the worst-case interrupt
+// mask is one read, and each axis is refreshed once per second. This feeds
+// the health frame's OT/OTPW and the cached supply-loss mask without the six
+// reads of refresh().
+constexpr uint32_t kTmcStatusPeriodMs = 250;
+
 // Complete readiness: a bit per axis, all axes ready.
 inline constexpr uint8_t kTmcAll = (uint8_t)((1u << fly_bsp::kAxisCount) - 1u);
 
@@ -37,6 +44,8 @@ struct State {
     uint32_t last_check_ms = 0;   // last time the supply guard ran
     bool supply_lost = false;     // the guard has latched a loss
     fly_safety::ThermalState thermal;  // held-DIAG emergency latch
+    uint32_t tmc_status_next_ms = 0;   // round-robin DRV_STATUS poll slot
+    uint8_t tmc_status_axis = 0;       // next axis to poll
 };
 
 struct Facts {
@@ -68,6 +77,7 @@ enum class EffectKind : uint8_t {
     ThermalDecelerate,     // `mask` = running axes: stopMove with deceleration
     ThermalDisableDrivers, // standstill reached: clear queue, then ENN high
     ThermalSample,         // `mask` = axes whose DRV_STATUS the caller refreshes
+    TmcStatusPoll,         // `mask` = one axis: cheap DRV_STATUS refresh
     PlaybackPoll,
     SinePoll,
     SupplyLoss,            // VM-loss edge: disable axes, tmc_ready 0, WAIT_DRIVER
@@ -122,7 +132,8 @@ struct Effects {
 //   ThermalSample (while a held DIAG is being classified),
 //   DiagGuard effects (only while homing is idle), PlaybackPoll, SinePoll,
 //   SupplyLoss (only on an edge), TmcPoll (only while homing is idle),
-//   HomingPoll, SpanPoll, Reinit effects (only when requested), Heartbeats.
+//   HomingPoll, SpanPoll, TmcStatusPoll (round-robin, once per 250 ms),
+//   Reinit effects (only when requested), Heartbeats.
 // A DIAG mask while homing is busy produces no abort. A possible abort puts
 // abort, stop-generators, invalidate-homes and fault ahead of everything.
 // When the thermal latch is set, the list is the whole-board stop (once) and

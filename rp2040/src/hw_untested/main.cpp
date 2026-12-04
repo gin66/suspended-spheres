@@ -149,6 +149,10 @@ uint8_t rt_thermal_sample(void*, uint8_t mask, uint8_t* ot_mask,
     return fresh;
 }
 
+void rt_tmc_status_poll(void*, uint8_t axis) {
+    tmc2209::refreshDrvStatus(axis);
+}
+
 void rt_set_motion_lock(void*, bool locked) {
     bench_console::set_motion_locked(locked);
 }
@@ -180,7 +184,8 @@ const fly_loop::Runtime s_runtime = {
     rt_poll_console,  rt_take_reinit,      rt_take_diag_events,
     rt_supply_lost,   rt_tmc_poll,         rt_tmc_begin,
     rt_mcu_temp,      rt_log_line,         rt_console_stats,
-    rt_diag_level,    rt_thermal_sample,  rt_set_motion_lock,
+    rt_diag_level,    rt_thermal_sample,  rt_tmc_status_poll,
+    rt_set_motion_lock,
 };
 
 }  // namespace

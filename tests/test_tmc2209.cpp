@@ -636,16 +636,26 @@ static int test_stoplow_reason(void) {
 static int test_supply_lost_mask(void) {
     bind_responder();
     ASSERT(tmc2209::begin() == 0x0F);
-    // All DRV_STATUS reads succeed and report VM: no axis is lost.
+    // begin() sampled every DRV_STATUS and none reports UV: no axis lost.
     ASSERT(tmc2209::supplyLostMask() == 0);
-    // uv_cp (bit 1) on axis 1 marks only that axis.
+    // uv_cp (bit 1) on axis 1 marks only that axis after its poll.
     g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 1u << 1);
+    ASSERT(tmc2209::refreshDrvStatus(1));
     ASSERT(tmc2209::supplyLostMask() == 0x02);
     g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 0);
-    // An unreadable DRV_STATUS (VM missing) marks every axis after the retry.
+    ASSERT(tmc2209::refreshDrvStatus(1));
+    ASSERT(tmc2209::supplyLostMask() == 0);
+    // A single failed read is normal and must not declare a loss.
     g_sim.tmc_fail_read(tmc_regs::kDrvStatus, true);
-    ASSERT(tmc2209::supplyLostMask() == 0x0F);
+    ASSERT(!tmc2209::refreshDrvStatus(1));
+    ASSERT(tmc2209::supplyLostMask() == 0);
+    // Three consecutive failures mean the axis is unreadable (VM missing).
+    ASSERT(!tmc2209::refreshDrvStatus(1));
+    ASSERT(!tmc2209::refreshDrvStatus(1));
+    ASSERT(tmc2209::supplyLostMask() == 0x02);
     g_sim.tmc_fail_read(tmc_regs::kDrvStatus, false);
+    ASSERT(tmc2209::refreshDrvStatus(1));
+    ASSERT(tmc2209::supplyLostMask() == 0);
     unbind();
     return 0;
 }

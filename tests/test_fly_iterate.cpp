@@ -89,6 +89,12 @@ uint8_t thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw) {
     *otpw = s_thermal_otpw;
     return s_thermal_fresh;
 }
+uint32_t s_status_poll_calls;
+uint8_t s_status_poll_last;
+void status_poll(void*, uint8_t axis) {
+    ++s_status_poll_calls;
+    s_status_poll_last = axis;
+}
 void set_motion_lock(void*, bool locked) { s_motion_lock = locked; }
 uint8_t supply_lost(void*) { return s_supply_mask; }
 void tmc_poll(void*, uint32_t) { ++s_tmc_poll_calls; }
@@ -109,7 +115,7 @@ const fly_loop::Runtime kRuntime = {
     axis_input,     poll_console,  take_reinit,    take_diag,
     supply_lost,    tmc_poll,      tmc_begin,      mcu_temp,
     log_line,       console_stats,
-    diag_level,     thermal_sample, set_motion_lock,
+    diag_level,     thermal_sample, status_poll,   set_motion_lock,
 };
 
 mc_segment_t zero_seg() {
@@ -168,6 +174,8 @@ void reset(uint32_t now_ms) {
     s_thermal_fresh = 0x0F;
     s_status_seen = false;
     s_motion_lock = false;
+    s_status_poll_calls = 0;
+    s_status_poll_last = 0xFF;
     s_tmc_poll_calls = 0;
     s_tmc_begin_calls = 0;
     s_tmc_begin_result = 0x0F;

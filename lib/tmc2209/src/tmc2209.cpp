@@ -314,6 +314,8 @@ uint16_t s_microsteps[kDriverCount] = {16, 16, 16, 16};
 uint32_t s_chopconf[kDriverCount];
 uint8_t s_ready_mask = 0;
 uint8_t s_seen_mask = 0;
+uint8_t s_drv_ok_mask = 0;    // DRV_STATUS read succeeded at least once
+uint8_t s_drv_fail[kDriverCount] = {};  // consecutive failed DRV_STATUS reads
 
 void initPrefix(uint8_t index) {
     Serial.print("tmc");
@@ -416,13 +418,10 @@ bool configureDriver(uint8_t index) {
     // DRV_STATUS is telemetry, not part of the enable safety check. A missing
     // motor supply can make this read fail; configuration is still valid and
     // the DIAG path retries later. valid_mask bit 3 stays clear until then.
-    uint32_t drv_status = 0;
-    if (readDriverReg(index, kDrvStatus, &drv_status)) {
-        s_status[index].drv_status = drv_status;
-        s_seen_mask |= (uint8_t)(1u << index);
+    if (refreshDrvStatus(index)) {
         initPrefix(index);
         Serial.print("DRV_STATUS=0x");
-        Serial.println(drv_status, HEX);
+        Serial.println(s_status[index].drv_status, HEX);
     } else {
         Serial.print("tmc");
         Serial.print(index);
@@ -546,6 +545,8 @@ uint8_t begin() {
 
     s_ready_mask = 0;
     s_seen_mask = 0;
+    s_drv_ok_mask = 0;
+    for (uint8_t i = 0; i < kDriverCount; ++i) s_drv_fail[i] = 0;
 
     Serial.print("tmc: init GPIO");
     Serial.print(uart_pin());
@@ -1098,16 +1099,17 @@ void updateMotionFlags(uint8_t index) {
 uint8_t supplyLostMask() {
     uint8_t mask = 0;
     for (uint8_t i = 0; i < kDriverCount; ++i) {
-        uint32_t v = 0;
-        bool ok = false;
-        for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
-            ok = readDriverReg(i, kDrvStatus, &v);
-        }
+        const uint8_t bit = (uint8_t)(1u << i);
+        if ((s_ready_mask & bit) == 0) continue;
         /* A missing VM makes DRV_STATUS unreadable on this port; uv_cp is
-         * bit 1 of the register. Retry first: a single UART read failure is
-         * normal and must not drop a held ball. */
-        if (!ok || (v & (1u << 1)) != 0) {
-            mask |= (uint8_t)(1u << i);
+         * bit 1 of the register. Three *consecutive* failed polls (the
+         * 250 ms round-robin) mean lost; one lost frame must not drop a
+         * held ball. */
+        if (s_drv_fail[i] >= 3) {
+            mask |= bit;
+        } else if ((s_drv_ok_mask & bit) != 0 &&
+                   (s_status[i].drv_status & (1u << 1)) != 0) {
+            mask |= bit;
         }
     }
     return mask;
@@ -1119,11 +1121,14 @@ bool refreshDrvStatus(uint8_t index) {
     }
     uint32_t value = 0;
     if (!readDriverReg(index, kDrvStatus, &value)) {
+        if (s_drv_fail[index] < 0xFFu) ++s_drv_fail[index];
         return false;
     }
     s_status[index].drv_status = value;
     s_status[index].cs_actual = (uint8_t)((value >> 16) & 0x1Fu);
     s_seen_mask |= (uint8_t)(1u << index);
+    s_drv_ok_mask |= (uint8_t)(1u << index);
+    s_drv_fail[index] = 0;
     return true;
 }
 

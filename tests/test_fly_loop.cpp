@@ -74,7 +74,8 @@ static int test_busy_emits_nothing(void) {
     ASSERT(!e.wait_driver);
     ASSERT(!state.supply_lost);
 
-    /* Each busy sub-case */
+    /* The loss mask is cached (no UART work), so the guard now runs while
+     * busy as well: a real VM loss during a search or a show must stop. */
     for (int i = 0; i < 5; i++) {
         fly_loop::State s2;
         fly_node::Heartbeat sb2, hb2, pb2;
@@ -87,9 +88,9 @@ static int test_busy_emits_nothing(void) {
         f.axis_running_mask = (i == 4) ? 0x01 : 0x00;
         const fly_loop::Effects e2 =
             effects_for(f, s2, &sb2, &hb2, &pb2);
-        ASSERT(!has_effect(e2, fly_loop::EffectKind::SupplyLoss));
-        ASSERT(!e2.wait_driver);
-        ASSERT(!s2.supply_lost);
+        ASSERT(has_effect(e2, fly_loop::EffectKind::SupplyLoss));
+        ASSERT(e2.wait_driver);
+        ASSERT(s2.supply_lost);
     }
 
     fly_loop::State s3;
@@ -522,6 +523,43 @@ static int test_thermal_blocks_reinit(void) {
     return 0;
 }
 
+/* FL21: the DRV_STATUS poll is one axis per 250 ms, round-robin over the
+ * ready drivers. */
+
+static int test_tmc_status_round_robin(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 0),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x01));
+    ASSERT(!has_effect(effects_for(facts, state, &sb, &hb, &pb, 100),
+                       fly_loop::EffectKind::TmcStatusPoll));
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 250),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x02));
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 500),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x04));
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 750),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x08));
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1000),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x01));
+
+    /* A missing driver is skipped, not polled. */
+    fly_loop::State s2;
+    fly_node::Heartbeat sb2, hb2, pb2;
+    fly_loop::Facts f2 = idle_ready();
+    f2.tmc_ready = 0x0B;  // axes 0, 1, 3
+    ASSERT(has_effect(effects_for(f2, s2, &sb2, &hb2, &pb2, 0),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x01));
+    ASSERT(has_effect(effects_for(f2, s2, &sb2, &hb2, &pb2, 250),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x02));
+    ASSERT(has_effect(effects_for(f2, s2, &sb2, &hb2, &pb2, 500),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x08));
+    ASSERT(has_effect(effects_for(f2, s2, &sb2, &hb2, &pb2, 750),
+                      fly_loop::EffectKind::TmcStatusPoll, 0x01));
+    return 0;
+}
+
 static int reg_fl1 = add_test("FL1", test_loss_edge);
 static int reg_fl2 = add_test("FL2", test_busy_emits_nothing);
 static int reg_fl3 = add_test("FL3", test_recovery_clears_lost);
@@ -542,5 +580,6 @@ static int reg_fl17 = add_test("FL17", test_thermal_disable_after_stop);
 static int reg_fl18 = add_test("FL18", test_thermal_homing_reads_flags);
 static int reg_fl19 = add_test("FL19", test_thermal_waits_for_all_stopped);
 static int reg_fl20 = add_test("FL20", test_thermal_blocks_reinit);
+static int reg_fl21 = add_test("FL21", test_tmc_status_round_robin);
 
 }  // namespace

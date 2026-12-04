@@ -88,6 +88,9 @@ struct Runtime {
     uint8_t (*thermal_sample)(void* ctx, uint8_t mask, uint8_t* ot_mask,
                               uint8_t* otpw_mask) = nullptr;
 
+    // One cheap DRV_STATUS read for the round-robin health/supply poll.
+    void (*tmc_status_poll)(void* ctx, uint8_t axis) = nullptr;
+
     // Told the thermal latch state so the bench console can refuse motion
     // commands that would otherwise re-energise the board. May be null.
     void (*set_motion_lock)(void* ctx, bool locked) = nullptr;

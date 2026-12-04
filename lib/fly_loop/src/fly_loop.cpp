@@ -85,13 +85,13 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
         add_effect(effects, EffectKind::PlaybackPoll);
         add_effect(effects, EffectKind::SinePoll);
 
-        // VM-loss guard: idle and fully ready, one-second cadence. An edge on
-        // the loss mask disables every axis and forces WAIT_DRIVER; a recovery
-        // only forces tmc_ready to 0 so the idle retry re-runs bring-up.
-        const bool idle = !facts.homing_busy && !facts.span_busy &&
-                          !facts.playback_active && !facts.sine_active &&
-                          (facts.axis_running_mask & ((uint8_t)(1u << fly_bsp::kAxisCount) - 1u)) == 0;
-        if (facts.tmc_ready == kTmcAll && idle &&
+        // VM-loss guard: fully ready, one-second cadence. The mask is the
+        // cached result of the round-robin DRV_STATUS poll, so this now also
+        // runs while the axes move; the poll counts persistent read failures
+        // (three) so a single lost frame is not a loss. An edge disables every
+        // axis and forces WAIT_DRIVER; a recovery forces tmc_ready to 0 so the
+        // idle retry re-runs bring-up.
+        if (facts.tmc_ready == kTmcAll &&
             (uint32_t)(now_ms - state.last_check_ms) >= kSupplyCheckMs) {
             state.last_check_ms = now_ms;
             const uint8_t lost = facts.supply_lost_mask & ((uint8_t)(1u << fly_bsp::kAxisCount) - 1u);
@@ -117,6 +117,26 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
 
         add_effect(effects, EffectKind::HomingPoll);
         add_effect(effects, EffectKind::SpanPoll);
+
+        // Cheap DRV_STATUS round-robin: one axis per 250 ms. Placed after the
+        // polls so the DIAG/homing order ahead of it is unchanged.
+        if ((int32_t)(now_ms - state.tmc_status_next_ms) >= 0) {
+            const uint8_t ready = (uint8_t)(facts.tmc_ready &
+                                            ((1u << fly_bsp::kAxisCount) - 1u));
+            for (uint8_t k = 0; k < fly_bsp::kAxisCount; ++k) {
+                const uint8_t axis =
+                    (uint8_t)((state.tmc_status_axis + k) %
+                              fly_bsp::kAxisCount);
+                const uint8_t bit = (uint8_t)(1u << axis);
+                if ((ready & bit) != 0) {
+                    add_effect(effects, EffectKind::TmcStatusPoll, bit);
+                    state.tmc_status_axis =
+                        (uint8_t)((axis + 1) % fly_bsp::kAxisCount);
+                    state.tmc_status_next_ms = now_ms + kTmcStatusPeriodMs;
+                    break;
+                }
+            }
+        }
 
         if (facts.reinit_requested) {
             add_effect(effects, EffectKind::ReinitAbortHoming);

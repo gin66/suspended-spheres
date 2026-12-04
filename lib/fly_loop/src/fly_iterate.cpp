@@ -581,6 +581,15 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
             case EffectKind::SpanPoll:
                 span_measure::poll();
                 break;
+            case EffectKind::TmcStatusPoll:
+                if (rt.tmc_status_poll != nullptr) {
+                    for (uint8_t a = 0; a < fly_bsp::kAxisCount; ++a) {
+                        if (e.mask & (uint8_t)(1u << a)) {
+                            rt.tmc_status_poll(rt.ctx, a);
+                        }
+                    }
+                }
+                break;
             case EffectKind::ReinitAbortHoming:
                 homing::abort(homing_ctrl);
                 break;

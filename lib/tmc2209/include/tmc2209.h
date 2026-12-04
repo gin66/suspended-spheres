@@ -164,7 +164,9 @@ uint8_t otMask();
 bool statusValid();
 
 /* Bit per driver: VM is absent or the charge pump reports undervoltage
- * (DRV_STATUS.uv_cp). Reads DRV_STATUS only; call from idle. */
+ * (DRV_STATUS.uv_cp). Uses the cached DRV_STATUS from refreshDrvStatus() and
+ * a three-failure counter for unreadable drivers, so it does no UART work and
+ * can be sampled while moving. Feed it from the 250 ms round-robin poll. */
 uint8_t supplyLostMask();
 
 // Bench self-test: bit-bang a pattern through SIO and sample the pad at every

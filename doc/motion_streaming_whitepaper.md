@@ -1322,11 +1322,17 @@ rate left `SG_RESULT` high, so SG cannot detect that loss; the stable free-run
 signal is not stall detection. Gate `TCOOLTHRS` above the low-speed region and
 ignore DIAG at spin-up and below 750 step/s.
 
-The node reads `DRV_STATUS` and `SG_RESULT` at boot and on a DIAG edge only;
-apart from the explicit `monitor` command it does not poll UART in the motion
-loop. The 1 Hz health frame carries the resulting `otpw`/`ot` masks. On-demand `status` reads block the CPU for tens of
-milliseconds per driver, which is acceptable at the bench but must not be
-used while motion is playing.
+The node reads `DRV_STATUS` and `SG_RESULT` at boot and on a DIAG event, and
+polls **one** driver's `DRV_STATUS` every 250 ms in a round robin (`fly_loop`
+`TmcStatusPoll`), so each axis is refreshed once per second. One register
+frame is ~650 µs, so the worst-case interrupt mask is one read, and the poll
+runs during motion. It feeds the 1 Hz health frame's `otpw`/`ot` masks and the
+cached supply-loss mask (`tmc2209::supplyLostMask`, which declares loss only
+after three consecutive failed reads, so a single lost frame does not drop a
+held ball). `refresh()` (six registers, ~4 ms) is only for explicit bench
+reads. On-demand `status` reads block the CPU for tens of milliseconds per
+driver, which is acceptable at the bench but must not be used while motion is
+playing.
 
 #### 5.6.2 Wire contract
 
