@@ -200,7 +200,7 @@ star ground; the panel ground joins that same star.
 ## 5. Build flags worth keeping
 
 `esp32gui/platformio.ini` takes the house panel's pioarduino platform and
-drops every heater, Matter, WiFi and web dependency. It keeps:
+drops the house application (heater, power and sensor) dependencies. It keeps:
 
 ```
 platform = pioarduino 61.04.00 (Arduino 4.0.0 / ESP-IDF 6.1.1)
