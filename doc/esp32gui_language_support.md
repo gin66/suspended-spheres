@@ -1,9 +1,12 @@
 # Suspended Spheres — English/Italian GUI Language Support
 
-Status: selection confirmed (O1 + O5(b)); string struct (lang-01), Italian
-strings (lang-02), widget routing (lang-03), the Latin-1 font (lang-04),
-boot-time persistence (lang-05), the Settings selector (lang-06) and the
-visible-only switch (lang-07) are implemented.
+Status: selection confirmed (O1 + O5(b)) and implemented. String struct
+(lang-01), Italian strings (lang-02), widget routing (lang-03), the Latin-1
+font (lang-04), boot-time persistence (lang-05), the Settings selector
+(lang-06), the visible-only switch (lang-07), the host PNG snapshots in both
+languages (lang-08) and the documentation updates (lang-09) are done; the
+host + firmware rebuild is lang-10. The English is the default and the log
+lines stay English.
 
 ## Context
 
@@ -174,9 +177,10 @@ added failure modes. Confirmed by the human — implementation may proceed.
 5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English (done)
 6. lang-06: Settings screen LANGUAGE selector (done)
 7. lang-07: Apply language switch visible-only (no full rebuild) (done)
-8. lang-08: Host PNG snapshots + layout audit for both languages
-9. lang-09: Documentation updates
+8. lang-08: Host PNG snapshots + layout audit for both languages (done)
+9. lang-09: Documentation updates (done)
 10. lang-10: Host + firmware rebuild
 
 Residual questions for the human:
 - Scope of Italian: full UI (incl. Settings) vs EN/IT only for titles/labels.
+  Implemented scope is the full UI including Settings; log lines stay English.

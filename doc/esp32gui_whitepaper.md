@@ -98,6 +98,7 @@ esp32gui/                  PlatformIO project
 ├── src/                   ESP32-only: RGB panel, GT911, CH422G, TWAI
 ├── ui/                    LVGL screens, no ESP-IDF includes
 ├── host/                  Mac build of ui/ against LVGL; writes PNGs
+                          (one per screen, in English and Italian)
 └── include/
 ```
 
@@ -281,7 +282,7 @@ section with an accent rule at its left edge. The full information
 architecture, network rules and disabled-state policy are in
 `esp32gui_ui_design.md`. The host harness renders each screen to a PNG and
 runs a layout-overlap audit before a screen is treated as done; the PNGs live
-in `esp32gui/host/png/`.
+in `esp32gui/host/png/`, and the host harness renders both languages.
 
 | Section / screen | Shows |
 |--------|--------|
@@ -331,7 +332,15 @@ by the tag workflow in the release paper §1.6.
 The Network screen is fed from the snapshot. WiFi is off after reset; CONNECT
 joins a selected or stored network and retries without AP fallback; AP is an
 explicit upload mode. Actions that need a network are disabled with a reason.
-There is no language switch: labels are short and the log is English-only.
+The UI is bilingual. Every user-visible label is a field of the
+`lang_strings_t` struct in `lib/lang_core/`, with one English
+(`lang_en`, the default) and one Italian (`lang_it`) instance; call sites
+read the field from the active copy, so switching is one struct copy. The
+Settings screen carries a `LANGUAGE` selector (`en` / `it`) whose choice is
+persisted under `ssui`/`lang` in Preferences and restored before any screen
+is built at boot; a missing, empty or unknown key is English. A switch
+re-applies the recorded labels of the visible screen only and never rebuilds
+a screen. The log lines stay English: they are diagnostics, not UI text.
 STA connects with modem sleep disabled: with the default power save the panel
 missed DNS replies (`EAI_FAIL`) and GitHub closed a stalled asset connection.
 The panel is mains powered, so the extra receive time costs nothing.

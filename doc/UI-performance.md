@@ -138,6 +138,14 @@ across a reset (verified in the boot log).
     was CPU (85 ms) and the panel copy 15–20 ms, which led to the label and
     hidden-flag fixes.
 
+13. **Switch the UI language visible-only.** The EN/IT switch (`lang-06`/
+    `lang-07`) re-applies the recorded labels of the visible screen through
+    `lang_apply_visible()` and zeroes the snapshot-driven list hashes, then
+    runs one `ui_update()`. No screen is deleted or rebuilt, and
+    `set_label_text()` still compares first, so only the labels whose text
+    actually changes are invalidated. This is a one-off interaction cost, not
+    a change to the 500 ms snapshot path.
+
 ## 5. Remaining problems and next steps
 
 - **Screen changes remain 130–190 ms.** This is the full-screen LVGL render,
@@ -161,6 +169,9 @@ across a reset (verified in the boot log).
 - Measure with `press` after any layout change. A screen that is fast on the
   host harness can be 0.5 s on the panel.
 - Prefer one custom drawing over tens of widgets for dense grids.
+- A language switch touches only the recorded labels of the visible screen and
+  invalidates the snapshot-driven list hashes. Do not route it through
+  `ui_show_screen()` or rebuild any screen.
 - Treat full-frame rendering as a whole-screen operation: it is only a win
   when every refresh is a full screen and the panel's per-band cost is worse
   than one copy.
