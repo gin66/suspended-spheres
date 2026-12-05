@@ -97,3 +97,17 @@ LANG_TEST(test_lang_name) {
     ASSERT(strcmp(lang_name(LANG_IT), "it") == 0);
     return 0;
 }
+
+LANG_TEST(test_lang_from_name) {
+    /* lang-05: the persisted "ssui"/"lang" value is the lang_name() string.
+     * Reading it back must round-trip, and anything else is English. */
+    ASSERT(lang_from_name(lang_name(LANG_EN)) == LANG_EN);
+    ASSERT(lang_from_name(lang_name(LANG_IT)) == LANG_IT);
+    ASSERT(lang_from_name("en") == LANG_EN);
+    ASSERT(lang_from_name("it") == LANG_IT);
+    ASSERT(lang_from_name(nullptr) == LANG_EN);
+    ASSERT(lang_from_name("") == LANG_EN);
+    ASSERT(lang_from_name("de") == LANG_EN);
+    ASSERT(lang_from_name("IT") == LANG_EN);
+    return 0;
+}

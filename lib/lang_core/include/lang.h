@@ -265,6 +265,10 @@ lang_t lang_set(lang_t which);
 /* Short stable name for Preferences ("en"/"it"). */
 const char *lang_name(lang_t which);
 
+/* Inverse of lang_name(): returns the language whose name is `name`, or
+ * LANG_EN when the name is NULL, unknown or empty. */
+lang_t lang_from_name(const char *name);
+
 #ifdef __cplusplus
 }
 #endif

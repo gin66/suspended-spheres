@@ -31,6 +31,7 @@
 #include "net_manager.h"
 #include <esp_heap_caps.h>
 #include "katapult_client.h"
+#include "lang.h"
 #include "panel_console.h"
 #include "panel_ota.h"
 #include "panel_update.h"
@@ -316,6 +317,24 @@ void action_test_start(void) {
 }
 
 void action_test_stop(void) { commission_test_run_stop(); }
+
+/* Read the persisted UI language ("ssui"/"lang"); an absent, unreadable or
+ * unknown key is English, which is also lang_core's default. */
+lang_t lang_load_persisted(void) {
+  if (!s_ui_prefs.begin("ssui", true)) return LANG_EN;
+  char name[8] = "";
+  s_ui_prefs.getString("lang", name, sizeof(name));
+  s_ui_prefs.end();
+  return lang_from_name(name);
+}
+
+/* Persist the operator's choice; lang-06 calls this from the Settings
+ * selector. Nothing else writes the key, so boot never persists. */
+void lang_save_persisted(lang_t which) {
+  if (!s_ui_prefs.begin("ssui", false)) return;
+  s_ui_prefs.putString("lang", lang_name(which));
+  s_ui_prefs.end();
+}
 
 void action_display_timeout_set(uint16_t seconds) {
   const int n = (int)(sizeof(kDisplayTimeouts) / sizeof(kDisplayTimeouts[0]));
@@ -989,6 +1008,9 @@ void setup() {
 
   firmware_image_init();
   animation_store_init();
+  /* Language before any screen is built: lang-05 persists the operator's
+   * choice under "ssui"/"lang" and an absent key means English. */
+  lang_set(lang_load_persisted());
   if (s_ui_prefs.begin("ssui", false)) {
     if (s_ui_prefs.isKey("anim"))
       s_ui_prefs.getString("anim", s_animation_restore,

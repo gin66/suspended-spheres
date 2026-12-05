@@ -1,8 +1,9 @@
 # Suspended Spheres — English/Italian GUI Language Support
 
 Status: selection confirmed (O1 + O5(b)); string struct (lang-01), Italian
-strings (lang-02) and widget routing (lang-03) implemented; selection,
-persistence and switch still pending.
+strings (lang-02), widget routing (lang-03), the Latin-1 font (lang-04) and
+boot-time persistence (lang-05) implemented; the Settings selector and the
+visible-only switch are still pending.
 
 ## Context
 
@@ -100,6 +101,23 @@ no allocation, no LVGL API, and every field stays a static string literal.
 Language-independent values (numbers, IDs, CAN hex, log lines, keyboard rows,
 SSIDs) are not fields.
 
+## Persistence (implemented)
+
+`esp32gui/src/main.cpp` owns the stored value under the existing `ssui`
+Preferences namespace, key `lang`:
+
+- **Boot**: `lang_set(lang_load_persisted())` runs in `setup()` before
+  `ui_init()`, so every widget is built with the restored language. The key is
+  read with `getString("lang", name, sizeof(name))` and mapped by
+  `lang_from_name()`, which returns `LANG_IT` only for `"it"` and `LANG_EN`
+  otherwise — a missing key, an empty value or an unknown language is English,
+  which is also `lang_core`'s default.
+- **Change**: `lang_save_persisted(which)` writes `lang_name(which)` and is
+  called only from an explicit operator change (the lang-06 selector), never at
+  boot and never from the bench console. Nothing else writes the key.
+- **No write at boot**: `lang_load_persisted()` only reads, so a panel that has
+  never been switched keeps the English default and issues no NVS write.
+
 ## Selection (confirmed by human)
 
 Selected **O1 (static string struct) with O5(b) (embed a Latin-1-capable font
@@ -118,7 +136,7 @@ added failure modes. Confirmed by the human — implementation may proceed.
 2. lang-02: Add Italian strings (Latin-1 accents; see lang-04) (done)
 3. lang-03: Route widget creation through the struct (done)
 4. lang-04: Latin-1-capable font (done)
-5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English
+5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English (done)
 6. lang-06: Settings screen LANGUAGE selector
 7. lang-07: Apply language switch visible-only (no full rebuild)
 8. lang-08: Host PNG snapshots + layout audit for both languages

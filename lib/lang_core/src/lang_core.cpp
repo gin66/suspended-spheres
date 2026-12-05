@@ -706,3 +706,9 @@ lang_t lang_set(lang_t which) {
 const char *lang_name(lang_t which) {
     return (which == LANG_IT) ? "it" : "en";
 }
+
+lang_t lang_from_name(const char *name) {
+    if (name == nullptr) return LANG_EN;
+    if (name[0] == 'i' && name[1] == 't' && name[2] == '\0') return LANG_IT;
+    return LANG_EN;
+}
