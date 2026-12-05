@@ -1724,10 +1724,15 @@ void build_grid(void) {
   make_back_button(head, UI_SCREEN_SETUP);
   lv_obj_t *title = make_label(head, lang.grid, &lv_font_ss_montserrat_20, C_TEXT);
   lv_obj_set_pos(title, 44, 0);
+  /* lang-08: the summary and the hint share one 58-px header.  The Italian
+   * strings are wider than the English ones, so the hint is width-limited
+   * and clips instead of running into the summary (audit: grid). */
   s_grid_summary = make_label(head, "", &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_set_pos(s_grid_summary, 150, 8);
   lv_obj_t *hint = make_label(head, lang.hint_grid_readonly,
                               &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_set_width(hint, 200);
+  lv_label_set_long_mode(hint, LV_LABEL_LONG_CLIP);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
 
   lv_obj_t *body = lv_obj_create(s);
@@ -2565,18 +2570,20 @@ void build_wifi(void) {
   lv_obj_t *mode = make_panel(s, 12, 62, 688, 64);
   make_label(mode, lang.mode, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(lv_obj_get_child(mode, 0), 0, 8);
+  /* lang-08: the buttons start at x=96 so the Italian "MODALITÀ" label
+   * (67 px) never runs under the OFF button (audit: wifi). */
   s_wifi_mode_off = make_button(mode, lang.off, 86, 30, on_wifi_off, nullptr);
-  lv_obj_set_pos(s_wifi_mode_off, 54, 2);
+  lv_obj_set_pos(s_wifi_mode_off, 96, 2);
   s_wifi_mode_connect = make_button(mode, lang.connect, 116, 30, on_wifi_join,
                                     nullptr);
-  lv_obj_set_pos(s_wifi_mode_connect, 146, 2);
+  lv_obj_set_pos(s_wifi_mode_connect, 188, 2);
   s_wifi_mode_ap = make_button(mode, lang.ap, 76, 30, on_wifi_ap, nullptr);
-  lv_obj_set_pos(s_wifi_mode_ap, 268, 2);
+  lv_obj_set_pos(s_wifi_mode_ap, 310, 2);
   lv_obj_t *mode_hint = make_label(
       mode, lang.hint_wifi_mode,
       &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(mode_hint, 360, 7);
-  lv_obj_set_width(mode_hint, 292);
+  lv_obj_set_pos(mode_hint, 402, 7);
+  lv_obj_set_width(mode_hint, 250);
 
   lv_obj_t *list = make_panel(s, 12, 132, 300, 312);
   s_wifi_list_panel = list;
@@ -2601,9 +2608,11 @@ void build_wifi(void) {
   lv_obj_t *right = make_panel(s, 324, 132, 364, 184);
   s_wifi_connect_panel = right;
   make_label(right, lang.selected, &lv_font_ss_montserrat_12, C_MUTED);
+  /* lang-08: the Italian "SELEZIONATA" label is 87 px, so the SSID starts
+   * at x=100 instead of x=80 (audit: wifi_connected/wifi_off). */
   s_wifi_selected = make_label(right, "--", &lv_font_ss_montserrat_14, C_TEXT);
-  lv_obj_set_pos(s_wifi_selected, 80, 0);
-  lv_obj_set_width(s_wifi_selected, 230);
+  lv_obj_set_pos(s_wifi_selected, 100, 0);
+  lv_obj_set_width(s_wifi_selected, 210);
   lv_label_set_long_mode(s_wifi_selected, LV_LABEL_LONG_CLIP);
 
   lv_obj_t *pass_lbl = make_label(right, lang.password, &lv_font_ss_montserrat_12,
@@ -2611,7 +2620,7 @@ void build_wifi(void) {
   lv_obj_set_pos(pass_lbl, 0, 30);
   s_wifi_pass = lv_textarea_create(right);
   lv_obj_set_pos(s_wifi_pass, 0, 48);
-  lv_obj_set_size(s_wifi_pass, 272, 40);
+  lv_obj_set_size(s_wifi_pass, 264, 40);
   lv_textarea_set_one_line(s_wifi_pass, true);
   lv_textarea_set_password_mode(s_wifi_pass, true);
   lv_textarea_set_placeholder_text(s_wifi_pass, lang.key_wifi_password);
@@ -2619,9 +2628,12 @@ void build_wifi(void) {
   lang_rec(s_wifi_pass, lang.key_wifi_password);
   lv_obj_add_event_cb(s_wifi_pass, on_wifi_pass_focus, LV_EVENT_FOCUSED, nullptr);
   lv_obj_add_event_cb(s_wifi_pass, on_wifi_pass_focus, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t *kbd = make_button(right, lang.key, 60, 40, on_wifi_pass_focus,
+  /* lang-08: the Italian "TASTIERA" label is 60 px; the 68-px button with a
+   * 4-px margin each side keeps it inside the 340-px panel content width
+   * (textarea 264 + 8-px gap + 68). */
+  lv_obj_t *kbd = make_button(right, lang.key, 68, 40, on_wifi_pass_focus,
                               nullptr);
-  lv_obj_set_pos(kbd, 280, 48);
+  lv_obj_set_pos(kbd, 272, 48);
   lv_obj_set_style_text_font(kbd, &lv_font_ss_montserrat_12, 0);
   s_wifi_connect = make_button(right, lang.connect, 170, 40, on_wifi_join, nullptr);
   lv_obj_set_pos(s_wifi_connect, 0, 102);
@@ -2836,6 +2848,11 @@ void build_settings(void) {
   s_set_uptime = make_kv(sys, lang.key_uptime, 74);
   s_set_capacity = make_kv(sys, lang.key_capacity, 96);
   s_set_ota = make_kv(sys, lang.key_last_update, 118);
+  /* lang-08: the Italian "Ultimo aggiornamento" key is 141 px and would
+   * run under the value column at x=116, so this row clips its key. */
+  lv_obj_t *last_upd_key = lv_obj_get_child(sys, lv_obj_get_child_count(sys) - 2);
+  lv_label_set_long_mode(last_upd_key, LV_LABEL_LONG_CLIP);
+  lv_obj_set_width(last_upd_key, 100);
   lv_obj_set_width(s_set_ota, 190);
   lv_label_set_long_mode(s_set_ota, LV_LABEL_LONG_CLIP);
   s_set_can = make_kv(sys, "CAN", 140);

@@ -3,6 +3,11 @@
  *
  * Renders the productive ui/ui.cpp — the same file the ESP32 firmware builds —
  * to output_<screen>.png at 800x480. There is no harness-local UI code.
+ *
+ * Usage: esp32gui_host [output_dir] [--lang en|it]
+ * The language comes from --lang, else the SS_LANG environment variable,
+ * else English (the firmware default). The PNG file names carry a lang_it
+ * suffix so both languages can live side by side in one directory.
  */
 
 #include <algorithm>
@@ -481,8 +486,42 @@ int audit_layout(const char *screen) {
  * would persist. */
 static void host_language_set(lang_t which) { lang_set(which); }
 
+/* lang-08: resolve the language from --lang, then SS_LANG, then English. */
+bool parse_language(int argc, char **argv, lang_t *out) {
+  for (int i = 1; i < argc; ++i) {
+    if (std::strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+      lang_t which = lang_from_name(argv[i + 1]);
+      if (which == LANG_COUNT) {
+        std::fprintf(stderr, "unknown language '%s' (use en or it)\n",
+                     argv[i + 1]);
+        return false;
+      }
+      *out = which;
+      return true;
+    }
+  }
+  const char *env = std::getenv("SS_LANG");
+  if (env != nullptr && env[0] != '\0') {
+    lang_t which = lang_from_name(env);
+    if (which == LANG_COUNT) {
+      std::fprintf(stderr, "SS_LANG='%s' is not a known language\n", env);
+      return false;
+    }
+    *out = which;
+    return true;
+  }
+  *out = LANG_EN;
+  return true;
+}
+
 int main(int argc, char **argv) {
   const char *output_dir = (argc > 1) ? argv[1] : ".";
+  /* lang-08: --lang is consumed after the positional output dir; both are
+   * recognized so the order of the arguments does not matter. */
+  lang_t lang = LANG_EN;
+  if (!parse_language(argc, argv, &lang)) return 2;
+  const char *suffix = (lang == LANG_IT) ? "_it" : "";
+  if (lang == LANG_IT) lang_set(LANG_IT);
 
   lv_init();
   s_raw = static_cast<uint8_t *>(std::malloc(kBufSize));
@@ -526,8 +565,8 @@ int main(int argc, char **argv) {
     lv_refr_now(s_disp);
 
     char filename[512];
-    std::snprintf(filename, sizeof(filename), "%s/output_%s.png", output_dir,
-                  names[i]);
+    std::snprintf(filename, sizeof(filename), "%s/output_%s%s.png",
+                  output_dir, names[i], suffix);
     render_to_png(filename);
     if (audit_layout(names[i]) != 0) audit_failures++;
   }
@@ -552,7 +591,7 @@ int main(int argc, char **argv) {
   lv_refr_now(s_disp);
   char wifi_connected_png[512];
   std::snprintf(wifi_connected_png, sizeof(wifi_connected_png),
-                "%s/output_wifi_connected.png", output_dir);
+                "%s/output_wifi_connected%s.png", output_dir, suffix);
   render_to_png(wifi_connected_png);
   if (audit_layout("wifi_connected") != 0) audit_failures++;
 
@@ -571,7 +610,7 @@ int main(int argc, char **argv) {
   lv_refr_now(s_disp);
   char wifi_off_png[512];
   std::snprintf(wifi_off_png, sizeof(wifi_off_png),
-                "%s/output_wifi_off.png", output_dir);
+                "%s/output_wifi_off%s.png", output_dir, suffix);
   render_to_png(wifi_off_png);
   if (audit_layout("wifi_off") != 0) audit_failures++;
 
@@ -583,7 +622,7 @@ int main(int argc, char **argv) {
   lv_refr_now(s_disp);
   char keyboard_png[512];
   std::snprintf(keyboard_png, sizeof(keyboard_png),
-                "%s/output_wifi_keyboard.png", output_dir);
+                "%s/output_wifi_keyboard%s.png", output_dir, suffix);
   render_to_png(keyboard_png);
   if (audit_layout("wifi_keyboard") != 0) audit_failures++;
 
@@ -597,7 +636,7 @@ int main(int argc, char **argv) {
   lv_refr_now(s_disp);
   char playing_png[512];
   std::snprintf(playing_png, sizeof(playing_png),
-                "%s/output_show_playing.png", output_dir);
+                "%s/output_show_playing%s.png", output_dir, suffix);
   render_to_png(playing_png);
   if (audit_layout("show_playing") != 0) audit_failures++;
 
@@ -613,7 +652,7 @@ int main(int argc, char **argv) {
   lv_refr_now(s_disp);
   char updating_png[512];
   std::snprintf(updating_png, sizeof(updating_png),
-                "%s/output_updating.png", output_dir);
+                "%s/output_updating%s.png", output_dir, suffix);
   render_to_png(updating_png);
   if (audit_layout("updating") != 0) audit_failures++;
 
@@ -625,7 +664,7 @@ int main(int argc, char **argv) {
   lv_refr_now(s_disp);
   char ap_key_png[512];
   std::snprintf(ap_key_png, sizeof(ap_key_png),
-                "%s/output_wifi_ap_key.png", output_dir);
+                "%s/output_wifi_ap_key%s.png", output_dir, suffix);
   render_to_png(ap_key_png);
   if (audit_layout("wifi_ap_key") != 0) audit_failures++;
 
@@ -633,6 +672,6 @@ int main(int argc, char **argv) {
     std::printf("layout audit: %d violation(s)\n", audit_failures);
     return 1;
   }
-  std::printf("layout audit: clean\n");
+  std::printf("layout audit: clean (lang=%s)\n", lang_name(lang));
   return 0;
 }
