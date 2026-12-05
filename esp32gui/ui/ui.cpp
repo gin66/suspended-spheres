@@ -265,6 +265,40 @@ lv_obj_t *s_set_sd;
 lv_obj_t *s_disp_btn[4];
 lv_obj_t *s_lang_lbl;
 lv_obj_t *s_lang_btn[LANG_COUNT];
+
+/* lang-07: the labels whose text came from the language table, recorded at
+ * creation (make_label/make_button).  Only table-text labels are recorded;
+ * dynamic text (numbers, IDs, names, SSIDs, symbols) is never recorded, so a
+ * switch re-applies static labels and nothing else.  Each record remembers
+ * the top-level widget it was created under (a screen, an overlay, the rail,
+ * the status strip), so the visible-only pass can skip everything hidden.
+ * The array is filled during the initial ui_init() build and never grows. */
+struct LangRecord {
+  lv_obj_t *label; /* the label widget whose text to re-apply */
+  lv_obj_t *root;  /* the top-level widget it belongs to */
+  const char *text;/* the text it was created with (matched by lang_other) */
+};
+LangRecord s_lang_recs[384];
+int s_lang_rec_count = 0;
+bool s_lang_rec_active = false;  /* true while the initial build runs */
+
+lv_obj_t *lang_root_of(lv_obj_t *obj) {
+  lv_obj_t *root = obj;
+  while (root != nullptr && lv_obj_get_parent(root) != nullptr)
+    root = lv_obj_get_parent(root);
+  return root;
+}
+
+void lang_rec(lv_obj_t *label, const char *text) {
+  if (!s_lang_rec_active) return;
+  if (label == nullptr || text == nullptr) return;
+  if (s_lang_rec_count >= (int)(sizeof(s_lang_recs) / sizeof(s_lang_recs[0])))
+    return;
+  s_lang_recs[s_lang_rec_count].label = label;
+  s_lang_recs[s_lang_rec_count].root = lang_root_of(label);
+  s_lang_recs[s_lang_rec_count].text = text;
+  ++s_lang_rec_count;
+}
 lv_obj_t *s_wifi_list;
 lv_obj_t *s_wifi_list_panel;
 lv_obj_t *s_wifi_list_title;
@@ -329,6 +363,9 @@ lv_obj_t *make_label(lv_obj_t *parent, const char *text, const lv_font_t *font,
   lv_obj_set_style_text_font(l, font, 0);
   lv_obj_set_style_text_color(l, color, 0);
   lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+  /* lang-07: record table-built labels for the visible-only re-application.
+   * lang_other() decides at switch time whether the text is a table string. */
+  lang_rec(l, text);
   return l;
 }
 
@@ -368,6 +405,8 @@ lv_obj_t *make_button(lv_obj_t *parent, const char *text, int w, int h,
   lv_obj_set_style_text_color(l, C_TEXT, 0);
   lv_obj_center(l);
   if (cb != nullptr) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
+  /* lang-07: record the button label for the visible-only re-application. */
+  lang_rec(l, text);
   return b;
 }
 
@@ -1146,11 +1185,47 @@ void on_display_preset(lv_event_t *e) {
 /* lang-06: the Settings LANGUAGE selector.  The host action persists the
  * choice; the UI then re-applies the visible screen only (lang-07) and
  * re-asserts the selector highlight.  The screen is never rebuilt. */
+/* lang-07: re-apply the translatable labels of the visible screen only.
+ * Every recorded label whose text is a table string is re-set through its
+ * current language counterpart; labels with dynamic text (numbers, IDs,
+ * names, SSIDs, symbols) never match and stay untouched.  Widgets under a
+ * hidden root (another screen, a closed overlay) are skipped, so the
+ * partial-render path only invalidates what is actually on screen.  The
+ * screens themselves are never rebuilt. */
+void lang_apply_visible(void) {
+  for (int i = 0; i < s_lang_rec_count; ++i) {
+    const LangRecord *r = &s_lang_recs[i];
+    if (r->root == nullptr || r->label == nullptr) continue;
+    if (lv_obj_has_flag(r->root, LV_OBJ_FLAG_HIDDEN)) continue;
+    const char *other = lang_other(r->text);
+    if (other == nullptr) continue;
+    /* A textarea record re-sets its placeholder; a label record re-sets
+     * its text.  set_label_text() compares first, so an unchanged label
+     * (same text in both languages) invalidates nothing. */
+    if (lv_obj_has_class(r->label, &lv_textarea_class)) {
+      lv_textarea_set_placeholder_text(r->label, other);
+    } else {
+      set_label_text(r->label, other);
+    }
+  }
+}
+
 void on_language_pick(lv_event_t *e) {
   const lang_t which = (lang_t)(intptr_t)lv_event_get_user_data(e);
   if (s_actions.language_set != nullptr) s_actions.language_set(which);
   lang_set(which);
-  ui_show_screen(s_screen);
+  /* Visible-only switch (lang-07): re-apply the recorded labels of the
+   * visible screen, then invalidate the snapshot-driven list hashes so the
+   * dynamic lists are rebuilt in the new language by the ui_update() pass
+   * below.  No screen is rebuilt. */
+  lang_apply_visible();
+  s_show_list_hash = 0;
+  s_anim_shown_hash = 0;
+  s_nodes_shown_hash = 0;
+  s_upgrade_shown_hash = 0;
+  s_home_shown_hash = 0;
+  s_wifi_shown_hash = 0;
+  if (s_snap != nullptr) ui_update(s_snap);
 }
 
 void on_panel_update(lv_event_t *e) {
@@ -2540,6 +2615,8 @@ void build_wifi(void) {
   lv_textarea_set_one_line(s_wifi_pass, true);
   lv_textarea_set_password_mode(s_wifi_pass, true);
   lv_textarea_set_placeholder_text(s_wifi_pass, lang.key_wifi_password);
+  /* lang-07: the placeholder is a table string; re-apply it on a switch. */
+  lang_rec(s_wifi_pass, lang.key_wifi_password);
   lv_obj_add_event_cb(s_wifi_pass, on_wifi_pass_focus, LV_EVENT_FOCUSED, nullptr);
   lv_obj_add_event_cb(s_wifi_pass, on_wifi_pass_focus, LV_EVENT_CLICKED, nullptr);
   lv_obj_t *kbd = make_button(right, lang.key, 60, 40, on_wifi_pass_focus,
@@ -2716,6 +2793,8 @@ void build_wifi(void) {
   lv_textarea_set_password_mode(s_wifi_modal_ta, true);
   lv_textarea_set_max_length(s_wifi_modal_ta, 63);
   lv_textarea_set_placeholder_text(s_wifi_modal_ta, lang.key_enter_password);
+  /* lang-07: the placeholder is a table string; re-apply it on a switch. */
+  lang_rec(s_wifi_modal_ta, lang.key_enter_password);
 
   s_wifi_modal_kb = lv_obj_create(s_wifi_modal);
   lv_obj_remove_style_all(s_wifi_modal_kb);
@@ -2984,6 +3063,10 @@ void ui_init(const ui_actions_t *actions) {
   }
   std::memset(s_snap, 0, sizeof(*s_snap));
 
+  /* lang-07: the initial build records every table-text label; after ui_init()
+   * returns the record list is closed. */
+  s_lang_rec_active = true;
+
   lv_obj_t *scr = lv_screen_active();
   lv_obj_set_style_bg_color(scr, C_BG, 0);
   lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -3009,6 +3092,7 @@ void ui_init(const ui_actions_t *actions) {
   build_home_overlay();
 
   s_screen = UI_SCREEN_SHOW;
+  s_lang_rec_active = false;
   ui_show_screen(UI_SCREEN_SHOW);
 }
 

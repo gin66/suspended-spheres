@@ -107,6 +107,26 @@ LANG_TEST(test_lang_language_field) {
     return 0;
 }
 
+LANG_TEST(test_lang_other) {
+    /* lang-07: the visible-only switch matches a label's text against the
+     * table and re-applies the other language's string. */
+    ASSERT(lang_other("HOME REQUIRED") != nullptr);
+    ASSERT(strcmp(lang_other("HOME REQUIRED"), "HOME NECESSARIO") == 0);
+    ASSERT(strcmp(lang_other("DISMISS"), "CHIUDI") == 0);
+    ASSERT(strcmp(lang_other("CHIUDI"), "DISMISS") == 0);
+    /* Dynamic text, symbols and numbers are not table strings. */
+    ASSERT(lang_other(nullptr) == nullptr);
+    ASSERT(lang_other("") == nullptr);
+    ASSERT(lang_other("10") == nullptr);
+    ASSERT(lang_other("▶") == nullptr);
+    ASSERT(lang_other("my-animation.hbp") == nullptr);
+    /* A field with identical text in both languages stays itself. */
+    const char *same = lang_other(lang_it.fmt_seconds);
+    ASSERT(same != nullptr);
+    ASSERT(strcmp(same, lang_it.fmt_seconds) == 0);
+    return 0;
+}
+
 LANG_TEST(test_lang_from_name) {
     /* lang-05: the persisted "ssui"/"lang" value is the lang_name() string.
      * Reading it back must round-trip, and anything else is English. */

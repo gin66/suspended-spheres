@@ -2,8 +2,8 @@
 
 Status: selection confirmed (O1 + O5(b)); string struct (lang-01), Italian
 strings (lang-02), widget routing (lang-03), the Latin-1 font (lang-04),
-boot-time persistence (lang-05) and the Settings selector (lang-06) are
-implemented; the visible-only switch is still pending.
+boot-time persistence (lang-05), the Settings selector (lang-06) and the
+visible-only switch (lang-07) are implemented.
 
 ## Context
 
@@ -127,9 +127,31 @@ same treatment as the display-timeout presets. Each button calls
 `ui_actions_t::language_set(lang_t)`; on the panel that action
 (`action_language_set`) persists via `lang_save_persisted()` and switches via
 `lang_set()`, then `on_language_pick()` re-applies the visible screen with
-`ui_show_screen(ui_current_screen())` — no screen is rebuilt. The host harness
+`lang_apply_visible()` — no screen is rebuilt. The host harness
 wires the same action to a bare `lang_set()` (it has no Preferences). The
 `language` field is covered by `tests/test_lang.cpp`.
+
+## Visible-only switch (implemented — lang-07)
+
+`on_language_pick()` no longer re-enters the screen through
+`ui_show_screen()`. Instead `lang_core` exposes `lang_other(text)`: it matches
+a string against the EN/IT field table by content and returns the counterpart
+in the other language (NULL for non-table text). During the initial `ui_init()`
+build every label created through `make_label()`/`make_button()` — and the two
+password placeholders — is recorded with its top-level root (screen, overlay,
+rail or status strip). A switch then:
+
+1. runs `lang_apply_visible()`, which re-sets only the recorded labels whose
+   root is not hidden and whose text matches the table; dynamic text (numbers,
+   IDs, names, SSIDs, symbols) never matches and is untouched;
+2. zeroes the snapshot-driven list hashes (playlist/library, animations,
+   nodes, upgrade, home tiles, WiFi scan) so `ui_update()` rebuilds those
+   dynamic lists in the new language;
+3. calls `ui_update()` once for the visible screen.
+
+`set_label_text()` still compares before setting, so under the partial render
+(`BOARD_WS7_FULL_FRAME=0`) only the bands of labels that actually change are
+invalidated; no screen is deleted or rebuilt.
 
 ## Selection (confirmed by human)
 
@@ -151,7 +173,7 @@ added failure modes. Confirmed by the human — implementation may proceed.
 4. lang-04: Latin-1-capable font (done)
 5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English (done)
 6. lang-06: Settings screen LANGUAGE selector (done)
-7. lang-07: Apply language switch visible-only (no full rebuild)
+7. lang-07: Apply language switch visible-only (no full rebuild) (done)
 8. lang-08: Host PNG snapshots + layout audit for both languages
 9. lang-09: Documentation updates
 10. lang-10: Host + firmware rebuild

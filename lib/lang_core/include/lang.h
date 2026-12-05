@@ -270,6 +270,12 @@ const char *lang_name(lang_t which);
  * LANG_EN when the name is NULL, unknown or empty. */
 lang_t lang_from_name(const char *name);
 
+/* lang-07: the same string in the other language, matched by content.  Used
+ * by the visible-only switch to re-apply a label whose text is a table
+ * string.  Returns NULL when `text` is not a table string (dynamic text,
+ * symbols, numbers), so the caller leaves it untouched. */
+const char *lang_other(const char *text);
+
 #ifdef __cplusplus
 }
 #endif
