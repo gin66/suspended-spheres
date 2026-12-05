@@ -98,6 +98,15 @@ LANG_TEST(test_lang_name) {
     return 0;
 }
 
+LANG_TEST(test_lang_language_field) {
+    /* lang-06: the Settings selector label exists in both languages. */
+    ASSERT(strcmp(lang_en.language, "LANGUAGE") == 0);
+    ASSERT(strcmp(lang_it.language, "LINGUA") == 0);
+    ASSERT(lang.language != nullptr);
+    ASSERT(lang.language[0] != '\0');
+    return 0;
+}
+
 LANG_TEST(test_lang_from_name) {
     /* lang-05: the persisted "ssui"/"lang" value is the lang_name() string.
      * Reading it back must round-trip, and anything else is English. */

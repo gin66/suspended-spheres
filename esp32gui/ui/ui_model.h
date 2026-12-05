@@ -13,6 +13,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lang.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -306,6 +308,7 @@ typedef struct {
   void (*wifi_set_admin)(const char *password);
   void (*display_timeout_cycle)(void);
   void (*display_timeout_set)(uint16_t seconds);
+  void (*language_set)(lang_t which);  /* lang-06; may be NULL (host) */
   void (*panel_update_dismiss)(void);
   void (*screen_changed)(int index);  /* bench timing hook; may be NULL */
   void (*mock_inject)(void);  /* host harness only; may be NULL */

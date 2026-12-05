@@ -367,6 +367,15 @@ void action_display_timeout_cycle(void) {
   action_display_timeout_set(kDisplayTimeouts[(idx + 1) % n]);
 }
 
+/* lang-06: the Settings LANGUAGE selector persists the operator's choice and
+ * switches the active strings.  The UI re-applies the visible screen only
+ * (no screen is rebuilt); lang-07 completes the visible-only re-application. */
+void action_language_set(lang_t which) {
+  lang_save_persisted(which);
+  lang_set(which);
+  SS_LOGI("ui", "language %s", lang_name(lang_current()));
+}
+
 void display_power_poll(void) {
   /* The update overlay is visible first; after a short dwell the backlight
    * is cut so the flash write cannot show a garbled RGB frame. */
@@ -1071,6 +1080,7 @@ void setup() {
   actions.test_run_stop = action_test_stop;
   actions.display_timeout_cycle = action_display_timeout_cycle;
   actions.display_timeout_set = action_display_timeout_set;
+  actions.language_set = action_language_set;
   actions.panel_update_dismiss = panel_update_clear;
   actions.screen_changed = action_screen_changed;
   actions.log_clear = action_log_clear;

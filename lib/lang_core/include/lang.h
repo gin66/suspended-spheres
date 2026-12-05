@@ -106,6 +106,7 @@ typedef struct {
     const char *connecting;
     const char *wifi_connected;
     const char *off;
+    const char *language;   /* the Settings LANGUAGE selector label */
     const char *ap;
     const char *srv;
     const char *forget;

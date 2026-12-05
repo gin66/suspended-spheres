@@ -6,7 +6,7 @@ The bundled LVGL Montserrat fonts cover only 0x20..0x7E, so Italian accents
 (à è é ò ù) have no glyphs; these generated fonts carry the full Latin-1
 range 0x20..0xFF plus the nine FontAwesome symbols the UI draws.
 
-Regenerate with (from this directory):
+Regenerate with (from esp32gui/src/fonts):
 
     GEN=1 ./gen_fonts.sh
 

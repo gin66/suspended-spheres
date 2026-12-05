@@ -476,6 +476,11 @@ int audit_layout(const char *screen) {
 
 }  // namespace
 
+/* lang-06: the host has no Preferences; switching only copies the
+ * struct, which is what the selector does before the host action
+ * would persist. */
+static void host_language_set(lang_t which) { lang_set(which); }
+
 int main(int argc, char **argv) {
   const char *output_dir = (argc > 1) ? argv[1] : ".";
 
@@ -501,6 +506,7 @@ int main(int argc, char **argv) {
 
   ui_actions_t actions;
   std::memset(&actions, 0, sizeof(actions));
+  actions.language_set = &host_language_set;
   ui_init(&actions);
 
   ui_snapshot_t snap = make_snapshot();

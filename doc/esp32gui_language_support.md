@@ -1,9 +1,9 @@
 # Suspended Spheres — English/Italian GUI Language Support
 
 Status: selection confirmed (O1 + O5(b)); string struct (lang-01), Italian
-strings (lang-02), widget routing (lang-03), the Latin-1 font (lang-04) and
-boot-time persistence (lang-05) implemented; the Settings selector and the
-visible-only switch are still pending.
+strings (lang-02), widget routing (lang-03), the Latin-1 font (lang-04),
+boot-time persistence (lang-05) and the Settings selector (lang-06) are
+implemented; the visible-only switch is still pending.
 
 ## Context
 
@@ -118,6 +118,19 @@ Preferences namespace, key `lang`:
 - **No write at boot**: `lang_load_persisted()` only reads, so a panel that has
   never been switched keeps the English default and issues no NVS write.
 
+## Settings selector (implemented — lang-06)
+
+The Settings header carries a `LANGUAGE` entry (`lang.language`: "LANGUAGE" /
+"LINGUA") with two fixed-width buttons, `en` and `it`, built from
+`lang_name()`. The active language gets the accent fill in `ui_update()`, the
+same treatment as the display-timeout presets. Each button calls
+`ui_actions_t::language_set(lang_t)`; on the panel that action
+(`action_language_set`) persists via `lang_save_persisted()` and switches via
+`lang_set()`, then `on_language_pick()` re-applies the visible screen with
+`ui_show_screen(ui_current_screen())` — no screen is rebuilt. The host harness
+wires the same action to a bare `lang_set()` (it has no Preferences). The
+`language` field is covered by `tests/test_lang.cpp`.
+
 ## Selection (confirmed by human)
 
 Selected **O1 (static string struct) with O5(b) (embed a Latin-1-capable font
@@ -137,7 +150,7 @@ added failure modes. Confirmed by the human — implementation may proceed.
 3. lang-03: Route widget creation through the struct (done)
 4. lang-04: Latin-1-capable font (done)
 5. lang-05: Persist selection in Preferences ("ssui"/"lang"), default English (done)
-6. lang-06: Settings screen LANGUAGE selector
+6. lang-06: Settings screen LANGUAGE selector (done)
 7. lang-07: Apply language switch visible-only (no full rebuild)
 8. lang-08: Host PNG snapshots + layout audit for both languages
 9. lang-09: Documentation updates

@@ -263,6 +263,8 @@ lv_obj_t *s_set_positions;
 lv_obj_t *s_set_node_image;
 lv_obj_t *s_set_sd;
 lv_obj_t *s_disp_btn[4];
+lv_obj_t *s_lang_lbl;
+lv_obj_t *s_lang_btn[LANG_COUNT];
 lv_obj_t *s_wifi_list;
 lv_obj_t *s_wifi_list_panel;
 lv_obj_t *s_wifi_list_title;
@@ -1139,6 +1141,16 @@ void on_display_preset(lv_event_t *e) {
     s_actions.display_timeout_set(seconds);
   else if (s_actions.display_timeout_cycle != nullptr)
     s_actions.display_timeout_cycle();
+}
+
+/* lang-06: the Settings LANGUAGE selector.  The host action persists the
+ * choice; the UI then re-applies the visible screen only (lang-07) and
+ * re-asserts the selector highlight.  The screen is never rebuilt. */
+void on_language_pick(lv_event_t *e) {
+  const lang_t which = (lang_t)(intptr_t)lv_event_get_user_data(e);
+  if (s_actions.language_set != nullptr) s_actions.language_set(which);
+  lang_set(which);
+  ui_show_screen(s_screen);
 }
 
 void on_panel_update(lv_event_t *e) {
@@ -2722,9 +2734,21 @@ void build_settings(void) {
   lv_obj_t *title = make_label(head, lang.system, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  lv_obj_t *hint = make_label(head, lang.hint_settings,
-                              &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
+  /* Language selector (lang-06): the header carries the selector on its
+   * right side (the settings hint was removed to make room); the active
+   * language gets the accent fill in ui_update(), like the display
+   * presets.  The label sits left of the two 76-px buttons with a 12-px
+   * gap; the buttons end 12 px from the panel's right inner edge. */
+  s_lang_lbl = make_label(head, lang.language, &lv_font_ss_montserrat_12,
+                          C_MUTED);
+  lv_obj_set_pos(s_lang_lbl, 368, 16);
+  for (int i = 0; i < LANG_COUNT; ++i) {
+    const lang_t which = (lang_t)i;
+    s_lang_btn[i] = make_button(head, lang_name(which), 76, 30,
+                                on_language_pick,
+                                (void *)(intptr_t)which);
+    lv_obj_set_pos(s_lang_btn[i], 472 + i * 88, 9);
+  }
 
   lv_obj_t *sys = make_panel(s, 12, 64, 332, 180);
   make_label(sys, lang.build, &lv_font_ss_montserrat_14, C_MUTED);
@@ -4383,6 +4407,16 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_set_style_border_color(s_disp_btn[i], active ? C_ACCENT : C_LINE,
                                   0);
   }
+
+  /* LANGUAGE selector (lang-06): accent the active language. */
+  const lang_t active_lang = lang_current();
+  for (int i = 0; i < LANG_COUNT; ++i) {
+    const bool active = (i == (int)active_lang);
+    lv_obj_set_style_bg_color(s_lang_btn[i], active ? C_ACCENT : C_PANEL2, 0);
+    lv_obj_set_style_border_color(s_lang_btn[i], active ? C_ACCENT : C_LINE,
+                                  0);
+  }
+  set_label_text(s_lang_lbl, lang.language);
 
   /* SERVICE hub footer: the three facts that decide what to do next. */
   set_label_text_fmt(s_diag_can, lang.fmt_can_status_2,

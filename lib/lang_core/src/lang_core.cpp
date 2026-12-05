@@ -95,6 +95,7 @@ const lang_strings_t lang_en = {
     "CONNECTING",  /* connecting */
     "CONNECTED",  /* wifi_connected */
     "OFF",  /* off */
+    "LANGUAGE",  /* language */
     "AP",  /* ap */
     "SRV",  /* srv */
     "FORGET",  /* forget */
@@ -323,6 +324,7 @@ const lang_strings_t lang_it = {
     "COLLEGAMENTO...",  /* connecting */
     "COLLEGATO",  /* wifi_connected */
     "OFF",  /* off */
+    "LINGUA",  /* language */
     "AP",  /* ap */
     "SRV",  /* srv */
     "DIMENTICA",  /* forget */
@@ -551,6 +553,7 @@ lang_strings_t lang = {
     "CONNECTING",  /* connecting */
     "CONNECTED",  /* wifi_connected */
     "OFF",  /* off */
+    "LANGUAGE",  /* language */
     "AP",  /* ap */
     "SRV",  /* srv */
     "FORGET",  /* forget */
