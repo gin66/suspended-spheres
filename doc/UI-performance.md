@@ -146,6 +146,26 @@ across a reset (verified in the boot log).
     actually changes are invalidated. This is a one-off interaction cost, not
     a change to the 500 ms snapshot path.
 
+14. **Compare colours and bar values before setting them.**
+    `lv_obj_set_style_*` and `lv_bar_set_value()` invalidate even when the
+    value does not change. `set_bg_color()`, `set_border_color()`,
+    `set_text_color()` and `set_bar_value()` return first. The Show screen
+    was calling them on every 500 ms snapshot, so an idle panel kept flushing.
+
+15. **Two PSRAM framebuffers and a 20-line bounce buffer.** The DMA scans
+    internal bounce lines, not PSRAM. A navigation that stalls PSRAM then
+    cannot leave the picture shifted: with the bounce removed, the FIFO
+    underruns and stream mode never realigns, so each press stepped the
+    image further sideways while the touch rail stayed put. The refill
+    interrupt copies one bounce from the framebuffer the UI is not writing.
+    `ws7_msync` writes the cache back in 256 B pieces. One writeback of a
+    whole frame holds the cache across that refill; the refill misses, the
+    driver restarts the scan, and the panel flashes. The last band selects
+    the finished buffer and waits about two frames (~50 ms, capped at 80 ms)
+    before copying the changed rectangle onto the buffer that just left the
+    scanout. That wait is included in `flush F/M ms`. Pixel clock stays
+    16 MHz. `CONFIG_LCD_RGB_RESTART_IN_VSYNC` stays off.
+
 ## 5. Remaining problems and next steps
 
 - **Screen changes remain 130–190 ms.** This is the full-screen LVGL render,

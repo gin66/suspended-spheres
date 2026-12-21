@@ -245,6 +245,7 @@ typedef struct {
 
   /* Display */
   uint16_t display_timeout_s;
+  bool display_rot180;
 
   /* Diagnostics */
   uint32_t boot_count;
@@ -308,6 +309,7 @@ typedef struct {
   void (*wifi_set_admin)(const char *password);
   void (*display_timeout_cycle)(void);
   void (*display_timeout_set)(uint16_t seconds);
+  void (*display_rotation_set)(int on);  /* 0 = 0°, nonzero = 180° */
   void (*language_set)(lang_t which);  /* lang-06; may be NULL (host) */
   void (*panel_update_dismiss)(void);
   void (*screen_changed)(int index);  /* bench timing hook; may be NULL */

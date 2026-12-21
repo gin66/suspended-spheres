@@ -44,12 +44,14 @@ LANG_TEST(test_lang_switch_and_back) {
     ASSERT(strcmp(lang.system, "SISTEMA") == 0);
     ASSERT(strcmp(lang.key_backlight_off_after,
                   "Spegnimento retroilluminazione dopo") == 0);
+    ASSERT(strcmp(lang.key_rotation, "Rotazione") == 0);
     /* Language-independent strings stay verbatim in both languages. */
     ASSERT(strcmp(lang.fmt_seconds, "%lu s") == 0);
     ASSERT(strcmp(lang.fmt_fw_info, "fw %s  %s %s  boot %lu  %lus") == 0);
     ASSERT(lang_set(LANG_EN) == LANG_EN);
     ASSERT(lang_current() == LANG_EN);
     ASSERT(strcmp(lang.home_required, "HOME REQUIRED") == 0);
+    ASSERT(strcmp(lang.key_rotation, "Rotation") == 0);
     /* An out-of-range language is rejected and changes nothing. */
     lang_set((lang_t)99);
     ASSERT(lang_current() == LANG_EN);

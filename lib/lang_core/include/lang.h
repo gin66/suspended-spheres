@@ -165,6 +165,7 @@ typedef struct {
     const char *key_node_image;
     const char *key_sd;
     const char *key_backlight_off_after;
+    const char *key_rotation;
     const char *key_wifi_password;
     const char *key_admin_password;
     const char *key_ap_password;

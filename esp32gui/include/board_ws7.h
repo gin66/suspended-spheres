@@ -97,6 +97,13 @@ spi_host_device_t board_ws7_sd_bus(void);
 lv_display_t* board_ws7_display_init(uint8_t rotation, uint32_t* buf,
                                    size_t buf_size);
 
+/* Runtime 180° of the picture and the touch point. LVGL keeps the
+ * compile-time rotation; the flush mirrors pixels and the touch callback
+ * mirrors the point after the native offsets. Applied before the first
+ * frame, and again when Settings changes it. */
+void board_ws7_set_rotation_180(bool on);
+bool board_ws7_rotation_180(void);
+
 /* Recreate the RGB panel from the compile-time BOARD_WS7_* timing macros and
  * pulse the ST7262 reset through CH422G IO3 (S4.06). This resets every timing
  * register and restarts DMA without destroying the LVGL display. Used by
@@ -104,8 +111,10 @@ lv_display_t* board_ws7_display_init(uint8_t rotation, uint32_t* buf,
 esp_err_t board_ws7_reset_rgb_timing(void);
 
 /* Display refresh confirmation: number of completed flushes and the time
- * spent in the last draw_bitmap call.  The bench console uses this to time a
- * simulated press from the action to the first visible frame. */
+ * spent in the flush callback. The last band of a refresh includes the wait
+ * until the previous framebuffer has left the scanout (about two frames).
+ * The bench console uses this to time a simulated press from the action to
+ * the first visible frame. */
 uint32_t board_ws7_flush_count(void);
 uint32_t board_ws7_last_flush_ms(void);
 void board_ws7_frame_reset(void);

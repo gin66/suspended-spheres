@@ -10,6 +10,7 @@
 #include <freertos/task.h>
 #include <Wire.h>
 #include <driver/spi_master.h>
+#include <esp_cache.h>
 #include <esp_heap_caps.h>
 #include <esp_idf_version.h>
 #include <esp_lcd_panel_ops.h>
@@ -17,6 +18,8 @@
 #include <esp_lcd_types.h>
 #include <esp_log.h>
 #include <lvgl.h>
+
+#include <cstring>
 
 static const char* TAG __attribute__((unused)) = "board_ws7";
 
@@ -271,53 +274,214 @@ esp_err_t board_ws7_read_can_available(bool* can) {
 static esp_lcd_panel_handle_t s_rgb_panel = NULL;
 static lv_display_t* s_lv_display = NULL;
 
-/* Scratch buffer for rotating a flushed band from the logical (rotated)
- * coordinate space into the panel's native orientation. LVGL hands a custom
- * flush callback un-rotated pixels and expects the driver to rotate. */
+/* Scratch buffer for a compile-time rotation other than landscape. The
+ * product build leaves LVGL at rotation 0 and does not allocate this.
+ * Runtime 180° is a second, separate mirror applied while copying into the
+ * back framebuffer. */
 static uint8_t* s_rot_buf = NULL;
 static volatile uint32_t s_flush_count = 0;
 static volatile uint32_t s_last_flush_ms = 0;
 static volatile uint32_t s_frame_flushes = 0;
 static volatile uint32_t s_frame_flush_ms = 0;
 
-static void ws7_rgb_flush_cb(lv_display_t* disp, const lv_area_t* area,
-                             uint8_t* px_map) {
-  if (!s_rgb_panel) {
-    lv_display_flush_ready(disp);
+/* Two PSRAM framebuffers. The DMA scans a 20-line internal bounce filled
+ * from s_fb[s_front]. LVGL bands are copied into s_fb[s_back]. On the last
+ * band the refill takes the back buffer at the next frame boundary. */
+static uint8_t* s_fb[2] = {nullptr, nullptr};
+static int s_front = 0;
+static int s_back = 1;
+static bool s_rot180 = false;
+static volatile uint32_t s_frame_gen = 0;
+static bool s_dirty = false;
+static bool s_full_copy = true;
+static int s_dirty_x1 = 0;
+static int s_dirty_y1 = 0;
+static int s_dirty_x2 = 0;
+static int s_dirty_y2 = 0;
+
+static const int kFbW = BOARD_WS7_SCREEN_WIDTH;
+static const int kFbH = BOARD_WS7_SCREEN_HEIGHT;
+static const int kBpp = 2;
+/* Espressif's floor for this panel's drift. Two of these live in internal
+ * RAM; the DMA scans them instead of PSRAM. */
+static const int kBounceLines = 20;
+
+/* Cache_WriteBack_Addr freezes the data cache, and masks interrupts, for the
+ * whole call. One writeback of a framebuffer holds that freeze across the
+ * bounce refill. The refill then misses, the driver restarts the scan, and
+ * the panel flashes. 256 B is a few microseconds, inside the 20-line window. */
+static const size_t kMsyncChunk = 256;
+
+static void ws7_msync(uint8_t* p, size_t bytes) {
+  if (p == nullptr || bytes == 0) return;
+  while (bytes > 0) {
+    const size_t n = bytes > kMsyncChunk ? kMsyncChunk : bytes;
+    esp_cache_msync(p, n,
+                    ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    p += n;
+    bytes -= n;
+  }
+}
+
+static bool IRAM_ATTR ws7_frame_cb(esp_lcd_panel_handle_t panel,
+                                   const esp_lcd_rgb_panel_event_data_t* edata,
+                                   void* user_ctx) {
+  (void)panel;
+  (void)edata;
+  (void)user_ctx;
+  s_frame_gen = s_frame_gen + 1;
+  return false;
+}
+
+static void ws7_note_dirty(int x1, int y1, int x2, int y2) {
+  if (x1 < 0) x1 = 0;
+  if (y1 < 0) y1 = 0;
+  if (x2 > kFbW - 1) x2 = kFbW - 1;
+  if (y2 > kFbH - 1) y2 = kFbH - 1;
+  if (x1 > x2 || y1 > y2) return;
+  if (!s_dirty) {
+    s_dirty_x1 = x1;
+    s_dirty_y1 = y1;
+    s_dirty_x2 = x2;
+    s_dirty_y2 = y2;
+    s_dirty = true;
+    return;
+  }
+  if (x1 < s_dirty_x1) s_dirty_x1 = x1;
+  if (y1 < s_dirty_y1) s_dirty_y1 = y1;
+  if (x2 > s_dirty_x2) s_dirty_x2 = x2;
+  if (y2 > s_dirty_y2) s_dirty_y2 = y2;
+}
+
+static void ws7_blit_straight(const lv_area_t* area, const uint8_t* px) {
+  const int w = (int)lv_area_get_width(area);
+  const int h = (int)lv_area_get_height(area);
+  if (w <= 0 || h <= 0 || s_fb[s_back] == nullptr) return;
+  const int stride = kFbW * kBpp;
+  for (int row = 0; row < h; ++row) {
+    uint8_t* dst =
+        s_fb[s_back] + (area->y1 + row) * stride + area->x1 * kBpp;
+    const uint8_t* src = px + (size_t)row * (size_t)w * kBpp;
+    memcpy(dst, src, (size_t)w * kBpp);
+    /* The bounce refill reads the other buffer through the same cache. A
+     * row left dirty here is written back inside that interrupt. */
+    ws7_msync(dst, (size_t)w * kBpp);
+  }
+  ws7_note_dirty(area->x1, area->y1, area->x2, area->y2);
+}
+
+static void ws7_blit_180(const lv_area_t* area, const uint8_t* px) {
+  const int w = (int)lv_area_get_width(area);
+  const int h = (int)lv_area_get_height(area);
+  if (w <= 0 || h <= 0 || s_fb[s_back] == nullptr) return;
+  const uint16_t* src = reinterpret_cast<const uint16_t*>(px);
+  uint16_t* fb = reinterpret_cast<uint16_t*>(s_fb[s_back]);
+  for (int row = 0; row < h; ++row) {
+    const int dy = (kFbH - 1) - (area->y1 + row);
+    uint16_t* dst = fb + dy * kFbW + ((kFbW - 1) - (area->x1 + w - 1));
+    const uint16_t* srow = src + row * w;
+    for (int col = 0; col < w; ++col) dst[w - 1 - col] = srow[col];
+    ws7_msync(reinterpret_cast<uint8_t*>(dst), (size_t)w * kBpp);
+  }
+  ws7_note_dirty((kFbW - 1) - area->x2, (kFbH - 1) - area->y2,
+                 (kFbW - 1) - area->x1, (kFbH - 1) - area->y1);
+}
+
+static void ws7_blit_area(lv_display_t* disp, const lv_area_t* area,
+                          uint8_t* px_map) {
+  const lv_display_rotation_t rot = lv_display_get_rotation(disp);
+  if (rot == LV_DISPLAY_ROTATION_0 || s_rot_buf == nullptr) {
+    if (s_rot180) ws7_blit_180(area, px_map);
+    else ws7_blit_straight(area, px_map);
     return;
   }
 
-  const uint32_t t0 = millis();
-  lv_display_rotation_t rot = lv_display_get_rotation(disp);
-  if (rot == LV_DISPLAY_ROTATION_0 || s_rot_buf == NULL) {
-    esp_lcd_panel_draw_bitmap(s_rgb_panel, area->x1, area->y1, area->x2 + 1,
-                              area->y2 + 1, px_map);
-    s_last_flush_ms = (uint32_t)(millis() - t0);
-    s_frame_flush_ms += s_last_flush_ms;
-    ++s_frame_flushes;
-    ++s_flush_count;
-    lv_display_flush_ready(disp);
-    return;
-  }
-
-  /* Rotate the area and the pixel data into native panel coordinates. */
+  /* Compile-time portrait: rotate into the scratch buffer, then copy that
+   * native rectangle into the back framebuffer. Runtime 180° flips the
+   * native rectangle again so a panel mounted upside down still matches. */
   lv_area_t rot_area = *area;
   lv_display_rotate_area(disp, &rot_area);
+  const int32_t src_w = lv_area_get_width(area);
+  const int32_t src_h = lv_area_get_height(area);
+  const int32_t dst_w = lv_area_get_width(&rot_area);
+  lv_draw_sw_rotate(px_map, s_rot_buf, src_w, src_h, src_w * kBpp, dst_w * kBpp,
+                    rot, LV_COLOR_FORMAT_RGB565);
+  if (s_rot180) ws7_blit_180(&rot_area, s_rot_buf);
+  else ws7_blit_straight(&rot_area, s_rot_buf);
+}
 
-  int32_t src_w = lv_area_get_width(area);
-  int32_t src_h = lv_area_get_height(area);
-  int32_t dst_w = lv_area_get_width(&rot_area);
+/* Hand the finished back buffer to the scanout, wait until the DMA has
+ * released the previous one, then make the two buffers match again. */
+static void ws7_present_back_buffer(void) {
+  if (!s_dirty && !s_full_copy) return;
+  if (s_fb[s_back] == nullptr || s_fb[s_front] == nullptr) return;
 
-  lv_draw_sw_rotate(px_map, s_rot_buf, src_w, src_h, src_w * 2, dst_w * 2, rot,
-                    LV_COLOR_FORMAT_RGB565);
+  const int stride = kFbW * kBpp;
+  const size_t fb_bytes = (size_t)kFbW * (size_t)kFbH * kBpp;
 
-  esp_lcd_panel_draw_bitmap(s_rgb_panel, rot_area.x1, rot_area.y1,
-                            rot_area.x2 + 1, rot_area.y2 + 1, s_rot_buf);
+  /* A 1×1 draw whose colour pointer is the framebuffer does not copy. The
+   * driver selects that buffer, and the bounce refill takes it at the next
+   * frame wrap. Rows were written back in the blit. Two frame-complete
+   * events cover the refill already queued from the previous buffer, so
+   * that buffer is only safe to write after the wait. */
+  const esp_err_t err = esp_lcd_panel_draw_bitmap(s_rgb_panel, 0, 0, 1, 1,
+                                                  s_fb[s_back]);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "frame switch failed: %s", esp_err_to_name(err));
+    return;
+  }
 
+  const uint32_t gen = s_frame_gen;
+  const uint32_t t0 = millis();
+  while ((uint32_t)(s_frame_gen - gen) < 2u) {
+    if ((uint32_t)(millis() - t0) >= 80u) {
+      ESP_LOGW(TAG, "frame wait timed out after %u ms (gen +%u)",
+               (unsigned)(millis() - t0),
+               (unsigned)(s_frame_gen - gen));
+      break;
+    }
+    vTaskDelay(1);
+  }
+
+  uint8_t* src = s_fb[s_back];
+  uint8_t* dst = s_fb[s_front];
+  if (s_full_copy) {
+    memcpy(dst, src, fb_bytes);
+    ws7_msync(dst, fb_bytes);
+  } else {
+    const int row_bytes = (s_dirty_x2 - s_dirty_x1 + 1) * kBpp;
+    for (int y = s_dirty_y1; y <= s_dirty_y2; ++y) {
+      uint8_t* row = dst + y * stride + s_dirty_x1 * kBpp;
+      memcpy(row, src + y * stride + s_dirty_x1 * kBpp, (size_t)row_bytes);
+      ws7_msync(row, (size_t)row_bytes);
+    }
+  }
+
+  s_front = s_back;
+  s_back = 1 - s_front;
+  s_dirty = false;
+  s_full_copy = false;
+}
+
+static void ws7_flush_account(uint32_t t0) {
   s_last_flush_ms = (uint32_t)(millis() - t0);
   s_frame_flush_ms += s_last_flush_ms;
-  ++s_frame_flushes;
-  ++s_flush_count;
+  s_frame_flushes = s_frame_flushes + 1;
+  s_flush_count = s_flush_count + 1;
+}
+
+static void ws7_rgb_flush_cb(lv_display_t* disp, const lv_area_t* area,
+                             uint8_t* px_map) {
+  const uint32_t t0 = millis();
+  if (!s_rgb_panel || s_fb[0] == nullptr || s_fb[1] == nullptr) {
+    ws7_flush_account(t0);
+    lv_display_flush_ready(disp);
+    return;
+  }
+
+  ws7_blit_area(disp, area, px_map);
+  if (lv_display_flush_is_last(disp)) ws7_present_back_buffer();
+  ws7_flush_account(t0);
   lv_display_flush_ready(disp);
 }
 
@@ -385,18 +549,18 @@ static esp_err_t ws7_rgb_panel_create(void) {
   panel_config.on_frame_trans_done = NULL;
   panel_config.user_ctx = NULL;
 #endif
-  panel_config.flags.fb_in_psram =
-      1;  // framebuffer in PSRAM (750 KB won't fit SRAM)
-  /* Bounce buffers: the RGB DMA reads from internal RAM instead of streaming
-   * the PSRAM framebuffer, which is the recommended IDF setup. It also skips
-   * the full-frame cache writeback that esp_lcd does when drawing straight
-   * into a PSRAM frame buffer. esp_lcd allocates TWO of these, so each line
-   * costs 2 × width × 2 B of internal DMA RAM. */
-#ifndef BOARD_WS7_BOUNCE_LINES
-#define BOARD_WS7_BOUNCE_LINES 10
-#endif
-  panel_config.bounce_buffer_size_px =
-      BOARD_WS7_SCREEN_WIDTH * BOARD_WS7_BOUNCE_LINES;
+  panel_config.flags.fb_in_psram = 1;
+  /* Two PSRAM framebuffers, scanned through a 20-line internal bounce.
+   * Direct PSRAM GDMA shifts the picture permanently when a navigation
+   * stalls the bus: the FIFO underruns and stream mode never realigns.
+   * The bounce DMA reads internal RAM, so that stall cannot move the
+   * picture. The refill stays on time only while ws7_msync keeps each
+   * cache writeback short; a full-frame writeback misses the refill, the
+   * driver restarts the scan, and the panel flashes. 64 B is the driver's
+   * own burst default. */
+  panel_config.num_fbs = 2;
+  panel_config.bounce_buffer_size_px = kBounceLines * kFbW;
+  panel_config.dma_burst_size = 64;
 
   esp_err_t err = esp_lcd_new_rgb_panel(&panel_config, &s_rgb_panel);
   if (err != ESP_OK) {
@@ -413,10 +577,40 @@ static esp_err_t ws7_rgb_panel_create(void) {
     return err;
   }
 
+  esp_lcd_rgb_panel_event_callbacks_t cbs = {};
+  cbs.on_frame_buf_complete = ws7_frame_cb;
+  err = esp_lcd_rgb_panel_register_event_callbacks(s_rgb_panel, &cbs, nullptr);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "RGB frame callback failed: %s", esp_err_to_name(err));
+    esp_lcd_panel_del(s_rgb_panel);
+    s_rgb_panel = NULL;
+    return err;
+  }
+
+  void* fb0 = nullptr;
+  void* fb1 = nullptr;
+  err = esp_lcd_rgb_panel_get_frame_buffer(s_rgb_panel, 2, &fb0, &fb1);
+  if (err != ESP_OK || fb0 == nullptr || fb1 == nullptr) {
+    ESP_LOGE(TAG, "RGB frame buffers unavailable: %s", esp_err_to_name(err));
+    esp_lcd_panel_del(s_rgb_panel);
+    s_rgb_panel = NULL;
+    s_fb[0] = nullptr;
+    s_fb[1] = nullptr;
+    return err != ESP_OK ? err : ESP_FAIL;
+  }
+  s_fb[0] = static_cast<uint8_t*>(fb0);
+  s_fb[1] = static_cast<uint8_t*>(fb1);
+  /* A new panel starts DMA on buffer 0. The first refresh draws into buffer
+   * 1, then the present path copies it back so later partial updates have a
+   * matching pair. */
+  s_front = 0;
+  s_back = 1;
+  s_dirty = false;
+  s_full_copy = true;
+
   ESP_LOGI(TAG, "RGB panel initialized successfully");
-  SS_LOGI("ws7", "RGB panel ready: %u Hz, pclk_active_neg=%d, bounce %d px",
-          (unsigned)BOARD_WS7_PCLK_HZ, BOARD_WS7_PCLK_ACTIVE_NEG,
-          (int)(BOARD_WS7_SCREEN_WIDTH * BOARD_WS7_BOUNCE_LINES));
+  SS_LOGI("ws7", "RGB panel ready: %u Hz, pclk_active_neg=%d, 2 fb, %d-line bounce",
+          (unsigned)BOARD_WS7_PCLK_HZ, BOARD_WS7_PCLK_ACTIVE_NEG, kBounceLines);
   return ESP_OK;
 
 }
@@ -511,6 +705,20 @@ lv_display_t* board_ws7_display_init(uint8_t rotation, uint32_t* buf,
   return s_lv_display;
 }
 
+void board_ws7_set_rotation_180(bool on) {
+  if (s_rot180 == on) return;
+  s_rot180 = on;
+  /* The back buffer still holds the previous orientation. The next refresh
+   * must redraw the whole screen; the present path then copies that frame
+   * onto the other buffer. */
+  s_full_copy = true;
+  if (s_lv_display != nullptr && lv_screen_active() != nullptr) {
+    lv_obj_invalidate(lv_screen_active());
+  }
+}
+
+bool board_ws7_rotation_180(void) { return s_rot180; }
+
 // --- Runtime RGB panel reset (S4.06) ---
 
 esp_err_t board_ws7_reset_rgb_timing(void) {
@@ -529,6 +737,8 @@ esp_err_t board_ws7_reset_rgb_timing(void) {
     return err;
   }
   s_rgb_panel = NULL;
+  s_fb[0] = nullptr;
+  s_fb[1] = nullptr;
 
   /* Reset the ST7262 through CH422G IO3 as well. The timing registers live in
    * the ESP32 RGB peripheral, so the recreate below is what restores them; the
@@ -703,7 +913,9 @@ bool board_ws7_touch_last_raw(int16_t* x, int16_t* y) {
 }
 
 /* S5.03: LVGL indev read callback. LVGL expects the point in the panel's
- * native coordinate space and applies the display rotation itself. */
+ * native coordinate space and applies the display rotation itself. Runtime
+ * 180° is not an LVGL rotation: the flush mirrors pixels, so the point is
+ * mirrored here after the native offsets. */
 int board_ws7_touch_points(void) { return (int)s_touch_points; }
 
 void board_ws7_touch_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
@@ -727,6 +939,10 @@ void board_ws7_touch_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
     if (nx > BOARD_WS7_SCREEN_WIDTH - 1) nx = BOARD_WS7_SCREEN_WIDTH - 1;
     if (ny < 0) ny = 0;
     if (ny > BOARD_WS7_SCREEN_HEIGHT - 1) ny = BOARD_WS7_SCREEN_HEIGHT - 1;
+    if (s_rot180) {
+      nx = (BOARD_WS7_SCREEN_WIDTH - 1) - nx;
+      ny = (BOARD_WS7_SCREEN_HEIGHT - 1) - ny;
+    }
 
     data->point.x = nx;
     data->point.y = ny;

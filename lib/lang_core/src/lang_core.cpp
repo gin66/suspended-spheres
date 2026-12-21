@@ -154,6 +154,7 @@ const lang_strings_t lang_en = {
     "Node image",  /* key_node_image */
     "SD",  /* key_sd */
     "Backlight off after",  /* key_backlight_off_after */
+    "Rotation",  /* key_rotation */
     "WiFi password",  /* key_wifi_password */
     "Admin password",  /* key_admin_password */
     "AP password",  /* key_ap_password */
@@ -383,6 +384,7 @@ const lang_strings_t lang_it = {
     "Immagine nodo",  /* key_node_image */
     "SD",  /* key_sd */
     "Spegnimento retroilluminazione dopo",  /* key_backlight_off_after */
+    "Rotazione",  /* key_rotation */
     "Password WiFi",  /* key_wifi_password */
     "Password admin",  /* key_admin_password */
     "Password AP",  /* key_ap_password */
@@ -612,6 +614,7 @@ lang_strings_t lang = {
     "Node image",  /* key_node_image */
     "SD",  /* key_sd */
     "Backlight off after",  /* key_backlight_off_after */
+    "Rotation",  /* key_rotation */
     "WiFi password",  /* key_wifi_password */
     "Admin password",  /* key_admin_password */
     "AP password",  /* key_ap_password */
@@ -848,6 +851,7 @@ static const struct {
     {lang_en.key_node_image, lang_it.key_node_image},
     {lang_en.key_sd, lang_it.key_sd},
     {lang_en.key_backlight_off_after, lang_it.key_backlight_off_after},
+    {lang_en.key_rotation, lang_it.key_rotation},
     {lang_en.key_wifi_password, lang_it.key_wifi_password},
     {lang_en.key_admin_password, lang_it.key_admin_password},
     {lang_en.key_ap_password, lang_it.key_ap_password},

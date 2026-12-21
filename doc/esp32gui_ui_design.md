@@ -79,7 +79,7 @@ dead end.
    runs. The first board is selected by default.
 2. **CAN SCOPE** — live traffic by identifier.
 3. **LOG** — boot, CAN and commissioning events.
-4. **SYSTEM** — build/runtime, SD card state and display timeout.
+4. **SYSTEM** — build/runtime, SD card state, display timeout and 180° rotation.
 
 SHOW is the performance console, not a commissioning dashboard.  It owns the
 animation playlist and the transport: `PLAY`, `PAUSE`, `STOP`, `CYCLE`.  The
@@ -307,8 +307,11 @@ failure, not a review note.
   and AP; GitHub check/install is disabled unless CONNECTED; AP-only admin/key
   fields are disabled outside AP.
 - SYSTEM is the read-only build/runtime screen; the former footer buttons
-  that overlapped the panel border are gone.  Display timeout is a four-way
-  segmented control (OFF, 30 s, 60 s, 300 s), not a hidden cycle.  Panel
+  that overlapped the panel border are gone.  Display timeout is a five-way
+  segmented control (OFF, 30 s, 60 s, 300 s, 1 h), not a hidden cycle.  OFF
+  never blanks the backlight.  Rotation is a second pair on the same panel,
+  0° or 180°, stored in NVS and applied to the picture and the touch without
+  a reboot.  Panel
   update lives in FIRMWARE, not SYSTEM.
 - Local builds compile the GitHub owner/repository defaults; the tag workflow
   overrides them from the repository that ran the tag.

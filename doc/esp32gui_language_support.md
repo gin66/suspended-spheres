@@ -27,7 +27,7 @@ must not trigger a full screen rebuild per widget.
   set once at build time via `make_label`/`make_button`/`make_kv`; typically also
   re-set by `ui_update()` when the visible screen is re-entered.
 - **Buttons**: uppercase commands ("HOME", "HOME ALL", "DISMISS", "SHOW"/"HIDE",
-  "DONE", "CANCEL", "OFF"/"30 s"/"60 s"/"300 s", "ATT", etc.) — build-time, some
+  "DONE", "CANCEL", "OFF"/"30 s"/"60 s"/"300 s"/"1 h", "0°"/"180°", "ATT", etc.) — build-time, some
   are state-dependent (`"HIDE"` vs `"SHOW"`), so some are updated in `ui_update()`.
 - **Hints**: one-line muted descriptions ("build, runtime and display", hub card
   descriptions, display-timeout hints) — build-time.
@@ -47,8 +47,9 @@ must not trigger a full screen rebuild per widget.
 - **Settings screen** (build_settings, ~line 2717): "SYSTEM"/"BUILD"/"RUNTIME"/
   "DISPLAY" headers, kv keys ("Firmware", "Boot", "Uptime", "Capacity",
   "Last update", "CAN", "WiFi", "IP", "Boards", "Positions", "Node image", "SD"),
-  "Backlight off after" + preset texts ("OFF","30 s","60 s","300 s") and two
-  long hint paragraphs — build-time; values (kv right side) are snapshot-driven.
+  "Backlight off after", "Rotation", preset texts ("OFF", "30 s", "60 s", "300 s",
+  "1 h", "0°", "180°") and two long hint paragraphs — build-time; values
+  (kv right side) are snapshot-driven.
 - **Overlays**: "HOME REQUIRED"/"UPDATING PANEL"/"preparing", "DISMISS" — build-time.
 - **Navigation**: icon labels/arrows (LV_SYMBOLs, no text).
 

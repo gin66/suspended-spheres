@@ -146,7 +146,7 @@ Pins come from Waveshare `waveshare_lcd_port.h` and `waveshare_twai_port.h`.
 |------|-------|
 | Module | ESP32-S3, 240 MHz, 16 MB flash, 8 MB octal PSRAM (`qio_opi`) |
 | Panel | ST7262, RGB565, 800 × 480, parallel RGB, 16 data pins |
-| Orientation | Landscape, `BOARD_WS7_ROTATION=1` (LVGL rotation 0) |
+| Orientation | Landscape, `BOARD_WS7_ROTATION=1` (LVGL rotation 0). Settings can turn the picture and the touch 180°; that choice is stored in NVS (`ssui`/`rot180`) and does not change the LVGL rotation |
 | Touch | GT911, I²C GPIO 8 / 9, shared with the CH422G |
 | Expander | CH422G. IO1 touch reset, IO2 backlight, IO3 panel reset, IO4 SD CS, IO5 `USB_SEL` |
 | CAN transceiver | TJA1051, high-speed, behind an FSUSB42UMX |
@@ -178,9 +178,12 @@ Consequences, already paid for in the house panel:
 - Diagnostics that must be read while the show runs are drawn on the panel.
   The UART0 log remains available; native USB does not, once CAN is on.
 - The build uses the 16 MHz `BOARD_WS7_PCLK_HZ` default in `board_ws7.cpp`,
-  about 39 Hz scanout. The stock PlatformIO ESP32 platform made the RGB/LVGL
-  path several times slower; the house panel uses pioarduino `61.04.00`
-  (Arduino 4.0.0 on ESP-IDF 6.1.1).
+  about 39 Hz scanout. Scanout uses two PSRAM framebuffers behind a 20-line
+  internal bounce buffer. LVGL stays in partial mode and draws into the
+  buffer the bounce is not reading; the refill takes the new buffer at the
+  next frame boundary. The stock PlatformIO
+  ESP32 platform made the RGB/LVGL path several times slower; the house panel
+  uses pioarduino `61.04.00` (Arduino 4.0.0 on ESP-IDF 6.1.1).
 
 The installation bitrate is 1 Mbit/s, the rate in `controller_analysis.md`.
 The TJA1051 is a high-speed transceiver and is specified for that rate. It
@@ -298,7 +301,7 @@ in `esp32gui/host/png/`, and the host harness renders both languages.
 | Firmware | Fly node image, panel image from SD, GitHub check/install, fleet upgrade; 30 tiles on one page in 6 × 5 order; board ID, neutral queued, the one yellow Katapult board, green verified, dim excluded; `QUERY ALL`, `UPGRADE ALL OUTDATED`, `UPGRADE SELECTED`, `STOP`, image version/build/source and `n / 30` |
 | CAN | Received-frame scope by identifier (raw ID, type, count, last data), TX sent/rejected, RX drops, bus-off state; clear |
 | Log | Recent PSRAM log ring, boot count, last watchpoint, last safe hold, thermal transitions |
-| System | Running firmware/build, boot, uptime, capacity, last OTA boot-check result, CAN state, WiFi/IP, online boards, assigned positions, node image, SD counts/free, display timeout |
+| System | Running firmware/build, boot, uptime, capacity, last OTA boot-check result, CAN state, WiFi/IP, online boards, assigned positions, node image, SD counts/free, display timeout (OFF, 30 s, 60 s, 300 s, 1 h), display rotation (0° or 180°) |
 
 The Show player takes one file. The playlist is a staging list, not a gate:
 a valid selected animation enables PLAY whether or not it has been added to

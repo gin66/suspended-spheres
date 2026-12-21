@@ -78,8 +78,9 @@ bool s_ui_refresh_now = false;
 #endif
 
 Preferences s_ui_prefs;
-const uint16_t kDisplayTimeouts[] = {0, 30, 60, 300};
+const uint16_t kDisplayTimeouts[] = {0, 30, 60, 300, 3600};
 uint16_t s_display_timeout_s = 60;
+bool s_display_rot180 = false;
 uint32_t s_display_last_ms = 0;
 bool s_display_on = true;
 bool s_display_wake_lock = false;
@@ -353,6 +354,16 @@ void action_display_timeout_set(uint16_t seconds) {
     s_ui_prefs.end();
   }
   SS_LOGI("display", "off timeout %us", (unsigned)s_display_timeout_s);
+}
+
+void action_display_rotation_set(int on) {
+  s_display_rot180 = on != 0;
+  if (s_ui_prefs.begin("ssui", false)) {
+    s_ui_prefs.putUChar("rot180", s_display_rot180 ? 1 : 0);
+    s_ui_prefs.end();
+  }
+  board_ws7_set_rotation_180(s_display_rot180);
+  SS_LOGI("display", "rotation %s", s_display_rot180 ? "180" : "0");
 }
 
 void action_display_timeout_cycle(void) {
@@ -903,6 +914,7 @@ void build_snapshot(ui_snapshot_t *snap) {
                    snap->panel_update_result,
                    sizeof(snap->panel_update_result));
   snap->display_timeout_s = s_display_timeout_s;
+  snap->display_rot180 = s_display_rot180;
   snap->boot_count = wd->boot_count;
   snap->last_watchpoint = wd->last_watchpoint;
   std::snprintf(snap->firmware_version, sizeof(snap->firmware_version),
@@ -1032,7 +1044,16 @@ void setup() {
   upgrade_manager_init();
   net_manager_init();
   if (s_ui_prefs.begin("ssui", false)) {
-    s_display_timeout_s = s_ui_prefs.getUShort("timeout", 60);
+    const uint16_t stored = s_ui_prefs.getUShort("timeout", 60);
+    bool known = false;
+    for (uint16_t v : kDisplayTimeouts) {
+      if (v == stored) {
+        known = true;
+        break;
+      }
+    }
+    s_display_timeout_s = known ? stored : 60;
+    s_display_rot180 = s_ui_prefs.getUChar("rot180", 0) != 0;
     s_ui_prefs.end();
   }
   can_monitor_start();
@@ -1055,6 +1076,7 @@ void setup() {
   if (s_display == nullptr) {
     SS_LOGE("boot", "RGB panel init failed");
   } else {
+    board_ws7_set_rotation_180(s_display_rot180);
     if (touch_ok) {
       lv_indev_t *indev = lv_indev_create();
       lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
@@ -1080,6 +1102,7 @@ void setup() {
   actions.test_run_stop = action_test_stop;
   actions.display_timeout_cycle = action_display_timeout_cycle;
   actions.display_timeout_set = action_display_timeout_set;
+  actions.display_rotation_set = action_display_rotation_set;
   actions.language_set = action_language_set;
   actions.panel_update_dismiss = panel_update_clear;
   actions.screen_changed = action_screen_changed;

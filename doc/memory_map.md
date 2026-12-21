@@ -97,9 +97,10 @@ static-RAM figures above are from before those moves; re-measure the table
 with `xtensa-esp32s3-elf-size firmware.elf` and the map after the next
 release.
 
-Runtime heap must also hold the Arduino/FreeRTOS task stacks, LVGL object
-memory and the SPIFFS cache. Keep at least ~64 KiB of DIRAM free at runtime;
-the link-time free figure above is not a runtime guarantee.
+Runtime heap must also hold the Arduino/FreeRTOS task stacks, the 64 000 B
+RGB bounce pair, and the SPIFFS cache. LVGL objects come from PSRAM. Keep at
+least ~64 KiB of DIRAM free at runtime after the bounce allocation; the
+link-time free figure above is not a runtime guarantee.
 
 ---
 
@@ -110,7 +111,7 @@ The module is `ESP32-S3-WROOM-1-N16R8`. `CONFIG_SPIRAM_USE_MALLOC=y` and
 
 | User | Bytes | Note |
 |------|-------|------|
-| RGB panel framebuffer | 768 000 | `800 × 480 × 2 B`, allocated by `esp_lcd` in PSRAM |
+| RGB panel framebuffers | 1 536 000 | two `800 × 480 × 2 B` buffers, allocated by `esp_lcd` in PSRAM |
 | LVGL full-frame draw buffer | 0 | not allocated in the default partial build (`BOARD_WS7_FULL_FRAME=0`); when enabled it is 768 000 B |
 | Grid canvas | 512 000 | `688 × 372 × 2 B`, read-only position view, drawn only on change |
 | Motor canvas | 278 760 | `404 × 345 × 2 B`, interactive position grid, drawn only on change |
@@ -122,14 +123,17 @@ The module is `ESP32-S3-WROOM-1-N16R8`. `CONFIG_SPIRAM_USE_MALLOC=y` and
 | Application log ring | 262 144 | 256 KiB, `APP_LOG_DEFAULT_BYTES` |
 | Rotation scratch | 32 000 | partial render, only when the panel is not in landscape |
 | **HBP2 show body** | **≤ 4 194 304** | whole file in PSRAM, see §4 |
-| **Committed total** | **~5.76 MiB** | landscape, partial render: framebuffer + both grid canvases + show body |
-| **Margin** | **~2.24 MiB** | heap, fragmentation, future buffers |
+| **Committed total** | **~6.51 MiB** | landscape, partial render: two framebuffers + both grid canvases + show body |
+| **Margin** | **~1.49 MiB** | heap, fragmentation, future buffers |
 
-The panel framebuffer, the partial draw buffer (internal RAM) and the two
-grid canvases are the display-path allocations.  The RGB DMA still reads from
-internal bounce buffers.  The full-frame LVGL buffer remains available but is
-not used by default. LVGL object memory stays in internal RAM; `lv_conf.h` deliberately
-does not move objects to PSRAM.
+The two panel framebuffers, the partial draw buffer (internal RAM) and the two
+grid canvases are the display-path allocations.  The RGB DMA scans a pair of
+20-line bounce buffers in internal RAM (2 × 20 × 800 × 2 = 64 000 B, allocated
+by `esp_lcd` at panel create, not in the static table above).  The scanout
+must not read a PSRAM framebuffer directly: a stall underruns the FIFO and
+the picture stays shifted, because stream mode does not realign it.  The
+full-frame LVGL buffer remains available but is not used by default. LVGL
+object memory is allocated from PSRAM first (`lv_mem_custom.cpp`).
 
 ---
 
@@ -183,10 +187,13 @@ canvas buffers are what keep the screen entry under ~0.2 s.
 - Do not put LVGL objects or task stacks in PSRAM without measuring the redraw
   cost; the house panel already showed that moving objects to PSRAM makes the
   UI slower.
-- Keep the RGB DMA draw buffer in internal RAM. The panel DMA path does not
-  reliably cross into PSRAM.
-- The HBP2 cache is the first place to take PSRAM from. The framebuffer and
-  log ring are fixed; the remaining ~2.99 MiB is the safety margin.
+- Keep the 20-line bounce in front of the RGB DMA, and keep
+  `ws7_msync` on short chunks. LVGL draws into the PSRAM framebuffer the
+  bounce is not reading. One `esp_cache_msync` of a whole frame freezes the
+  cache for longer than the refill window; the driver then restarts the scan
+  and the panel flashes. The partial LVGL draw buffer stays in internal RAM.
+- The HBP2 cache is the first place to take PSRAM from. The framebuffers and
+  log ring are fixed; the remaining ~1.49 MiB is the safety margin.
 
 ---
 
