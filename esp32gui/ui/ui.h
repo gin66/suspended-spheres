@@ -33,6 +33,7 @@ int ui_selected_axis(void);
 int ui_assign_position(void);
 void ui_prime_canvases(void);
 void ui_debug_open_wifi_modal(int target);
+void ui_debug_set_expert_mode(bool expert);
 
 #ifdef __cplusplus
 }

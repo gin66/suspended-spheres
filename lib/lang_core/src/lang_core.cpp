@@ -236,6 +236,8 @@ const lang_strings_t lang_en = {
     "all",  /* scope_all */
     "board",  /* scope_board */
     "%lu:%02lu",  /* fmt_time */
+    "NORMAL",  /* mode_normal */
+    "EXPERT",  /* mode_expert */
 };
 
 const lang_strings_t lang_it = {
@@ -466,6 +468,8 @@ const lang_strings_t lang_it = {
     "tutte",  /* scope_all */
     "scheda",  /* scope_board */
     "%lu:%02lu",  /* fmt_time */
+    "NORMA",  /* mode_normal */
+    "ESPERTO",  /* mode_expert */
 };
 
 lang_strings_t lang = {
@@ -696,6 +700,8 @@ lang_strings_t lang = {
     "all",  /* scope_all */
     "board",  /* scope_board */
     "%lu:%02lu",  /* fmt_time */
+    "NORMAL",  /* mode_normal */
+    "EXPERT",  /* mode_expert */
 };
 
 /* lang-07: (English, Italian) pairs in field order.  lang_other() matches a
@@ -933,6 +939,8 @@ static const struct {
     {lang_en.scope_all, lang_it.scope_all},
     {lang_en.scope_board, lang_it.scope_board},
     {lang_en.fmt_time, lang_it.fmt_time},
+    {lang_en.mode_normal, lang_it.mode_normal},
+    {lang_en.mode_expert, lang_it.mode_expert},
 };
 
 static int lang_eq(const char *a, const char *b) {

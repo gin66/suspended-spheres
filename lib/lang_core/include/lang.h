@@ -247,6 +247,8 @@ typedef struct {
     const char *scope_all;
     const char *scope_board;
     const char *fmt_time;
+    const char *mode_normal;
+    const char *mode_expert;
 } lang_strings_t;
 
 /* The two languages. */

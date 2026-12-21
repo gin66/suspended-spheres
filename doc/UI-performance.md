@@ -195,3 +195,13 @@ across a reset (verified in the boot log).
 - Treat full-frame rendering as a whole-screen operation: it is only a win
   when every refresh is a full screen and the panel's per-band cost is worse
   than one copy.
+
+## 7. Novice UI layout measurement (2026-12-21)
+
+The existing bench panel was queried with `press show`, `press grid`,
+`press motor`, `press config`, and `press show`. Screen-entry times were
+455/464 ms for SHOW, 374 ms for Grid, 384 ms for Motor, and 391 ms for Config;
+action times were 4–22 ms. These are above the §3 baseline of 130–190 ms.
+The panel reported `image=0 bytes` and `no fly image`, so this measurement is
+the existing bench-image baseline, not verification of the final image with an
+embedded Fly payload. The final image must be checked again after flashing.

@@ -124,6 +124,7 @@ ui_actions_t s_actions;
 ui_snapshot_t *s_snap = nullptr;
 lv_obj_t *s_screens[UI_SCREEN_COUNT];
 lv_obj_t *s_nav;
+lv_obj_t *s_nav_labels[4];
 int s_nav_section = -1;
 lv_obj_t *s_link_label;
 int s_screen = UI_SCREEN_SHOW;
@@ -147,9 +148,12 @@ lv_obj_t *s_show_thermal;
 lv_obj_t *s_show_hold;
 lv_obj_t *s_show_run_btn;
 lv_obj_t *s_show_list;
-lv_obj_t *s_show_library;
 lv_obj_t *s_show_anim_summary;
 lv_obj_t *s_show_library_summary;
+lv_obj_t *s_show_lang_lbl;
+lv_obj_t *s_show_lang_btn[LANG_COUNT];
+lv_obj_t *s_show_mode_btn;
+bool s_expert_mode = false;
 lv_obj_t *s_show_progress;
 lv_obj_t *s_show_play;
 lv_obj_t *s_show_pause;
@@ -316,7 +320,7 @@ struct LangRecord {
   lv_obj_t *root;  /* the top-level widget it belongs to */
   const char *text;/* the text it was created with (matched by lang_other) */
 };
-LangRecord s_lang_recs[384];
+LangRecord s_lang_recs[512];
 int s_lang_rec_count = 0;
 bool s_lang_rec_active = false;  /* true while the initial build runs */
 
@@ -446,6 +450,17 @@ lv_obj_t *make_button(lv_obj_t *parent, const char *text, int w, int h,
   /* lang-07: record the button label for the visible-only re-application. */
   lang_rec(l, text);
   return b;
+}
+
+void center_small_button_label(lv_obj_t *button, int width, int height) {
+  lv_obj_t *label = lv_obj_get_child(button, 0);
+  if (label == nullptr) return;
+  const lv_font_t *font = &lv_font_ss_montserrat_12;
+  lv_obj_set_style_text_font(label, font, 0);
+  lv_obj_set_width(label, width);
+  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(label, LV_ALIGN_TOP_LEFT, 0,
+               (height - lv_font_get_line_height(font)) / 2);
 }
 
 lv_obj_t *make_kv(lv_obj_t *parent, const char *key, int y) {
@@ -1254,10 +1269,19 @@ void lang_apply_visible(void) {
   }
 }
 
+void nav_apply_language(void) {
+  const char *text[4] = {lang.play, lang.build, lang.connect, lang.service};
+  for (int i = 0; i < 4; ++i) {
+    if (s_nav_labels[i] != nullptr)
+      set_label_text(s_nav_labels[i], text[i]);
+  }
+}
+
 void on_language_pick(lv_event_t *e) {
   const lang_t which = (lang_t)(intptr_t)lv_event_get_user_data(e);
   if (s_actions.language_set != nullptr) s_actions.language_set(which);
   lang_set(which);
+  nav_apply_language();
   /* Visible-only switch (lang-07): re-apply the recorded labels of the
    * visible screen, then invalidate the snapshot-driven list hashes so the
    * dynamic lists are rebuilt in the new language by the ui_update() pass
@@ -1269,6 +1293,12 @@ void on_language_pick(lv_event_t *e) {
   s_upgrade_shown_hash = 0;
   s_home_shown_hash = 0;
   s_wifi_shown_hash = 0;
+  if (s_snap != nullptr) ui_update(s_snap);
+}
+
+void on_mode_toggle(lv_event_t *e) {
+  (void)e;
+  s_expert_mode = !s_expert_mode;
   if (s_snap != nullptr) ui_update(s_snap);
 }
 
@@ -1467,18 +1497,27 @@ void build_nav(int active_screen) {
                                  color);
       lv_obj_set_width(sym, size);
       lv_obj_set_style_text_align(sym, LV_TEXT_ALIGN_CENTER, 0);
-      lv_obj_set_pos(sym, 0, 22);
+      lv_obj_set_pos(sym, 0, 8);
     } else if (i == 1) {
-      nav_icon_sliders(tab, size / 2, size / 2, color);
+      nav_icon_sliders(tab, size / 2, 28, color);
     } else if (i == 2) {
       lv_obj_t *sym = make_label(tab, LV_SYMBOL_WIFI, &lv_font_ss_montserrat_24,
                                  color);
       lv_obj_set_width(sym, size);
       lv_obj_set_style_text_align(sym, LV_TEXT_ALIGN_CENTER, 0);
-      lv_obj_set_pos(sym, 0, 22);
+      lv_obj_set_pos(sym, 0, 8);
     } else {
-      nav_icon_chip(tab, size / 2, size / 2, color);
+      nav_icon_chip(tab, size / 2, 28, color);
     }
+    const char *label_text = i == 0 ? lang.play
+                               : i == 1 ? lang.build
+                               : i == 2 ? lang.connect : lang.service;
+    s_nav_labels[i] = make_label(tab, label_text,
+                                 &lv_font_ss_montserrat_10, color);
+    lv_obj_set_width(s_nav_labels[i], size);
+    lv_obj_set_style_text_align(s_nav_labels[i], LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(s_nav_labels[i], 0, 50);
+    lv_label_set_long_mode(s_nav_labels[i], LV_LABEL_LONG_CLIP);
   }
 }
 
@@ -1669,20 +1708,19 @@ void build_show(void) {
   add_scroll_buttons(playlist, s_show_list, 268, 30, 32, 34, 8, true);
 
   lv_obj_t *library = make_panel(s, 356, 184, 344, 220);
-  make_label(library, lang.library, &lv_font_ss_montserrat_14, C_MUTED);
+  lv_obj_add_flag(library, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(library, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(library, on_tab, LV_EVENT_CLICKED,
+                      (void *)(intptr_t)UI_SCREEN_ANIMATIONS);
+  lv_obj_t *library_title = make_label(library, lang.library,
+                                       &lv_font_ss_montserrat_20, C_TEXT);
+  lv_obj_set_pos(library_title, 0, 12);
   s_show_library_summary = make_label(library, "", &lv_font_ss_montserrat_12,
                                       C_MUTED);
   lv_obj_align(s_show_library_summary, LV_ALIGN_TOP_RIGHT, -2, 0);
-  s_show_library = lv_obj_create(library);
-  lv_obj_remove_style_all(s_show_library);
-  lv_obj_set_pos(s_show_library, 0, 30);
-  lv_obj_set_size(s_show_library, 272, 154);
-  lv_obj_set_style_bg_opa(s_show_library, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_pad_row(s_show_library, 4, 0);
-  lv_obj_set_flex_flow(s_show_library, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_scroll_dir(s_show_library, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(s_show_library, LV_SCROLLBAR_MODE_OFF);
-  add_scroll_buttons(library, s_show_library, 280, 30, 34, 34, 8, true);
+  lv_obj_t *library_arrow = make_label(library, LV_SYMBOL_RIGHT,
+                                       &lv_font_ss_montserrat_20, C_ACCENT);
+  lv_obj_align(library_arrow, LV_ALIGN_RIGHT_MID, -12, 0);
   s_show_list_hash = 0;
   s_show_playlist_panel = playlist;
   s_show_library_panel = library;
@@ -1715,19 +1753,39 @@ void build_show(void) {
   lv_obj_t *status = make_panel(s, 12, 412, 688, 32);
   lv_obj_set_style_pad_all(status, 8, 0);
   s_show_status = make_label(status, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_show_status, 0, 4);
-  lv_obj_set_width(s_show_status, 656);
+  lv_obj_set_width(s_show_status, 300);
   lv_label_set_long_mode(s_show_status, LV_LABEL_LONG_CLIP);
+  lv_obj_align(s_show_status, LV_ALIGN_LEFT_MID, 0, 0);
   s_show_bus = s_show_status;
   s_show_hold = make_label(status, "", &lv_font_ss_montserrat_12, C_ERR);
-  lv_obj_set_pos(s_show_hold, 0, 4);
+  lv_obj_set_width(s_show_hold, 300);
+  lv_label_set_long_mode(s_show_hold, LV_LABEL_LONG_CLIP);
+  lv_obj_align(s_show_hold, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_add_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
+  s_show_mode_btn = make_button(status, lang.mode_normal, 90, 28,
+                                on_mode_toggle, nullptr);
+  lv_obj_align(s_show_mode_btn, LV_ALIGN_LEFT_MID, 320, 0);
+  center_small_button_label(s_show_mode_btn, 90, 28);
+  s_show_lang_lbl = make_label(status, lang.language,
+                               &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_align(s_show_lang_lbl, LV_ALIGN_LEFT_MID, 430, 0);
+  for (int i = 0; i < LANG_COUNT; ++i) {
+    const lang_t which = (lang_t)i;
+    s_show_lang_btn[i] = make_button(status, lang_name(which), 60, 28,
+                                     on_language_pick,
+                                     (void *)(intptr_t)which);
+    lv_obj_align(s_show_lang_btn[i], LV_ALIGN_LEFT_MID, 500 + i * 68, 0);
+    center_small_button_label(s_show_lang_btn[i], 60, 28);
+  }
 }
 
 void build_animations(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_ANIMATIONS];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_label(head, lang.library, &lv_font_ss_montserrat_20, C_TEXT);
+  make_back_button(head, UI_SCREEN_SHOW);
+  lv_obj_t *title = make_label(head, lang.library,
+                               &lv_font_ss_montserrat_20, C_TEXT);
+  lv_obj_set_pos(title, 44, 0);
   s_anim_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_anim_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -2876,13 +2934,14 @@ void build_settings(void) {
    * gap; the buttons end 12 px from the panel's right inner edge. */
   s_lang_lbl = make_label(head, lang.language, &lv_font_ss_montserrat_12,
                           C_MUTED);
-  lv_obj_set_pos(s_lang_lbl, 368, 16);
+  lv_obj_align(s_lang_lbl, LV_ALIGN_LEFT_MID, 368, 0);
   for (int i = 0; i < LANG_COUNT; ++i) {
     const lang_t which = (lang_t)i;
     s_lang_btn[i] = make_button(head, lang_name(which), 76, 30,
                                 on_language_pick,
                                 (void *)(intptr_t)which);
-    lv_obj_set_pos(s_lang_btn[i], 472 + i * 88, 9);
+    lv_obj_align(s_lang_btn[i], LV_ALIGN_LEFT_MID, 472 + i * 88, 0);
+    center_small_button_label(s_lang_btn[i], 76, 30);
   }
 
   lv_obj_t *sys = make_panel(s, 12, 64, 332, 180);
@@ -3202,6 +3261,8 @@ void ui_show_screen(int index) {
   if (s_actions.screen_changed != nullptr) s_actions.screen_changed(index);
 }
 
+void ui_debug_set_expert_mode(bool expert) { s_expert_mode = expert; }
+
 int ui_current_screen(void) { return s_screen; }
 int ui_selected_axis(void) { return s_selected_axis; }
 int ui_assign_position(void) { return s_assign_position; }
@@ -3405,6 +3466,10 @@ void ui_update(const ui_snapshot_t *snapshot) {
                     s_snap->animation_status[0] ? s_snap->animation_status
                                                 : (loading ? lang.state_loading : lang.state_idle));
   set_text_color(s_show_transport, loading ? C_WARN : C_MUTED, 0);
+  lv_obj_t *mode_lbl = lv_obj_get_child(s_show_mode_btn, 0);
+  if (mode_lbl != nullptr)
+    set_label_text(mode_lbl, s_expert_mode ? lang.mode_expert : lang.mode_normal);
+  set_border_color(s_show_mode_btn, s_expert_mode ? C_ACCENT : C_LINE, 0);
 
   /* The playlist stays; only the library yields to the safety target. */
   set_hidden(s_show_playlist_panel, false);
@@ -3426,15 +3491,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (show_hash != s_show_list_hash) {
     s_show_list_hash = show_hash;
     lv_obj_clean(s_show_list);
-    lv_obj_clean(s_show_library);
     if (playlist_count == 0) {
       lv_obj_t *l = make_label(s_show_list,
                                lang.playlist_empty,
-                               &lv_font_ss_montserrat_12, C_MUTED);
-      lv_obj_set_style_pad_all(l, 8, 0);
-    }
-    if (valid_count - playlist_count == 0) {
-      lv_obj_t *l = make_label(s_show_library, lang.playlist_all_added,
                                &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_style_pad_all(l, 8, 0);
     }
@@ -3473,64 +3532,19 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                      on_anim_remove, (void *)(intptr_t)i);
       lv_obj_set_style_text_font(remove, &lv_font_ss_montserrat_14, 0);
     }
-    for (int i = 0; i < s_snap->animation_count; ++i) {
-      const ui_animation_t *a = &s_snap->animations[i];
-      if (!a->valid || s_playlist_flags[i]) continue;
-      lv_obj_t *row = lv_button_create(s_show_library);
-      lv_obj_set_size(row, 272, 30);
-      lv_obj_set_style_radius(row, 6, 0);
-      set_bg_color(row, C_PANEL, 0);
-      lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-      lv_obj_set_style_border_width(row, 1, 0);
-      set_border_color(row, C_LINE, 0);
-      lv_obj_set_style_shadow_width(row, 0, 0);
-      lv_obj_set_style_pad_left(row, 8, 0);
-      lv_obj_set_style_pad_right(row, 4, 0);
-      lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-      lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                            LV_FLEX_ALIGN_CENTER);
-      lv_obj_set_style_pad_column(row, 5, 0);
-      lv_obj_add_event_cb(row, on_anim_row, LV_EVENT_CLICKED,
-                          (void *)(intptr_t)i);
-      lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_12, C_TEXT);
-      lv_obj_set_width(name, 154);
-      lv_obj_t *duration = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
-      lv_obj_set_width(duration, 46);
-      lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(duration, lang.fmt_seconds,
-                            (unsigned long)(a->duration_ms / 1000u));
-      lv_obj_t *add = make_button(row, LV_SYMBOL_PLUS, 24, 22, on_anim_add,
-                                  (void *)(intptr_t)i);
-      lv_obj_set_style_text_font(add, &lv_font_ss_montserrat_14, 0);
-    }
   }
   set_label_text_fmt(s_show_anim_summary, lang.fmt_playlist_count, playlist_count);
   set_label_text_fmt(s_show_library_summary, lang.fmt_available_skipped,
                         valid_count - playlist_count, invalid_count);
 
-  int max_temp = -128;
-  bool any_health = false;
-  for (int i = 0; i < s_snap->node_count; ++i) {
-    const ui_node_t *n = &s_snap->nodes[i];
-    if (!n->health_seen || n->health_age_ms > 3000u) continue;
-    any_health = true;
-    if (n->mcu_temp_c > max_temp) max_temp = n->mcu_temp_c;
-  }
-  char thermal[40];
-  if (!any_health) {
-    std::snprintf(thermal, sizeof(thermal), "%s", lang.thermal_none);
-  } else {
-    std::snprintf(thermal, sizeof(thermal), lang.fmt_max_dc_all_boards, max_temp);
-  }
-  set_label_text_fmt(s_show_status,
-                        lang.fmt_can_status,
+  set_label_text_fmt(s_show_status, lang.fmt_can_status_2,
                         s_snap->can_running
-                            ? (s_snap->can_mock ? "MOCK" : "OK")
-                            : lang.off,
+                            ? lang.state_running : lang.state_stopped,
+                        s_snap->can_mock ? "MOCK" : "HW",
                         (unsigned long)s_snap->online_boards,
                         (unsigned long)s_snap->assigned_boards,
                         (unsigned long)s_snap->assigned_positions,
-                        (unsigned long)s_snap->capacity, thermal);
+                        (unsigned long)s_snap->capacity);
   set_text_color(s_show_status,
                               s_snap->bus_ok ? C_MUTED : C_ERR, 0);
   if (s_snap->safe_hold) {
@@ -3539,8 +3553,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_add_flag(s_show_status, LV_OBJ_FLAG_HIDDEN);
   } else {
     lv_obj_add_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(s_show_status, LV_OBJ_FLAG_HIDDEN);
+    set_hidden(s_show_status, !s_expert_mode);
   }
+  const lang_t active_lang = lang_current();
+  for (int i = 0; i < LANG_COUNT; ++i) {
+    const bool active = (i == (int)active_lang);
+    set_bg_color(s_show_lang_btn[i], active ? C_ACCENT : C_PANEL2, 0);
+    set_border_color(s_show_lang_btn[i], active ? C_ACCENT : C_LINE, 0);
+  }
+  set_label_text(s_show_lang_lbl, lang.language);
 
   }
   if (s_screen == UI_SCREEN_ANIMATIONS) {

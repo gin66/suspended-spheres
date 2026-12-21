@@ -1,6 +1,9 @@
 # Panel UI design — operator-first navigation
 
 Status: implemented; host PNGs and the layout audit reviewed 2026-11-17.
+Novice-friendly revision: `doc/esp32gui_novice_gui.md` is the current proposal.
+Where it differs, its labelled rail, separate LIBRARY screen, and SHOW language
+selector take precedence.
 Complements `doc/esp32gui_whitepaper.md`; this document owns the screen
 information architecture, the layout tokens and the WiFi interaction rules.
 
