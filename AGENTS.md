@@ -101,9 +101,10 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   the old first word at `0x10004000` if no valid app is present, otherwise
   Katapult jumps into the stale image and does not stay on CAN.
 - **Show-controller firmware (PlatformIO).** `esp32gui/` is the Waveshare 7"
-  panel. `esp32usb` is the bench build, `esp32can` is the release build, and
-  `esp32can_bench` adds the serial loader and an embedded Fly image for the
-  bench:
+  panel. `esp32usb` is a USB-only local build, plain `esp32can` (no serial
+  console) is kept only as a local variant, and `esp32can_bench` — with the
+  serial console plus an embedded Fly image for fleet updates from the panel -
+  is the shipping build. Tagged releases publish `esp32can_bench`:
   ```sh
   pio run -d esp32gui -e esp32usb
   SS_FW_VERSION=1.4.2 SS_BUILD_ID=1794848904 SS_BENCH_CONSOLE=1 \

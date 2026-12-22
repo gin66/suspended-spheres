@@ -382,12 +382,9 @@ The panel can contain one of two bench images:
 | Bench image | Why it exists | Field status |
 |-------------|---------------|--------------|
 | `esp32cantx` | TX-only 1 Mbit/s transmitter for an RX-only RP2040 capture | Never released |
-| `esp32can_bench` | Serial console and an embedded Fly image for bring-up | Never released |
+| `esp32can_bench` | Serial console and an embedded Fly image for bring-up, field servicing and fleet updates from the panel itself | Shipping (the tagged-release build) |
 
-The field image is `esp32can` built with `SS_RELEASE=1`, no
-`SS_BENCH_CONSOLE` and a release build id. `esp32usb` and `esp32can_bench`
-are bench builds. The release build fails at compile time if the bench
-console or the mock transport is present:
+The field image is `esp32can_bench`: the serial console ships in it, together with an embedded Fly-Micro4 payload (`SS_FLY_IMAGE`), and the image carries a release build id. The console is **inert until armed**: on connect, type `enable` or press Enter; it then accepts commands and stays open until an explicit `disconnect`. There is no idle timeout. Until armed, no command runs and the poll only scans for that arming line. The shipping build sets neither `SS_RELEASE` (a rp2040 flag; the panel never uses it) nor a mock transport. `esp32usb` remains bench-only, as does plain `esp32can`, which is kept only for a no-console local variant. The release gate still fails at compile time if `SS_RELEASE` and the bench console (or a mock transport) are ever combined:
 
 ```c
 #if defined(SS_CAN_MOCK) && defined(SS_RELEASE)

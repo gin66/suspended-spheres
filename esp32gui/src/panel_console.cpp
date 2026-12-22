@@ -26,6 +26,12 @@ namespace {
 
 char s_line[1400];
 unsigned s_len = 0;
+/* Console gate: compiled in for the shipping build, but inert until armed
+ * by an explicit serial line ("enable", or a bare Enter).  While disarmed,
+ * panel_console_poll() only scans for that arming line and never runs a
+ * command.  The console stays armed until an explicit "disconnect"
+ * closes the gate; there is no idle timeout. */
+bool s_armed = false;
 
 int node_index_for_board(int board_id) {
   ss_node_t n;
@@ -79,7 +85,7 @@ void wait_github_poll(void) {
 }
 
 void print_help(void) {
-  Serial.println("panel commands:");
+  Serial.println("panel commands (console starts inert: type 'enable' or press Enter to arm; 'disconnect' closes it):");
   Serial.println("  status                      nodes, build and image size");
   Serial.println("  query                       VERSION_REQ to every board");
   Serial.println("  jump <board>                ENTER_BOOTLOADER through the shared encoder");
@@ -162,7 +168,11 @@ void command_flash(char *args) {
 void execute(char *line) {
   char *cmd = strtok(line, " ");
   if (cmd == nullptr) return;
-  if (strcmp(cmd, "help") == 0 || strcmp(cmd, "?") == 0) {
+  /* Explicit disarm: the gate closes until re-armed with "enable" / Enter. */
+  if (strcmp(cmd, "disconnect") == 0) {
+    s_armed = false;
+    Serial.println("panel console disconnected");
+  } else if (strcmp(cmd, "help") == 0 || strcmp(cmd, "?") == 0) {
     print_help();
   } else if (strcmp(cmd, "status") == 0) {
     print_status();
@@ -306,21 +316,35 @@ void execute(char *line) {
 
 }  // namespace
 
-extern "C" void panel_console_begin(void) { s_len = 0; }
+extern "C" void panel_console_begin(void) {
+  s_len = 0;
+  s_armed = false;
+}
 
 extern "C" void panel_console_poll(void) {
-  wait_github_poll();
+  if (s_armed) wait_github_poll();
   while (Serial.available() > 0) {
     const int c = Serial.read();
     if (c < 0) break;
+    /* A stray '\r' before the gate is just part of CRLF input. */
     if (c == '\r') continue;
+    /* Disarmed, only the exact arming line is honoured; other lines are
+     * buffered and dropped without executing. */
     if (c == '\n') {
       s_line[s_len] = '\0';
-      if (s_len > 0) execute(s_line);
+      if (!s_armed) {
+        /* "enable" or a bare Enter arms the console. */
+        if (s_len == 0 || strcmp(s_line, "enable") == 0) {
+          s_armed = true;
+          Serial.println("panel console enabled");
+        }
+      } else if (s_len > 0) {
+        execute(s_line);
+      }
       s_len = 0;
-      continue;
+    } else if (s_len + 1 < sizeof(s_line)) {
+      s_line[s_len++] = static_cast<char>(c);
     }
-    if (s_len + 1 < sizeof(s_line)) s_line[s_len++] = (char)c;
   }
 }
 

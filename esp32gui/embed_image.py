@@ -2,20 +2,12 @@ Import("env")
 import os
 
 
-def has_define(name):
-    for d in env.get("CPPDEFINES", []):
-        if isinstance(d, (list, tuple)):
-            if d and d[0] == name:
-                return True
-        elif isinstance(d, str):
-            if d == name or d.startswith(name + "="):
-                return True
-    return False
-
-
-# The decision follows the compile flags of this env, not the caller's shell.
-release = has_define("SS_RELEASE")
-bench = has_define("SS_BENCH_CONSOLE")
+# CPPDEFINES is not populated yet when a pre: script runs, so the decision
+# follows the env name (esp32usb / esp32can_bench are bench, esp32can is
+# release), not the compile flags or the caller's shell.
+_env_name = env.subst("$PIOENV")
+release = _env_name == "esp32can"
+bench = not release
 src = os.environ.get("SS_FLY_IMAGE", "")
 fly_version = os.environ.get("SS_FLY_VERSION", "")
 fly_build = os.environ.get("SS_FLY_BUILD", "")

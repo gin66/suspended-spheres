@@ -120,14 +120,20 @@ jobs:
         run: |
           set -euo pipefail
           cd esp32gui
-          pio pkg install -e esp32can
+          pio pkg install -e esp32can_bench
           python3 ../tools/drop_optional_components.py
 
       - name: Build the panel release image
         env:
           SS_FW_VERSION: ${{ steps.meta.outputs.version }}
           SS_BUILD_ID: ${{ steps.meta.outputs.build }}
-          SS_RELEASE: '1'
+          # The shipping panel image is esp32can_bench: the serial console
+          # and an embedded Fly payload ship in the field image (SS_RELEASE is
+          # a rp2040-only flag and must not be set here, or release_gate.h
+          # rejects the build).
+          SS_FLY_VERSION: ${{ steps.meta.outputs.version }}
+          SS_FLY_BUILD: ${{ steps.meta.outputs.build }}
+          SS_FLY_IMAGE: "../rp2040/.pio/build/fly_micro4_katapult/firmware.bin"
           SS_PYTHONEXE: ${{ github.workspace }}/.platformio-venv/bin/python
           SS_PIO_EXE: ${{ github.workspace }}/.platformio-venv/bin/pio
           PIOVERBOSE: '1'
@@ -140,20 +146,20 @@ jobs:
           export PYTHONEXE="$GITHUB_WORKSPACE/.platformio-venv/bin/python"
           unset PYTHONPATH PYTHONHOME
           pio --version
-          pio run -e esp32can
+          pio run -e esp32can_bench
 
       - name: Pack the release directory
         run: |
           set -euo pipefail
-          PART_SHA="$(sha256sum esp32gui/.pio/build/esp32can/partitions.bin | cut -d' ' -f1)"
+          PART_SHA="$(sha256sum esp32gui/.pio/build/esp32can_bench/partitions.bin | cut -d' ' -f1)"
           ./build/release_pack \
             --out dist \
             --version "${{ steps.meta.outputs.version }}" \
             --build "${{ steps.meta.outputs.build }}" \
             --git "${{ steps.meta.outputs.git8 }}" \
             --fly rp2040/.pio/build/fly_micro4_katapult/firmware.bin \
-            --panel-app esp32gui/.pio/build/esp32can/firmware.bin \
-            --panel-factory esp32gui/.pio/build/esp32can/firmware.factory.bin \
+            --panel-app esp32gui/.pio/build/esp32can_bench/firmware.bin \
+            --panel-factory esp32gui/.pio/build/esp32can_bench/firmware.factory.bin \
             --partition-sha "$PART_SHA"
 
       - name: Publish the GitHub Release
