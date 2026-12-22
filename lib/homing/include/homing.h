@@ -50,6 +50,16 @@ enum class State : uint8_t {
     Fault,
 };
 
+// Why start() refused a queue. Recorded on the controller so callers can say
+// which gate fired instead of one lumped message.
+enum class StartReject : uint8_t {
+    None,
+    Busy,        // a search is already running
+    InvalidMask,  // empty mask or bits outside the drive count
+    NotReady,
+    Running,
+};
+
 // The bench/UI configuration is pure data; it lives in homing_core so the
 // host tests can move and clamp it. The fixed SGTHRS = 90 bootstrap is
 // calibrated on AX0 (c50, 300 mA, 2000 step/s): free lift SG 212-256, top stop
@@ -85,6 +95,8 @@ struct Controller {
     int8_t axis_up_sign[fly_bsp::kAxisCount];
     uint8_t up_sign_override = 0;
     uint8_t pending_mask = 0;
+    StartReject start_reject = StartReject::None;
+    uint8_t start_reject_axis = 0xFF;  // axis that failed the readiness gate
     uint8_t axis = 0xFF;
     uint8_t homed_mask = 0;
     const char* reason = "";
@@ -152,6 +164,12 @@ uint16_t spanTurns(const Controller& c, uint8_t axis);
 // axis is not ready/running. `override` may be null.
 bool start(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis_mask,
            const Config* override_config = nullptr);
+
+// The gate that refused the last start() call (StartReject::None on success).
+// `startRejectAxis` is the axis that failed readiness, or 0xFF when no single
+// axis did (busy / invalid mask).
+StartReject startReject(const Controller& c);
+uint8_t startRejectAxis(const Controller& c);
 
 // Drive the state machine. Call from the main loop after the TMC poll.
 void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms);

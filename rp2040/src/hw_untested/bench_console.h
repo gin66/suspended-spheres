@@ -19,9 +19,13 @@ bool take_reinit_request();
 void set_motion_locked(bool locked);
 bool motion_locked();
 
-// Runtime serial-log switch. False — disarmed or quiet — suppresses the
-// periodic CAN statistics and the per-command logs; CAN traffic itself is
-// unchanged. Arming lasts until reboot; `quiet` does not disarm.
+// Runtime serial-log switch. False while disarmed (before the first
+// non-whitespace console line). `quiet` does not change this: it mutes only
+// the periodic CAN statistics, so command-initiated output (status/stats/read)
+// and homing/TMC logs stay visible. Arming lasts until reboot.
 bool logs_enabled();
+
+// The `quiet` switch state, for the periodic CAN-statistics gate.
+bool quiet();
 
 }  // namespace bench_console

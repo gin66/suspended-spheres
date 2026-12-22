@@ -74,18 +74,19 @@ static int test_busy_emits_nothing(void) {
     ASSERT(!e.wait_driver);
     ASSERT(!state.supply_lost);
 
-    /* The loss mask is cached (no UART work), so the guard now runs while
-     * busy as well: a real VM loss during a search or a show must stop. */
-    for (int i = 0; i < 5; i++) {
+    /* The loss mask is cached (no UART work), so the guard still runs while
+     * span/playback/sine or an axis is busy, but not during homing: DRV_STATUS
+     * reads fail transiently in a search and the crawl back-down, which is how
+     * an otherwise good home got its axes disabled mid-crawl. */
+    for (int i = 0; i < 4; i++) {
         fly_loop::State s2;
         fly_node::Heartbeat sb2, hb2, pb2;
         fly_loop::Facts f = idle_ready();
         f.supply_lost_mask = 0x01;
-        f.homing_busy = (i == 0);
-        f.span_busy = (i == 1);
-        f.playback_active = (i == 2);
-        f.sine_active = (i == 3);
-        f.axis_running_mask = (i == 4) ? 0x01 : 0x00;
+        f.span_busy = (i == 0);
+        f.playback_active = (i == 1);
+        f.sine_active = (i == 2);
+        f.axis_running_mask = (i == 3) ? 0x01 : 0x00;
         const fly_loop::Effects e2 =
             effects_for(f, s2, &sb2, &hb2, &pb2);
         ASSERT(has_effect(e2, fly_loop::EffectKind::SupplyLoss));

@@ -793,6 +793,12 @@ bool arm_line(const char* line) {
     return false;
 }
 
+// quiet mutes only the periodic CAN statistics; every other log follows
+// arming alone.
+bool can_stats_visible(bool armed, bool quiet) { return armed && !quiet; }
+
+bool console_log_visible(bool armed, bool /*quiet*/) { return armed; }
+
 bool ConsoleArmer::feed(const char* line) {
     if (!s_armed) {
         if (!arm_line(line)) return false;

@@ -87,11 +87,15 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
 
         // VM-loss guard: fully ready, one-second cadence. The mask is the
         // cached result of the round-robin DRV_STATUS poll, so this now also
-        // runs while the axes move; the poll counts persistent read failures
+        // runs while the axes move. It is not run while homing owns an axis:
+        // DRV_STATUS reads fail / report uv_cp transiently during a search
+        // and the crawl back-down, so disabling then would kill an in-flight
+        // home (the same exemption as the DIAG guard and tmc2209::poll).
+
         // (three) so a single lost frame is not a loss. An edge disables every
         // axis and forces WAIT_DRIVER; a recovery forces tmc_ready to 0 so the
         // idle retry re-runs bring-up.
-        if (facts.tmc_ready == kTmcAll &&
+        if (!facts.homing_busy && facts.tmc_ready == kTmcAll &&
             (uint32_t)(now_ms - state.last_check_ms) >= kSupplyCheckMs) {
             state.last_check_ms = now_ms;
             const uint8_t lost = facts.supply_lost_mask & ((uint8_t)(1u << fly_bsp::kAxisCount) - 1u);

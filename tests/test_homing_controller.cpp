@@ -113,6 +113,47 @@ static int test_hc_ctrl2_rejects_busy_or_unready_axis(void) {
     return 0;
 }
 
+// The reject reason names the gate that fired (busy / invalid mask /
+// not ready on an axis / running) instead of one lumped message.
+static int test_hc_ctrl2b_start_reject_reason(void) {
+    reset();
+    stub::set_driver_ready(1, false);
+    Config c = bench_config();
+    ASSERT(!homing::start(s_ctrl, stub::ops(), 0x02u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::NotReady);
+    ASSERT(homing::startRejectAxis(s_ctrl) == 1);
+
+    reset();
+    stub::set_driver_ready(1, true);
+    stub::set_stopped(1, false);
+    ASSERT(!homing::start(s_ctrl, stub::ops(), 0x02u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::Running);
+
+    reset();
+    ASSERT(!homing::start(s_ctrl, stub::ops(), 0x10u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::InvalidMask);
+
+    reset();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::None);
+
+    reset();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    ASSERT(!homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::Busy);
+
+    // A successful start clears a stale reject.
+    reset();
+    stub::set_driver_ready(1, false);
+    ASSERT(!homing::start(s_ctrl, stub::ops(), 0x02u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::NotReady);
+    stub::set_driver_ready(1, true);
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x02u, &c));
+    ASSERT(homing::startReject(s_ctrl) == homing::StartReject::None);
+    return 0;
+}
+static int reg_hc_ctrl2b = add_test("HC-CTRL2B", test_hc_ctrl2b_start_reject_reason);
+
 // 3. A running search accepts no second queue; a faulted one does.
 static int test_hc_ctrl3_busy_and_fault_gate(void) {
     reset();

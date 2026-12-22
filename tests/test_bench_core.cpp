@@ -659,3 +659,18 @@ static int test_bc21_thermal_lock(void) {
     return 0;
 }
 static int reg_bc21 = add_test("BC21", test_bc21_thermal_lock);
+
+// BC22: `quiet` mutes only the periodic CAN stats flood. Command-initiated
+// output (status/stats/read, command and homing logs) must still print.
+static int test_bc22_quiet_gates_only_can_stats(void) {
+    // CAN stats: visible only when armed and not quiet.
+    ASSERT(bench_core::can_stats_visible(true, false));
+    ASSERT(!bench_core::can_stats_visible(false, false));
+    ASSERT(!bench_core::can_stats_visible(true, true));
+    // Other logs: visible whenever armed — quiet must not touch them.
+    ASSERT(bench_core::console_log_visible(true, false));
+    ASSERT(bench_core::console_log_visible(true, true));
+    ASSERT(!bench_core::console_log_visible(false, false));
+    return 0;
+}
+static int reg_bc22 = add_test("BC22", test_bc22_quiet_gates_only_can_stats);

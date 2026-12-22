@@ -399,20 +399,31 @@ uint16_t spanTurns(const Controller& c, uint8_t axis) {
 
 bool start(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis_mask,
            const Config* override_config) {
+    c.start_reject = StartReject::None;
+    c.start_reject_axis = 0xFF;
     // Idle and Fault accept a new queue; a running search does not.
     if (c.phase.phase != homing_core::Phase::Idle &&
         c.phase.phase != homing_core::Phase::Fault) {
+        c.start_reject = StartReject::Busy;
         return false;
     }
     // Bits outside the drive count are an invalid request, not a silent no-op.
     if (axis_mask == 0 || (axis_mask & (uint8_t)~maskOfDrives()) != 0) {
+        c.start_reject = StartReject::InvalidMask;
         return false;
     }
     for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
         if ((axis_mask & (uint8_t)(1u << i)) == 0) {
             continue;
         }
-        if (!driverReady(bsp, i) || !stopped(bsp, i)) {
+        if (!driverReady(bsp, i)) {
+            c.start_reject = StartReject::NotReady;
+            c.start_reject_axis = i;
+            return false;
+        }
+        if (!stopped(bsp, i)) {
+            c.start_reject = StartReject::Running;
+            c.start_reject_axis = i;
             return false;
         }
     }
@@ -425,6 +436,9 @@ bool start(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis_mask,
     startNext(c, bsp);
     return true;
 }
+
+StartReject startReject(const Controller& c) { return c.start_reject; }
+uint8_t startRejectAxis(const Controller& c) { return c.start_reject_axis; }
 
 void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
     if (c.phase.phase == homing_core::Phase::Idle ||
@@ -564,7 +578,18 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
     in.sg = sg_for_step;
     in.sg_valid = sg_valid_for_step;
 
+    const homing_core::Phase phase_before = c.phase.phase;
     homing_core::PhaseResult r = homing_core::stepPhase(&c.phase, in);
+    // Adjust/Retract/Crawl never log from the Search-only sampling block,
+    // so a phase change into one of them is silent without this line.
+    if (r.phase != phase_before &&
+        (r.phase == homing_core::Phase::Adjust ||
+         r.phase == homing_core::Phase::Retract ||
+         r.phase == homing_core::Phase::Crawl)) {
+        emit(c, "home: tmc%u@%u phase=%s\n", c.axis, c.axis,
+             r.phase == homing_core::Phase::Adjust ? "adjust"
+             : (r.phase == homing_core::Phase::Retract ? "retract" : "crawl"));
+    }
 
     // Accept bookkeeping: the core already stored the commanded position.
     if (r.accepted) {

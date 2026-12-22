@@ -314,6 +314,12 @@ class LineReader {
 // Returns true when `line` contains at least one non-whitespace character.
 bool arm_line(const char* line);
 
+// `quiet` mutes only the periodic CAN statistics flood. Every other log —
+// command replies, homing and TMC output that a bench request asked for or
+// is reporting — stays visible whenever the console is armed.
+bool can_stats_visible(bool armed, bool quiet);
+bool console_log_visible(bool armed, bool /*quiet*/);
+
 // Arming rule for the bench console. A completed, non-whitespace line arms
 // the console and is executed. Whitespace-only lines and over-long discarded
 // lines do not arm. Arming lasts until reset (reboot) and is not affected

@@ -335,6 +335,33 @@ static int test_it6_supply_loss_and_retry(void) {
     return 0;
 }
 
+// The VM-loss guard must not disable axes while homing owns them: the
+// round-robin DRV_STATUS read can fail / report uv_cp transiently during a
+// search or the crawl back-down, and disabling mid-home drops it. Same
+// exemption as TmcPoll / the DIAG guard.
+static int test_it6b_supply_loss_ignored_during_homing(void) {
+    reset(1000);
+    ASSERT(start_homing_busy());
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    const uint32_t enable_calls_before = stub::drivers_enable_calls();
+    s_supply_mask = 0xFF;
+
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(homing::busy(s_ctrl));
+    // No drivers_enable(false) was issued for the supply indication.
+    ASSERT(stub::drivers_enable_calls() == enable_calls_before);
+
+    // Once homing is over, the same indication disables as before.
+    homing::abort(s_ctrl);
+    stub::set_now_ms(2000);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(!homing::busy(s_ctrl));
+    ASSERT(stub::last_drivers_enable_value() == false);
+    return 0;
+}
+static int reg_it6b = add_test("IT6B", test_it6b_supply_loss_ignored_during_homing);
+
 // IT7: bootloader_pending returns after the bootloader step: no homing poll,
 // no playback poll, no TMC poll.
 static int test_it7_bootloader_order(void) {

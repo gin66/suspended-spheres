@@ -170,7 +170,9 @@ int rt_mcu_temp(void*) {
 void rt_log_line(void*, const char* text) { fly_log("%s", text); }
 
 bool rt_console_stats(void*) {
-    if (!bench_console::logs_enabled()) return false;
+    // quiet mutes only this periodic CAN-statistics flood; command-initiated
+    // output keeps printing (see bench_core::can_stats_visible).
+    if (!bench_console::logs_enabled() || bench_console::quiet()) return false;
     can_node::Stats s = can_node::stats();
     fly_log("can rx=%u tx=%u err=%u drop=%u\n", (unsigned)s.rx, (unsigned)s.tx,
             (unsigned)s.error, (unsigned)s.dropped);

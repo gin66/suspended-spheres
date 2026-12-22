@@ -7,7 +7,8 @@
 #include "bench_console.h"
 
 // The one Serial gate for the field path. Prints only while the bench
-// console is armed and not quiet; every Fly log line goes through this
+// console is armed (quiet mutes just the periodic CAN statistics, in
+// rt_console_stats); every Fly log line goes through this
 // function. The console's own command replies print unconditionally (they
 // must be visible once the console is armed).
 inline void fly_log(const char* fmt, ...) {

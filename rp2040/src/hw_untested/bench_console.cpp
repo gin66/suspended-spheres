@@ -58,7 +58,7 @@ void print_help() {
     Serial.println("  read <axis>                read all registers + expected init values");
     Serial.println("  stats [axis]               UART read/write/IFCNT health counters");
     Serial.println("  reinit                     stop, re-run TMC bring-up; axes stay disabled");
-    Serial.println("  quiet [on|off]             silence periodic CAN stats and command logs");
+    Serial.println("  quiet [on|off]             silence periodic CAN stats only");
     Serial.println("  bootsel                    reboot into the RP2040 USB boot ROM");
     Serial.println("  selftest                   bit-banged TX pad readback");
     Serial.println("  scan                       read GCONF at UART addresses 0..3");
@@ -341,7 +341,21 @@ void command_home(const bench_core::HomeArg& a) {
     }
     if (!bench_ops::homeStart(fly_hw_bsp(), homing_ctrl, a,
                               tmc2209::microsteps(a.axis))) {
-        Serial.println("home: rejected (busy, not ready, or axis running)");
+        switch (homing::startReject(homing_ctrl)) {
+            case homing::StartReject::Busy:
+                Serial.println("home: rejected (busy)");
+                break;
+            case homing::StartReject::NotReady:
+                Serial.printf("home: rejected (axis %u not ready)\n",
+                              homing::startRejectAxis(homing_ctrl));
+                break;
+            case homing::StartReject::Running:
+                Serial.printf("home: rejected (axis %u running)\n",
+                              homing::startRejectAxis(homing_ctrl));
+                break;
+            default:
+                Serial.println("home: rejected (invalid axis mask)");
+        }
     }
 }
 
@@ -751,8 +765,10 @@ void set_motion_locked(bool locked) { s_motion_locked = locked; }
 bool motion_locked() { return s_motion_locked; }
 
 bool logs_enabled() {
-    return s_armer.armed() && !s_quiet;
+    return bench_core::console_log_visible(s_armer.armed(), s_quiet);
 }
+
+bool quiet() { return s_quiet; }
 
 void poll() {
     // Bound the drain: an unbounded while could starve homing::poll() for as
