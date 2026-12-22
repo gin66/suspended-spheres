@@ -279,6 +279,17 @@ lang_t lang_from_name(const char *name);
  * symbols, numbers), so the caller leaves it untouched. */
 const char *lang_other(const char *text);
 
+/* Index of the (en, it) pair whose either side equals `text`, or -1 when
+ * text is not a table string.  A label recorded at build time keeps its pair
+ * index, so the visible-only switch can re-apply it in whichever language is
+ * current — resolving from a stored pair instead of toggling relative to the
+ * creation-time text (which made EN->IT work once and IT->EN a no-op). */
+int lang_pair_index(const char *text);
+
+/* The string of pair `index` in language `which`, or NULL when the index is
+ * out of range. */
+const char *lang_pair_text(int index, lang_t which);
+
 #ifdef __cplusplus
 }
 #endif

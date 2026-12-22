@@ -211,6 +211,7 @@ lv_obj_t *s_motor_node;
 lv_obj_t *s_motor_flash;
 lv_obj_t *s_motor_board;
 lv_obj_t *s_motor_axis_btn[4];
+lv_obj_t *s_motor_dir_btn[4][2];  /* [axis][0 = dir+, 1 = dir-] */
 lv_obj_t *s_motor_pos[4];   /* position from the endstop, mm */
 lv_obj_t *s_motor_span[4];  /* stored end-to-end span, turns */
 lv_obj_t *s_motor_result;
@@ -234,6 +235,8 @@ int s_motor_rows = 0;
 lv_color_t s_motor_axis_bg[4];
 int s_motor_axis_border[4];
 bool s_motor_axis_valid[4];
+lv_color_t s_motor_dir_bg[4][2];
+bool s_motor_dir_valid[4][2] = {};
 
 /* Press-and-hold jog.  The press starts one long finite move; release sends
  * STOP, so the move runs while the finger stays down. */
@@ -318,7 +321,12 @@ lv_obj_t *s_lang_btn[LANG_COUNT];
 struct LangRecord {
   lv_obj_t *label; /* the label widget whose text to re-apply */
   lv_obj_t *root;  /* the top-level widget it belongs to */
-  const char *text;/* the text it was created with (matched by lang_other) */
+  const char *text;/* creation-time text (kept for reference only) */
+  int pair_idx;    /* lang_pairs[] index resolved at build time, -1 if the
+                    * text is not a table string (dynamic numbers/names).  The
+                    * switch re-applies by pair + lang_current(), so repeated
+                    * switches toggle both ways instead of resolving "the other"
+                    * relative to the frozen creation-time text. */
 };
 LangRecord s_lang_recs[512];
 int s_lang_rec_count = 0;
@@ -339,6 +347,8 @@ void lang_rec(lv_obj_t *label, const char *text) {
   s_lang_recs[s_lang_rec_count].label = label;
   s_lang_recs[s_lang_rec_count].root = lang_root_of(label);
   s_lang_recs[s_lang_rec_count].text = text;
+  /* Resolve the table pair once, at build time. */
+  s_lang_recs[s_lang_rec_count].pair_idx = lang_pair_index(text);
   ++s_lang_rec_count;
 }
 lv_obj_t *s_wifi_list;
@@ -530,6 +540,13 @@ void on_node_row(lv_event_t *e) {
 void on_axis(lv_event_t *e) {
   s_selected_axis = (int)(intptr_t)lv_event_get_user_data(e);
   ui_update(s_snap);
+}
+
+void on_axis_dir(lv_event_t *e) {
+  const int code = (int)(intptr_t)lv_event_get_user_data(e);
+  if (s_actions.motor_action == nullptr || code < 0) return;
+  const int axis = (code / 2);
+  s_actions.motor_action(code % 2 == 0 ? 5 : 6, axis);
 }
 
 void on_motor(lv_event_t *e) {
@@ -1252,19 +1269,26 @@ void on_display_rotation(lv_event_t *e) {
  * partial-render path only invalidates what is actually on screen.  The
  * screens themselves are never rebuilt. */
 void lang_apply_visible(void) {
+  /* Resolve each recorded label from its stored table pair in the
+   * language now active (lang_set() runs before this call).  Resolving from
+   * the stored pair — not by toggling lang_other() against creation-time text,
+   * which left the screen in Italian on a switch back to English — makes
+   * repeated EN<->IT switches idempotent in both directions, and a label that
+   * was hidden at an earlier switch still gets the correct text when it is
+   * next visible. */
   for (int i = 0; i < s_lang_rec_count; ++i) {
     const LangRecord *r = &s_lang_recs[i];
     if (r->root == nullptr || r->label == nullptr) continue;
     if (lv_obj_has_flag(r->root, LV_OBJ_FLAG_HIDDEN)) continue;
-    const char *other = lang_other(r->text);
-    if (other == nullptr) continue;
+    const char *text = lang_pair_text(r->pair_idx, lang_current());
+    if (text == nullptr) continue;
     /* A textarea record re-sets its placeholder; a label record re-sets
      * its text.  set_label_text() compares first, so an unchanged label
      * (same text in both languages) invalidates nothing. */
     if (lv_obj_has_class(r->label, &lv_textarea_class)) {
-      lv_textarea_set_placeholder_text(r->label, other);
+      lv_textarea_set_placeholder_text(r->label, text);
     } else {
-      set_label_text(r->label, other);
+      set_label_text(r->label, text);
     }
   }
 }
@@ -2148,7 +2172,7 @@ void build_motor(void) {
   lv_obj_t *next = make_button(head, ">", 36, 36, on_node_next, nullptr);
   lv_obj_set_pos(next, 622, 8);
 
-  lv_obj_t *axis = make_panel(s, 12, 80, 332, 112);
+  lv_obj_t *axis = make_panel(s, 12, 80, 332, 132);
   make_label(axis, lang.hint_motor_colors,
              &lv_font_ss_montserrat_12, C_MUTED);
   for (int i = 0; i < 4; ++i) {
@@ -2166,10 +2190,21 @@ void build_motor(void) {
     lv_obj_set_pos(s_motor_span[i], 8 + i * 75, 74);
     lv_obj_set_width(s_motor_span[i], 68);
     lv_obj_set_style_text_align(s_motor_span[i], LV_TEXT_ALIGN_CENTER, 0);
+    /* Motor direction for this axis (ALIGN MOTORS): + or - as sent with
+     * every HOME. */
+    s_motor_dir_btn[i][0] = make_button(axis, "DIR +", 32, 22,
+                                        on_axis_dir,
+                                        (void *)(intptr_t)(i << 1));
+    lv_obj_set_pos(s_motor_dir_btn[i][0], 8 + i * 75, 94);
+    s_motor_dir_btn[i][1] = make_button(axis, "DIR -", 32, 22,
+                                        on_axis_dir,
+                                        (void *)(intptr_t)((i << 1) | 1));
+    lv_obj_set_pos(s_motor_dir_btn[i][1], (8 + i * 75) + 34, 94);
   }
 
-  lv_obj_t *jog = make_panel(s, 356, 80, 344, 112);
-  make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
+  
+lv_obj_t *jog = make_panel(s, 356, 80, 344, 132);
+make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_t *home = make_button(jog, lang.home, 60, 46, on_motor, (void *)0);
   lv_obj_set_pos(home, 8, 42);
   lv_obj_t *span = make_button(jog, lang.home_x2, 76, 46, on_motor, (void *)4);
@@ -3912,9 +3947,26 @@ void ui_update(const ui_snapshot_t *snapshot) {
       set_text_color(l, axis_assigned[i] ? C_BG : C_TEXT, 0);
     }
   }
-  if (s_motor_canvas != nullptr) {
-    draw_motor_canvas();
-  } else {
+  /* Motor direction: the configured button is highlighted; an axis with
+   * no stored setting (0 = firmware default) highlights neither. */
+  for (int i = 0; i < 4 && s_motor_dir_btn[i][0] != nullptr; ++i) {
+    const uint8_t dir = s_snap->axis_up_sign[i];
+    for (int k = 0; k < 2; ++k) {
+      const bool active =
+          (dir == 1 && k == 0) || (dir == 2 && k == 1);
+      const lv_color_t bg = active ? C_ACCENT : (i == s_selected_axis
+                                                    ? C_PANEL2 : C_BG);
+      if (!s_motor_dir_valid[i][k] ||
+          !lv_color_eq(s_motor_dir_bg[i][k], bg)) {
+        s_motor_dir_valid[i][k] = true;
+        s_motor_dir_bg[i][k] = bg;
+        set_bg_color(s_motor_dir_btn[i][k], bg, 0);
+      }
+    }
+  }
+if (s_motor_canvas != nullptr) {
+draw_motor_canvas();
+} else {
     for (int i = 0; i < motor_cap && i < UI_MAX_POSITIONS; ++i) {
       lv_obj_t *cell = s_motor_cells[i];
       if (cell == nullptr) continue;

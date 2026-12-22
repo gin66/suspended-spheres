@@ -24,8 +24,12 @@ extern "C" {
 #define PC_GRID_MAX_ROWS  12
 
 #define PC_CONFIG_MAGIC    0x53534346u  /* "SSCF" */
-/* v3 = v2 plus the drum calibration fields before crc. */
-#define PC_CONFIG_VERSION  3u
+/* v4 = v3 plus the per-axis motor-direction field before crc.  The axis
+ * direction is an mc_home_t `direction` code: 0 = firmware default,
+ * 1 = + (up_sign +1), 2 = - (up_sign -1). */
+#define PC_CONFIG_VERSION  4u
+/* Per-axis motor (home) direction, indexed by axis. */
+#define PC_MAX_AXES        4
 
 #pragma pack(push, 1)
 typedef struct {
@@ -61,13 +65,17 @@ typedef struct {
      * override.  Indexed by grid position. */
     uint16_t drum_circumference_0p1mm;
     uint16_t drum_override_0p1mm[PC_MAX_POSITIONS];
+    /* Per-axis home direction (mc_home_t `direction`): 0 default, 1 +, 2 -. */
+    uint8_t axis_up_sign[PC_MAX_AXES];
     uint32_t crc;
 } pc_config_v2_t;
 #pragma pack(pop)
 
+/* Size of the version-3 record (the v4 layout without axis directions). */
+#define PC_CONFIG_V3_LEGACY_SIZE (sizeof(pc_config_v2_t) - sizeof(uint8_t) * PC_MAX_AXES)
 /* Size of the version-2 record (the v3 layout without the drum fields). */
 #define PC_CONFIG_V2_LEGACY_SIZE \
-    (sizeof(pc_config_v2_t) - sizeof(uint16_t) - \
+    (PC_CONFIG_V3_LEGACY_SIZE - sizeof(uint16_t) - \
      sizeof(uint16_t) * PC_MAX_POSITIONS)
 
 uint32_t pc_crc32(const void *data, size_t len);
@@ -78,10 +86,15 @@ uint32_t pc_crc32(const void *data, size_t len);
 int pc_config_v2_pack(const pc_config_v2_t *cfg, uint8_t *out, size_t cap);
 int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out);
 
-/* Migrate a version-2 blob (no drum fields) to the current version.  The
- * common prefix is copied and the drum fields default to "not set". */
+/* Migrate a version-2 blob (no drum fields) or a version-3 blob (drum
+ * fields, no axis directions) to the current version.  The common prefix is
+ * copied and missing fields default (drum "not set", direction = firmware
+ * default). */
 int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
                                 pc_config_v2_t *out);
+
+/* Stored home direction for one axis: 0 default, 1 +, or 2 -. */
+uint8_t pc_config_v2_axis_direction(const pc_config_v2_t *cfg, uint8_t axis);
 
 /* Drum circumference in 0.1 mm: 0 is the firmware default; otherwise accept a
  * mechanical range of 20 mm … 400 mm. */

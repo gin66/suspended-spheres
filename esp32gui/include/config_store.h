@@ -47,6 +47,12 @@ bool config_store_set_test_params(uint16_t drop_mm, uint16_t speed_mm_s,
                                   uint16_t step_delay_ms, bool serpentine);
 bool config_store_set_brightness(uint8_t percent);
 
+/* Per-axis motor home direction: 0 = firmware default, 1 = + (up_sign
+ * +1), 2 = - (up_sign -1). Stored per axis and sent with every HOME for
+ * that axis. */
+bool config_store_set_axis_direction(uint8_t axis, uint8_t direction);
+uint8_t config_store_axis_direction(uint8_t axis);
+
 /* Drum calibration: circumference in 0.1 mm (0 = firmware default).  The
  * per-position override falls back to the global value. */
 bool config_store_set_drum_circumference(uint16_t circumference_0p1mm);

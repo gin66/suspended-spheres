@@ -254,6 +254,12 @@ int32_t derive_settle_steps(int32_t configured_steps, int32_t q16) {
     return steps_for_mm(kSettleMm, q16);
 }
 
+int32_t derive_crawl_steps(int32_t configured, int32_t q16) {
+    if (configured >= 0 || q16 <= 0) return configured;
+    const int32_t steps = steps_for_mm(kCrawlMm, q16);
+    return steps > 0 ? steps : configured;
+}
+
 int32_t settle_blank_steps(uint32_t speed_hz) {
     return (int32_t)((uint64_t)speed_hz * kSettleBlankMs / 1000u);
 }
@@ -790,6 +796,46 @@ PhaseResult pollStopWait(PhaseState* st, const PhaseInput& in) {
     return r;
 }
 
+// Slow back-down after a stop: first `crawl_steps` at the crawl rate
+// (one step per cfg.crawl_ms / steps), then `backoff_steps - crawl_steps`
+// at normal speed. The move uses the ramp generator via fx.reconfig_*:
+// stepper_configure(crawl_speed, crawl_accel) before the finite start.
+static uint32_t crawlSpeedHz(const PhaseConfig& cfg, int32_t steps) {
+    if (cfg.crawl_ms == 0 || steps <= 0)
+        return cfg.speed_hz;
+    uint32_t hz = (uint32_t)(((int64_t)steps * 1000) / cfg.crawl_ms);
+    return hz == 0 ? 1 : hz;
+}
+
+PhaseResult pollCrawl(PhaseState* st, const PhaseInput& in) {
+    PhaseResult r;
+    r.phase = Phase::Crawl;
+    if (!in.stepper_stopped)
+        return r;  // still crawling
+    const int32_t remainder =
+        st->cfg.backoff_steps - st->cfg.crawl_steps;
+    if (remainder <= 0) {
+        // Crawl covered the whole backoff.
+        st->home_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
+        st->phase = Phase::Idle;
+        r.phase = Phase::Idle;
+        r.homed = true;
+        r.home_steps = st->home_steps;
+        return r;
+    }
+    // Remainder at normal speed, ramped via stepper_configure.
+    st->phase = Phase::Backoff;
+    r.phase = Phase::Backoff;
+    st->home_steps = -st->cfg.up_sign * (int32_t)st->cfg.crawl_steps;
+    r.fx.start = true;
+    r.fx.reconfig_speed_hz = st->cfg.speed_hz;
+    r.fx.reconfig_accel_hz2 = st->cfg.accel_hz2;
+    r.fx.start_steps =
+        -st->cfg.up_sign * (int32_t)(remainder);
+    r.fx.start_fault = FaultReason::BackoffStart;
+    return r;
+}
+
 PhaseResult pollBackoff(PhaseState* st, const PhaseInput& in) {
     PhaseResult r;
     r.phase = Phase::Backoff;
@@ -900,6 +946,9 @@ PhaseResult stepPhase(PhaseState* st, const PhaseInput& in) {
         case Phase::StopWait:
             r = pollStopWait(st, inp);
             break;
+        case Phase::Crawl:
+            r = pollCrawl(st, inp);
+            break;
         case Phase::Backoff:
             r = pollBackoff(st, inp);
             break;
@@ -923,17 +972,37 @@ PhaseResult restoreApplied(PhaseState* st, bool restored_ok, uint32_t now_ms) {
 
     switch (st->phase) {
         case Phase::StopWait:
-            r.phase = Phase::StopWait;
             if (!restored_ok) {
                 return raiseFault(st, FaultReason::RestoreAfterHome, now_ms);
             }
-            // Backoff runs only after restore succeeds.
-            st->phase = Phase::Backoff;
-            r.phase = Phase::Backoff;
-            r.reconfigure = true;
-            r.fx.start = true;
-            r.fx.start_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
-            r.fx.start_fault = FaultReason::BackoffStart;
+            if (st->cfg.crawl_steps > 0 &&
+                st->cfg.backoff_steps - st->cfg.crawl_steps >= 1) {
+                // Slow back-down first: crawl `crawl_steps` in cfg.crawl_ms,
+                // ramped via stepper_configure. Remainder follows at normal speed.
+                const uint32_t hz = crawlSpeedHz(st->cfg, st->cfg.crawl_steps);
+                // Backoff runs only after restore succeeds.
+                st->phase = Phase::Crawl;
+                r.phase = Phase::Crawl;
+
+
+                r.fx.start = true;
+                // Accel == cruise speed gives a ~1 s ramp; the finite move
+                // itself bounds duration to crawl_ms at cruise.
+                r.fx.reconfig_speed_hz = hz;
+                // accel == cruise speed: ~1 s ramp into the crawl.
+                r.fx.reconfig_accel_hz2 = hz;
+                r.fx.start_steps = -st->cfg.up_sign * st->cfg.crawl_steps;
+                r.fx.start_fault = FaultReason::CrawlStart;
+            } else {
+                // No crawl configured: single normal-speed backoff.
+                st->phase = Phase::Backoff;
+                r.phase = Phase::Backoff;
+                r.reconfigure = true; // stepper_configure(speed_hz, accel)
+                r.fx.start = true;
+                r.fx.start_steps =
+                    -st->cfg.up_sign * st->cfg.backoff_steps;
+                r.fx.start_fault = FaultReason::BackoffStart;
+            }
             break;
         case Phase::FaultWait:
             r.phase = Phase::FaultWait;
@@ -1000,7 +1069,8 @@ bool phaseBusy(Phase phase) {
     return phase == Phase::PreDown || phase == Phase::Measure ||
            phase == Phase::Adjust || phase == Phase::Retract ||
            phase == Phase::Search || phase == Phase::RaiseWait ||
-           phase == Phase::StopWait || phase == Phase::Backoff ||
+           phase == Phase::StopWait || phase == Phase::Crawl ||
+           phase == Phase::Backoff ||
            phase == Phase::FaultWait || phase == Phase::CancelWait;
 }
 
@@ -1008,6 +1078,8 @@ bool phaseFaulted(Phase phase) { return phase == Phase::Fault; }
 
 PhaseReport phaseReport(Phase phase) {
     switch (phase) {
+        case Phase::Crawl:
+            return PhaseReport::Backoff;
         case Phase::Backoff:
             return PhaseReport::Backoff;
         case Phase::Fault:
@@ -1036,6 +1108,7 @@ const char* faultReasonString(FaultReason reason) {
         case FaultReason::AdjustLimit: return "adjust limit (still tripping)";
         case FaultReason::RetractStart: return "retract start";
         case FaultReason::BackoffStart: return "backoff";
+        case FaultReason::CrawlStart: return "crawl backdown";
         case FaultReason::RestoreAfterHome: return "restore after home";
         case FaultReason::RestoreFailed:
             return "TMC restore failed; reinit required";

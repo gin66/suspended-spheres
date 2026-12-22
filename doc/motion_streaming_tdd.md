@@ -667,6 +667,13 @@ tests are `tests/test_show.cpp`.
 `./build/motion_core_tests` (499 tests). The v3 config migration is R6-G3 in
 `test_panel_core.cpp`.
 
+**Addenda.** The virtual-CAN harness (`tests/test_virtual_can.cpp`, VC1–VC3)
+plays the golden HBP through a virtual bus into one Fly node, records the
+stale same-tag resend path, and runs a HOME frame with an explicit direction;
+R6-G4 round-trips the per-axis motor direction through the config blob; and
+R1.6 pins the crawl back-down (10 mm in 9 s, then the remainder at normal
+speed). The current suite is 608 tests.
+
 ---
 
 ## 13. Suggested order

@@ -962,6 +962,23 @@ const char *lang_other(const char *text) {
     return nullptr;
 }
 
+int lang_pair_index(const char *text) {
+    if (text == nullptr) return -1;
+    const unsigned n = (unsigned)(sizeof(lang_pairs) / sizeof(lang_pairs[0]));
+    for (unsigned i = 0; i < n; ++i) {
+        if (lang_eq(lang_pairs[i].en, text)) return (int)i;
+        if (lang_eq(lang_pairs[i].it, text)) return (int)i;
+    }
+    return -1;
+}
+
+const char *lang_pair_text(int index, lang_t which) {
+    if (index < 0 || (unsigned)index >=
+            sizeof(lang_pairs) / sizeof(lang_pairs[0])) return nullptr;
+    if (which == LANG_IT) return lang_pairs[index].it;
+    return lang_pairs[index].en;  /* any non-Italian value reads English */
+}
+
 static lang_t s_lang = LANG_EN;
 
 lang_t lang_current(void) { return s_lang; }

@@ -48,7 +48,9 @@ struct AxisFacts {
     bool driver_ready;
     bool homed;
     int32_t steps_per_mm_q16;
-    int32_t current_steps;
+    int32_t current_steps;  // raw stepper position, rebased at the top stop
+    int32_t span_steps = 0; // endstop-to-endstop extent in steps (ceil of
+                            // measured span turns); 0 = unknown, single homing
     int8_t up_sign;
 };
 
@@ -58,6 +60,9 @@ struct AxisPlan {
     uint32_t speed_hz;
     uint32_t accel_hz2;
 };
+
+// Homed jogs stop this far short of an endstop (0.5 cm).
+constexpr uint16_t kJogSafetyMarginMm = 5;
 
 constexpr uint16_t kDefaultJogMm = 10;
 constexpr uint16_t kDefaultSpeedMmS = 20;

@@ -61,6 +61,10 @@ int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out) {
             tmp.boards[i].board_id >= PC_MAX_BOARDS)
             return -1;
     }
+    for (int i = 0; i < PC_MAX_AXES; ++i) {
+        if (tmp.axis_up_sign[i] > 2)
+            return -1;
+    }
     *out = tmp;
     return 0;
 }
@@ -72,27 +76,37 @@ bool pc_drum_circumference_valid(uint16_t circumference_0p1mm) {
 
 int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
                                 pc_config_v2_t *out) {
-    if (blob == 0 || out == 0 || len != PC_CONFIG_V2_LEGACY_SIZE)
+    if (blob == 0 || out == 0)
         return -1;
     uint32_t magic = 0;
     uint16_t version = 0;
+    if (len != PC_CONFIG_V2_LEGACY_SIZE && len != PC_CONFIG_V3_LEGACY_SIZE)
+        return -1;
     uint32_t crc = 0;
     memcpy(&magic, blob, sizeof(magic));
     memcpy(&version, blob + sizeof(magic), sizeof(version));
-    memcpy(&crc, blob + len - sizeof(crc), sizeof(crc));
-    if (magic != PC_CONFIG_MAGIC || version != 2u)
+    if (magic != PC_CONFIG_MAGIC || version > 3u)
         return -1;
+    if ((version == 2u && len != PC_CONFIG_V2_LEGACY_SIZE) ||
+        (version == 3u && len != PC_CONFIG_V3_LEGACY_SIZE))
+        return -1;
+    memcpy(&crc, blob + len - sizeof(crc), sizeof(crc));
     if (pc_crc32(blob, len - sizeof(crc)) != crc)
         return -1;
 
     pc_config_v2_defaults(out);
-    /* Copy the common prefix (header, positions, boards); the v2 crc sat
-     * exactly where the v3 drum fields begin, so stop before it. */
+    /* Copy the common prefix; a v3 blob carries its drum fields too, so
+     * stop at that legacy crc either way. */
     memcpy(out, blob, len - sizeof(crc));
     out->version = PC_CONFIG_VERSION;
-    out->drum_circumference_0p1mm = 0;
-    for (int i = 0; i < PC_MAX_POSITIONS; ++i)
-        out->drum_override_0p1mm[i] = 0;
+    if (len == PC_CONFIG_V2_LEGACY_SIZE) {
+        /* A v2 blob has no drum fields; default them. */
+        out->drum_circumference_0p1mm = 0;
+        for (int i = 0; i < PC_MAX_POSITIONS; ++i)
+            out->drum_override_0p1mm[i] = 0;
+    }
+    for (int i = 0; i < PC_MAX_AXES; ++i)
+        out->axis_up_sign[i] = 0;
     if (out->grid_cols < 1 || out->grid_cols > PC_GRID_MAX_COLS)
         return -1;
     if (out->grid_rows < 1 || out->grid_rows > PC_GRID_MAX_ROWS)
@@ -104,6 +118,13 @@ int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
     }
     out->crc = cfg_crc(out);
     return 0;
+}
+
+uint8_t pc_config_v2_axis_direction(const pc_config_v2_t *cfg, uint8_t axis) {
+    if (cfg == 0 || axis >= PC_MAX_AXES)
+        return 0;
+    const uint8_t d = cfg->axis_up_sign[axis];
+    return (d <= 2) ? d : 0;
 }
 
 int pc_config_v2_find_position(const pc_config_v2_t *cfg,

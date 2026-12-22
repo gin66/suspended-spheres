@@ -1021,7 +1021,8 @@ bool commission_home(const uint8_t uuid[8], uint8_t axis,
   mc_home_t home = {};
   home.axis_mask = (uint8_t)(1u << axis);
   home.mode = MC_HOME_MODE_NORMAL;
-  home.direction = 0;
+  /* Configured motor direction (ALIGN MOTORS); 0 = firmware default. */
+  home.direction = config_store_axis_direction(axis);
   home.max_turns = max_turns;
   home.backoff_mm = backoff_mm;
   home.flags = MC_HOME_FLAG_MONITOR_SG;

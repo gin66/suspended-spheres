@@ -117,6 +117,55 @@ static int test_g3_config_migrate(void) {
     return 0;
 }
 
+/* G4 — per-axis motor direction: axis_up_sign round-trips through
+ * pack/unpack, a legacy blob migrates with directions defaulted to 0, and
+ * the accessor clamps an out-of-range value. */
+static int test_g4_axis_direction(void) {
+    pc_config_v2_t cfg, out;
+    pc_config_v2_defaults(&cfg);
+    cfg.grid_cols = 10;
+    cfg.grid_rows = 12;
+    cfg.axis_up_sign[0] = 1;  /* + */
+    cfg.axis_up_sign[1] = 2;  /* - */
+    cfg.axis_up_sign[2] = 0;  /* default */
+    cfg.axis_up_sign[3] = 1;
+
+    uint8_t blob[sizeof(pc_config_v2_t)];
+    ASSERT(pc_config_v2_pack(&cfg, blob, sizeof(blob)) == 0);
+    ASSERT(pc_config_v2_unpack(blob, sizeof(blob), &out) == 0);
+    ASSERT(out.axis_up_sign[0] == 1);
+    ASSERT(out.axis_up_sign[1] == 2);
+    ASSERT(out.axis_up_sign[2] == 0);
+    ASSERT(out.axis_up_sign[3] == 1);
+    ASSERT(pc_config_v2_axis_direction(&out, 0) == 1);
+    ASSERT(pc_config_v2_axis_direction(&out, 1) == 2);
+    ASSERT(pc_config_v2_axis_direction(&out, 2) == 0);
+    ASSERT(pc_config_v2_axis_direction(&out, 9) == 0);  /* out of range */
+
+    /* An out-of-range direction is rejected on unpack. */
+    pc_config_v2_t bad = cfg;
+    bad.axis_up_sign[0] = 3;
+    uint8_t badblob[sizeof(pc_config_v2_t)];
+    ASSERT(pc_config_v2_pack(&bad, badblob, sizeof(badblob)) == 0);
+    pc_config_v2_t rejected;
+    ASSERT(pc_config_v2_unpack(badblob, sizeof(badblob), &rejected) < 0);
+
+    /* A legacy blob migrates with directions defaulted to 0. */
+    uint8_t legacy[PC_CONFIG_V2_LEGACY_SIZE];
+    const size_t data_len = sizeof(legacy) - 4;
+    memcpy(legacy, &cfg, data_len);
+    const uint16_t v2 = 2;
+    memcpy(legacy + 4, &v2, sizeof(v2));
+    const uint32_t crc = pc_crc32(legacy, data_len);
+    memcpy(legacy + data_len, &crc, sizeof(crc));
+    pc_config_v2_t migrated;
+    ASSERT(pc_config_v2_migrate_legacy(legacy, sizeof(legacy), &migrated) == 0);
+    for (int i = 0; i < PC_MAX_AXES; ++i)
+        ASSERT(migrated.axis_up_sign[i] == 0);
+    return 0;
+}
+
 static int reg_g1 = add_test("R6-G1", test_g1_config_v2);
 static int reg_g2 = add_test("R6-G2", test_g2_version_query);
 static int reg_g3 = add_test("R6-G3", test_g3_config_migrate);
+static int reg_g4 = add_test("R6-G4", test_g4_axis_direction);

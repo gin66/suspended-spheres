@@ -139,9 +139,15 @@ void applyResult(Controller& c, const fly_bsp::Ops& bsp,
     const uint8_t axis = c.axis;
     const uint32_t now_ms = bsp.now_ms(bsp.ctx);
 
-    if (r.reconfigure) {
-        bsp.stepper_configure(bsp.ctx, axis, c.config.speed_hz,
-                              c.config.accel_hz2);
+    // Slow crawl / normal-speed remainder: the pure core sets fx.reconfig_*;
+    if (axis != 0xff && r.fx.reconfig_speed_hz > 0) {
+        bsp.stepper_configure(bsp.ctx, axis,
+                            r.fx.reconfig_speed_hz,
+                            r.fx.reconfig_accel_hz2);
+    } else if (r.reconfigure) {
+        bsp.stepper_configure(bsp.ctx, axis,
+                            c.config.speed_hz,
+                            c.config.accel_hz2);
     }
     if (r.reset_ring) {
         resetRing(c);
@@ -237,6 +243,12 @@ void beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
         c.config.backoff_steps, q16);
     if (pc.backoff_steps < 1) {
         pc.backoff_steps = 1;
+    }
+    pc.crawl_steps =
+        homing_core::derive_crawl_steps(c.config.crawl_steps, q16);
+    // A crawl that covers the whole backoff leaves no remainder; disable it.
+    if (pc.crawl_steps <= 0 || pc.crawl_steps >= pc.backoff_steps) {
+        pc.crawl_steps = -1;
     }
     pc.settle_steps = homing_core::derive_settle_steps(c.config.settle_steps,
                                                        q16);
@@ -339,6 +351,8 @@ void serviceSearchSg(Controller& c, const fly_bsp::Ops& bsp,
 
 void init(Controller& c, const Config& defaults,
           homing_trace::Entry* log_storage) {
+    for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i)
+        c.axis_up_sign[i] = kAxisUpSign[i];
     c.defaults = defaults;
     c.config = defaults;
     c.spans = homing_core::SpanStore{};
@@ -640,7 +654,13 @@ int8_t upSign(const Controller& c, uint8_t axis) {
      * must not flip every later position report. The per-home override only
      * changes the search direction inside start(). */
     if (axis >= fly_bsp::kAxisCount) return -1;
-    return kAxisUpSign[axis];
+    const int8_t sign = c.axis_up_sign[axis];
+    return (sign == 1 || sign == -1) ? sign : kAxisUpSign[axis];
+}
+
+void set_axis_up_sign(Controller& c, uint8_t axis, int8_t sign) {
+    if (axis >= fly_bsp::kAxisCount || (sign != 1 && sign != -1)) return;
+    c.axis_up_sign[axis] = sign;
 }
 
 uint32_t format_state(const Controller& c, char* out, uint32_t cap) {

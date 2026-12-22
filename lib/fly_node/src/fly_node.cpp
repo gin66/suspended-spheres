@@ -118,6 +118,36 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
         if (steps <= 0) {
             steps = 1;
         }
+        // Homed jogs keep kJogSafetyMarginMm short of an endstop. down is
+        // steps below the top stop: signed_target = -up_sign * magnitude.
+        if (facts[i].homed && facts[i].up_sign != 0) {
+            const int64_t m_um = (int64_t)kJogSafetyMarginMm * 1000LL;
+            const int32_t margin = (int32_t)((m_um * q + 32768) >> 16);
+            const int32_t down = -facts[i].up_sign * facts[i].current_steps;
+            if (down < 0) {
+                // Position above the top stop: reference not usable for a
+                // margin, leave this jog unclamped.
+            } else if (up) {
+                const int32_t room = down - margin;
+                if (room <= 0) {
+                    continue; // already in the gap
+                }
+                if (steps > room) {
+                    steps = room;
+                }
+            } else if (facts[i].span_steps > 0) {
+                const int32_t room =
+                    (facts[i].span_steps - margin) - down;
+                if (room <= 0) {
+                    continue; // already in the gap
+                }
+                if (steps > room) {
+                    steps = room;
+                }
+            } else {
+                // No span: lower endstop unknown, do not clamp.
+            }
+        }
         uint32_t hz =
             (uint32_t)(((uint64_t)speed_mm_s * 1000u * (uint32_t)q) >> 16);
         if (hz < 32u) {

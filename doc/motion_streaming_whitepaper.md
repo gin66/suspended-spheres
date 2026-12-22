@@ -1465,6 +1465,22 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
    ready. The reversed double-home pre-retracts toward the stop by the
    pre-down, so keep `backoff > pre-down`.
 
+**Back-down crawl.** The retract is not a single fast move. After the hold the
+axis first crawls the first `kCrawlMm` (10 mm) over `kCrawlMs` (9 s) — about
+1.1 mm/s — using the ramp generator (`stepper_configure` to the crawl speed and
+acceleration before the finite start), then runs the remainder of the backoff
+(`backoff_mm − 10 mm`) at the normal speed. The crawl is disabled when it would
+cover the whole backoff (`crawl_steps <= 0 || crawl_steps >= backoff_steps`).
+The next axis in a HOME mask starts homing while the current axis is still
+crawling; the back-down is not a blocking pause for the rest of the mask.
+
+**Direction.** A HOME frame's `[2]` direction byte (0 = firmware default,
+1 = +, 2 = −) selects the search sign for the masked axes and is remembered on
+the node (`homing::set_axis_up_sign`), so later position reports and MOVE_TO use
+it. Axes never set keep the bench-measured `kAxisUpSign` wiring. The panel
+stores the configured directions in non-volatile config (`axis_up_sign`) and
+sets them from the ALIGN MOTORS screen.
+
 The threshold is measured on every home; no per-axis `SGTHRS` is stored.
 
 **SG ring.** One full step at 2000 µstep/s and 16 µstep is 16 µsteps and

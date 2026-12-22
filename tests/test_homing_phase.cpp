@@ -283,11 +283,69 @@ static int test_r1_backoff_after_restore(void) {
     return 0;
 }
 
+// R1.6 — a configured crawl splits the back-down: first crawl_steps at the
+// crawl rate (ramped via reconfig), then the remainder at normal speed.
+static int test_r1_crawl_backdown(void) {
+    PhaseState st;
+    PhaseConfig c = cfg(false);
+    c.settle_ms = 0;
+    c.crawl_steps = 100;
+    c.backoff_steps = 500;
+    c.crawl_ms = 9000;
+    homing_core::startPhase(&st, c, 0, 300);
+    PhaseInput in;
+    in.now_ms = 2000;
+    in.diag = true;
+    homing_core::stepPhase(&st, in);  // accept -> StopWait
+    PhaseInput in2;
+    in2.now_ms = 2005;
+    in2.stepper_stopped = true;
+    homing_core::stepPhase(&st, in2);  // restore pending
+    PhaseResult ok = homing_core::restoreApplied(&st, true, 2006);
+    ASSERT(ok.phase == Phase::Crawl);
+    ASSERT(st.phase == Phase::Crawl);
+    ASSERT(ok.fx.start);
+    ASSERT(ok.fx.start_steps == -c.crawl_steps);  // -up_sign * crawl
+    // Crawl rate: crawl_steps over crawl_ms.
+    const uint32_t hz = (uint32_t)(((int64_t)c.crawl_steps * 1000) / c.crawl_ms);
+    ASSERT(ok.fx.reconfig_speed_hz == hz);
+    ASSERT(ok.fx.reconfig_accel_hz2 == hz);
+
+    // Crawl not stopped yet: stays in Crawl.
+    PhaseInput in3;
+    in3.now_ms = 2100;
+    in3.stepper_stopped = false;
+    PhaseResult r3 = homing_core::stepPhase(&st, in3);
+    ASSERT(r3.phase == Phase::Crawl && !r3.homed);
+
+    // Crawl stopped: remainder at normal speed.
+    PhaseInput in4;
+    in4.now_ms = 11000;
+    in4.stepper_stopped = true;
+    PhaseResult r4 = homing_core::stepPhase(&st, in4);
+    ASSERT(r4.phase == Phase::Backoff);
+    ASSERT(r4.fx.start);
+    ASSERT(r4.fx.start_steps == -c.up_sign * (c.backoff_steps - c.crawl_steps));
+    ASSERT(r4.fx.reconfig_speed_hz == c.speed_hz);
+    ASSERT(r4.fx.reconfig_accel_hz2 == c.accel_hz2);
+
+    // Remainder stopped: homed.
+    PhaseInput in5;
+    in5.now_ms = 12000;
+    in5.stepper_stopped = true;
+    PhaseResult r5 = homing_core::stepPhase(&st, in5);
+    ASSERT(r5.phase == Phase::Idle);
+    ASSERT(r5.homed);
+    ASSERT(r5.home_steps == -c.up_sign * c.backoff_steps);
+    return 0;
+}
+
 static int reg_r1_1 = add_test("R1 pre-down then search", test_r1_pre_down_then_search);
 static int reg_r1_2 = add_test("R1 accept aborts zero once", test_r1_accept_aborts_zero_once);
 static int reg_r1_3 = add_test("R1 raise current resets restarts", test_r1_raise_current);
 static int reg_r1_4 = add_test("R1 faults no backoff", test_r1_faults_no_backoff);
 static int reg_r1_5 = add_test("R1 backoff after restore", test_r1_backoff_after_restore);
+static int reg_r1_6 = add_test("R1 crawl back-down", test_r1_crawl_backdown);
 
 
 // ---- coverage: full phase lifecycle ------------------------------------

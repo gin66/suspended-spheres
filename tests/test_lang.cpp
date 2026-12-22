@@ -131,6 +131,34 @@ LANG_TEST(test_lang_other) {
     return 0;
 }
 
+LANG_TEST(test_lang_pair_index_roundtrip) {
+    /* The visible-only switch resolves a recorded label by pair index in the
+     * CURRENT language.  Resolving must be direction-independent: a label built
+     * in English, switched to Italian and back again (and the reverse boot),
+     * must give each language's string on every pass.  A toggle-relative
+     * lookup against creation-time text returned Italian both times, which is
+     * why switching back to English only worked after a reset. */
+    ASSERT(lang_pair_index(nullptr) == -1);
+    int idx = lang_pair_index("HOME REQUIRED"); /* built in English */
+    ASSERT(idx >= 0);
+    lang_set(LANG_IT);
+    const char *it = lang_pair_text(idx, LANG_IT);
+    ASSERT(it != nullptr && strcmp(it, "HOME NECESSARIO") == 0);
+    lang_set(LANG_EN); /* back again, without rebuilding */
+    const char *en = lang_pair_text(idx, LANG_EN);
+    ASSERT(en != nullptr && strcmp(en, "HOME REQUIRED") == 0);
+    /* Same pair resolved from its Italian side (booting in Italian). */
+    int idx_it = lang_pair_index("HOME NECESSARIO");
+    ASSERT(idx_it == idx);
+    ASSERT(strcmp(lang_pair_text(idx_it, LANG_EN), "HOME REQUIRED") == 0);
+    ASSERT(strcmp(lang_pair_text(idx_it, LANG_IT), "HOME NECESSARIO") == 0);
+    /* Non-table text and out-of-range indices do not resolve. */
+    ASSERT(lang_pair_index("10") == -1);
+    ASSERT(lang_pair_text(-1, LANG_EN) == nullptr);
+    lang_set(LANG_EN); /* restore default for subsequent tests */
+    return 0;
+}
+
 LANG_TEST(test_lang_from_name) {
     /* lang-05: the persisted "ssui"/"lang" value is the lang_name() string.
      * Reading it back must round-trip, and anything else is English. */

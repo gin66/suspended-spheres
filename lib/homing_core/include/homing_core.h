@@ -187,6 +187,11 @@ int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
 // Homing geometry derived in steps. Pure: the caller resolves the per-axis
 // steps/mm (Q16.16) so this module needs no motion_core dependency.
 
+// Slow back-down after a stop: crawl this far in kCrawlMs, then the
+// remainder of the backoff at normal speed. The dwell before it is kStopDwellMs.
+constexpr int32_t  kCrawlMm = 10;
+constexpr uint32_t kStopDwellMs = 1000;   // hold at the stop before back-down
+constexpr uint32_t kCrawlMs = 9000;       // crawl duration for the slow move
 constexpr int32_t kPreDownMm = 50;
 constexpr int32_t kBackoffMm = 60;
 constexpr int32_t kSettleMm = 40;
@@ -196,6 +201,8 @@ int32_t steps_for_mm(int32_t mm, int32_t steps_per_mm_q16);
 
 // -1 derives the default distance; 0 disables the pre-down; >0 is used as is.
 int32_t derive_pre_down_steps(int32_t configured_steps, int32_t q16);
+// -1 derives the default crawl distance (10 mm); 0 disables; >0 is used as is.
+int32_t derive_crawl_steps(int32_t configured_steps, int32_t q16);
 // 0 or -1 derive the default backoff; >0 is used as is.
 int32_t derive_backoff_steps(int32_t configured_steps, int32_t q16);
 // -1 derives the default settle distance; >=0 is used as is.
@@ -241,12 +248,13 @@ struct Config {
     int32_t  max_travel_steps = 256000;
     int32_t  backoff_steps = 0;   // 0 derives 60 mm from the calibration
     int8_t   up_sign = 0;         // 0 = per-axis bench default; else +/-1
+    int32_t crawl_steps = -1;   // slow back-down start: 10 mm in kCrawlMs
     int32_t  pre_down_steps = -1; // -1 derives 50 mm; 0 disables
     /* Pre-down direction: false = away from the search stop (normal home),
      * true = along the search (reverse span home from the top). */
     bool     pre_down_along_search = false;
     int32_t  settle_steps = -1;   // -1 derives 40 mm; 0 disables
-    uint32_t settle_ms = 10000;   // hold at the stop before retract
+    uint32_t settle_ms = kStopDwellMs;  // hold at the stop before retract
     uint32_t timeout_ms = 180000; // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim
     /* Span-measurement fast moves; conservative because the ball is caught
@@ -273,6 +281,7 @@ enum class Phase : uint8_t {
     Search,
     RaiseWait,
     StopWait,
+    Crawl,     // slow back-down: first 10 mm in kCrawlMs
     Backoff,
     FaultWait,
     CancelWait,
@@ -293,6 +302,7 @@ enum class FaultReason : uint8_t {
     AdjustLimit,         // false trips persisted after max_adjust lowers
     RetractStart,        // starting the back-down after a clean Measure failed
     BackoffStart,        // starting the backoff move failed
+    CrawlStart,          // starting the slow crawl back-down failed
     RestoreAfterHome,    // restoring normal operation before backoff failed
     RestoreFailed,       // restoring normal operation kept failing
     CancelRestoreFailed, // restoring normal operation kept failing on cancel
@@ -312,12 +322,17 @@ struct PhaseConfig {
     uint16_t microsteps = 16;
     int32_t max_travel_steps = 256000;
     uint32_t timeout_ms = 180000;
-    uint32_t settle_ms = 10000;  // hold at the stop before restore + backoff
+    uint32_t settle_ms = kStopDwellMs;  // hold at the stop before restore + backoff
     uint16_t step_ma = 25;       // current escalation step on RaiseCurrent
     uint16_t run_ma = 0;         // normal run current; escalation clamp
     int32_t pre_down_steps = 0;  // free path down before the search; 0 disables
     bool pre_down_along_search = false;  // pre-down in the search direction
+
     int32_t backoff_steps = 1;   // backoff below the stop after accept
+    int32_t crawl_steps = -1;   // slow back-down start (steps); <= 0 disables
+
+
+    uint32_t crawl_ms = kCrawlMs; // duration of the slow (crawl) back-down
     int32_t settle_steps = 0;    // ignore DIAG until this commanded travel
     bool use_span_cap = true;    // derive the cap/timeout from span_turns
     uint16_t span_turns = 0;     // measured endstop-to-endstop span; 0 = none
@@ -412,6 +427,8 @@ struct PhaseEffects {
     bool enable = false;          // stepper_enable(enable_value)
     bool enable_value = false;
     bool start = false;           // one finite move
+    uint32_t reconfig_speed_hz = 0;   // >0: stepper_configure(speed, accel) for this start
+    uint32_t reconfig_accel_hz2 = 0; // with the reconfigure flag
     int32_t start_steps = 0;
     FaultReason start_fault = FaultReason::SearchStart;  // if start fails
 };

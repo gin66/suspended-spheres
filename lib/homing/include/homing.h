@@ -79,6 +79,10 @@ struct Controller {
     homing_core::SpanStore spans;
     homing_core::PhaseState phase;
 
+    /* Configured step sign toward the upper stop per axis (kAxisUpSign by
+     * default). A HOME frame carrying an explicit direction makes the node
+     * remember it, so later position reports and MOVE_TO use it too. */
+    int8_t axis_up_sign[fly_bsp::kAxisCount];
     uint8_t up_sign_override = 0;
     uint8_t pending_mask = 0;
     uint8_t axis = 0xFF;
@@ -178,6 +182,10 @@ int32_t homePositionSteps(const Controller& c);
 // Step sign toward the top for this axis (+1/-1), including the per-home
 // override stored on the controller.
 int8_t upSign(const Controller& c, uint8_t axis);
+
+/* Remember a configured step sign toward the top for one axis (+1/-1).
+ * Axes never set keep kAxisUpSign. */
+void set_axis_up_sign(Controller& c, uint8_t axis, int8_t sign);
 
 // Commanded position at the last accepted stop, read before the position is
 // zeroed. The double-home measurement uses the second home's value as N: the

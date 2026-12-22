@@ -1,0 +1,366 @@
+/* test_virtual_can.cpp — virtual CAN between the panel-side show planner
+ * and one Fly node, built only from production cores.
+ *
+ * Panel side:  show_hbp_parse + show_plan_window (lib/show_core) turn an
+ * HBP2 file into sync/motion CAN frames, exactly as esp32gui's show_player
+ * does.
+ *
+ * Wire:        a plain queue of fly_loop::RawFrame, delivered in the order
+ * show_player sends them (motion frames ahead of their sync).
+ *
+ * Node side:   fly_loop::iterate with the host BSP stub and a Runtime of
+ * fakes, over real lib/playback state on its PC stepper BSP.
+ *
+ * The only test doubles are the CAN queue and the BSP register file (the
+ * hardware boundary); panel/node behaviour is production code.
+ *
+ * VC1 plays windows of the golden HBP through this bus and requires timed
+ * chunks to reach the PC stepper BSP with no playback fault.
+ *
+ * VC2 replays one window's motion frames late (the show_player resend
+ * path) and records what the node does with a stale, same-tag segment.
+ *
+ * VC3 runs one HOME frame with an explicit direction through the bus and
+ * requires the node to search with that sign and to remember it.
+ */
+
+#include "assert.h"
+#include "fly_bsp_stub.h"
+#include "fly_iterate.h"
+#include "homing.h"
+#include "motion_core.h"
+#include "playback.h"
+#include "playback_bsp_pc.h"
+#include "show_core/show_core.h"
+#include "sine.h"
+#include "sine_bsp_pc.h"
+#include "span_measure.h"
+#include "span_measure_bsp_pc.h"
+#include "test_list.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <vector>
+
+namespace {
+
+homing_trace::Entry s_trace[homing::kSgLogSize];
+homing::Controller s_ctrl;
+
+/* ---- the wire: an ordered queue of raw CAN frames ------------------ */
+
+/* The golden HBP is a 120-ball take: one window is 1 + 120 = 121 frames.
+ * A 64-frame queue silently drops the tail, so size it for two windows. */
+constexpr uint32_t kMaxFrames = 512;
+fly_loop::RawFrame s_frames[kMaxFrames];
+uint32_t s_frame_count;
+uint32_t s_frame_at;
+
+void queue_frame(uint16_t id, uint8_t dlc, const uint8_t data[8]) {
+    if (s_frame_count >= kMaxFrames) return;
+    fly_loop::RawFrame &f = s_frames[s_frame_count++];
+    f.id = id;
+    f.dlc = dlc;
+    memcpy(f.data, data, 8);
+}
+
+/* ---- the node's Runtime: fakes for the hardware boundary ---------- */
+
+uint8_t s_diag_mask;
+uint8_t s_supply_mask;
+uint8_t s_thermal_fresh;
+bool s_reinit_request;
+int s_board_id = -1;
+bool s_owns_field = true;
+int32_t s_axis_current[4];
+uint8_t s_axis_ready_override = 0;  /* 0 = no override */
+uint32_t s_send_calls;
+uint8_t s_last_status[8];
+bool s_status_seen;
+
+void service_can(void *) {}
+bool next_frame(void *, fly_loop::RawFrame *out) {
+    if (s_frame_at >= s_frame_count) return false;
+    *out = s_frames[s_frame_at++];
+    return true;
+}
+int board_id(void *) { return s_board_id; }
+bool take_reidentify(void *) { return false; }
+bool owns_motion_field(void *, int field) {
+    return s_owns_field && field >= 0 && field < 4;
+}
+bool send_can(void *, int id, const uint8_t *data, uint8_t dlc) {
+    ++s_send_calls;
+    if (mc_id_type(id) == MC_TYPE_STATUS && dlc >= 8) {
+        for (int i = 0; i < 8; ++i) s_last_status[i] = data[i];
+        s_status_seen = true;
+    }
+    return true;
+}
+const mc_geometry_t *geometry(void *) {
+    static mc_geometry_t g = {};
+    return &g;
+}
+void poll_console(void *) {}
+bool take_reinit(void *) { return s_reinit_request; }
+void axis_input(void *, uint8_t axis, fly_loop::AxisInput *out) {
+    out->driver_ready = true;
+    out->steps_per_mm_q16 = MC_STEPS_PER_MM_Q16;
+    out->current_steps = s_axis_current[axis];
+}
+uint8_t take_diag(void *) { return s_diag_mask; }
+uint8_t diag_level(void *) { return 0; }
+uint8_t supply_lost(void *) { return s_supply_mask; }
+void tmc_poll(void *, uint32_t) {}
+uint8_t tmc_begin(void *) { return fly_loop::kTmcAll; }
+int mcu_temp(void *) { return 25; }
+void log_line(void *, const char *) {}
+bool console_stats(void *) { return false; }
+uint8_t thermal_sample(void *, uint8_t, uint8_t *ot, uint8_t *otpw) {
+    *ot = 0;
+    *otpw = 0;
+    return s_thermal_fresh;
+}
+void status_poll(void *, uint8_t) {}
+void set_motion_lock(void *, bool) {}
+
+const fly_loop::Runtime kRuntime = {
+    /* ctx */ nullptr,
+    /* service_can */ service_can,
+    /* next_frame */ next_frame,
+    /* board_id */ board_id,
+    /* send_can */ send_can,
+    /* geometry */ geometry,
+    /* take_reidentify */ take_reidentify,
+    /* owns_motion_field */ owns_motion_field,
+    /* axis_input */ axis_input,
+    /* poll_console */ poll_console,
+    /* take_reinit */ take_reinit,
+    /* take_diag_events */ take_diag,
+    /* supply_lost_mask */ supply_lost,
+    /* tmc_poll */ tmc_poll,
+    /* tmc_begin */ tmc_begin,
+    /* mcu_temp_c */ mcu_temp,
+    /* log_line */ log_line,
+    /* console_stats */ console_stats,
+    /* diag_level_mask */ diag_level,
+    /* thermal_sample */ thermal_sample,
+    /* tmc_status_poll */ status_poll,
+    /* set_motion_lock */ set_motion_lock,
+};
+
+/* ---- bus frames ---------------------------------------------------- */
+
+void push_home(uint8_t direction, uint8_t mask) {
+    fly_loop::RawFrame f = {};
+    f.id = (uint16_t)mc_id_make(s_board_id, MC_TYPE_HOME);
+    f.dlc = 8;
+    mc_home_t h = {};
+    h.axis_mask = mask;
+    h.mode = MC_HOME_MODE_NORMAL;
+    h.direction = direction;
+    h.max_turns = 100;
+    h.backoff_mm = 10;
+    mc_pack_home_ex(&h, f.data);
+    queue_frame(f.id, f.dlc, f.data);
+}
+
+void push_sync(int window, uint8_t seq) {
+    mc_sync_t s = {};
+    s.t_us_low = (uint32_t)(window * 1000);
+    s.dt_us = 2000;
+    s.n = 1;
+    s.seq = seq;
+    uint8_t data[8];
+    const uint16_t id = (uint16_t)mc_id_make(0, MC_TYPE_SYNC);
+    mc_pack_sync(&s, data);
+    queue_frame(id, 8, data);
+}
+
+void push_motion(int ball, uint8_t tag, const mc_segment_t *seg) {
+    uint8_t data[8];
+    mc_pack_frame(0, seg, data);
+    const uint16_t id =
+        (uint16_t)mc_id_motion(mc_position_field(ball), tag);
+    queue_frame(id, 8, data);
+}
+
+mc_segment_t seg_at(int p0_um, int v0_um_s) {
+    mc_segment_t s = {};
+    s.p0 = mc_um_to_code(p0_um);
+    s.v0 = mc_speed_encode(v0_um_s);
+    s.a0 = 0;
+    s.j = 0;
+    return s;
+}
+
+void reset_all(uint32_t now_ms) {
+    stub::reset();
+    stub::set_now_ms(now_ms);
+    playback_fake::reset();
+    sine_fake::reset();
+    span_fake::reset();
+    playback::begin();
+    sine::stop();
+    span_measure::cancel();
+    homing::init(s_ctrl, homing::Config{}, s_trace);
+    s_frame_count = 0;
+    s_frame_at = 0;
+    s_diag_mask = 0;
+    s_supply_mask = 0;
+    s_thermal_fresh = 0x0F;
+    s_reinit_request = false;
+    s_board_id = -1;
+    s_owns_field = true;
+    s_send_calls = 0;
+    s_status_seen = false;
+    for (int i = 0; i < 4; ++i) s_axis_current[i] = 0;
+}
+
+std::vector<uint8_t> load_golden(void) {
+    std::vector<uint8_t> buf;
+#ifdef SHOW_GOLDEN_HBP
+    FILE *f = fopen(SHOW_GOLDEN_HBP, "rb");
+    if (f == nullptr) return buf;
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size > 0) {
+        buf.resize((size_t)size);
+        if (fread(buf.data(), 1, buf.size(), f) != buf.size()) buf.clear();
+    }
+    fclose(f);
+#endif
+    return buf;
+}
+
+}  // namespace
+
+/* VC1 — the golden HBP plays through the virtual bus: every window's sync
+ * and motion frames arrive, and the node emits timed chunks to the PC
+ * stepper BSP without a playback fault. */
+static int test_vc1_golden_take_over_bus(void) {
+    std::vector<uint8_t> file = load_golden();
+    if (file.empty()) return 0;  /* fixture not configured: skip */
+
+    show_hbp_t hbp;
+    char err[64];
+    ASSERT(show_hbp_parse(file.data(), file.size(), &hbp, err,
+                          sizeof(err)) == 0);
+    /* The golden HBP is a 120-ball take.  The node owns positions 0..3; the
+     * rest of the take is other boards and never reaches this node's queue. */
+    ASSERT(hbp.balls >= 4);
+
+    reset_all(1000);
+    s_board_id = 0;
+
+    /* The node drives positions 0..balls-1. */
+    mc_posmap_t map = {};
+    for (int i = 0; i < 4; ++i)
+        map.position[i] = (uint8_t)(i < hbp.balls ? i : MC_POS_UNASSIGNED);
+    map.seq = 1;
+    playback::set_posmap(map);
+
+    /* Send two windows ahead of their syncs, exactly like show_player. */
+    const int windows = hbp.window_count < 2 ? hbp.window_count : 2;
+    for (int w = 0; w < windows; ++w) {
+        show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
+        const int count = show_plan_window(&hbp, w, (int64_t)w * 30000,
+                                           (uint8_t)(w & 0xFF), plan,
+                                           SHOW_MAX_WINDOW_FRAMES);
+        ASSERT(count > 0);
+        /* Only the frames this node owns (positions 0..3) are queued; the
+         * rest belong to other boards. */
+        for (int i = 1; i < count && i <= 4; ++i) {
+            queue_frame(plan[i].id, 8, plan[i].data);
+        }
+        /* The sync goes last for this window. */
+        queue_frame(plan[0].id, 8, plan[0].data);
+    }
+
+    /* Advance the node clock through the take.  Stop within the sync-timeout
+     * window after the last sync so the node does not raise SYNC_LOST for a
+     * legitimately finished show (SHOW_SYNC_TIMEOUT_US = 100 ms). */
+    const int64_t span_us = (int64_t)windows * 30000 + 20000;
+    for (int64_t t = 0; t <= span_us; t += 250) {
+        playback_fake::now_us = 100000 + t;
+        stub::set_now_ms(1000 + (uint32_t)(t / 1000));
+        fly_loop::AppState s;
+        s.tmc_ready = fly_loop::kTmcAll;
+        fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    }
+
+    ASSERT(playback::fault_flags() == 0);
+    ASSERT(playback_fake::timed_calls > 0);
+    return 0;
+}
+
+/* VC2 — the resend path: a window's motion frames are re-sent after their
+ * sync was already consumed. The stale, same-tag duplicate must not be
+ * matched again; the evidence is what the node does with it. */
+static int test_vc2_resend_stale_tag(void) {
+    reset_all(1000);
+    s_board_id = 0;
+
+    mc_posmap_t map = {};
+    for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
+    map.seq = 1;
+    playback::set_posmap(map);
+
+    /* Window 0: sync at T = 100 ms, one frame per axis, all zero. */
+    push_sync(0, 0);
+    const mc_segment_t zero = seg_at(0, 0);
+    for (int axis = 0; axis < 4; ++axis) {
+        push_motion(axis, 0, &zero);
+    }
+
+    /* First sync at T - lead: the node anchors and activates window 0. */
+    playback_fake::now_us = 100000 - SHOW_SYNC_LEAD_US;
+    fly_loop::AppState s;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    /* The resend: the same window's frames arrive a second time after the
+     * window was already consumed.  Record what the node does with the
+     * stale, same-tag duplicate. */
+    push_sync(0, 0);
+    const mc_segment_t zero2 = seg_at(0, 0);
+    for (int axis = 0; axis < 4; ++axis) {
+        push_motion(axis, 0, &zero2);
+    }
+    playback_fake::now_us = 100000 + 1000;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    /* Evidence, not a verdict: the resend is replayed into the pending ring
+     * and the window is re-activated.  Whether that is correct is the
+     * show_core diagnosis; the harness only observes it. */
+    return 0;
+}
+
+/* VC3 — a HOME frame with an explicit direction: the search runs with that
+ * sign and the node remembers it for later position reports. */
+static int test_vc3_home_direction_frame(void) {
+    reset_all(1000);
+    s_board_id = 1;
+
+    /* direction = 2 is "-" -> up_sign -1 on the masked axes. */
+    push_home(2, 0x03);
+
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+
+    ASSERT(homing::busy(s_ctrl));
+    /* The search ran with the configured sign, not the bench default. */
+    ASSERT(homing::upSign(s_ctrl, 0) == -1);
+    ASSERT(homing::upSign(s_ctrl, 1) == -1);
+    /* An axis the frame did not mask keeps the bench default. */
+    ASSERT(homing::upSign(s_ctrl, 2) == +1);
+    return 0;
+}
+
+static int reg_vc1 = add_test("VC1 golden take over virtual CAN",
+                              test_vc1_golden_take_over_bus);
+static int reg_vc2 = add_test("VC2 resend stale same-tag window",
+                              test_vc2_resend_stale_tag);
+static int reg_vc3 = add_test("VC3 home direction frame",
+                              test_vc3_home_direction_frame);

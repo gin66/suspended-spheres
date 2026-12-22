@@ -254,12 +254,18 @@ typedef struct {
   char panel_status[64];
   bool panel_image_ready;
   char log_text[UI_LOG_BYTES];
+
+  /* Per-axis motor home direction (mc_home_t `direction`): 0 = firmware
+   * default, 1 = + (up_sign +1), 2 = - (up_sign -1). */
+  uint8_t axis_up_sign[4];
 } ui_snapshot_t;
 
 typedef struct {
   void (*node_select)(int index);
   void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down,
-                                                * 3 stop, 4 double home */
+                                                * 3 stop, 4 double home,
+                                                * 5 set up_sign +1 (dir+),
+                                                * 6 set up_sign -1 (dir-) */
   void (*assign_position)(int position, int axis);
   void (*unassign_position)(int position);
   void (*grid_select)(int position);

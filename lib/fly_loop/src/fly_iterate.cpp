@@ -132,6 +132,11 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
         out[i].driver_ready = in.driver_ready;
         out[i].steps_per_mm_q16 = in.steps_per_mm_q16;
         out[i].current_steps = in.current_steps;
+        const uint16_t turns = homing::spanTurns(homing_ctrl, i);
+        out[i].span_steps = turns > 0
+                            ? (int32_t)((uint64_t)turns * 200u *
+                                        homing_ctrl.defaults.microsteps)
+                            : 0;
         out[i].up_sign = homing::upSign(homing_ctrl, i);
         out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
     }
@@ -250,6 +255,16 @@ void handleHome(const fly_bsp::Ops& bsp, const Runtime& rt,
 
     homing::Config cfg = homing::defaults(homing_ctrl);
     fly_node::apply_home_plan(fx.home, &cfg);
+    /* A HOME frame with an explicit direction configures the axis wiring
+     * sign on this node, so later position reports and MOVE_TO use it. */
+    if (fx.home.up_sign != 0) {
+        for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
+            if (home.axis_mask & (uint8_t)(1u << i)) {
+                homing::set_axis_up_sign(homing_ctrl, i,
+                                         (int8_t)fx.home.up_sign);
+            }
+        }
+    }
     if (!homing::start(homing_ctrl, bsp, home.axis_mask, &cfg)) {
         emit(rt, "home: rejected (mask=0x%02X)\n", (unsigned)home.axis_mask);
         state.node_state = home_frame_state(false, state.node_state);

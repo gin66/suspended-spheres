@@ -153,6 +153,17 @@ bool config_store_set_brightness(uint8_t percent) {
   return true;
 }
 
+bool config_store_set_axis_direction(uint8_t axis, uint8_t direction) {
+  if (axis >= PC_MAX_AXES || direction > 2u) return false;
+  s_cfg.axis_up_sign[axis] = direction;
+  s_dirty = true;
+  return true;
+}
+
+uint8_t config_store_axis_direction(uint8_t axis) {
+  return pc_config_v2_axis_direction(&s_cfg, axis);
+}
+
 bool config_store_set_drum_circumference(uint16_t circumference_0p1mm) {
   if (!pc_drum_circumference_valid(circumference_0p1mm)) return false;
   s_cfg.drum_circumference_0p1mm = circumference_0p1mm;

@@ -312,6 +312,7 @@ add_executable(motion_core_tests
     test_fly_safety.cpp
     test_fly_loop.cpp
     test_fly_iterate.cpp
+    test_virtual_can.cpp
     test_fly_loop_frame.cpp
     test_fly_node.cpp
     test_can_core.cpp
