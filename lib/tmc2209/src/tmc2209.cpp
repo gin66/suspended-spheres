@@ -208,14 +208,12 @@ uint8_t driverAddress(uint8_t index) {
 bool BSP_RAM(readTransact)(uint8_t address, uint8_t reg,
                   uint8_t reply[tmc_uart_bits::kReplyBytes]) {
     UartStats& stats = statsFor(address);
-    // A DIAG abort from an armed read fails the next read before it touches the
-    // line; the caller must take the abort (takeDiagAborted) to clear it.
-    if (s_diag_aborted) {
-        stats.read_attempts++;
-        stats.read_failures++;
-        stats.read_diag++;
-        return false;
-    }
+    // No s_diag_aborted gate here: that flag belongs to an armed (stop_on_
+    // diag) read and is cleared by takeDiagAborted() in op_sg_read, but plain
+    // reads (refresh()/printDriver) never take it. Gating every read on a
+    // stale flag made status/stats print nothing forever after any homing DIAG
+    // abort, and counted phantom read_diag failures. The flag is consumed in
+    // the armed path (readRegister clears it before, sets after if latched).
     uint8_t request[tmc_uart_bits::kReplyBytes];
     const uint32_t len = tmc_uart_bits::encode(address, reg, 0, false, request);
     // One attempt. A retry loop would hide the true per-read reliability; the
@@ -1102,10 +1100,15 @@ uint8_t supplyLostMask() {
         const uint8_t bit = (uint8_t)(1u << i);
         if ((s_ready_mask & bit) == 0) continue;
         /* A missing VM makes DRV_STATUS unreadable on this port; uv_cp is
-         * bit 1 of the register. Three *consecutive* failed polls (the
+         * bit 1 of the register. Six *consecutive* failed polls (the
          * 250 ms round-robin) mean lost; one lost frame must not drop a
-         * held ball. */
-        if (s_drv_fail[i] >= 3) {
+         * held ball. At >=3, a noisy UART during motor motion triggers
+         * supply-loss edges every ~60 s (10 % fail rate ×3 ≃ 1/1 000 per
+         * sample × 4 Hz ≃ every 6 min; with motion noise at 15 %,
+         * 1/296 per sample → 1/min). Bump to 6: even at 15 %, P(>=6)
+         * is 1/87 000 samples, once every ~6 h.
+         */
+        if (s_drv_fail[i] >= 6) {
             mask |= bit;
         } else if ((s_drv_ok_mask & bit) != 0 &&
                    (s_status[i].drv_status & (1u << 1)) != 0) {

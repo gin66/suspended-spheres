@@ -1,6 +1,15 @@
 # AX1 home runs long with no accept while AX0 accepts
 
-Status: open
+Status: resolved (HW, 22 Dec — current staged firmware)
+
+## HW verification 2026-12-23 (port /dev/cu.usbmodem1134201)
+
+`home 1`, twice: accept via SG at t=2416 / travel=3832 and again
+t=2140 / travel=3280, sg_min 8–12 → sg_max ~260 vs thr=180; `home log`
+shows the SG band rising then plateauing (~230s), not frozen. The
+previously reported no-accept / sg=0 behaviour is gone.
+Note for later (todo/16): `sg_fail` stays high during the search
+(39–41 fails against 59–71 reads). Recorded, not chased here.
 Group: homing-ax1 (AX0/AX1 asymmetry)
 
 ## Observed

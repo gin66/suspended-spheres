@@ -229,6 +229,17 @@ int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
     return d;
 }
 
+bool bandOpen(uint32_t elapsed_ms, int32_t traveled, uint32_t speed_hz,
+              uint32_t accel_hz2, int32_t cap) {
+    if (speed_hz == 0 || accel_hz2 == 0 || cap <= traveled) return false;
+    const uint32_t accel_blank_ms =
+        (uint32_t)((uint64_t)speed_hz * 1000u / accel_hz2) + 20u;
+    const int32_t decel_zone =
+        (int32_t)((uint64_t)speed_hz * speed_hz / (2ull * accel_hz2)) + 1000;
+    return elapsed_ms >= accel_blank_ms &&
+           traveled <= cap - decel_zone;
+}
+
 int32_t steps_for_mm(int32_t mm, int32_t steps_per_mm_q16) {
     return (int32_t)(((int64_t)mm * steps_per_mm_q16 + 32768) >> 16);
 }
@@ -681,9 +692,8 @@ PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
     // ends can pulse DIAG and drop SG on their own, so they are blanked for the
     // trip and must not feed the band either. The sg==0 read during the blank
     // is excluded as well.
-    const bool band_open =
-        elapsed_ms >= p.accel_blank_ms &&
-        traveled <= st->search_cap - p.decel_zone_steps;
+    const bool band_open = bandOpen(elapsed_ms, traveled, cfg.speed_hz,
+                                    cfg.accel_hz2, st->search_cap);
     if (band_open && in.sg_valid && in.sg != 0) {
         if (!st->sg_seen) {
             st->sg_min = (int16_t)in.sg;

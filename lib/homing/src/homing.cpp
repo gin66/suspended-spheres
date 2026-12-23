@@ -9,6 +9,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 namespace homing {
 namespace {
@@ -55,6 +56,42 @@ void emit(const Controller& c, const char* fmt, ...) {
     c.log_line(buf, c.log_ctx);
 }
 
+// Critical lines (phase start/transition, accept and final ok) must not be
+// dropped when Serial TX is momentarily full: hold them in a small FIFO and
+// retry on later polls (flushed before the Idle early-return), instead of
+// losing e.g. a pre_down header or an ok line that never arrives.
+void flushPending(Controller& c) {
+    while (c.log_pending_count > 0 && logRoom(c)) {
+        c.log_line(c.log_pending[c.log_pending_head], c.log_ctx);
+        if (++c.log_pending_head >= 4) c.log_pending_head = 0;
+        --c.log_pending_count;
+    }
+}
+
+void emitCritical(Controller& c, const char* fmt, ...) {
+    if (c.log_line == nullptr) return;
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (n <= 0) return;
+    if (!logRoom(c)) {
+        // Hold the line; a full FIFO drops only its oldest entry.
+        const uint8_t idx =
+            (uint8_t)((c.log_pending_head + c.log_pending_count) % 4);
+        memcpy(c.log_pending[idx], buf, (size_t)n < sizeof(buf) ? n + 1 : sizeof(buf));
+        if (c.log_pending_count < 4) {
+            ++c.log_pending_count;
+        } else if (++c.log_pending_head >= 4) {
+            c.log_pending_head = 0;
+        }
+        return;
+    }
+    flushPending(c);
+    c.log_line(buf, c.log_ctx);
+}
+
 // The driver's normal settings for one axis. A null table is a caller that
 // has none (a host test): the search then has nothing to restore to, `saved`
 // stays false and the restore step is skipped instead of writing values that
@@ -76,6 +113,9 @@ int32_t stepsPerMmQ16(const Controller& c, uint8_t axis) {
 
 void resetSgStats(Controller& c) {
     c.sg_value = 0;
+    c.sg_band_samples = 0;
+    c.sg_band_min = 0;
+    c.sg_band_max = 0;
     c.sg_min = 0;
     c.sg_max = 0;
     c.sg_reads = 0;
@@ -119,11 +159,11 @@ void raiseFault(Controller& c, const fly_bsp::Ops& bsp,
     applyResult(c, bsp, homing_core::raiseFault(&c.phase, reason, now_ms));
 }
 
-void printSgStats(const Controller& c, const char* tag) {
+void printSgStats(Controller& c, const char* tag) {
     char minbuf[16], maxbuf[16];
     fmtU(minbuf, sizeof(minbuf), c.sg_min, c.sg_reads > 0);
     fmtU(maxbuf, sizeof(maxbuf), c.sg_max, c.sg_reads > 0);
-    emit(c,
+    emitCritical(c,
          "home: tmc%u@%u %s sg_read=%u sg_fail=%u sg_min=%s sg_max=%s "
          "sg_thr=%u\n",
          c.axis, c.axis, tag, (unsigned)c.sg_reads, (unsigned)c.sg_fails,
@@ -194,13 +234,29 @@ void applyResult(Controller& c, const fly_bsp::Ops& bsp,
 }
 
 void finishOk(Controller& c) {
-    emit(c, "home: tmc%u@%u ok home_steps=%ld\n", c.axis, c.axis,
+    emitCritical(c, "home: tmc%u@%u ok home_steps=%ld\n", c.axis, c.axis,
          (long)c.phase.home_steps);
     c.axis = 0xFF;
     c.phase.restore.saved = false;
 }
 
-void beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
+// Returns false when this axis is skipped at the precheck (driver dropped
+// or stepper running between start() and its turn in a queued HOME ALL):
+// the axis is logged, not faulted into dropping every remaining queue entry.
+bool beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
+    if (!driverReady(bsp, axis)) {
+        emitCritical(c,
+                     "home: tmc%u@%u skipped (driver not ready)\n", axis,
+                     axis);
+        return false;
+    }
+    if (!stopped(bsp, axis)) {
+        emitCritical(c,
+                     "home: tmc%u@%u skipped (stepper running)\n", axis,
+                     axis);
+        return false;
+    }
+
     c.axis = axis;
     c.config.up_sign = (c.up_sign_override != 0) ? c.up_sign_override
                                                  : kAxisUpSign[axis];
@@ -208,12 +264,6 @@ void beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
     c.reason = "";
     c.log_total = 0;
     c.log_head = 0;
-
-    if (!driverReady(bsp, axis) || !stopped(bsp, axis)) {
-        raiseFault(c, bsp, homing_core::FaultReason::DriverFault,
-                   bsp.now_ms(bsp.ctx));
-        return;
-    }
 
     c.phase.restore = savedRestore(c, axis);
 
@@ -286,11 +336,11 @@ void beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
     }
 
     if (pc.pre_down_steps > 0) {
-        emit(c, "home: tmc%u@%u pre_down steps=%ld measure=%ld settle=%ld\n",
+        emitCritical(c, "home: tmc%u@%u pre_down steps=%ld measure=%ld settle=%ld\n",
              axis, axis, (long)pc.pre_down_steps, (long)pc.measure_steps,
              (long)pc.settle_steps);
     } else {
-        emit(c, "home: tmc%u@%u start ma=%u hz=%u sgthrs=%u thr=%u settle=%ld "
+        emitCritical(c, "home: tmc%u@%u start ma=%u hz=%u sgthrs=%u thr=%u settle=%ld "
                 "cap=%ld timeout=%u\n",
              axis, axis, (unsigned)current_ma, (unsigned)c.config.speed_hz,
              (unsigned)c.config.sgthrs, (uint16_t)(2u * c.config.sgthrs),
@@ -299,6 +349,7 @@ void beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
     }
 
     applyResult(c, bsp, r);
+    return true;
 }
 
 void startNext(Controller& c, const fly_bsp::Ops& bsp) {
@@ -319,7 +370,19 @@ void startNext(Controller& c, const fly_bsp::Ops& bsp) {
         return;
     }
     c.pending_mask &= (uint8_t)~(1u << axis);
-    beginAxis(c, bsp, axis);
+    if (!beginAxis(c, bsp, axis)) {
+        // Skipped at the precheck: try the next queued axis instead of
+        // stalling or dropping the rest.
+        if (c.pending_mask != 0) {
+            startNext(c, bsp);
+        } else {
+            c.phase.phase = homing_core::Phase::Idle;
+            c.axis = 0xFF;
+        }
+    } else if (c.pending_mask != 0 && c.phase.phase == homing_core::Phase::Idle) {
+        // beginAxis did not start a phase (e.g. it faulted before starting);
+        // keep the queue moving rather than leaving pending entries stranded.
+    }
 }
 
 // Search-phase SG ring + one SGTHRS write decision, applied over the BSP.
@@ -365,6 +428,9 @@ void init(Controller& c, const Config& defaults,
     c.ring = homing_core::SgRing{};
     c.sg_write_gate = homing_core::SgWriteGate{};
     c.written_sgthrs = defaults.sgthrs;
+    for (int i = 0; i < 4; ++i) c.log_pending[i][0] = '\0';
+    c.log_pending_head = 0;
+    c.log_pending_count = 0;
     c.next_log_ms = 0;
     c.last_sg_ms = 0;
     resetSgStats(c);
@@ -441,6 +507,7 @@ StartReject startReject(const Controller& c) { return c.start_reject; }
 uint8_t startRejectAxis(const Controller& c) { return c.start_reject_axis; }
 
 void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
+    flushPending(c);
     if (c.phase.phase == homing_core::Phase::Idle ||
         c.phase.phase == homing_core::Phase::Fault) {
         return;
@@ -521,6 +588,22 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
                 const int32_t traveled = homing_core::travelAt(
                     elapsed_ms, c.config.speed_hz, c.config.accel_hz2,
                     c.phase.search_cap);
+                // Band-window SG only: the same ramp/decel blanking
+                // homing_core::bandOpen gates its calibration with, so a ramp
+                // dip to 0 cannot pollute the reported free band.
+                if (value != 0 &&
+                    homing_core::bandOpen(elapsed_ms, traveled,
+                                          c.config.speed_hz,
+                                          c.config.accel_hz2,
+                                          c.phase.search_cap)) {
+                    ++c.sg_band_samples;
+                    if (c.sg_band_samples == 1 || value < c.sg_band_min) {
+                        c.sg_band_min = value;
+                    }
+                    if (c.sg_band_samples == 1 || value > c.sg_band_max) {
+                        c.sg_band_max = value;
+                    }
+                }
                 /* One sample per successful read; the ring keeps the newest
                  * log_capacity entries. */
                 c.log_storage[c.log_head] = homing_trace::Entry{
@@ -545,13 +628,23 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
             fmtU(sgbuf, sizeof(sgbuf), c.sg_value, c.sg_reads > 0);
             fmtU(minbuf, sizeof(minbuf), c.sg_min, c.sg_reads > 0);
             fmtU(maxbuf, sizeof(maxbuf), c.sg_max, c.sg_reads > 0);
-            emit(c, "home: tmc%u@%u t=%u travel=%ld ma=%u sg=%s thr=%u "
-                    "lvl=%u sg_min=%s sg_max=%s sg_read=%u sg_fail=%u "
-                    "ev=%u abort=%u diag=%u\n",
+            // Executed position read once per log line (not every poll, so
+            // it never stalls the search): if pos= stops rising while travel=
+            // climbs, the move is stuck/dropped instead of a healthy search.
+            const int32_t pos = (bsp.stepper_position != nullptr)
+                                    ? bsp.stepper_position(bsp.ctx, c.axis)
+                                    : 0;
+            emit(c,
+                 "home: tmc%u@%u t=%u travel=%ld pos=%ld ma=%u sg=%s thr=%u "
+                 "lvl=%u sg_min=%s sg_max=%s bsg=%u:%d..%d "
+                 "sg_read=%u sg_fail=%u ev=%u abort=%u diag=%u\n",
                  c.axis, c.axis, (unsigned)elapsed_log_ms, (long)travel,
-                 (unsigned)c.phase.current_ma, sgbuf,
+                 (long)pos, (unsigned)c.phase.current_ma, sgbuf,
                  (uint16_t)(2u * c.written_sgthrs), diag_level ? 1u : 0u,
-                 minbuf, maxbuf, (unsigned)c.sg_reads, (unsigned)c.sg_fails,
+                 minbuf, maxbuf, (unsigned)c.sg_band_samples,
+                 c.sg_band_samples ? (int32_t)c.sg_band_min : -1,
+                 c.sg_band_samples ? (int32_t)c.sg_band_max : -1,
+                 (unsigned)c.sg_reads, (unsigned)c.sg_fails,
                  diag_latched ? 1u : 0u, sg_aborted ? 1u : 0u,
                  diag_for_step ? 1u : 0u);
         }
@@ -586,7 +679,7 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
         (r.phase == homing_core::Phase::Adjust ||
          r.phase == homing_core::Phase::Retract ||
          r.phase == homing_core::Phase::Crawl)) {
-        emit(c, "home: tmc%u@%u phase=%s\n", c.axis, c.axis,
+        emitCritical(c, "home: tmc%u@%u phase=%s\n", c.axis, c.axis,
              r.phase == homing_core::Phase::Adjust ? "adjust"
              : (r.phase == homing_core::Phase::Retract ? "retract" : "crawl"));
     }
@@ -603,7 +696,7 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
     applyResult(c, bsp, r);
 
     if (r.accepted) {
-        emit(c, "home: tmc%u@%u accept t=%u travel=%ld pos=%ld ev=%u "
+        emitCritical(c, "home: tmc%u@%u accept t=%u travel=%ld pos=%ld ev=%u "
                 "abort=%u\n",
              c.axis, c.axis, (uint32_t)(now_ms - c.phase.start_ms),
              (long)c.detect_travel, (long)r.accept_position,

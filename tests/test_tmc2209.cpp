@@ -376,12 +376,14 @@ static int test_error_paths(void) {
     ASSERT(tmc2209::setSendDelay(0, 2));
     ASSERT(tmc2209::setMicrosteps(0, 16, false));
 
-    // A stale DIAG abort fails the next read before it touches the line.
+    // A DIAG abort is consumed by the armed read that saw it; plain reads
+    // (refresh/status) must not be blocked by a stale flag.
     bsp_pc::set_diag_trip(true);
     (void)tmc2209::readRegister(0, tmc_regs::kChopconf, &v, true);
     bsp_pc::set_diag_trip(false);
-    ASSERT(!tmc2209::readRaw(0, tmc_regs::kGconf, &v));
     ASSERT(tmc2209::takeDiagAborted());
+    v = 0;
+    ASSERT(tmc2209::readRaw(0, tmc_regs::kGconf, &v));
 
     // ifcnt not yet latched on axis 1, then latched on axis 0.
     tmc2209::printStats(1);

@@ -498,7 +498,8 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
 
     ASSERT(homing::lastAcceptPositionSteps(s_ctrl) == collapse);
     ASSERT(stub::stepper_stop_now_calls(2) == 1);
-    ASSERT(stub::step_call_count(stub::StepCall::Position) == 0);
+    // Position is read once per periodic log line (500 ms), not every poll:
+    // the accept still uses commanded travel, but `pos=` is printed.
 
     int32_t i_abort = -1, i_set = -1, i_resume = -1, i_start = -1;
     for (uint32_t i = 0; i < stub::step_call_count(); ++i) {
@@ -510,9 +511,6 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
             i_resume = (int32_t)i;
         if (e.call == stub::StepCall::Start && e.value == -50)
             i_start = (int32_t)i;
-        if (e.call == stub::StepCall::Position && i_abort < 0) {
-            ASSERT(false);  // position read during the search move
-        }
     }
     ASSERT(i_abort >= 0);
     ASSERT(i_set > i_abort);
@@ -661,5 +659,21 @@ static int reg12 = add_test("HC12", test_hc_ctrl12_log_room_gates_lines);
 static int reg13 = add_test("HC13", test_hc_ctrl13_level_inside_window_aborts);
 static int reg14 = add_test("HC14", test_hc_ctrl14_level_low_keeps_searching);
 static int reg15 = add_test("HC15", test_hc_ctrl15_pre_window_level_discarded);
+// 17. A critical phase-start line held when TX has no room is delivered on
+//     a later poll once room opens, instead of being dropped.
+static int test_hc_ctrl17_critical_line_held_then_flushed(void) {
+    reset(false);  // no room at start
+    const uint32_t lines_before = s_lines;
+    stub::set_driver_ready(0, true);
+    Config c = bench_config();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    ASSERT(s_lines == lines_before);  // held, not dropped or delivered
+    s_room = true;
+    stub::set_now_ms(20);
+    homing::poll(s_ctrl, stub::ops(), 20);
+    ASSERT(s_lines > lines_before);  // held header flushed before the phase step
+    return 0;
+}
+static int reg17 = add_test("HC17", test_hc_ctrl17_critical_line_held_then_flushed);
 static int reg16 = add_test("HC16", test_hc_ctrl16_accept_order_and_backoff);
 static int reg_fh1 = add_test("FH1", test_fh1_captures_through_poll);

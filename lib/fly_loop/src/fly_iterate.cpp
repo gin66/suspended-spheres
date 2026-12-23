@@ -266,7 +266,27 @@ void handleHome(const fly_bsp::Ops& bsp, const Runtime& rt,
         }
     }
     if (!homing::start(homing_ctrl, bsp, home.axis_mask, &cfg)) {
-        emit(rt, "home: rejected (mask=0x%02X)\n", (unsigned)home.axis_mask);
+        // Name the gate that fired (busy / invalid mask / not-ready axis /
+        // running axis) instead of a lumped "rejected" line.
+        switch (homing::startReject(homing_ctrl)) {
+            case homing::StartReject::Busy:
+                emit(rt, "home: rejected (busy) mask=0x%02X\n",
+                     (unsigned)home.axis_mask);
+                break;
+            case homing::StartReject::NotReady:
+                emit(rt, "home: rejected (axis %u not ready) mask=0x%02X\n",
+                     homing::startRejectAxis(homing_ctrl),
+                     (unsigned)home.axis_mask);
+                break;
+            case homing::StartReject::Running:
+                emit(rt, "home: rejected (axis %u running) mask=0x%02X\n",
+                     homing::startRejectAxis(homing_ctrl),
+                     (unsigned)home.axis_mask);
+                break;
+            default:
+                emit(rt, "home: rejected (invalid axis mask) mask=0x%02X\n",
+                     (unsigned)home.axis_mask);
+        }
         state.node_state = home_frame_state(false, state.node_state);
         return;
     }

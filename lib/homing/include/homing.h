@@ -110,6 +110,13 @@ struct Controller {
     uint32_t next_log_ms = 0;
     uint32_t last_sg_ms = 0;
     uint16_t sg_value = 0;
+    // Band-window samples only (ramp/decel blanked, sg != 0), the same
+    // window homing_core::makeParams gates the trip with.
+    uint32_t sg_band_samples = 0;
+    // Band-window minimum/maximum (see bandOpen): the calibration-relevant
+    // SG range, excluding ramp/decel dips that pollute raw sg_min/sg_max.
+    uint16_t sg_band_min = 0;
+    uint16_t sg_band_max = 0;
     uint16_t sg_min = 0;
     uint16_t sg_max = 0;
     uint32_t sg_reads = 0;
@@ -125,6 +132,9 @@ struct Controller {
     void (*log_line)(const char* text, void* ctx);
     void* log_ctx = nullptr;
     bool (*log_room)(void* ctx);
+    char log_pending[4][256];  // critical lines held until TX has room
+    uint8_t log_pending_head = 0;
+    uint8_t log_pending_count = 0;
     // The driver's normal settings for `axis` (run/hold current, SGTHRS,
     // TCOOLTHRS). Filled into the restore state at the start of a home.
     bool (*driver_config)(void* ctx, uint8_t axis,
@@ -194,7 +204,9 @@ void invalidate(Controller& c, uint8_t axis_mask);
 State state(const Controller& c);
 uint8_t activeAxis(const Controller& c);
 
-// Steps from the last ok home: 0 at the stop, +backoff after the backoff move.
+// Steps from accept-zero to where the axis rests once backed off:
+// -up_sign * backoff_steps (negative when up_sign = +1, i.e. the axis
+// backed down from an upper stop).
 int32_t homePositionSteps(const Controller& c);
 
 // Step sign toward the top for this axis (+1/-1), including the per-home

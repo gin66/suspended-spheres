@@ -1,6 +1,13 @@
 # AX1 home: sg=0 on every sample, then stops
 
-Status: open
+Status: resolved (HW, 22 Dec — current staged firmware)
+
+## HW verification 2026-12-23 (port /dev/cu.usbmodem1134201)
+
+Same runs as todo/01: sampled SG is no longer identically 0; it rises
+through the measure/search (e.g. sg=138 → 218 → 238) and accepts.
+`status`/register dumps show the driver online; physical direction
+matches `kAxisUpSign[1] = +1` (pos moves upward through the search).
 Group: homing-ax1 (AX0/AX1 asymmetry)
 
 ## Observed

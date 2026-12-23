@@ -183,6 +183,12 @@ void sg_write_record(SgWriteGate* gate, bool ok, uint32_t now_ms);
 int32_t travelAt(uint32_t elapsed_ms, uint32_t speed_hz, uint32_t accel_hz2,
                  int32_t cap);
 
+// Constant-speed window of a trapezoidal move: past the acceleration ramp,
+// before the deceleration tail. SG samples only inside this window feed
+// free-band statistics (ramp/decel dips are move artifacts, not a stall).
+bool bandOpen(uint32_t elapsed_ms, int32_t traveled, uint32_t speed_hz,
+              uint32_t accel_hz2, int32_t cap);
+
 // ---------------------------------------------------------------------------
 // Homing geometry derived in steps. Pure: the caller resolves the per-axis
 // steps/mm (Q16.16) so this module needs no motion_core dependency.
