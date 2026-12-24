@@ -28,9 +28,14 @@
  *       The main-loop drain lives in rp2040/src.
  *   N10 show_node_motion posmap filter: a foreign position never becomes the
  *       commanded position
- *   N11 show_node_tick: a rejected join (MC_STATUS_FAULT_FOLLOWING) freezes
- *       the curve at the last good end.  The core has no step-counter
- *       following-error input to inject; that is `fly_node`/hardware.
+ *   N11 show_node_tick: a frame the node cannot play (todo/20 D4 — here it
+ *       ends past the top of the stroke, so the landing setpoint is out of
+ *       range and no fire can be planned) freezes the curve at the last
+ *       good end and reports the fault.  A feasible gap instead fires the
+ *       general adjustment rule (todo/20 B2–B4, test_show.cpp); within the
+ *       uint16 code range (0…2 m) every position/velocity delta is
+ *       duration-feasible, so a plain mid-show gap readjusts rather than
+ *       faults.
  *   N12 per-instance node state (pending ring, fault) is isolated.  The
  *       trajectory core is one process-global set of four axes (SYS1), so
  *       cross-board motion isolation is a firmware property, not host-tested.
@@ -502,7 +507,7 @@ static int test_n10_foreign_motor(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  N11 — a following/join fault freezes the curve, it does not jump   */
+/*  N11 — a failed fire (D4) freezes the curve, it does not jump       */
 /* ------------------------------------------------------------------ */
 
 static int test_n11_following_error(void) {
@@ -513,7 +518,7 @@ static int test_n11_following_error(void) {
     const int64_t T1 = kT0;
     mc_sync_t s1 = make_sync(T1, 10000, 3, 1);
     ASSERT(show_node_sync(&node, &s1, T1 - SHOW_SYNC_LEAD_US) == 0);
-    mc_segment_t a = segment_um(1000000, 100000);      /* 1 m, 0.1 m/s */
+    mc_segment_t a = segment_um(1999000, 0);         /* 2 m minus 1 mm */
     ASSERT(show_node_motion(&node, mc_position_field(0), 1, &a,
                             T1 - SHOW_SYNC_LEAD_US) == 0);
     int32_t total[MC_AXES_PER_NODE] = {0, 0, 0, 0};
@@ -523,19 +528,22 @@ static int test_n11_following_error(void) {
     const int32_t end_a = mc_segment_eval_um(&a, kWinUs);
     ASSERT(mc_axis_held_um(0) == end_a);
 
-    /* The next window's p0 is far from the running end: the join check
-     * rejects it and the node reports FOLLOWING. */
+    /* The next window's frame ends past the top of the stroke
+     * (1999500 + 0.1 m/s · 30 ms > 2 000 000 µm): the landing setpoint is
+     * out of range, mc_transition_duration has no solution, the fire fails
+     * (D4), and the frame itself cannot be played — the axis holds at the
+     * last good end and the node reports the fault. */
     const int64_t T2 = T1 + kWinUs;
     mc_sync_t s2 = make_sync(T2, 10000, 3, 2);
     ASSERT(show_node_sync(&node, &s2, T2 - SHOW_SYNC_LEAD_US) == 0);
-    mc_segment_t jump = segment_um(1100000, 100000);
+    mc_segment_t jump = segment_um(1999500, 100000);
     ASSERT(show_node_motion(&node, mc_position_field(0), 2, &jump,
                             T2 - SHOW_SYNC_LEAD_US) == 0);
 
     show_chunk_t chunk;
     ASSERT(show_node_tick(&node, T2, &chunk) == -1);
     ASSERT((node.fault & MC_STATUS_FAULT_FOLLOWING) != 0);
-    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_JOIN) != 0);
+    ASSERT((mc_axis_fault_flags(0) & (MC_FAULT_JOIN | MC_FAULT_RANGE)) != 0);
     ASSERT(chunk.mask == 0 && chunk.steps[0] == 0);
     /* The curve is held at the last good end, at every later time. */
     ASSERT(mc_axis_held_um(0) == end_a);

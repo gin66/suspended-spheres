@@ -154,6 +154,14 @@ typedef struct {
     int64_t active_end_us[MC_AXES_PER_NODE];
     int active[MC_AXES_PER_NODE];
 
+    /* Boundary transition (todo/20): when the activating frame does not
+     * join the axis end, the node fires an adjustment that lands on the
+     * setpoint D seconds ahead.  transition_end_us = the planned landing
+     * (0 = none); transition_safety_us = the stuck-adjustment deadline
+     * (fire + MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US, B6). */
+    int64_t transition_end_us[MC_AXES_PER_NODE];
+    int64_t transition_safety_us[MC_AXES_PER_NODE];
+
     int64_t last_tick_us;
     int ticking;
     int started;
@@ -188,6 +196,18 @@ int show_node_motion(show_node_t *node, int field, uint8_t tag,
  * CAN filter's position map (the firmware path). */
 int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
                            const mc_segment_t *seg, int64_t local_us);
+
+/* The animation's requested state at master time t_us for one axis (the
+ * setpoint the adjustment rule converges to, todo/20 D3).  The pending
+ * ring is the buffered animation: entry k covers window
+ * [window_start_us + k·tseg_us, window_start_us + (k+1)·tseg_us) at the
+ * cadence of the last sync.  Returns the covering frame in *out_seg with
+ * its local time in *out_tau; before the first buffered window it holds
+ * the first frame's start state, after the last buffered window it holds
+ * the last frame's end state (v from the last frame).  -1 when the ring
+ * is empty or the node is not synced. */
+int show_setpoint_at(show_node_t *node, int motor, int64_t t_us,
+                     mc_segment_t *out_seg, int64_t *out_tau);
 
 /* Produce at most one 2 ms chunk when it is due.  Returns 1 with a chunk,
  * 0 when nothing is due, -1 on a fault (the caller stops the axes). */

@@ -195,6 +195,50 @@ in the order written. Do not start a phase before the previous one is green.
   instead of hanging the show.
 - Impl: the timeout from B4.
 
+### As-built notes (Phase B, deviations and refinements)
+
+- **Landing on the window grid (D3 refinement).** D3's "the next window
+  joins, the rule goes quiet" only holds when the landing falls on a
+  window boundary: with a 30 ms cadence, `t_f + 4 s` lands mid-window 133,
+  and the first window activated after it would sit `v·δ` (up to ~98
+  codes) away — an endless re-fire.  `fire_adjustment` therefore rounds
+  the landing up to the next window boundary (`ceil(D/tseg)·tseg ≥ D`);
+  for cadences dividing D (the 40 ms house standard) the landing is
+  exactly `t_f + D`.  The transition may arrive slightly early
+  (`mc_transition_push` re-solves the duration from the final target);
+  the axis then holds the target until the boundary — a wait of at most
+  one window.
+- **`show_setpoint_at` takes a motor id** (the pending rings are
+  per-axis): `show_setpoint_at(node, motor, t_us, *out_seg, *out_tau)`.
+  Before the first buffered window it holds the first frame's start state;
+  after the last it end-holds the last frame's end (v from the last
+  frame), as B1 specifies for the after-last case.
+- **Absorbed windows are dropped at their activation (D6).**  The plan
+  suggested stale frames would die through the existing rolling-tag
+  activation alone, but with a 5 s feed depth a 4 s adjustment would
+  overflow the 256-entry ring unless absorbed windows are dropped; the
+  ring head is popped at each activation of an adjusting axis, keeping
+  the ring at feed depth.  The rolling-tag scan itself is unchanged — B4
+  verifies stale frames never match after a 134-window absorption.
+- **Feed depth 5 s (panel, Phase D).**  D3's premise — the node evaluates
+  buffered frames at `t_f + D`, D ≈ 4 s — is unsatisfiable with the
+  panel's current 1 s lookahead; Phase D sets `kLookaheadUs = 5 s`
+  (≈167 windows at 30 ms, under the 256 ring).  The Phase B test driver
+  feeds 5 s ahead to match.
+- **Deferral is per axis (D2).**  An adjusting axis absorbs its own
+  windows while the other axes activate normally; the old 1 s FOLLOWING
+  pre-check block is gone.
+- **N11 rewritten (D4).**  Position codes are `uint16` (0…2 m), so within
+  the code range every position/velocity delta is duration-feasible — a
+  plain mid-show gap always readjusts, never JOIN-faults.  The realistic
+  node-level failure is a frame whose landing setpoint evaluates past the
+  top of the stroke: the fire fails, the frame cannot be played, the axis
+  holds at the last good end and the node reports FOLLOWING (the axis
+  fault here is MC_FAULT_RANGE; a failed fire over a joinable frame
+  falls through to the same MC_FAULT_JOIN path).
+- **Verification:** 627 host tests green (`./tests/run.sh`); `rp2040`
+  (`fly_micro4`) and `esp32gui` (`esp32usb`) build clean.
+
 ---
 
 ## 4. Phase C — Fly wiring (rp2040)

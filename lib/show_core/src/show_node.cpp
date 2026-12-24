@@ -20,6 +20,13 @@ void fault(show_node_t *node, int bits) {
     node->fault |= bits;
 }
 
+/* An axis is adjusting when its planned landing has not been reached by
+ * the window being activated (todo/20 D6: its windows are absorbed). */
+bool transition_running(const show_node_t *node, int motor,
+                        int64_t window_start_us) {
+    return node->transition_end_us[motor] > window_start_us;
+}
+
 }  // namespace
 
 void show_node_init(show_node_t *node) {
@@ -56,6 +63,12 @@ int64_t show_node_master_us(const show_node_t *node, int64_t local_us) {
 int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
     if (node == NULL || sync == NULL) return -1;
     if (sync->dt_us == 0 || sync->n == 0) return -1;
+
+    /* Any live sync — duplicate included — proves the master is alive and
+     * resets the SYNC_LOST timer.  A planned boundary gap (the transition
+     * between two concatenated animations) is bridged with duplicate
+     * syncs; without this the 100 ms timeout would fault a healthy gap. */
+    node->last_sync_local_us = local_us;
 
     /* A duplicate or older sync must not rewind window_start.  The panel
      * increments seq by one per window, so a signed modular delta > 0 is the
@@ -103,7 +116,6 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
         node->offset_us += correction;
     }
     node->synced = 1;
-    node->last_sync_local_us = local_us;
     node->window_start_us = window_start;
     node->tseg_us = (int64_t)sync->n * (int64_t)sync->dt_us;
     node->window_tag = (uint8_t)(sync->seq & (SHOW_WINDOW_TAGS - 1));
@@ -114,7 +126,6 @@ int show_node_sync(show_node_t *node, const mc_sync_t *sync, int64_t local_us) {
 
 int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
                            const mc_segment_t *seg, int64_t local_us) {
-    (void)local_us;
     if (node == NULL || seg == NULL) return -1;
     /* Buffer even before the first sync: with send-ahead, a window's frames
      * arrive before its on-time sync. */
@@ -133,12 +144,121 @@ int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
     return 0;
 }
 
+/* The animation's requested state for one axis at master time t_us
+ * (todo/20 B1).  The pending ring is the buffered animation: entry k
+ * covers [window_start_us + k·tseg_us, window_start_us + (k+1)·tseg_us)
+ * at the cadence of the last sync — the panel keeps one cadence inside an
+ * animation and every boundary re-anchors it with a new sync.  Before the
+ * first buffered window the setpoint holds the first frame's start state;
+ * after the last buffered window it holds the last frame's end state (the
+ * end-hold, D6/B5).  Returns 0 with *out_seg / *out_tau, -1 when the ring
+ * is empty or the node is not synced. */
+int show_setpoint_at(show_node_t *node, int motor, int64_t t_us,
+                     mc_segment_t *out_seg, int64_t *out_tau) {
+    if (node == NULL || out_seg == NULL || motor < 0 ||
+        motor >= MC_AXES_PER_NODE || !node->synced)
+        return -1;
+    const uint16_t count = node->pending_count[motor];
+    if (count == 0)
+        return -1;
+    const uint16_t head = node->pending_head[motor];
+
+    if (t_us < node->window_start_us) {
+        /* Before the first buffered window: hold the first frame's start. */
+        *out_seg = node->pending[motor][head].seg;
+        if (out_tau != NULL) *out_tau = 0;
+        return 0;
+    }
+    const int64_t tseg = node->tseg_us > 0 ? node->tseg_us : 1;
+    const int64_t k = (t_us - node->window_start_us) / tseg;
+    if (k >= (int64_t)count) {
+        /* After the last buffered window: hold the last frame's end. */
+        const uint16_t last =
+            (uint16_t)((head + count - 1) % SHOW_PENDING_RING);
+        *out_seg = node->pending[motor][last].seg;
+        if (out_tau != NULL) *out_tau = tseg;
+        return 0;
+    }
+    const uint16_t idx =
+        (uint16_t)((head + (uint16_t)k) % SHOW_PENDING_RING);
+    *out_seg = node->pending[motor][idx].seg;
+    if (out_tau != NULL)
+        *out_tau = t_us - (node->window_start_us + k * tseg);
+    return 0;
+}
+
 int show_node_motion(show_node_t *node, int field, uint8_t tag,
                      const mc_segment_t *seg, int64_t local_us) {
     if (node == NULL) return -1;
     const int motor = mc_posmap_motor(node->position, field);
     if (motor < 0) return 0;              /* another board owns this position */
     return show_node_motion_motor(node, motor, tag, seg, local_us);
+}
+
+/* Fire an adjustment for one axis at master time t_f (todo/20 D2/D3).
+ *
+ * The target is the setpoint at the landing time — not the state of the
+ * arriving frame, which a multi-second adjustment would land on stale
+ * (D3).  Duration and target are solved together: start at the policy
+ * duration, evaluate the buffered animation at the landing time, re-solve
+ * the duration from that target, and iterate to the fixed point (bounded;
+ * the animation moves slowly next to the correction).  The landing is
+ * rounded up to the next window boundary so the window resumed after the
+ * adjustment joins the axis exactly — D3's "the next window joins, the
+ * rule goes quiet"; for cadences dividing D (the 40 ms house standard)
+ * the landing is exactly t_f + D.  The transition itself may arrive a
+ * little early (mc_transition_push re-solves the duration from the final
+ * target); the axis then holds the target until the boundary, a wait of
+ * at most one window.
+ *
+ * Returns 0 and the planned landing offset in *d_out, or -1 when no
+ * duration inside the limits can carry the axis onto the setpoint (D4: the
+ * caller faults the axis, which then holds where it is; the rest of the
+ * grid keeps playing) or the axis position is unknown (the homing gate: the
+ * wiring seeds it, C1, or its windows fault as today). */
+static int fire_adjustment(show_node_t *node, int motor, int64_t t_f,
+                           int64_t tseg_us, int32_t *d_out) {
+    int32_t end_p = 0, end_v = 0;
+    int known = 0;
+    if (mc_axis_end(motor, &end_p, &end_v, &known) != 0 || !known)
+        return -1;
+    const int32_t p_from = mc_code_to_um(end_p);
+    const int32_t v_from = mc_speed_decode((int16_t)end_v);
+    if (tseg_us < 1)
+        tseg_us = 1;
+
+    /* The landing offset, on the window grid and at least the policy D. */
+    int64_t landed = (MC_TRANSITION_D_US + tseg_us - 1) / tseg_us * tseg_us;
+    int32_t p_to = 0, v_to = 0;
+    for (int iter = 0; iter < 16; ++iter) {
+        mc_segment_t sp;
+        int64_t tau = 0;
+        if (show_setpoint_at(node, motor, t_f + landed, &sp, &tau) != 0)
+            return -1;
+        const int32_t p_new = mc_segment_eval_um(&sp, tau);
+        const int32_t v_new = mc_segment_speed_um_s(&sp, tau);
+        int32_t d_new = 0;
+        if (mc_transition_duration(p_from, v_from, p_new, v_new,
+                                   &d_new) != 0)
+            return -1;   /* D4: infeasible at any duration */
+        p_to = p_new;
+        v_to = v_new;
+        const int64_t landed_new =
+            ((int64_t)d_new + tseg_us - 1) / tseg_us * tseg_us;
+        if (landed_new == landed)
+            break;       /* the landing-time target is self-consistent */
+        landed = landed_new;
+    }
+    int32_t d_push = 0;
+    if (mc_transition_push(motor, t_f, p_to, v_to, &d_push) != 0)
+        return -1;
+    /* The node's bookkeeping lands on the window grid; mc_transition_push
+     * reports the profile's own (possibly slightly earlier) arrival. */
+    int64_t d_landed = ((int64_t)d_push + tseg_us - 1) / tseg_us * tseg_us;
+    if (d_landed > INT64_MAX - t_f)
+        return -1;
+    *d_out = (int32_t)d_landed;
+    return 0;
 }
 
 int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
@@ -175,6 +295,36 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
         for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
             if (node->position[i] == MC_POS_UNASSIGNED)
                 continue;   /* board has fewer than four motors */
+
+            /* Stuck-adjustment safety (B6): a transition whose bookkeeping
+             * never lands faults the axis at its deadline instead of
+             * hanging the show.  A real profile always lands by its planned
+             * end (fire + d ≤ fire + D_MAX), so this only fires on a
+             * diverged transition_end. */
+            if (node->transition_end_us[i] != 0 &&
+                now > node->transition_safety_us[i]) {
+                fault(node, MC_STATUS_FAULT_FOLLOWING);
+                node->transition_end_us[i] = 0;
+                node->transition_safety_us[i] = 0;
+                node->active[i] = 0;
+                return -1;
+            }
+
+            /* D6: this axis is adjusting — its window is absorbed.  Drop
+             * the frame (after a long adjustment the rolling front group
+             * would never match it cleanly again) and activate nothing for
+             * this axis; the other axes play on. */
+            if (transition_running(node, i, node->window_start_us)) {
+                if (node->pending_count[i] > 0) {
+                    node->pending_head[i] = (uint16_t)(
+                        (node->pending_head[i] + 1) % SHOW_PENDING_RING);
+                    node->pending_count[i]--;
+                }
+                continue;
+            }
+            node->transition_end_us[i] = 0;   /* landed, or never fired */
+            node->transition_safety_us[i] = 0;
+
             int found = -1;
             for (uint16_t k = 0;
                  k < node->pending_count[i] && k < SHOW_WINDOW_TAGS; ++k) {
@@ -193,6 +343,39 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
             const uint16_t idx = (uint16_t)((node->pending_head[i] + found) %
                                             SHOW_PENDING_RING);
             mc_segment_t seg = node->pending[i][idx].seg;
+
+            /* The general rule (D2), per axis, at every activation: a gap
+             * within ±1 position code / ±1 speed code plays the frame as it
+             * is — the rule zeros out (TR9).  Any larger gap fires an
+             * adjustment that lands on the setpoint D seconds ahead (D3);
+             * the activating frame is absorbed with its window (D6). */
+            int32_t end_p = 0, end_v = 0;
+            int known = 0;
+            mc_axis_end(i, &end_p, &end_v, &known);
+            const int32_t p_gap = (int32_t)seg.p0 - end_p;
+            const int32_t v_gap = (int32_t)seg.v0 - end_v;
+            const bool gap = p_gap > 1 || p_gap < -1 || v_gap > 1 || v_gap < -1;
+            bool fired = false;
+            if (known && gap) {
+                int32_t d_us = 0;
+                if (fire_adjustment(node, i, node->window_start_us,
+                                    node->tseg_us, &d_us) == 0) {
+                    node->transition_end_us[i] =
+                        node->window_start_us + d_us;
+                    node->transition_safety_us[i] =
+                        node->window_start_us + MC_TRANSITION_D_MAX_US +
+                        kTimeoutUs;
+                    node->active[i] = 1;
+                    node->active_end_us[i] = node->window_start_us + d_us;
+                    fired = true;
+                }
+                /* D4: no duration inside the limits can close this delta.
+                 * Fall through: the push below raises MC_FAULT_JOIN and
+                 * holds the axis where it is — the fault is reported and
+                 * the rest of the grid keeps playing. */
+            }
+
+            /* Drop the frame: absorbed (fired) or about to play. */
             for (uint16_t k = (uint16_t)found; k + 1 < node->pending_count[i];
                  ++k) {
                 const uint16_t a = (uint16_t)((node->pending_head[i] + k) %
@@ -203,6 +386,8 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
                 node->pending[i][a] = node->pending[i][b];
             }
             node->pending_count[i]--;
+            if (fired)
+                continue;
             if (mc_trajectory_push(i, 0, node->window_start_us, node->tseg_us,
                                    &seg) != 0) {
                 fault(node, MC_STATUS_FAULT_FOLLOWING);
