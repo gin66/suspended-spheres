@@ -2172,7 +2172,10 @@ void build_motor(void) {
   lv_obj_t *next = make_button(head, ">", 36, 36, on_node_next, nullptr);
   lv_obj_set_pos(next, 622, 8);
 
-  lv_obj_t *axis = make_panel(s, 12, 80, 332, 132);
+  /* 128 tall: the DIR row (y=90+22) plus the 13 px content pad ends at
+   * 125, and the assign panel below starts at 216 - the old 132/200 pair
+   * left the DIR buttons under the assign panel (todo/19). */
+  lv_obj_t *axis = make_panel(s, 12, 80, 332, 128);
   make_label(axis, lang.hint_motor_colors,
              &lv_font_ss_montserrat_12, C_MUTED);
   for (int i = 0; i < 4; ++i) {
@@ -2195,15 +2198,15 @@ void build_motor(void) {
     s_motor_dir_btn[i][0] = make_button(axis, "DIR +", 32, 22,
                                         on_axis_dir,
                                         (void *)(intptr_t)(i << 1));
-    lv_obj_set_pos(s_motor_dir_btn[i][0], 8 + i * 75, 94);
+    lv_obj_set_pos(s_motor_dir_btn[i][0], 8 + i * 75, 90);
     s_motor_dir_btn[i][1] = make_button(axis, "DIR -", 32, 22,
                                         on_axis_dir,
                                         (void *)(intptr_t)((i << 1) | 1));
-    lv_obj_set_pos(s_motor_dir_btn[i][1], (8 + i * 75) + 34, 94);
+    lv_obj_set_pos(s_motor_dir_btn[i][1], (8 + i * 75) + 34, 90);
   }
 
   
-lv_obj_t *jog = make_panel(s, 356, 80, 344, 132);
+lv_obj_t *jog = make_panel(s, 356, 80, 344, 128);
 make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_t *home = make_button(jog, lang.home, 60, 46, on_motor, (void *)0);
   lv_obj_set_pos(home, 8, 42);
@@ -2222,7 +2225,7 @@ make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_t *stop = make_button(jog, lang.stop, 56, 46, on_motor, (void *)3);
   lv_obj_set_pos(stop, 276, 42);
 
-  lv_obj_t *assign = make_panel(s, 12, 200, 688, 244);
+  lv_obj_t *assign = make_panel(s, 12, 216, 688, 236);
   make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);
 
   lv_obj_t *grid = lv_obj_create(assign);
@@ -2267,10 +2270,10 @@ make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
   lv_label_set_long_mode(s_motor_result, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_motor_result, 236);
   lv_obj_t *set = make_button(assign, lang.assign, 236, 40, on_assign, nullptr);
-  lv_obj_set_pos(set, 420, 140);
+  lv_obj_set_pos(set, 420, 134);
   lv_obj_t *unset = make_button(assign, lang.unassign, 236, 40, on_unassign,
                                 nullptr);
-  lv_obj_set_pos(unset, 420, 188);
+  lv_obj_set_pos(unset, 420, 178);
 }
 
 void rebuild_motor_grid(int cols, int rows) {
