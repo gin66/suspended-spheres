@@ -1,6 +1,6 @@
 # HOME ALL from ESP32: AX0 homes, tmc 2 cancelled immediately
 
-Status: open
+Status: open (analysis 24 Dec; HW repro pending)
 Group: home-all (HOME ALL queue / cancel)
 
 ## Observed
@@ -24,3 +24,21 @@ still had axis 2 queued? Also confirm whether AX1 was rejected at start (not rea
 Trace the handleHome → homing::start path for a multi-axis mask:
 pending_mask handling in startNext, whether beginAxis failure silently
 drops an axis or should fault the whole queue.
+
+## Analysis (24 Dec session)
+
+- The node no longer homes a mask at all: HOME ALL is panel-orchestrated per
+  axis (`esp32gui/src/commission.cpp` "Panel-orchestrated HOME ALL": one
+  single-axis HOME per online board per axis, wait for idle+homed or fault,
+  then the next axis). The observed "startNext skipped 0 -> 2" cannot occur
+  in the current design; the fly-side queue now holds at most one axis and
+  logs every skip ("skipped (driver not ready)" / "(stepper running)") and
+  every cancel with the axis number.
+- The plausible source of the observed immediate "cancelled" on tmc2 is the
+  panel's own failure handling: `commission_home_all_poll` sends
+  `send_stop_board()` when a board is judged offline/faulted/deadlined, which
+  lands as `homing::cancel` mid-move. A duplicate HOME ALL is guarded
+  (`commission_home_all_start` refuses while active); `homing::start` refuses
+  a second queue while busy and now names the gate.
+- Remaining: reproduce HOME ALL on the panel/bench and read the per-axis log
+  lines to confirm the queue and the cancel source on current firmware.

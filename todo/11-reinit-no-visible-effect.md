@@ -1,6 +1,6 @@
 # reinit prints "requested" but no visible effect
 
-Status: open
+Status: resolved (code, 24 Dec)
 Group: bench-console (bench console interpreter)
 
 ## Observed
@@ -17,3 +17,10 @@ Bench run:
 
 Verify take_reinit_request() → re-init flow (rt_tmc_begin) and print
 the resulting ready mask; check that axes are indeed disabled after reinit.
+
+## Resolution (24 Dec session)
+
+- The reinit effect chain is explicit in `fly_iterate.cpp`: abort homing,
+  stop all axes, drivers off, then `rt_tmc_begin`, and the result is printed:
+  "reinit: TMC ready=0x%02X; axes stay disabled". The ready mask is also in
+  the node state (`reinit_state`) and the fault LED clears on all-ready.

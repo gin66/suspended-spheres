@@ -1,6 +1,6 @@
 # Direction buttons in ALIGN MOTORS are not usable
 
-Status: open
+Status: resolved (code + host audit, 24 Dec)
 Group: panel-ui (esp32gui UI)
 
 ## Observed / reported by user
@@ -16,3 +16,16 @@ The direction buttons on the ALIGN MOTORS screen are not usable.
    callbacks, disabled state, wrong axis mapping, or the action handler.
 3. Fix and re-render; verify with host tests / `press <name>` on hardware
    if available.
+
+## Resolution (24 Dec session)
+
+- Cause: layout, not wiring. The axis/jog panels were 132 tall at y=80 (bottom
+  212 content px) while the assign panel started at y=200 and the DIR buttons
+  sat at y=94 inside the axis panel: the assign panel (created later, so on
+  top) covered the DIR row and ate the taps. Callbacks were always wired
+  (`on_axis_dir` -> `motor_action` 5/6 -> config store up_sign).
+- Fix: axis/jog panels 128 tall, DIR row at y=90, assign panel at y=216 with
+  height 236 and the ASSIGN/UNASSIGN buttons pulled up to 134/178.
+- Verification: `esp32gui_host` PNG audit is now `layout audit: clean` (the
+  motor-screen violation that todo/20 Phase F3 tolerated is gone); the DIR
+  buttons render fully under each axis card.

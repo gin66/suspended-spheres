@@ -496,3 +496,13 @@ publish; this work ends uncommitted-until-green, then committed as above.
   `(dp * MC_STEPS_PER_MM_Q16 + 32768000) / 65536000`.
 - Wire join tolerance: ±1 position code (≈ 30.5 µm), ±1 speed code
   (40 µm/s). Setpoint/adjustment landing must stay inside it.
+
+## Phase F verification (24 Dec session)
+
+- F1: `./tests/run.sh` green (641 tests, incl. TR1-TR9, S-suite, VC1-VC6).
+- F2: `pio run -d rp2040`, `-e esp32usb`, `-e esp32can` all SUCCESS (no
+  upload, no flash).
+- F3: host PNG audit clean; the pre-existing motor-screen violation this
+  phase tolerated was fixed by todo/19 in the same session.
+- F4: the five commits named in the plan are on main (4ff61bb, 5fa5cef,
+  4f886fe, 82f48ec, eaa8725).

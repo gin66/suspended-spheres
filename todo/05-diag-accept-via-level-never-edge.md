@@ -1,6 +1,6 @@
 # DIAG accepts only via level, never an edge
 
-Status: open
+Status: resolved (code + bench doc, 24 Dec)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Observed
@@ -25,3 +25,16 @@ line, yet accepts happen anyway.
 
 Confirm DIAG polarity on the Fly-Micro4 (active high vs active low) and
 whether diag_latch should watch kEdgeFall, or whether the held-level path is an intentional workaround.
+
+## Resolution (24 Dec session)
+
+- Polarity is documented from the bench: `doc/tmc2209_characterization.md`
+  records DIAG as "Active high, rising-edge latched in the GPIO ISR" - the
+  active-low hypothesis is refuted by measurement.
+- The level path is deliberate, not a workaround gap: `PhaseInput.diag_level`
+  is sampled every Search/Measure poll and gated exactly like the edge (accel
+  blank + settle + decel tail), because a stop that holds DIAG high after the
+  window-open clear raises no new edge (`homing_core.cpp` pollSearch/
+  pollMeasure). The one-shot `diag_clear` when the window opens discards
+  pre-window edges without losing a held level.
+- `diagForEval` still combines latch + SG abort for the edge path.

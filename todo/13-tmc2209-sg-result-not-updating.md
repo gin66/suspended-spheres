@@ -1,6 +1,6 @@
 # SG_RESULT looks stale/frozen while moving
 
-Status: open
+Status: open (code side done 24 Dec; bench decision pending)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Observed
@@ -21,3 +21,16 @@ inside the StallGuard window (TCOOLTHRS). With a long 2 m span at
 
 Use `status <axis>` (once it works) to print DRV_STATUS/TSTEP during a
 home; confirm the stallArmed condition in tmc_regs, and decide whether homing speed should be chosen inside a calibrated TSTEP window.
+
+## Code side (24 Dec session)
+
+- `status <axis>` refreshes and prints DRV_STATUS (decoded otpw/ot/s2g/ola/
+  olb/stst/stealth), SG_RESULT vs 2*SGTHRS, TSTEP, PWM sums and the STALL/
+  DIAG flags (`tmc2209::printDriver`), and the reads are no longer blocked by
+  a stale diag-abort flag (todo/10), so the dump works during and after a
+  home.
+- Remaining is the bench decision the report asks for: whether homing speed
+  must sit inside a calibrated TSTEP window for SG_RESULT to update at all
+  (StealthChop + TCOOLTHRS). That needs the register dumps during a home
+  from `doc/tmc2209_characterization.md`'s harness; no code change until
+  then.

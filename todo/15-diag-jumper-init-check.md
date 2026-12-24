@@ -1,6 +1,6 @@
 # DIAG jumper init check via register 0x06 pin read
 
-Status: open
+Status: open (code side implemented 24 Dec; HW verification + ESP32 report pending)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Feature request
@@ -26,3 +26,24 @@ Group: sg-diag (SG_RESULT + DIAG observability)
 - How to provoke `DIAG=1` and reset it back to 0 during init.
 - Whether GPIO pull-up / pull-down can be used to tell whether the TMC is
   driving the DIAG line.
+
+## Implementation (24 Dec session)
+
+- IOIN (0x06) cannot show the DIAG pin: it reports the driver's *input*
+  pins, DIAG is an output. The end-to-end check therefore forces the
+  comparator: `tmc2209::diagPathCheck(axis)` reads IOIN + SG_RESULT, writes
+  SGTHRS=255 (trips DIAG for every possible SG_RESULT), reads the live GPIO
+  level, restores the saved threshold and requires the level to follow
+  `SG_RESULT <= 2*SGTHRS`. Per-axis result on serial, sticky fault mask via
+  `tmc2209::diagPathFaultMask()`.
+- Hooks: reported once per boot from `rt_tmc_begin` once all drivers are
+  ready (`main.cpp`), and on demand via the bench console `diag path`
+  (refused while homing owns SGTHRS). IOIN is printed per axis with the
+  result, satisfying the register-read acceptance item.
+- Host test TM21 pins both outcomes against the UART sim (SG_RESULT 60
+  passes, 200 fails with the restored level held high).
+- Open: (a) bench confirmation of the baked-in assumption that the comparator
+  evaluates at standstill (SG_RESULT holds); a healthy board failing `forced`
+  means pin/wiring, failing `restored` means the StallGuard path itself.
+  (b) The ESP32 verbal/major-issue report needs a CAN/health field and panel
+  surface - recorded as follow-up, not guessed here.

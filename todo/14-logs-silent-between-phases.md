@@ -1,6 +1,6 @@
 # Home logs go silent between phases
 
-Status: open
+Status: resolved (code + HC18, 24 Dec); SG-frozen sub-question -> todo/13
 Group: homing-ax1 (AX0/AX1 asymmetry)
 
 ## Observed
@@ -47,3 +47,17 @@ silent gap. On top of that, `emit()` drops a line when Serial TX has less than
 Add (temporarily or permanently) one log per transition into Adjust/Retract/
 StopWait/Crawl so silent gaps are explicable, and check what is actually
 happening to the stepper during `StopWait` (stopped?) and how long those phases take.
+
+## Resolution (24 Dec session)
+
+- Every silent-gap phase now announces entry with a critical line:
+  `phase=adjust|retract|crawl|stopwait|backoff`. The StopWait -> Crawl/
+  Backoff continuation is decided inside `applyResult` (restore), so that
+  hop logs from the restore branch as well; `HC18` walks a full
+  PreDown->Measure->Retract->Search->accept->StopWait->Crawl->Backoff->ok
+  cycle and asserts the line order.
+- The accept line plus `phase=stopwait` mark the dwell; the crawl/backoff
+  lines bound the 9 s back-down; the 500 ms sample lines bound Search/
+  Measure. No phase transition is unlogged now.
+- The "SG frozen at exactly 56" observation remains a bench question
+  (todo/13): it is a register/StealthChop question, not a logging one.
