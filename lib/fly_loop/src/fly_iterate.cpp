@@ -142,6 +142,44 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
     }
 }
 
+/* D5 (todo/20): position knowledge comes from the step counter.  At every
+ * sync the node tries to seed each homed axis from the driver's commanded
+ * step count.  mc_axis_seed only acts while the axis is idle, so this
+ * seeds exactly at show start (the first sync after a reset/stop, and a
+ * restarted master's re-anchor) and is a no-op once the show owns the
+ * axis; the show then converges with the general rule from the seeded
+ * position — no MOVE_TO involved.  An axis that was never homed is not
+ * seeded: its position stays unknown and its windows behave as before
+ * (the homing gate).  The payout is the endstop-origin position in 0.1 mm;
+ * the show frame is that height in µm (mc_hbp_to_physical_um maps HBP 0 to
+ * the usable top, i.e. payout = T). */
+void seedHomedAxes(const fly_bsp::Ops& bsp, const Runtime& rt,
+                   homing::Controller& homing_ctrl) {
+    const mc_geometry_t *g =
+        rt.geometry != nullptr ? rt.geometry(rt.ctx) : nullptr;
+    const uint8_t homed = homing::homedMask(homing_ctrl);
+    for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+        if ((homed & (uint8_t)(1u << i)) == 0) continue;
+        const uint16_t payout = mc_position_payout_0p1mm(
+            bsp.stepper_position(bsp.ctx, i),
+            mc_axis_steps_per_mm_q16(i), homing::upSign(homing_ctrl, i));
+        if (payout == MC_POSITION_UNHOMED) continue;
+        int32_t p_um = (int32_t)payout * 100;
+        if (g != nullptr) {
+            /* Fold at the margins: a payout past the bottom stop wraps,
+             * and the seed must be the physical height, not the wrapped
+             * payout. */
+            const int32_t pos = mc_position_from_endstop_0p1mm(
+                payout, g->top_margin_0p1mm, g->l_axis_0p1mm[i],
+                g->bottom_margin_0p1mm);
+            if (pos != MC_POSITION_POS_UNHOMED)
+                p_um = (pos + (int32_t)g->top_margin_0p1mm) * 100;
+        }
+        if (p_um < 0 || p_um > 2000000) continue;  /* out of stroke */
+        mc_axis_seed(i, p_um);
+    }
+}
+
 void applyFrameEffect(const fly_bsp::Ops& bsp, const Runtime& rt,
                       homing::Controller& homing_ctrl, AppState& state,
                       const FrameEffect& fx) {
@@ -418,6 +456,7 @@ void handleFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
         case fly_node::Incoming::Sync: {
             mc_sync_t sync;
             if (mc_unpack_sync(f.data, &sync) != 0) return;
+            seedHomedAxes(bsp, rt, homing_ctrl);  /* D5: step-counter seed */
             playback::on_sync(sync);
             return;
         }

@@ -259,6 +259,47 @@ in the order written. Do not start a phase before the previous one is green.
   show path branches on it.
 - Green: `pio run -d rp2040` + `./tests/run.sh`.
 
+### As-built notes (Phase C, deviations and refinements)
+
+- **C1 seed trigger — "try at every sync", not "once at show start".**
+  `seedHomedAxes()` in `lib/fly_loop/src/fly_iterate.cpp` runs on every
+  Sync frame. `mc_axis_seed` only acts while the axis is idle, so the
+  effect is exactly "seed at show start": the first sync after a
+  reset/stop seeds, later syncs are no-ops while the show owns the axis.
+  This also self-heals a restarted master (the sync re-anchor resets the
+  node to idle axes; the next sync re-seeds) without any flag to manage.
+- **C1 conversion chain.** steps → `mc_position_payout_0p1mm` (endstop
+  origin, 0.1 mm, per-axis `up_sign` and Q16.16 calibration) → fold at the
+  margins via `mc_position_from_endstop_0p1mm` → `p_um = height·100`. The
+  show frame's physical µm is the endstop height in µm
+  (`mc_hbp_to_physical_um` maps HBP 0 to the usable top, i.e. payout = T),
+  so the seeded code equals the frame code at the same physical height.
+  Out-of-stroke results (payout·100 outside 0…2 000 000 µm) are not
+  seeded — the axis keeps its unknown-position behaviour.
+- **C1 homing gate kept.** Only axes in `homing::homedMask` are seeded;
+  an unhomed axis stays unknown and its windows push as absolute frames
+  (the pre-todo/20 behaviour), exactly as the plan requires.
+- **C1 test (VC harness, not test_system.cpp).** `tests/test_virtual_can.cpp`
+  "C1 seed axes from step counter at show start": homed mask 0x03, drivers
+  at 40 000 steps, window 0 gapped by ≈ 2.2 codes. Homed axes seed at the
+  first sync (code = payout·100/30.5 µm), then fire and converge strictly
+  between seed and frame; the unhomed pair stays unknown, never seeds, and
+  plays the absolute frame (± one step of quantisation). Duplicate syncs
+  heartbeat the master so the 100 ms sync timeout does not fire mid-run.
+- **C1 test fixture note.** The test sets `mc_set_axis_steps_per_mm_q16`
+  explicitly: the calibration deliberately survives `mc_core_reset()`, and
+  an earlier test can leave another value on an axis. Driver positions go
+  through `stub::set_position` (the BSP's position store), not the
+  `axis_input` fact array.
+- **C2 verification only — no Fly code change.** The show path
+  (`playback.cpp`, `show_core`, the Sync/Motion handling in
+  `fly_iterate.cpp`, `seedHomedAxes`) carries no reference to
+  `MC_CMD_MOVE_TO`; the command lives only in the bench `handleCommand`
+  case, the payload definition/validation, the command-acceptance policy,
+  and the panel commission UI (`commission.cpp`). The panel's show-start
+  MOVE_TO (`start_transitions` → `commission_move_to` + 2.2 s wait) is
+  removed in Phase D as planned.
+
 ---
 
 ## 5. Phase D — Panel (esp32gui): dumb feeder

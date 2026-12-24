@@ -358,9 +358,94 @@ static int test_vc3_home_direction_frame(void) {
     return 0;
 }
 
+/* C1 — D5 (todo/20): position knowledge comes from the step counter.  After
+ * homing, the show's first sync seeds every homed axis from the driver's
+ * step count; the first gapped window then fires an adjustment from the
+ * seeded position — no MOVE_TO involved (the bus carries none).  An axis
+ * that was never homed is not seeded (the homing gate): it keeps the
+ * absolute-frame behaviour of an unknown axis. */
+static int test_c1_seed_axes_at_show_start(void) {
+    reset_all(1000);
+    s_board_id = 0;
+    /* Homing has run on axes 0..1 (the homed mask it would set); the
+     * wiring sign is −1, so positive steps read as a positive payout. */
+    s_ctrl.homed_mask = 0x03;
+    for (int i = 0; i < 4; ++i) s_ctrl.axis_up_sign[i] = -1;
+
+    mc_posmap_t map = {};
+    for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
+    map.seq = 1;
+    playback::set_posmap(map);
+
+    /* The drivers sit 40000 steps below the top endstop.  The steps-per-mm
+     * is set explicitly: mc_core_reset deliberately keeps it, and an
+     * earlier test may have left another value on an axis. */
+    for (int i = 0; i < 4; ++i) {
+        stub::set_position((uint8_t)i, 40000);
+        mc_set_axis_steps_per_mm_q16((uint8_t)i, MC_STEPS_PER_MM_Q16);
+    }
+    const uint16_t payout =
+        mc_position_payout_0p1mm(40000, MC_STEPS_PER_MM_Q16, -1);
+    const int32_t seed_um = (int32_t)payout * 100;
+    ASSERT(seed_um > 0 && seed_um <= 2000000);
+
+    /* Window 0: sync at T = 100 ms, one gapped frame per axis. */
+    push_sync(100, 0);
+    const mc_segment_t frame0 = seg_at(1500000, 0);
+    for (int axis = 0; axis < 4; ++axis)
+        push_motion(axis, 0, &frame0);
+
+    /* The first sync arrives 20 ms before T: the seed is in, the window
+     * has not activated.  Homed axes sit at the step counter's position;
+     * the unhomed pair is still unknown (the homing gate). */
+    playback_fake::now_us = 100000 - SHOW_SYNC_LEAD_US;
+    fly_loop::AppState s;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    for (int axis = 0; axis < 4; ++axis) {
+        int32_t p = 0, v = -1;
+        int known = 0;
+        ASSERT(mc_axis_end(axis, &p, &v, &known) == 0);
+        if (axis < 2) {
+            ASSERT(known == 1);
+            ASSERT(p == mc_um_to_code(seed_um));
+            ASSERT(v == 0);
+        } else {
+            ASSERT(known == 0);
+        }
+    }
+
+    /* T arrives and the adjustment runs.  Duplicate syncs heartbeat the
+     * master (delta 0 — accepted, no re-anchor, no slew) so the 100 ms
+     * sync timeout does not fire mid-adjustment; 1 s in, the homed axes
+     * sit strictly between the seed and the frame, converging (a played
+     * static frame would sit exactly on 1500000).  The unhomed axes play
+     * the absolute frame instead. */
+    for (int64_t t = 100000; t <= 1100000; t += 250) {
+        playback_fake::now_us = t;
+        stub::set_now_ms(1000 + (uint32_t)(t / 1000));
+        if (t % 30000 == 10000) push_sync(100, 0);
+        fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    }
+    ASSERT(playback::fault_flags() == 0);
+    for (int axis = 0; axis < 2; ++axis) {
+        const int32_t p = mc_eval(axis, 1100000);
+        ASSERT(p > 1500000 + 10000 && p < seed_um - 10000);
+    }
+    /* The unhomed pair never seeded: it played the absolute frame, so it
+     * sits on the frame's position (± the step quantisation of one chunk),
+     * not on the seed and not converging. */
+    for (int axis = 2; axis < 4; ++axis) {
+        const int32_t p = mc_eval(axis, 1100000);
+        ASSERT(p > 1500000 - 100 && p < 1500000 + 100);
+    }
+    return 0;
+}
+
 static int reg_vc1 = add_test("VC1 golden take over virtual CAN",
                               test_vc1_golden_take_over_bus);
 static int reg_vc2 = add_test("VC2 resend stale same-tag window",
                               test_vc2_resend_stale_tag);
 static int reg_vc3 = add_test("VC3 home direction frame",
                               test_vc3_home_direction_frame);
+static int reg_c1 = add_test("C1 seed axes from step counter at show start",
+                             test_c1_seed_axes_at_show_start);
