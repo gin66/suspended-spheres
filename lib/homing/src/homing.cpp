@@ -159,6 +159,20 @@ void raiseFault(Controller& c, const fly_bsp::Ops& bsp,
     applyResult(c, bsp, homing_core::raiseFault(&c.phase, reason, now_ms));
 }
 
+// The phases that run without any SG sampling: without a line on entry a
+// home reads as a silent gap (todo/14). Adjust/Retract/Crawl/Backoff/StopWait
+// all get one; the sampled phases (Measure/Search) already log every 500 ms.
+const char* phaseName(homing_core::Phase p) {
+    switch (p) {
+        case homing_core::Phase::Adjust:   return "adjust";
+        case homing_core::Phase::Retract:  return "retract";
+        case homing_core::Phase::Crawl:    return "crawl";
+        case homing_core::Phase::Backoff:  return "backoff";
+        case homing_core::Phase::StopWait: return "stopwait";
+        default:                           return nullptr;
+    }
+}
+
 void printSgStats(Controller& c, const char* tag) {
     char minbuf[16], maxbuf[16];
     fmtU(minbuf, sizeof(minbuf), c.sg_min, c.sg_reads > 0);
@@ -209,7 +223,15 @@ void applyResult(Controller& c, const fly_bsp::Ops& bsp,
     // Restore runs before backoff; backoff starts only when restore succeeded.
     if (r.restore_normal) {
         const bool ok = homing_core::restoreNormal(bsp, axis, &c.phase.restore);
-        applyResult(c, bsp, homing_core::restoreApplied(&c.phase, ok, now_ms));
+        const homing_core::PhaseResult rr =
+            homing_core::restoreApplied(&c.phase, ok, now_ms);
+        // The restore continuation (StopWait -> Crawl/Backoff) is decided
+        // inside applyResult, out of poll()'s view: log the entry here too.
+        const char* pname = phaseName(rr.phase);
+        if (pname != nullptr) {
+            emitCritical(c, "home: tmc%u@%u phase=%s\n", c.axis, c.axis, pname);
+        }
+        applyResult(c, bsp, rr);
         return;
     }
 
@@ -673,15 +695,14 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
 
     const homing_core::Phase phase_before = c.phase.phase;
     homing_core::PhaseResult r = homing_core::stepPhase(&c.phase, in);
-    // Adjust/Retract/Crawl never log from the Search-only sampling block,
-    // so a phase change into one of them is silent without this line.
-    if (r.phase != phase_before &&
-        (r.phase == homing_core::Phase::Adjust ||
-         r.phase == homing_core::Phase::Retract ||
-         r.phase == homing_core::Phase::Crawl)) {
-        emitCritical(c, "home: tmc%u@%u phase=%s\n", c.axis, c.axis,
-             r.phase == homing_core::Phase::Adjust ? "adjust"
-             : (r.phase == homing_core::Phase::Retract ? "retract" : "crawl"));
+    // Adjust/Retract/Crawl/StopWait/Backoff never log from the Search-only
+    // sampling block, so a phase change into one of them is silent without
+    // this line (todo/14).
+    if (r.phase != phase_before) {
+        const char* pname = phaseName(r.phase);
+        if (pname != nullptr) {
+            emitCritical(c, "home: tmc%u@%u phase=%s\n", c.axis, c.axis, pname);
+        }
     }
 
     // Accept bookkeeping: the core already stored the commanded position.

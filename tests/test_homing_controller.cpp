@@ -40,8 +40,10 @@ int32_t steps_per_mm(void*, uint8_t) { return 1668861; /* 25.4 steps/mm */ }
 
 bool s_room = false;
 uint32_t s_lines = 0;
+std::vector<std::string> s_log;
 
 void log_sink(const char*, void*) { ++s_lines; }
+void log_capture(const char* s, void*) { s_log.emplace_back(s); ++s_lines; }
 bool log_has_room(void*) { return s_room; }
 
 /* A quiet controller: the log callbacks are present but the sink has no room,
@@ -674,6 +676,56 @@ static int test_hc_ctrl17_critical_line_held_then_flushed(void) {
     ASSERT(s_lines > lines_before);  // held header flushed before the phase step
     return 0;
 }
+// 18. The silent-gap phases announce their entry (todo/14): a full home
+//     cycle logs phase=retract, phase=stopwait, phase=crawl, phase=backoff
+//     around the accept, in that order, so no gap between phases is
+//     unexplained.
+static int test_hc_ctrl18_phase_transition_lines(void) {
+    reset(true);
+    s_ctrl.log_line = log_capture;
+    s_log.clear();
+    stub::set_driver_ready(0, true);
+    stub::set_sg(0, 200);
+    Config c = bench_config();
+    /* backoff > crawl so the slow crawl runs and Backoff follows it. */
+    c.backoff_steps = 400;
+    c.settle_ms = 0;
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    /* The stub reports a started move as running (op_stepper_start clears
+     * `stopped`), so every poll that should advance a phase re-arms it. */
+    auto step = [](uint32_t t) {
+        stub::set_stopped(0, true);
+        stub::set_now_ms(t);
+        homing::poll(s_ctrl, stub::ops(), t);
+    };
+    /* Chain PreDown -> Measure -> Retract -> Search on the first polls. */
+    for (uint32_t t = 0; t <= 4; ++t) step(t);
+    stub::set_diag_level(0, true);
+    step(1100);  /* accept + StopWait entry */
+    for (uint32_t t = 1101; t <= 1104; ++t) step(t);
+    ASSERT(homing::state(s_ctrl) == homing::State::Idle);
+
+    auto find = [](const char* needle) -> int {
+        for (size_t i = 0; i < s_log.size(); ++i) {
+            if (strstr(s_log[i].c_str(), needle)) return (int)i;
+        }
+        return -1;
+    };
+    const int i_retract = find("phase=retract");
+    const int i_stopwait = find("phase=stopwait");
+    const int i_accept = find("accept t=");
+    const int i_crawl = find("phase=crawl");
+    const int i_backoff = find("phase=backoff");
+    const int i_ok = find("ok home_steps=");
+    ASSERT(i_retract >= 0);
+    ASSERT(i_stopwait > i_retract);
+    ASSERT(i_accept > i_stopwait);
+    ASSERT(i_crawl > i_accept);
+    ASSERT(i_backoff > i_crawl);
+    ASSERT(i_ok > i_backoff);
+    return 0;
+}
 static int reg17 = add_test("HC17", test_hc_ctrl17_critical_line_held_then_flushed);
+static int reg18 = add_test("HC18", test_hc_ctrl18_phase_transition_lines);
 static int reg16 = add_test("HC16", test_hc_ctrl16_accept_order_and_backoff);
 static int reg_fh1 = add_test("FH1", test_fh1_captures_through_poll);
