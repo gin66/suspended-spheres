@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import createPatternCore from './wasm/pattern_core.js';
+import { loadHbpInfo, getWindowFrames, segmentEvalUm } from './hbp_loader.js';
 
 // ---------------------------------------------------------------------------
 // Shared integer core (WASM)
@@ -117,6 +118,7 @@ function showFromHandle(name, handle) {
 }
 
 function ensureCoreShow(show) {
+  if (show.hbp) return null;   // HBP v3 shows evaluate from the body
   if (show.coreHandle) return show.coreHandle;
   const duration = Math.max(show.duration_ms || computeLoopPeriodMs(show),
                             show.dt_ms || 10);
@@ -129,6 +131,7 @@ function ensureCoreShow(show) {
 
 // Render-time evaluation uses the same integer path as the bake.
 function evaluatePositionUm(show, col, row, time_ms) {
+  if (show.hbp) return evaluateHbpPositionUm(show, col, row, time_ms);
   if (!show.coreHandle) return 1000000;
   const ball = row * show.grid_cols + col;
   let um = pc.evalUm(show.coreHandle, ball, Math.round(time_ms));
@@ -136,6 +139,81 @@ function evaluatePositionUm(show, col, row, time_ms) {
   if (um < 0) um = 0;
   else if (um > 2000000) um = 2000000;
   return um;
+}
+
+// ---------------------------------------------------------------------------
+// HBP v3 playback (doc/hbp3_design.md): the body is the wire format, so the
+// viewer reads one window at a time from the File and evaluates the same
+// integer cubic the node runs.  Windows load lazily and stay cached; a
+// window that has not arrived yet renders at the neutral position.
+// ---------------------------------------------------------------------------
+
+function hbpFetchWindow(show, w) {
+  const cache = show.hbp.cache;
+  if (cache.has(w)) return;
+  cache.set(w, null);                       // loading
+  getWindowFrames(show.hbp.file, show.hbp.info, w)
+    .then((frames) => cache.set(w, frames))
+    .catch(() => cache.delete(w));          // retry on the next frame
+}
+
+function evaluateHbpPositionUm(show, col, row, time_ms) {
+  const { info, cache } = show.hbp;
+  const cycle = info.windowCount * info.windowMs;
+  if (cycle <= 0) return 1000000;
+  let t = time_ms % cycle;
+  if (t < 0) t += cycle;
+  const w = Math.min(info.windowCount - 1, Math.floor(t / info.windowMs));
+  const tauUs = (t - w * info.windowMs) * 1000;
+
+  hbpFetchWindow(show, w);
+  hbpFetchWindow(show, (w + 1) % info.windowCount);   // one ahead
+
+  const frames = cache.get(w);
+  if (!frames) return 1000000;             // not loaded yet
+  const ball = row * show.grid_cols + col;
+  const frame = frames[ball];
+  if (!frame) return 1000000;
+  let um = segmentEvalUm(frame, tauUs);
+  if (um < 0) um = 0;
+  else if (um > 2000000) um = 2000000;
+  return um;
+}
+
+async function loadHbpFile(file) {
+  let info;
+  try {
+    info = await loadHbpInfo(file);
+  } catch (err) {
+    alert('Failed to load HBP file: ' + err.message);
+    return;
+  }
+  const name = file.name.replace(/\.hbp$/i, '') || 'Loaded';
+  const show = {
+    name,
+    coreHandle: null,
+    hbp: { file, info, cache: new Map() },
+    version: 3,
+    grid: info.header.grid,
+    grid_cols: info.gridCols,
+    grid_rows: info.gridRows,
+    dt_ms: info.windowMs,
+    n: info.header.n || 1,
+    duration_ms: info.windowCount * info.windowMs,
+    tier: 'ordinary',
+    layers: [],
+    n_layers: 0,
+    report: { count: 0, violations: [] },
+    report_json: '',
+  };
+  shows.push(show);
+  selectShow(shows.length - 1);
+  selectedPatternName = '';
+  selectedPatternHash = '';
+  localStorage.removeItem('suspended-spheres-pattern');
+  document.getElementById('pattern-select').value = '';
+  setPatternStatus(
+    `Loaded ${file.name}: ${info.balls} balls, ${info.windowCount} windows`);
 }
 
 // ---------------------------------------------------------------------------
@@ -877,6 +955,10 @@ document.getElementById('pattern-file').addEventListener('change', async (event)
   const file = event.target.files[0];
   if (!file) return;
   try {
+    if (/\.hbp$/i.test(file.name)) {
+      await loadHbpFile(file);
+      return;
+    }
     const text = await file.text();
     const handle = pc.load(text, 1);
     if (!handle) {

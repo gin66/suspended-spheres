@@ -1,4 +1,4 @@
-/* test_show.cpp — HBP2 view, position plan and node playback (show_core). */
+/* test_show.cpp — HBP3 view, position plan and node playback (show_core). */
 
 #include "assert.h"
 #include "show_core/show_core.h"
@@ -51,7 +51,7 @@ static int test_s1_posmap(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  A small in-memory HBP2 writer for the plan and node tests          */
+/*  A small in-memory HBP3 writer for the plan and node tests         */
 /* ------------------------------------------------------------------ */
 
 static void put16(std::vector<uint8_t> &v, unsigned x) {
@@ -82,7 +82,7 @@ static std::vector<uint8_t> build_hbp(int cols, int rows, int dt_ms, int n,
 
     char header[384];
     std::snprintf(header, sizeof(header),
-                  "{\"version\":2,\"grid\":[%d,%d],\"dt_ms\":%d,\"n\":%d,"
+                  "{\"version\":3,\"grid\":[%d,%d],\"dt_ms\":%d,\"n\":%d,"
                   "\"window_ms\":%d,\"window_count\":%d,\"frame_count\":%d,"
                   "\"duration_ms\":%d,\"playback_ms\":%d,\"tier\":0,"
                   "\"units\":\"wire\",\"layout\":\"window-major\","
@@ -96,18 +96,20 @@ static std::vector<uint8_t> build_hbp(int cols, int rows, int dt_ms, int n,
     out.push_back('H');
     out.push_back('B');
     out.push_back('P');
-    out.push_back('2');
-    put16(out, 2);
+    out.push_back((char)0x03);
+    put16(out, 3);
     put16(out, (unsigned)header_len);
     out.insert(out.end(), header, header + header_len);
     put32(out, 1);                          /* one block */
     const size_t body_start = out.size() + 24;
+    /* Design-doc entry: block_number, windows, byte_count, crc32,
+     * data_offset, reserved. */
     put32(out, 0);                          /* w0 */
     put32(out, (unsigned)windows);          /* wc */
-    put32(out, (unsigned)body.size());      /* raw */
-    put32(out, (unsigned)body.size());      /* stored */
+    put32(out, (unsigned)body.size());      /* byte_count */
     put32(out, show_crc32(body.data(), body.size()));
     put32(out, (unsigned)body_start);
+    put32(out, 0);                          /* reserved */
     out.insert(out.end(), body.begin(), body.end());
     return out;
 }
@@ -122,7 +124,7 @@ static mc_segment_t seg_um(int p0_um, int v0_um_s) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  S2 — parse a synthetic HBP2 file                                   */
+/*  S2 — parse a synthetic HBP3 file                                   */
 /* ------------------------------------------------------------------ */
 
 static int test_s2_parse(void) {
@@ -134,7 +136,7 @@ static int test_s2_parse(void) {
     std::vector<uint8_t> file = build_hbp(2, 2, 10, 3, 2, frames);
     show_hbp_t hbp;
     char err[64];
-    if (show_hbp_parse(file.data(), file.size(), &hbp, err, sizeof(err)) != 0) {
+    if (show_hbp_open(file.data(), file.size(), &hbp, err, sizeof(err)) != 0) {
         const unsigned hl = (unsigned)(file[6] | (file[7] << 8));
         std::printf("S2 parse error: %s\nheader: %.*s\n", err, (int)hl,
                     (const char *)file.data() + 8);
@@ -148,11 +150,13 @@ static int test_s2_parse(void) {
     ASSERT(show_hbp_segment(&hbp, 1, 2, &s) == 0);
     ASSERT(s.p0 == frames[(size_t)(1 * 4 + 2)].p0);
 
-    /* A single flipped body byte must fail the block CRC. */
+    /* No runtime CRC (doc/hbp3_design.md): a flipped body byte still opens.
+     * Body integrity is a bake-time check, covered by the host-side
+     * read_hbp CRC/SHA-256 tests in test_pattern.cpp. */
     std::vector<uint8_t> broken = file;
     broken[broken.size() - 1] ^= 0x01;
-    ASSERT(show_hbp_parse(broken.data(), broken.size(), &hbp, err,
-                          sizeof(err)) == -1);
+    ASSERT(show_hbp_open(broken.data(), broken.size(), &hbp, err,
+                         sizeof(err)) == 0);
     return 0;
 }
 
@@ -174,7 +178,7 @@ static int test_s3_golden(void) {
 
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(buf.data(), buf.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(buf.data(), buf.size(), &hbp, err, sizeof(err)) == 0);
     ASSERT(hbp.cols == 10 && hbp.rows == 12 && hbp.balls == 120);
     ASSERT(hbp.window_count == 34 && hbp.frame_count == 4080);
     ASSERT(hbp.window_ms == 30);
@@ -190,7 +194,7 @@ static int test_s3_golden(void) {
     ASSERT(fread(gbuf.data(), 1, gbuf.size(), g) == gbuf.size());
     fclose(g);
     show_hbp_t big;
-    ASSERT(show_hbp_parse(gbuf.data(), gbuf.size(), &big, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(gbuf.data(), gbuf.size(), &big, err, sizeof(err)) == 0);
     ASSERT(big.cols == 10 && big.rows == 12 && big.balls == 120);
     ASSERT(big.window_count == 2000 && big.frame_count == 240000);
     ASSERT(big.duration_ms == 60000);
@@ -210,7 +214,7 @@ static int test_s4_plan(void) {
     std::vector<uint8_t> file = build_hbp(2, 2, 10, 3, 2, frames);
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
 
     show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
     const int n = show_plan_window(&hbp, 1, 130000, 7, plan,
@@ -259,7 +263,7 @@ static int test_s5_node_chunks(void) {
     std::vector<uint8_t> file = build_hbp(cols, rows, dt, n, windows, frames);
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
 
     show_node_init(NULL);   /* no-op guard */
     show_node_t node;
@@ -380,7 +384,7 @@ static int test_s7_loopable(void) {
     std::vector<uint8_t> file = build_hbp(2, 2, 10, 3, 2, frames);
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
     ASSERT(show_hbp_loopable(&hbp, 0, 0) == 1);
 
     /* Constant speed leaves the second window 1200 µm further on. */
@@ -389,7 +393,7 @@ static int test_s7_loopable(void) {
         for (int b = 0; b < 4; ++b)
             moving.push_back(seg_um(700000 + b * 1000 + w * 1200, 40000));
     std::vector<uint8_t> file2 = build_hbp(2, 2, 10, 3, 2, moving);
-    ASSERT(show_hbp_parse(file2.data(), file2.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(file2.data(), file2.size(), &hbp, err, sizeof(err)) == 0);
     ASSERT(show_hbp_loopable(&hbp, 0, 0) == 0);
     return 0;
 }
@@ -432,7 +436,7 @@ static int test_s8_golden_playback(void) {
 
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(buf.data(), buf.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(buf.data(), buf.size(), &hbp, err, sizeof(err)) == 0);
 
     show_node_t node;
     show_node_init(&node);
@@ -494,9 +498,10 @@ static int test_s8_golden_playback(void) {
 static int reg_s8 = add_test("S8", test_s8_golden_playback);
 
 /* S20 — the HBP position range is checked against the installed span, not the
- * 2 m wire range.  The golden fixture is authored around 1 m; it must be
- * rejected for a 1000 mm span and accepted for 2000 mm.  The regenerated SD
- * take is authored around 500 mm and must fit the 1000 mm span. */
+ * 2 m wire range.  The golden fixture is authored around 500 mm ±50 mm; it
+ * must be rejected for a span that excludes it and accepted for the
+ * 1000 mm span.  The regenerated SD take is authored around 500 mm ±30 mm
+ * and must fit the 1000 mm span. */
 static int test_s20_span_range(void) {
     char err[64];
 #ifdef SHOW_GOLDEN_HBP
@@ -511,15 +516,16 @@ static int test_s20_span_range(void) {
         ASSERT(fread(buf.data(), 1, buf.size(), f) == buf.size());
         fclose(f);
         show_hbp_t hbp;
-        ASSERT(show_hbp_parse(buf.data(), buf.size(), &hbp, err,
+        ASSERT(show_hbp_open(buf.data(), buf.size(), &hbp, err,
                               sizeof(err)) == 0);
         int32_t lo = 0, hi = 0;
         ASSERT(show_hbp_position_range(&hbp, &lo, &hi) == 0);
         /* 0…2000 mm wire range: valid. */
-        ASSERT(lo >= 0 && hi <= 2000000);
-        /* 10…1010 mm installed span: this 1 m-centred file is outside. */
-        ASSERT(show_hbp_fits_span(&hbp, 10000, 1000000) == 0);
-        ASSERT(show_hbp_fits_span(&hbp, 10000, 2000000) == 1);
+        ASSERT(lo >= 400000 && hi <= 600000);
+        /* 10…410 mm installed span: this 500 mm-centred file is outside. */
+        ASSERT(show_hbp_fits_span(&hbp, 10000, 400000) == 0);
+        /* 10…1010 mm installed span: inside. */
+        ASSERT(show_hbp_fits_span(&hbp, 10000, 1000000) == 1);
     }
 #endif
 #ifdef SHOW_SINE60_HBP
@@ -534,7 +540,7 @@ static int test_s20_span_range(void) {
         ASSERT(fread(buf.data(), 1, buf.size(), f) == buf.size());
         fclose(f);
         show_hbp_t hbp;
-        ASSERT(show_hbp_parse(buf.data(), buf.size(), &hbp, err,
+        ASSERT(show_hbp_open(buf.data(), buf.size(), &hbp, err,
                               sizeof(err)) == 0);
         int32_t lo = 0, hi = 0;
         ASSERT(show_hbp_position_range(&hbp, &lo, &hi) == 0);
@@ -600,27 +606,27 @@ static int test_s10_parse_limits(void) {
     std::vector<mc_segment_t> four(4, seg_um(1000000, 0));
     std::vector<uint8_t> big_n = build_hbp(2, 2, 10, 300, 1, four);
     ASSERT(!big_n.empty());
-    ASSERT(show_hbp_parse(big_n.data(), big_n.size(), &hbp, err,
+    ASSERT(show_hbp_open(big_n.data(), big_n.size(), &hbp, err,
                           sizeof(err)) == -1);
 
     /* dt_ms * 1000 must fit uint16. */
     std::vector<uint8_t> big_dt = build_hbp(2, 2, 100, 1, 1, four);
     ASSERT(!big_dt.empty());
-    ASSERT(show_hbp_parse(big_dt.data(), big_dt.size(), &hbp, err,
+    ASSERT(show_hbp_open(big_dt.data(), big_dt.size(), &hbp, err,
                           sizeof(err)) == -1);
 
     /* 120 balls in a 3 ms window cannot fit the 60 % bus budget. */
     std::vector<mc_segment_t> full(120 * 2, seg_um(1000000, 0));
     std::vector<uint8_t> short_window = build_hbp(10, 12, 1, 3, 2, full);
     ASSERT(!short_window.empty());
-    ASSERT(show_hbp_parse(short_window.data(), short_window.size(), &hbp, err,
+    ASSERT(show_hbp_open(short_window.data(), short_window.size(), &hbp, err,
                           sizeof(err)) == -1);
 
     /* The 30 ms golden geometry is accepted. */
     std::vector<mc_segment_t> ok(120, seg_um(1000000, 0));
     std::vector<uint8_t> good = build_hbp(10, 12, 10, 3, 1, ok);
     ASSERT(!good.empty());
-    ASSERT(show_hbp_parse(good.data(), good.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(show_hbp_open(good.data(), good.size(), &hbp, err, sizeof(err)) == 0);
     ASSERT(hbp.window_ms == 30);
     return 0;
 }
@@ -1028,21 +1034,21 @@ static int test_cov_show_node_faults(void) {
 }
 static int reg_cov_node = add_test("cov show_node faults", test_cov_show_node_faults);
 
-// Coverage: show_hbp_parse error paths.
+// Coverage: show_hbp_open error paths.
 static int test_cov_hbp_parse(void) {
     show_hbp_t out; char err[64];
     uint8_t buf[256]; memset(buf,0,sizeof(buf));
     // null
-    ASSERT(show_hbp_parse(NULL, 16, &out, err, sizeof(err)) == -1);
-    ASSERT(show_hbp_parse(buf, 16, NULL, err, sizeof(err)) == -1);
-    // not HBP2
-    ASSERT(show_hbp_parse(buf, 16, &out, err, sizeof(err)) == -1);
-    // HBP2 magic but truncated header
-    memcpy(buf, "HBP2", 4);
-    ASSERT(show_hbp_parse(buf, 5, &out, err, sizeof(err)) == -1);   // truncated header (<16)
-    ASSERT(show_hbp_parse(buf, 16, &out, err, sizeof(err)) == -1);  // version/fields/etc
+    ASSERT(show_hbp_open(NULL, 16, &out, err, sizeof(err)) == -1);
+    ASSERT(show_hbp_open(buf, 16, NULL, err, sizeof(err)) == -1);
+    // not HBP3
+    ASSERT(show_hbp_open(buf, 16, &out, err, sizeof(err)) == -1);
+    // HBP3 magic but truncated header
+    buf[0]='H'; buf[1]='B'; buf[2]='P'; buf[3]=0x03;
+    ASSERT(show_hbp_open(buf, 5, &out, err, sizeof(err)) == -1);   // truncated header (<16)
+    ASSERT(show_hbp_open(buf, 16, &out, err, sizeof(err)) == -1);  // version/fields/etc
     // null error buffers
-    ASSERT(show_hbp_parse(NULL, 16, &out, NULL, 0) == -1);
+    ASSERT(show_hbp_open(NULL, 16, &out, NULL, 0) == -1);
     return 0;
 }
 static int reg_cov_hbp = add_test("cov hbp parse", test_cov_hbp_parse);
@@ -1260,7 +1266,7 @@ static int test_node_end_le_last_tick(void) {
 static int reg_node_end_le = add_test("S node end<=last", test_node_end_le_last_tick);
 
 /* ------------------------------------------------------------------ */
-/*  S5 — HBP2 parser rejects every malformed header/table field.      */
+/*  S5 — HBP3 parser rejects every malformed header/table field.     */
 /*  One mutation per rule so the 100 % branch gate is real.           */
 /* ------------------------------------------------------------------ */
 
@@ -1275,21 +1281,21 @@ std::string repl(std::string s, const std::string &from, const std::string &to) 
 
 std::vector<uint8_t> rebuild_hbp(const std::string &header,
                                  const std::vector<uint8_t> &body,
-                                 uint32_t wc, uint32_t raw, uint32_t stored,
+                                 uint32_t wc, uint32_t byte_count,
                                  uint32_t crc) {
     std::vector<uint8_t> out;
-    out.push_back('H'); out.push_back('B'); out.push_back('P'); out.push_back('2');
-    put16(out, 2);
+    out.push_back('H'); out.push_back('B'); out.push_back('P'); out.push_back((char)0x03);
+    put16(out, 3);
     put16(out, (unsigned)header.size());
     out.insert(out.end(), header.begin(), header.end());
     put32(out, 1);
     const size_t body_start = out.size() + 24;
     put32(out, 0);
     put32(out, wc);
-    put32(out, raw);
-    put32(out, stored);
+    put32(out, byte_count);
     put32(out, crc);
     put32(out, (unsigned)body_start);
+    put32(out, 0);
     out.insert(out.end(), body.begin(), body.end());
     return out;
 }
@@ -1321,13 +1327,13 @@ HbpFixture make_fixture(int cols, int rows, int dt, int n, int windows) {
 int try_parse(const std::vector<uint8_t> &file) {
     show_hbp_t hbp;
     char err[64];
-    return show_hbp_parse(file.data(), file.size(), &hbp, err, sizeof(err));
+    return show_hbp_open(file.data(), file.size(), &hbp, err, sizeof(err));
 }
 
 std::vector<uint8_t> with_header(const HbpFixture &f,
                                  const std::string &header) {
     return rebuild_hbp(header, f.body, (uint32_t)f.windows,
-                       (uint32_t)f.body.size(), (uint32_t)f.body.size(),
+                       (uint32_t)f.body.size(),
                        show_crc32(f.body.data(), f.body.size()));
 }
 
@@ -1341,13 +1347,13 @@ static int test_s5_header_rejects(void) {
     const HbpFixture f = make_fixture(2, 2, 10, 3, 2);
     char err[64];
     show_hbp_t hbp;
-    ASSERT(show_hbp_parse(f.file.data(), f.file.size(), &hbp, err,
+    ASSERT(show_hbp_open(f.file.data(), f.file.size(), &hbp, err,
                           sizeof(err)) == 0);
     ASSERT(try_parse(with_header(f, f.header)) == 0);
 
     /* Tolerated spacing around the colon (both skip loops once). */
     ASSERT(try_parse(with_header(
-               f, repl(f.header, "\"version\":2", "\"version\" : 2"))) == 0);
+               f, repl(f.header, "\"version\":3", "\"version\" : 3"))) == 0);
     /* Spaces inside the grid array are skipped too. */
     ASSERT(try_parse(with_header(
                f, repl(f.header, "\"grid\":[2,2]", "\"grid\":[2 ,2]"))) == 0);
@@ -1356,8 +1362,9 @@ static int test_s5_header_rejects(void) {
 
     struct Mut { const char *from; const char *to; };
     const Mut muts[] = {
-        {"\"version\":2", "\"version\":3"},
-        {"\"version\":2,", ""},
+        {"\"version\":3", "\"version\":2"},
+        {"\"version\":3", "\"version\":4"},
+        {"\"version\":3,", ""},
         {"\"dt_ms\":10", "\"dt_ms\":0"},
         {"\"dt_ms\":10", "\"dt_ms\":xy"},
         {"\"n\":3", "\"n\":0"},
@@ -1385,7 +1392,7 @@ static int test_s5_header_rejects(void) {
         {"\"grid\":[2,2]", "\"grid\":[0,2]"},
         {"\"grid\":[2,2]", "\"grid\":[2,0]"},
         {"\"grid\":[2,2]", "\"grid\":[11,12]"},
-        {"\"version\":2", "\"version\"=2"},
+        {"\"version\":3", "\"version\"=2"},
         {"\"n\":3", "\"n\":4"},
         {"\"frame_count\":8", "\"frame_count\":9"},
         {"\"dt_ms\":10", "\"dt_ms\":66"},
@@ -1398,7 +1405,7 @@ static int test_s5_header_rejects(void) {
 
     /* codec opening quote with no closing quote anywhere after it */
     const std::string open_codec =
-        "{\"version\":2,\"grid\":[2,2],\"dt_ms\":10,\"n\":3,"
+        "{\"version\":3,\"grid\":[2,2],\"dt_ms\":10,\"n\":3,"
         "\"window_ms\":30,\"window_count\":2,\"frame_count\":8,"
         "\"duration_ms\":30,\"block_windows\":64,\"codec\":\"none";
     ASSERT(try_parse(with_header(f, open_codec)) == -1);
@@ -1410,11 +1417,11 @@ static int test_s5_header_rejects(void) {
     ASSERT(try_parse(build_hbp(2, 2, 1, 1, 1, short_frames)) == -1);
 
     /* capped / zero error buffer */
-    std::vector<uint8_t> not_hbp = {'X', 'B', 'P', '2', 2, 0, 0, 0};
+    std::vector<uint8_t> not_hbp = {'X', 'B', 'P', 0x03, 3, 0, 0, 0};
     show_hbp_t out;
-    ASSERT(show_hbp_parse(not_hbp.data(), not_hbp.size(), &out, err, 0) == -1);
-    ASSERT(show_hbp_parse(not_hbp.data(), not_hbp.size(), &out, err, 4) == -1);
-    ASSERT(show_hbp_parse(not_hbp.data(), not_hbp.size(), &out, 0, sizeof(err)) == -1);
+    ASSERT(show_hbp_open(not_hbp.data(), not_hbp.size(), &out, err, 0) == -1);
+    ASSERT(show_hbp_open(not_hbp.data(), not_hbp.size(), &out, err, 4) == -1);
+    ASSERT(show_hbp_open(not_hbp.data(), not_hbp.size(), &out, 0, sizeof(err)) == -1);
     return 0;
 }
 
@@ -1427,9 +1434,8 @@ static int test_s5_table_rejects(void) {
     const uint32_t body_size = (uint32_t)f.body.size();
     const uint32_t crc = show_crc32(f.body.data(), f.body.size());
 
-    auto mutated = [&](uint32_t wc, uint32_t raw, uint32_t stored,
-                       uint32_t block_crc) {
-        return rebuild_hbp(f.header, f.body, wc, raw, stored, block_crc);
+    auto mutated = [&](uint32_t wc, uint32_t byte_count, uint32_t block_crc) {
+        return rebuild_hbp(f.header, f.body, wc, byte_count, block_crc);
     };
 
     /* hlen == 0 / hlen > 2048 / header runs past the file */
@@ -1453,11 +1459,11 @@ static int test_s5_table_rejects(void) {
     }
 
     /* block size rules */
-    ASSERT(try_parse(mutated(0, body_size, body_size, crc)) == -1);
-    ASSERT(try_parse(mutated(0x8000000u, body_size, body_size, crc)) == -1);
-    ASSERT(try_parse(mutated(2, body_size - 8, body_size - 8,
+    ASSERT(try_parse(mutated(0, body_size, crc)) == -1);
+    ASSERT(try_parse(mutated(0x8000000u, body_size, crc)) == -1);
+    ASSERT(try_parse(mutated(2, body_size - 8,
                              show_crc32(f.body.data(), f.body.size() - 8))) == -1);
-    ASSERT(try_parse(mutated(2, body_size, body_size - 8, crc)) == -1);
+    ASSERT(try_parse(mutated(1, body_size, crc)) == -1);
 
     /* order, offset equality, and an offset that passes the table but not
      * the body (truncated file) */
@@ -1466,7 +1472,7 @@ static int test_s5_table_rejects(void) {
         set32(v, table_pos + 0, 1);           /* w0 != 0 */
         ASSERT(try_parse(v) == -1);
         v = f.file;
-        set32(v, table_pos + 20, (uint32_t)(body_start + 8));
+        set32(v, table_pos + 16, (uint32_t)(body_start + 8));
         ASSERT(try_parse(v) == -1);
         v = f.file;
         v.resize(body_start + 10);            /* offset ok, raw past size */
@@ -1476,7 +1482,6 @@ static int test_s5_table_rejects(void) {
     /* window count not covered by the block (wc=1 of 2) */
     {
         std::vector<uint8_t> v = rebuild_hbp(f.header, f.body, 1,
-                                             (uint32_t)f.balls * 8u,
                                              (uint32_t)f.balls * 8u,
                                              show_crc32(f.body.data(),
                                                         (size_t)f.balls * 8u));
@@ -1492,7 +1497,7 @@ static int test_s5_accessors(void) {
         const HbpFixture g = make_fixture(2, 2, 10, 3, 2);
         show_hbp_t v;
         char e[8];
-        ASSERT(show_hbp_parse(g.file.data(), g.file.size(), &v, e,
+        ASSERT(show_hbp_open(g.file.data(), g.file.size(), &v, e,
                               sizeof(e)) == 0);
         ASSERT(show_hbp_window_ms(&v) == v.window_ms);
         ASSERT(show_hbp_frame_count(&v) == v.frame_count);
@@ -1501,7 +1506,7 @@ static int test_s5_accessors(void) {
     const HbpFixture f = make_fixture(2, 2, 10, 3, 2);
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(f.file.data(), f.file.size(), &hbp, err,
+    ASSERT(show_hbp_open(f.file.data(), f.file.size(), &hbp, err,
                           sizeof(err)) == 0);
 
     mc_segment_t seg;
@@ -1556,7 +1561,7 @@ static int test_s5_accessors(void) {
     loop_frames.push_back(seg_um(999100, 30000));
     show_hbp_t loop_hbp;
     std::vector<uint8_t> loop_file = build_hbp(1, 1, 10, 3, 2, loop_frames);
-    ASSERT(show_hbp_parse(loop_file.data(), loop_file.size(), &loop_hbp, err,
+    ASSERT(show_hbp_open(loop_file.data(), loop_file.size(), &loop_hbp, err,
                           sizeof(err)) == 0);
     ASSERT(show_hbp_loopable(&loop_hbp, 1000, 0) == 0);       /* dv out */
     ASSERT(show_hbp_loopable(&loop_hbp, 1000, 100000) == 1);  /* within */
@@ -1567,7 +1572,7 @@ static int test_s5_accessors(void) {
     down_frames.push_back(seg_um(999000, 0));
     show_hbp_t down_hbp;
     std::vector<uint8_t> down_file = build_hbp(1, 1, 10, 3, 2, down_frames);
-    ASSERT(show_hbp_parse(down_file.data(), down_file.size(), &down_hbp, err,
+    ASSERT(show_hbp_open(down_file.data(), down_file.size(), &down_hbp, err,
                           sizeof(err)) == 0);
     ASSERT(show_hbp_loopable(&down_hbp, 0, 0) == 0);
 
@@ -1577,7 +1582,7 @@ static int test_s5_accessors(void) {
     back_frames.push_back(seg_um(1000900, -30000));
     show_hbp_t back_hbp;
     std::vector<uint8_t> back_file = build_hbp(1, 1, 10, 3, 2, back_frames);
-    ASSERT(show_hbp_parse(back_file.data(), back_file.size(), &back_hbp, err,
+    ASSERT(show_hbp_open(back_file.data(), back_file.size(), &back_hbp, err,
                           sizeof(err)) == 0);
     ASSERT(show_hbp_loopable(&back_hbp, 1000, 0) == 0);
 

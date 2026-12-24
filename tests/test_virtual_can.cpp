@@ -1,8 +1,8 @@
 /* test_virtual_can.cpp — virtual CAN between the panel-side show planner
  * and one Fly node, built only from production cores.
  *
- * Panel side:  show_hbp_parse + show_plan_window (lib/show_core) turn an
- * HBP2 file into sync/motion CAN frames, exactly as esp32gui's show_player
+ * Panel side:  show_hbp_open + show_plan_window (lib/show_core) turn an
+ * HBP3 file into sync/motion CAN frames, exactly as esp32gui's show_player
  * does.
  *
  * Wire:        a plain queue of fly_loop::RawFrame, delivered in the order
@@ -245,7 +245,7 @@ static int test_vc1_golden_take_over_bus(void) {
 
     show_hbp_t hbp;
     char err[64];
-    ASSERT(show_hbp_parse(file.data(), file.size(), &hbp, err,
+    ASSERT(show_hbp_open(file.data(), file.size(), &hbp, err,
                           sizeof(err)) == 0);
     /* The golden HBP is a 120-ball take.  The node owns positions 0..3; the
      * rest of the take is other boards and never reaches this node's queue. */

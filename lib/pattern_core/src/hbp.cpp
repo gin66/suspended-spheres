@@ -1,5 +1,7 @@
-/* hbp.cpp — HBP2 playback container: precomputed wire frames for the
- * installation master.  One file, block table, optional codec field. */
+/* hbp.cpp — HBP3 playback container: precomputed wire frames for the
+ * installation master.  One file, block table, codec none.  The block table
+ * and the header SHA-256 are bake-time validation only; the panel runtime
+ * checks magic and header size alone (doc/hbp3_design.md). */
 
 #include "pattern_core/hbp.h"
 #include "json_internal.h"
@@ -329,7 +331,7 @@ bool write_hbp(const std::string &path, const AnimFile &file,
     const int block_count = (window_count + BLOCK_WINDOWS - 1) / BLOCK_WINDOWS;
     std::ostringstream h;
     h << "{"
-      << "\"version\":2,"
+      << "\"version\":3,"
       << "\"grid\":[" << file.cols << "," << file.rows << "],"
       << "\"dt_ms\":" << file.dt_ms << ","
       << "\"n\":" << file.n << ","
@@ -359,9 +361,11 @@ bool write_hbp(const std::string &path, const AnimFile &file,
 
     std::vector<uint8_t> out;
     out.reserve(data_start + raw.size());
+    /* V3 writes magic 0x48,0x42,0x50,0x03. Panel checks only these
+     * four bytes and the header size field against fstat(). */
     out.push_back('H'); out.push_back('B'); out.push_back('P');
-    out.push_back('2');
-    put16(out, 2);
+    out.push_back((char)0x03);
+    put16(out, 3);
     put16(out, (uint16_t)header.size());
     out.insert(out.end(), header.begin(), header.end());
     put32(out, (uint32_t)block_count);
@@ -373,12 +377,14 @@ bool write_hbp(const std::string &path, const AnimFile &file,
         const uint32_t raw_size = (uint32_t)wc * balls * 8;
         const uint32_t crc = crc32_calc(raw.data() + (size_t)w0 * balls * 8,
                                         raw_size);
+        /* Design doc block entry, 24 B: block_number, windows, byte_count,
+         * crc32, data_offset, reserved (zero). */
         put32(out, (uint32_t)w0);
         put32(out, (uint32_t)wc);
         put32(out, raw_size);
-        put32(out, raw_size);          /* stored size (codec none) */
         put32(out, crc);
         put32(out, (uint32_t)data_offset);
+        put32(out, 0u);
         data_offset += raw_size;
     }
     out.insert(out.end(), raw.begin(), raw.end());
@@ -405,12 +411,12 @@ bool read_hbp(const std::string &path, Playback *playback,
     }
     std::vector<uint8_t> buf((std::istreambuf_iterator<char>(f)),
                              std::istreambuf_iterator<char>());
-    if (buf.size() < 16 || buf[0] != 'H' || buf[1] != 'B' ||
-        buf[2] != 'P' || buf[3] != '2') {
-        if (error) *error = "not an HBP2 file";
+    if (buf.size() < 16 || buf[0] != 'H' || buf[1] != 'B' || buf[2] != 'P' ||
+        buf[3] != 0x03) {
+        if (error) *error = "not an HBP3 file";
         return false;
     }
-    if (get16(buf, 4) != 2) {
+    if (get16(buf, 4) != 3) {
         if (error) *error = "unsupported hbp version";
         return false;
     }
@@ -434,7 +440,7 @@ bool read_hbp(const std::string &path, Playback *playback,
     std::string codec, sha;
     const JValue *grid = root.get("grid");
     if (!grid || grid->type != JValue::ARR || grid->a.size() != 2 ||
-        !get_int(root, "version", &version, error, true) || version != 2 ||
+        !get_int(root, "version", &version, error, true) || version != 3 ||
         !get_int(root, "dt_ms", &dt, error, true) ||
         !get_int(root, "n", &n, error, true) ||
         !get_int(root, "window_ms", &window_ms, error, true) ||
@@ -473,20 +479,24 @@ bool read_hbp(const std::string &path, Playback *playback,
     raw.reserve((size_t)frame_count * 8);
     for (uint32_t i = 0; i < block_count; ++i) {
         const size_t e = table_pos + (size_t)i * BLOCK_ENTRY_BYTES;
-        const uint32_t raw_size = get32(buf, e + 8);
-        const uint32_t stored_size = get32(buf, e + 12);
-        const uint32_t crc = get32(buf, e + 16);
-        const uint32_t offset = get32(buf, e + 20);
-        if (stored_size != raw_size || offset + stored_size > buf.size()) {
+        const uint32_t block_number = get32(buf, e + 0);
+        const uint32_t windows = get32(buf, e + 4);
+        const uint32_t byte_count = get32(buf, e + 8);
+        const uint32_t crc = get32(buf, e + 12);
+        const uint32_t offset = get32(buf, e + 16);
+        const uint32_t reserved = get32(buf, e + 20);
+        if (block_number != i || reserved != 0 ||
+            windows == 0 || byte_count != windows * balls * 8 ||
+            offset + byte_count > buf.size()) {
             if (error) *error = "bad hbp block";
             return false;
         }
-        if (crc32_calc(buf.data() + offset, stored_size) != crc) {
+        if (crc32_calc(buf.data() + offset, byte_count) != crc) {
             if (error) *error = "hbp block CRC mismatch";
             return false;
         }
         raw.insert(raw.end(), buf.begin() + offset,
-                   buf.begin() + offset + stored_size);
+                   buf.begin() + offset + byte_count);
     }
     if (raw.size() != (size_t)frame_count * 8) {
         if (error) *error = "hbp frame count mismatch";
@@ -498,7 +508,7 @@ bool read_hbp(const std::string &path, Playback *playback,
     }
 
     Playback out;
-    out.file.version = 2;
+    out.file.version = 3;
     out.file.cols = cols;
     out.file.rows = rows;
     out.file.dt_ms = (int)dt;
@@ -519,6 +529,86 @@ bool read_hbp(const std::string &path, Playback *playback,
 
     *playback = std::move(out);
     return true;
+}
+
+/* Streaming reader: the two runtime checks from doc/hbp3_design.md and
+ * nothing more — magic (first 4 bytes) and header_size within the file —
+ * plus a one-time header JSON parse so callers get window_ms, balls and
+ * window_count without walking the block table at play time.  Returns a
+ * direct pointer into the body; no CRC, no transform.
+ *
+ * The file bytes live in a function-local buffer that stays alive after the
+ * call; `body` points into it and is valid until the next read_hbp_stream. */
+int read_hbp_stream(const std::string &path, HbpPlayback *out,
+                    std::string *error) {
+    if (!out || !error) {
+        if (error) *error = "null output";
+        return -1;
+    }
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        if (error) *error = "cannot open hbp";
+        return -1;
+    }
+    static std::vector<uint8_t> keep;
+    keep.assign((std::istreambuf_iterator<char>(f)),
+                std::istreambuf_iterator<char>());
+    const std::vector<uint8_t> &buf = keep;
+    if (buf.size() < 16 || buf[0] != 'H' || buf[1] != 'B' ||
+        buf[2] != 'P' || buf[3] != 0x03) {
+        if (error) *error = "not an HBP3 file";
+        return -1;
+    }
+    const size_t file_size = buf.size();
+    const size_t header_len = get16(buf, 6);
+    /* Runtime check 2: the header must fit inside the file. */
+    if (header_len == 0 || 8 + header_len + 4 > file_size) {
+        if (error) *error = "header exceeds file size";
+        return -1;
+    }
+    /* One-time header parse for the metadata the streamer caches.
+     * JsonParser borrows the string by reference, so it must outlive p. */
+    const std::string header((const char *)buf.data() + 8, header_len);
+    JValue root;
+    JsonParser p(header);
+    if (!p.parse_value(&root, 0) || !p.error.empty() ||
+        root.type != JValue::OBJ) {
+        if (error) *error = "bad hbp header";
+        return -1;
+    }
+    int64_t version = 0, window_ms = 0, window_count = 0;
+    const JValue *grid = root.get("grid");
+    if (!get_int(root, "version", &version, error, true) || version != 3 ||
+        !get_int(root, "window_ms", &window_ms, error, true) ||
+        !get_int(root, "window_count", &window_count, error, true) ||
+        !grid || grid->type != JValue::ARR || grid->a.size() != 2) {
+        if (error && error->empty()) *error = "missing hbp field";
+        return -1;
+    }
+    const int balls = (int)(grid->a[0].i * grid->a[1].i);
+    if (balls <= 0 || window_ms <= 0 || window_count <= 0) {
+        if (error) *error = "bad hbp geometry";
+        return -1;
+    }
+    const size_t block_count_pos = 8 + header_len;
+    const uint32_t block_count = get32(buf, block_count_pos);
+    const uint64_t table_end = (uint64_t)block_count_pos + 4 +
+                               (uint64_t)block_count * BLOCK_ENTRY_BYTES;
+    if (table_end > file_size) {
+        if (error) *error = "truncated hbp body";
+        return -1;
+    }
+    const uint64_t body_size = file_size - (size_t)table_end;
+    if (body_size != (uint64_t)window_count * (uint64_t)balls * 8) {
+        if (error) *error = "hbp body size mismatch";
+        return -1;
+    }
+    out->window_ms = (int)window_ms;
+    out->balls = balls;
+    out->window_count = (int)window_count;
+    out->body = buf.data() + table_end;
+    out->body_size = (size_t)body_size;
+    return 0;
 }
 
 }  // namespace pc

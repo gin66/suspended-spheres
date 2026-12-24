@@ -176,7 +176,7 @@ static int test_sys1_virtual_can(void) {
     for (int b = 0; b < boards; ++b) {
         show_hbp_t hbp;
         char err[64];
-        ASSERT(show_hbp_parse(file.data(), file.size(), &hbp, err,
+        ASSERT(show_hbp_open(file.data(), file.size(), &hbp, err,
                               sizeof(err)) == 0);
 
         Panel panel;

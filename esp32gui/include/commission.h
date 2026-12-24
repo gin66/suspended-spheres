@@ -212,7 +212,7 @@ bool commission_motor_power(bool enable, int board_id);
 /* Commissioning cascade: requires every grid position to be assigned. Rows
  * run back to front; within a row the order is left->right, then right->left
  * on the next row. Each assigned sphere drops test_drop_mm slowly, then the
- * next one starts after test_step_delay_ms. This is not HBP2 playback. */
+ * next one starts after test_step_delay_ms. This is not HBP3 playback. */
 bool commission_test_run_start(void);
 void commission_test_run_stop(void);
 void commission_test_run_poll(void);

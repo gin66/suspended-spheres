@@ -1,4 +1,10 @@
-/* show_hbp.cpp — HBP2 view, CRC and the per-window wire plan. */
+/* show_hbp.cpp — HBP3 view over a loaded file and the per-window wire plan.
+ *
+ * Runtime policy (doc/hbp3_design.md): magic and header-length checks only;
+ * the header JSON is parsed once at open; the block table is sanity-walked
+ * (order, sizes, offsets, coverage) but never CRC-checked — integrity is a
+ * bake-time concern.  The body is the wire format: show_plan_window copies
+ * it into CAN frames without transformation. */
 
 #include "show_core/show_core.h"
 
@@ -25,7 +31,7 @@ void set_error(char *error, size_t cap, const char *text) {
     }
 }
 
-/* JSON is only used for the flat HBP2 header.  These helpers do not build a
+/* JSON is only used for the flat HBP3 header.  These helpers do not build a
  * DOM: the writer emits one object with scalar members and a two-element
  * grid array, so a key scan is enough and keeps the node free of a JSON
  * allocation. `key` is always a short literal, so pattern has ample room. */
@@ -120,24 +126,26 @@ uint32_t show_crc32(const uint8_t *data, size_t len) {
     return c ^ 0xFFFFFFFFu;
 }
 
-int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
-                   char *error, size_t error_cap) {
+int show_hbp_open(const uint8_t *data, size_t size, show_hbp_t *out,
+                  char *error, size_t error_cap) {
     if (out == NULL || data == NULL) {
         set_error(error, error_cap, "null hbp");
         return -1;
     }
     memset(out, 0, sizeof(*out));
-    if (size < 16 || memcmp(data, "HBP2", 4) != 0) {
-        set_error(error, error_cap, "not an HBP2 file");
+    /* Runtime check 1: magic. */
+    if (size < 16 || memcmp(data, "HBP", 3) != 0 || data[3] != 0x03) {
+        set_error(error, error_cap, "not an HBP3 file");
         return -1;
     }
-    if (le16(data + 4) != 2) {
-        set_error(error, error_cap, "unsupported HBP2 version");
+    if (le16(data + 4) != 3) {
+        set_error(error, error_cap, "unsupported HBP version");
         return -1;
     }
+    /* Runtime check 2: the header length field fits inside the buffer. */
     const size_t hlen = le16(data + 6);
     if (hlen == 0 || hlen > 2048 || 8 + hlen + 4 > size) {
-        set_error(error, error_cap, "truncated HBP2 header");
+        set_error(error, error_cap, "truncated HBP3 header");
         return -1;
     }
 
@@ -147,7 +155,7 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
 
     int64_t version = 0, dt = 0, n = 0, window_ms = 0, window_count = 0;
     int64_t frame_count = 0, duration = 0, block_windows = 0, playback = 0;
-    if (!get_i64(header, "version", &version) || version != 2 ||
+    if (!get_i64(header, "version", &version) || version != 3 ||
         !get_i64(header, "dt_ms", &dt) || dt <= 0 ||
         !get_i64(header, "n", &n) || n <= 0 ||
         !get_i64(header, "window_ms", &window_ms) || window_ms <= 0 ||
@@ -156,7 +164,7 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         !get_i64(header, "duration_ms", &duration) ||
         !get_i64(header, "block_windows", &block_windows) ||
         block_windows <= 0) {
-        set_error(error, error_cap, "bad HBP2 header fields");
+        set_error(error, error_cap, "bad HBP3 header fields");
         return -1;
     }
     (void)get_i64(header, "playback_ms", &playback);
@@ -164,28 +172,28 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
     /* The wire fields are uint8 / uint16, so refuse a file that would be
      * silently truncated before it reaches a node. */
     if (n > 255) {
-        set_error(error, error_cap, "HBP2 n does not fit uint8");
+        set_error(error, error_cap, "HBP3 n does not fit uint8");
         return -1;
     }
     if (dt > 65) {
-        set_error(error, error_cap, "HBP2 dt_ms does not fit uint16");
+        set_error(error, error_cap, "HBP3 dt_ms does not fit uint16");
         return -1;
     }
     if (window_count > 0x7FFFFFFF || frame_count > 0x7FFFFFFF) {
-        set_error(error, error_cap, "HBP2 counts overflow int");
+        set_error(error, error_cap, "HBP3 counts overflow int");
         return -1;
     }
 
     char codec[16];
     if (!get_string(header, "codec", codec, sizeof(codec)) ||
         strcmp(codec, "none") != 0) {
-        set_error(error, error_cap, "unsupported HBP2 codec");
+        set_error(error, error_cap, "unsupported HBP3 codec");
         return -1;
     }
 
     int cols = 0, rows = 0;
     if (!get_grid(header, &cols, &rows)) {
-        set_error(error, error_cap, "bad HBP2 grid");
+        set_error(error, error_cap, "bad HBP3 grid");
         return -1;
     }
     const int balls = cols * rows;
@@ -194,7 +202,7 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         return -1;
     }
     if (frame_count != window_count * balls) {
-        set_error(error, error_cap, "HBP2 frame count mismatch");
+        set_error(error, error_cap, "HBP3 frame count mismatch");
         return -1;
     }
 
@@ -209,7 +217,7 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
         const int64_t min_window_ms =
             (frames_per_window * bits + 10 * budget - 1) / (10 * budget);
         if (window_ms < min_window_ms) {
-            set_error(error, error_cap, "HBP2 window too short for CAN budget");
+            set_error(error, error_cap, "HBP3 window too short for CAN budget");
             return -1;
         }
     }
@@ -222,7 +230,7 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
     const uint64_t table_end =
         (uint64_t)table_pos + (uint64_t)block_count * 24u;
     if (block_count == 0 || table_end > (uint64_t)size) {
-        set_error(error, error_cap, "truncated HBP2 block table");
+        set_error(error, error_cap, "truncated HBP3 block table");
         return -1;
     }
 
@@ -231,39 +239,36 @@ int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
     int64_t expect_window = 0;
     for (uint32_t b = 0; b < block_count; ++b) {
         const uint8_t *e = data + table_pos + (size_t)b * 24;
+        /* Design-doc entry: block_number, windows, byte_count, crc32,
+         * data_offset, reserved.  The CRC is bake-time only; the sanity
+         * walk checks order, size and offset coverage. */
         const uint32_t w0 = le32(e + 0);
         const uint32_t wc = le32(e + 4);
-        const uint32_t raw = le32(e + 8);
-        const uint32_t stored = le32(e + 12);
-        const uint32_t crc = le32(e + 16);
-        const uint32_t offset = le32(e + 20);
+        const uint32_t byte_count = le32(e + 8);
+        const uint32_t offset = le32(e + 16);
         const uint64_t block_raw = (uint64_t)wc * (uint64_t)balls * 8u;
-        if (wc == 0 || block_raw > 0xFFFFFFFFu || raw != (uint32_t)block_raw ||
-            stored != raw) {
-            set_error(error, error_cap, "bad HBP2 block size");
+        if (wc == 0 || block_raw > 0xFFFFFFFFu ||
+            byte_count != (uint32_t)block_raw) {
+            set_error(error, error_cap, "bad HBP3 block size");
             return -1;
         }
         if ((int64_t)w0 != expect_window) {
-            set_error(error, error_cap, "HBP2 block out of order");
+            set_error(error, error_cap, "HBP3 block out of order");
             return -1;
         }
         if ((uint64_t)offset != expect_offset ||
-            (uint64_t)offset + raw > (uint64_t)size) {
-            set_error(error, error_cap, "HBP2 block offset out of range");
-            return -1;
-        }
-        if (show_crc32(data + offset, raw) != crc) {
-            set_error(error, error_cap, "HBP2 block CRC mismatch");
+            (uint64_t)offset + byte_count > (uint64_t)size) {
+            set_error(error, error_cap, "HBP3 block offset out of range");
             return -1;
         }
         expect_window += wc;
-        expect_offset += raw;
+        expect_offset += byte_count;
     }
     /* frame_count == window_count·balls and every block enforces
-     * raw == wc·balls·8, so the covered byte count follows when the window
-     * count matches; only the window count can disagree here. */
+     * byte_count == wc·balls·8, so the covered byte count follows when the
+     * window count matches; only the window count can disagree here. */
     if (expect_window != window_count) {
-        set_error(error, error_cap, "HBP2 block table does not cover the body");
+        set_error(error, error_cap, "HBP3 block table does not cover the body");
         return -1;
     }
 

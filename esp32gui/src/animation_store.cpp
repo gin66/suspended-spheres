@@ -22,7 +22,7 @@ char s_status[64] = "no SD card";
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool s_refresh_request = false;
 
-/* HBP2: 4-byte magic, 2-byte version, 2-byte JSON header length, then the
+/* HBP3: 4-byte magic, 2-byte version, 2-byte JSON header length, then the
  * self-describing header.  Only duration and size are needed for the library;
  * playback still belongs to the master. */
 bool read_meta(const char *path, uint32_t file_size, uint32_t *duration_ms) {
@@ -31,7 +31,7 @@ bool read_meta(const char *path, uint32_t file_size, uint32_t *duration_ms) {
   if (f == nullptr) return false;
   uint8_t head[8];
   if (std::fread(head, 1, sizeof(head), f) != sizeof(head) ||
-      std::memcmp(head, "HBP2", 4) != 0) {
+      std::memcmp(head, "HBP", 3) != 0 || head[3] != 0x03) {
     std::fclose(f);
     return false;
   }

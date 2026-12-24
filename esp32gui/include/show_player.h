@@ -1,5 +1,5 @@
 /*
- * show_player — the panel's HBP2 playback task.
+ * show_player — the panel's HBP3 playback task.
  *
  * Owns the SD file, the PSRAM body, the master timeline and the CAN burst.
  * It sends window W's type-0 frames about 1 s before T_W, then the type-2

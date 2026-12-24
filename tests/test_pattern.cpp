@@ -8,6 +8,7 @@
 #include "assert.h"
 #include "motion_core.h"
 #include "pattern_core/pattern_core.h"
+#include "show_core/show_core.h"
 #include "test_list.h"
 
 #include <stdio.h>
@@ -427,7 +428,8 @@ static int test_a6_hbp(void) {
 
     std::vector<unsigned char> raw = read_bytes(path);
     ASSERT(raw.size() > 16);
-    ASSERT(raw[0] == 'H' && raw[1] == 'B' && raw[2] == 'P' && raw[3] == '2');
+    ASSERT(raw[0] == 'H' && raw[1] == 'B' && raw[2] == 'P' && raw[3] == 0x03);
+    ASSERT((raw[4] | (raw[5] << 8)) == 3);   /* version field */
     std::string raw_text((const char *)raw.data(), raw.size());
     ASSERT(contains(raw_text, "\"wire\":\"p0u16_v0s16_a0s16_js16\""));
     ASSERT(contains(raw_text, "\"codec\":\"none\""));
@@ -467,7 +469,7 @@ static int test_a6_hbp(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  A7 — HBP2 frames join and replay through the core                   */
+/*  A7 — HBP3 frames join and replay through the core                   */
 /* ------------------------------------------------------------------ */
 
 static int test_a7_hbp_replay(void) {
@@ -590,6 +592,117 @@ static int test_a10_fidelity(void) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/*  A11 — the HBP3 runtime contract (doc/hbp3_design.md)               */
+/*                                                                     */
+/*  The panel performs exactly two runtime checks: magic and header    */
+/*  size.  Everything else — block CRCs, body SHA-256, geometry — is   */
+/*  validated at bake time.  These tests pin both sides of that line.  */
+/* ------------------------------------------------------------------ */
+
+static int test_a11_runtime_contract(void) {
+    pc::AnimFile f;
+    ASSERT(pc::parse_anim_file("patterns/golden_sine.anim.json", &f, nullptr));
+    pc::Trajectory t = pc::bake(f);
+    const std::string path = "/tmp/suspended_spheres_contract.hbp";
+    std::string err;
+    ASSERT(pc::write_hbp(path, f, t, &err));
+    std::vector<unsigned char> raw = read_bytes(path);
+
+    /* Runtime check 1: magic 0x48 0x42 0x50 0x03. */
+    ASSERT(raw[0] == 0x48 && raw[1] == 0x42 && raw[2] == 0x50 && raw[3] == 0x03);
+    ASSERT((raw[4] | (raw[5] << 8)) == 3);
+    const size_t header_len = (size_t)(raw[6] | (raw[7] << 8));
+
+    /* Runtime check 2: header_size fits inside the file. */
+    ASSERT(header_len > 0 && 8 + header_len + 4 <= raw.size());
+
+    /* The streaming reader performs exactly these checks, caches the
+     * metadata and hands out the body pointer.  Two passes over the same
+     * file return identical bytes — the loopable-take loopback contract. */
+    pc::HbpPlayback s1, s2;
+    ASSERT(pc::read_hbp_stream(path, &s1, &err) == 0);
+    ASSERT(s1.window_ms == f.n * f.dt_ms);
+    ASSERT(s1.balls == f.cols * f.rows);
+    ASSERT(s1.window_count > 0);
+    ASSERT(s1.body_size == (size_t)s1.window_count * (size_t)s1.balls * 8);
+    ASSERT(pc::read_hbp_stream(path, &s2, &err) == 0);
+    ASSERT(s2.window_count == s1.window_count);
+    ASSERT(memcmp(s1.body, s2.body, s1.body_size) == 0);
+
+    /* Body integrity: the streamed body is the wire frames, byte for byte,
+     * window-major, 8 bytes per ball. */
+    pc::Playback pb;
+    ASSERT(pc::read_hbp(path, &pb, &err));
+    for (int w = 0; w < pb.window_count; ++w) {
+        for (int b = 0; b < s1.balls; ++b) {
+            const mc_segment_t &fr = pb.frames[(size_t)w * s1.balls + b];
+            uint8_t wire[8];
+            ASSERT(mc_pack_frame(0, &fr, wire) == 0);
+            const uint8_t *p = s1.body + ((size_t)w * s1.balls + (size_t)b) * 8;
+            ASSERT(memcmp(p, wire, 8) == 0);
+        }
+    }
+
+    /* Block table: every entry's CRC32 matches its body bytes, blocks are
+     * sequential, and together they cover the body exactly. */
+    const size_t count_pos = 8 + header_len;
+    const uint32_t block_count = (uint32_t)raw[count_pos] |
+        ((uint32_t)raw[count_pos + 1] << 8) |
+        ((uint32_t)raw[count_pos + 2] << 16) |
+        ((uint32_t)raw[count_pos + 3] << 24);
+    ASSERT(block_count == ((uint32_t)s1.window_count + 63) / 64);
+    uint32_t covered_windows = 0;
+    uint32_t covered_bytes = 0;
+    for (uint32_t i = 0; i < block_count; ++i) {
+        const uint8_t *e = raw.data() + count_pos + 4 + (size_t)i * 24;
+        const uint32_t w0 = (uint32_t)e[0] | ((uint32_t)e[1] << 8) |
+            ((uint32_t)e[2] << 16) | ((uint32_t)e[3] << 24);
+        const uint32_t wc = (uint32_t)e[4] | ((uint32_t)e[5] << 8) |
+            ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
+        const uint32_t byte_count = (uint32_t)e[8] | ((uint32_t)e[9] << 8) |
+            ((uint32_t)e[10] << 16) | ((uint32_t)e[11] << 24);
+        const uint32_t crc = (uint32_t)e[12] | ((uint32_t)e[13] << 8) |
+            ((uint32_t)e[14] << 16) | ((uint32_t)e[15] << 24);
+        ASSERT(w0 == covered_windows);
+        ASSERT(wc > 0 && wc <= 64);
+        ASSERT(byte_count == wc * (uint32_t)s1.balls * 8);
+        ASSERT(show_crc32(s1.body + covered_bytes, byte_count) == crc);
+        covered_windows += wc;
+        covered_bytes += byte_count;
+    }
+    ASSERT(covered_windows == (uint32_t)s1.window_count);
+    ASSERT(covered_bytes == (uint32_t)s1.body_size);
+
+    /* A wrong magic is refused by the streaming reader. */
+    std::vector<unsigned char> bad_magic = raw;
+    bad_magic[3] = '2';
+    const std::string bad_path = "/tmp/suspended_spheres_badmagic.hbp";
+    {
+        std::ofstream out(bad_path, std::ios::binary);
+        out.write((const char *)bad_magic.data(), (std::streamsize)bad_magic.size());
+    }
+    pc::HbpPlayback bad;
+    ASSERT(pc::read_hbp_stream(bad_path, &bad, &err) == -1);
+    std::remove(bad_path.c_str());
+
+    /* A header_size field that does not fit the file is refused. */
+    std::vector<unsigned char> truncated(raw.begin(),
+                                         raw.begin() + (long)(8 + header_len));
+    const std::string trunc_path = "/tmp/suspended_spheres_trunc.hbp";
+    {
+        std::ofstream out(trunc_path, std::ios::binary);
+        out.write((const char *)truncated.data(),
+                  (std::streamsize)truncated.size());
+    }
+    pc::HbpPlayback trunc;
+    ASSERT(pc::read_hbp_stream(trunc_path, &trunc, &err) == -1);
+    std::remove(trunc_path.c_str());
+
+    std::remove(path.c_str());
+    return 0;
+}
+
 static int reg_a1 = add_test("A1", test_a1_schema);
 static int reg_a2 = add_test("A2", test_a2_deterministic);
 static int reg_a3 = add_test("A3", test_a3_layers);
@@ -600,3 +713,4 @@ static int reg_a7 = add_test("A7", test_a7_hbp_replay);
 static int reg_a8 = add_test("A8", test_a8_python_fixture);
 static int reg_a9 = add_test("A9", test_a9_120_ball);
 static int reg_a10 = add_test("A10", test_a10_fidelity);
+static int reg_a11 = add_test("A11", test_a11_runtime_contract);

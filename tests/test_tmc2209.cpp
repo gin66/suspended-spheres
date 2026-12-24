@@ -651,7 +651,13 @@ static int test_supply_lost_mask(void) {
     g_sim.tmc_fail_read(tmc_regs::kDrvStatus, true);
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(tmc2209::supplyLostMask() == 0);
-    // Three consecutive failures mean the axis is unreadable (VM missing).
+    // Three consecutive failures are still within the 6-poll debounce: a
+    // noisy UART during motion must not drop a held ball.
+    ASSERT(!tmc2209::refreshDrvStatus(1));
+    ASSERT(!tmc2209::refreshDrvStatus(1));
+    ASSERT(tmc2209::supplyLostMask() == 0);
+    // Six consecutive failures mean the axis is unreadable (VM missing).
+    ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(tmc2209::supplyLostMask() == 0x02);

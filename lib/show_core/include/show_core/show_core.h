@@ -2,8 +2,12 @@
 #define SHOW_CORE_H
 
 /*
- * show_core — the HBP2 show path shared by the panel master and the
- * Fly-Micro4 node.  No SD, no CAN driver, no LVGL and no floating point.
+ * show_core — the HBP3 playback path shared by the panel master and the
+ * Fly-Micro4 node (doc/hbp3_design.md).  The file view performs the two
+ * runtime checks — magic and header length within the buffer — plus a
+ * one-time header parse and a block-table sanity walk; body integrity
+ * (CRC32, SHA-256) is validated at bake time, never at play time.  The body
+ * is the wire format: zero transform from file bytes to CAN frames.
  *
  * Position model (Fly_Micro4_addressing.md §2.1): the master sends one
  * type-0 motion frame per grid position, addressed by
@@ -26,7 +30,7 @@ extern "C" {
 #endif
 
 /* ---------------------------------------------------------------- */
-/*  HBP2 view over a caller-owned buffer                             */
+/*  HBP3 view over a caller-owned buffer                             */
 /* ---------------------------------------------------------------- */
 
 #define SHOW_MAX_POSITIONS 120
@@ -50,12 +54,16 @@ typedef struct {
     uint32_t playback_ms;
 } show_hbp_t;
 
-/* Parse and validate one HBP2 file.  Every block boundary and CRC32 is
- * checked; the body must be contiguous in window order so a frame is
- * addressed as frames[(window * balls + ball) * 8].  Returns 0 on success,
- * -1 with a short reason in `error`. */
-int show_hbp_parse(const uint8_t *data, size_t size, show_hbp_t *out,
-                   char *error, size_t error_cap);
+/* Open one HBP3 file (doc/hbp3_design.md).  The runtime performs the two
+ * design-doc checks — magic (first 4 bytes) and the header length field
+ * within the buffer — plus a one-time header parse for the cached metadata
+ * and a block-table sanity walk (order, sizes, offsets, coverage).  No CRC
+ * and no SHA-256 at play time: integrity is validated at bake time by
+ * pattern_core and the host tests.  The body must be contiguous in window
+ * order so a frame is addressed as frames[(window * balls + ball) * 8].
+ * Returns 0 on success, -1 with a short reason in `error`. */
+int show_hbp_open(const uint8_t *data, size_t size, show_hbp_t *out,
+                  char *error, size_t error_cap);
 
 int show_hbp_window_ms(const show_hbp_t *hbp);
 int show_hbp_frame_count(const show_hbp_t *hbp);
@@ -230,7 +238,7 @@ int show_miss_unpack(const uint8_t in[8], uint16_t mask[MC_AXES_PER_NODE],
                      uint8_t *group, uint8_t *counter, uint8_t *flags);
 
 /* ---------------------------------------------------------------- */
-/*  CRC32 (the HBP2 block checksum)                                  */
+/*  CRC32 (bake-time block checksum helper)                          */
 /* ---------------------------------------------------------------- */
 
 uint32_t show_crc32(const uint8_t *data, size_t len);

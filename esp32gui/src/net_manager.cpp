@@ -1022,9 +1022,9 @@ void handle_anim_final(void) {
     send_error(413, "animation too large or empty");
     return;
   }
-  if (std::memcmp(s_anim_buf, "HBP2", 4) != 0 || !anim_name_ok(s_anim_name)) {
+  if (std::memcmp(s_anim_buf, "HBP", 3) != 0 || s_anim_buf[3] != 0x03 || !anim_name_ok(s_anim_name)) {
     reset_anim_upload();
-    send_error(422, "not an HBP2 file or bad name");
+    send_error(422, "not an HBP3 file or bad name");
     return;
   }
   if (!firmware_image_sd_present()) {

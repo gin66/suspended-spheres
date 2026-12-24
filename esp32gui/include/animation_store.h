@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-/* Scans /sdcard/animations for HBP2 files.  The list is cached; call
+/* Scans /sdcard/animations for HBP3 files.  The list is cached; call
  * animation_store_refresh() after the card or its contents change. */
 void animation_store_init(void);
 void animation_store_refresh(void);

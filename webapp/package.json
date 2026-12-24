@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:standalone": "vite build && node build_standalone.mjs",
     "preview": "vite preview",
+    "bake": "cmake --build ../build && for f in ../patterns/*.anim.json; do ../build/pattern_check \"$f\" --hbp \"${f%.anim.json}.hbp\"; done",
     "build:wasm": "sh ../wasm/build_viewer.sh"
   },
   "dependencies": {

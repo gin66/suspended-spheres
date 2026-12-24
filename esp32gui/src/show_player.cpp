@@ -186,7 +186,7 @@ bool load_file(const char *path, const char *name, char *error,
 
   show_hbp_t hbp;
   char parse_error[64];
-  if (show_hbp_parse(buf, (size_t)size, &hbp, parse_error,
+  if (show_hbp_open(buf, (size_t)size, &hbp, parse_error,
                      sizeof(parse_error)) != 0) {
     heap_caps_free(buf);
     std::snprintf(error, error_cap, "%s", parse_error);
