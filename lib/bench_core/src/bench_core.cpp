@@ -676,8 +676,8 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
         }
 
         case Cmd::Diag: {
-            c.body.quiet.set = argc >= 2 && eq(argv[1], "clear");
-            c.body.quiet.value = c.body.quiet.set;
+            c.body.diag.clear = argc >= 2 && eq(argv[1], "clear");
+            c.body.diag.path = argc >= 2 && eq(argv[1], "path");
             break;
         }
         default:

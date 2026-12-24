@@ -90,7 +90,7 @@ void print_help() {
     Serial.println("  pos [axis]                 commanded step position; no arg = all axes");
     Serial.println("  stop [axis]");
     Serial.println("  enable <axis> <0|1>");
-    Serial.println("  diag [clear]");
+    Serial.println("  diag [clear|path]          levels; clear latches; path = end-to-end DIAG pin check");
     Serial.println("  sweep [axis]                bus timing sweep (SENDDELAY x hold)");
     Serial.println("  version                     firmware tag and build id");
     print_axes();
@@ -491,7 +491,21 @@ void command_enable(const bench_core::EnableArg& a) {
     print_result(true);
 }
 
-void command_diag(bool clear) {
+void command_diag(bool clear, bool path) {
+    if (path) {
+        // SGTHRS belongs to a running search: never rewrite it under homing.
+        if (homing::busy(homing_ctrl)) {
+            Serial.println("diag path: rejected (homing busy)");
+            return;
+        }
+        uint8_t mask = 0;
+        for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+            if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+        }
+        Serial.print("diag path check: mask=0x");
+        Serial.println(mask, HEX);
+        return;
+    }
     if (clear) {
         tmc2209::clearDiagEvents();
         Serial.println("diag events cleared");
@@ -739,7 +753,8 @@ void execute(char* line) {
             }
             break;
         case bench_core::Cmd::Diag:
-            command_diag(parsed.command.body.quiet.set);
+            command_diag(parsed.command.body.diag.clear,
+                         parsed.command.body.diag.path);
             break;
     }
 }

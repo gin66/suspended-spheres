@@ -232,6 +232,11 @@ struct QuietArg {
     bool value;
 };
 
+struct DiagArg {
+    bool clear;
+    bool path;  // "diag path": end-to-end DIAG pin check (todo/15)
+};
+
 struct BbprobeArg {
     bool all;
     uint8_t address;
@@ -262,6 +267,7 @@ union Body {
     EnableArg enable;
     QuietArg quiet;
     BbprobeArg bbprobe;
+    DiagArg diag;
 };
 
 struct Command {
