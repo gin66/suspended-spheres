@@ -1640,6 +1640,74 @@ void printRegisters(uint8_t index) {
     printWriteOnlyLine("VACTUAL", 0);
 }
 
+// ---------------------------------------------------------------------------
+// DIAG path commission check (todo/15). IOIN (0x06) reports the driver's
+// *input* pins, not its DIAG output, so the end-to-end check forces the
+// StallGuard comparator instead: SGTHRS=255 trips DIAG for every possible
+// SG_RESULT (max 255 <= 510), so the pin must read high; restoring the saved
+// threshold must bring it back to the level SG_RESULT implies (the comparator
+// trips at SG_RESULT <= 2*SGTHRS). Report-only: a failed check sets a bit in
+// the mask below and prints; homing is not refused (that decision belongs to
+// the integrator). One bench assumption is baked in: the comparator evaluates
+// at standstill, so SG_RESULT holds and the pin follows it. A healthy board
+// that fails the `forced` read here means the pin/wiring path, not the
+// threshold; a failed `restored` read means the comparator does not follow
+// SGTHRS and the whole StallGuard homing path is suspect.
+// ---------------------------------------------------------------------------
+uint8_t s_diag_path_fault = 0;
+
+uint8_t diagPathFaultMask() { return s_diag_path_fault; }
+
+bool diagPathCheck(uint8_t index) {
+    if (index >= kDriverCount ||
+        (s_ready_mask & (uint8_t)(1u << index)) == 0) {
+        return true;  // not brought up: nothing to check
+    }
+    uint32_t ioin = 0;
+    uint32_t sg = 0;
+    const bool io_ok = readDriverReg(index, kIoin, &ioin);
+    const bool sg_ok = readDriverReg(index, kSgResult, &sg);
+    const uint8_t thr = s_config[index].sgthrs;
+    const bool forced_write = setStallGuard(index, 255);
+    const bool lvl_forced = bo().gpio_read(bo().ctx, diag_pin(index));
+    const bool restore_write = setStallGuard(index, thr);
+    const bool lvl_restored = bo().gpio_read(bo().ctx, diag_pin(index));
+    const uint16_t sg10 = (uint16_t)(sg & 0x3FFu);
+    const bool expect_restored = (sg10 <= (uint16_t)(2u * thr));
+    const bool ok = io_ok && sg_ok && forced_write && restore_write &&
+                    lvl_forced && (lvl_restored == expect_restored);
+    Serial.print("tmc");
+    Serial.print(index);
+    Serial.print(": diag path ");
+    Serial.println(ok ? "ok" : "FAILED");
+    Serial.print("  ioin=0x");
+    Serial.print((unsigned)ioin, HEX);
+    Serial.print(" sg=");
+    Serial.print((unsigned)(sg_ok ? sg10 : 0u));
+    Serial.print(" thr=");
+    Serial.print((unsigned)thr);
+    Serial.print(" forced=");
+    Serial.print(lvl_forced ? 1 : 0);
+    Serial.print(" restored=");
+    Serial.print(lvl_restored ? 1 : 0);
+    Serial.print(" expect=");
+    Serial.println(expect_restored ? 1 : 0);
+    if (!ok) {
+        Serial.print("  -> ");
+        if (!io_ok || !sg_ok) Serial.print("register read failed; ");
+        if (!forced_write || !restore_write) Serial.print("SGTHRS write failed; ");
+        if (!lvl_forced) {
+            Serial.print("DIAG did not assert at SGTHRS=255 (pin/wiring); ");
+        }
+        if (lvl_forced && lvl_restored != expect_restored) {
+            Serial.print("DIAG did not follow the restored threshold; ");
+        }
+        Serial.println("check jumper/wiring and driver");
+        s_diag_path_fault |= (uint8_t)(1u << index);
+    }
+    return ok;
+}
+
 void printDriver(uint8_t index) {
     if (index >= kDriverCount) {
         return;

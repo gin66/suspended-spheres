@@ -109,6 +109,13 @@ void clearDiag(uint8_t index);
 // guard use this instead of relying on the pin level alone.
 uint8_t takeDiagEvents();
 
+// DIAG path commission check (todo/15): force the StallGuard comparator
+// (SGTHRS=255), read the DIAG pin back, restore, and compare with the level
+// SG_RESULT implies. Report-only; diagPathFaultMask() is the sticky per-axis
+// failure mask.
+bool diagPathCheck(uint8_t index);
+uint8_t diagPathFaultMask();
+
 // One raw datagram (write) or one read transaction, no IFCNT retry. Used by
 // the BSP; policy code must use tmc_regs::write_verified instead.
 bool writeRaw(uint8_t index, uint8_t reg, uint32_t value);

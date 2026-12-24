@@ -675,6 +675,32 @@ static int reg_tm4 = add_test("TM4", test_refresh_and_masks);
 static int reg_tm5 = add_test("TM5", test_prints);
 static int reg_tm6 = add_test("TM6", test_monitor_and_sample);
 static int reg_tm7 = add_test("TM7", test_diag);
+// DIAG path check (todo/15). The host BSP idles the shared line high after a
+// UART transaction, so both pin reads come back high; the restored-threshold
+// expectation decides the outcome. SG_RESULT below 2*SGTHRS (40 -> 80) must
+// pass, above it must fail.
+static int test_tmc21_diag_path_check(void) {
+    bind_responder();
+    ASSERT(tmc2209::begin() == 0x0F);
+    uint8_t mask = 0;
+    for (uint8_t i = 0; i < 4; ++i) g_sim.tmc_set_reg(i, 0x41, 60);
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+    }
+    ASSERT(mask == 0);
+    ASSERT(tmc2209::diagPathFaultMask() == 0);
+
+    for (uint8_t i = 0; i < 4; ++i) g_sim.tmc_set_reg(i, 0x41, 200);
+    mask = 0;
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+    }
+    ASSERT(mask == 0x0F);
+    ASSERT(tmc2209::diagPathFaultMask() == 0x0F);
+    unbind();
+    return 0;
+}
+
 static int reg_tm8 = add_test("TM8", test_bench_tools);
 static int reg_tm9 = add_test("TM9", test_begin_silent);
 static int reg_tm10 = add_test("TM10", test_error_paths);
@@ -687,3 +713,4 @@ static int reg_tm16 = add_test("OVR6 SG_RESULT/stall", test_sg_result_and_stall_
 static int reg_tm17 = add_test("TM17", test_currents_best_effort);
 static int reg_tm19 = add_test("TM19 stoplow", test_stoplow_reason);
 static int reg_tm20 = add_test("TM20 supply lost mask", test_supply_lost_mask);
+static int reg_tm21 = add_test("TM21 DIAG path check", test_tmc21_diag_path_check);
