@@ -1,0 +1,361 @@
+>> enable 0 1
+ok
+can rx=375 tx=5569 err=0 drop=0
+>> home 0
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+can rx=375 tx=5572 err=0 drop=0
+can rx=376 tx=5575 err=0 drop=0
+home: tmc0@0 t=502 travel=252 pos=1014 ma=300 sg=120 thr=180 lvl=1 sg_min=2 sg_max=156 bsg=0:-1..-1 sg_read=13 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc0@0 t=1000 travel=1000 pos=385 ma=300 sg=146 thr=180 lvl=1 sg_min=2 sg_max=222 bsg=0:-1..-1 sg_read=29 sg_fail=17 ev=0 abort=0 diag=0
+can rx=376 tx=5578 err=0 drop=0
+home: tmc0@0 t=1500 travel=1146 pos=127 ma=300 sg=2 thr=180 lvl=1 sg_min=2 sg_max=222 bsg=0:-1..-1 sg_read=45 sg_fail=25 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+can rx=376 tx=5581 err=0 drop=0
+can rx=376 tx=5584 err=0 drop=0
+home: tmc0@0 t=502 travel=252 pos=1011 ma=300 sg=122 thr=180 lvl=1 sg_min=12 sg_max=132 bsg=0:-1..-1 sg_read=10 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=1000 travel=1000 pos=253 ma=300 sg=236 thr=180 lvl=0 sg_min=12 sg_max=254 bsg=0:-1..-1 sg_read=23 sg_fail=22 ev=0 abort=0 diag=0
+can rx=376 tx=5587 err=0 drop=0
+home: tmc0@0 t=1500 travel=2000 pos=-747 ma=300 sg=218 thr=180 lvl=0 sg_min=12 sg_max=260 bsg=12:218..260 sg_read=35 sg_fail=33 ev=0 abort=0 diag=0
+home: tmc0@0 t=2000 travel=3000 pos=-1747 ma=300 sg=234 thr=180 lvl=0 sg_min=12 sg_max=268 bsg=29:218..268 sg_read=52 sg_fail=39 ev=0 abort=0 diag=0
+can rx=377 tx=5590 err=0 drop=0
+home: tmc0@0 t=2500 travel=4000 pos=-2747 ma=300 sg=246 thr=180 lvl=0 sg_min=12 sg_max=268 bsg=43:216..268 sg_read=66 sg_fail=48 ev=0 abort=0 diag=0
+home: tmc0@0 t=3001 travel=5002 pos=-3748 ma=300 sg=240 thr=180 lvl=0 sg_min=12 sg_max=268 bsg=58:216..268 sg_read=81 sg_fail=56 ev=0 abort=0 diag=0
+can rx=377 tx=5593 err=0 drop=0
+home: tmc0@0 t=3500 travel=6000 pos=-4747 ma=300 sg=248 thr=180 lvl=0 sg_min=12 sg_max=268 bsg=71:216..268 sg_read=94 sg_fail=66 ev=0 abort=0 diag=0
+home: tmc0@0 t=4000 travel=7000 pos=-5747 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=276 bsg=89:216..276 sg_read=112 sg_fail=71 ev=0 abort=0 diag=0
+can rx=377 tx=5596 err=0 drop=0
+home: tmc0@0 t=4500 travel=8000 pos=-6747 ma=300 sg=242 thr=180 lvl=0 sg_min=12 sg_max=276 bsg=103:216..276 sg_read=126 sg_fail=80 ev=0 abort=0 diag=0
+home: tmc0@0 t=5000 travel=9000 pos=-7747 ma=300 sg=218 thr=180 lvl=0 sg_min=12 sg_max=276 bsg=118:216..276 sg_read=141 sg_fail=88 ev=0 abort=0 diag=0
+can rx=377 tx=5599 err=0 drop=0
+home: tmc0@0 t=5502 travel=10004 pos=-8750 ma=300 sg=244 thr=180 lvl=0 sg_min=12 sg_max=276 bsg=132:216..276 sg_read=155 sg_fail=97 ev=0 abort=0 diag=0
+home: tmc0@0 accept t=5803 travel=10606 pos=-10606 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=166 sg_fail=100 sg_min=12 sg_max=278 sg_thr=180
+can rx=377 tx=5602 err=0 drop=0
+can rx=378 tx=5605 err=0 drop=0
+can rx=378 tx=5608 err=0 drop=0
+can rx=378 tx=5611 err=0 drop=0
+can rx=378 tx=5614 err=0 drop=0
+can rx=378 tx=5617 err=0 drop=0
+can rx=379 tx=5620 err=0 drop=0
+can rx=379 tx=5623 err=0 drop=0
+can rx=379 tx=5626 err=0 drop=0
+can rx=379 tx=5629 err=0 drop=0
+can rx=379 tx=5632 err=0 drop=0
+can rx=380 tx=5635 err=0 drop=0
+home: tmc0@0 ok-sg sg_read=166 sg_fail=100 sg_min=12 sg_max=278 sg_thr=180
+home: tmc0@0 ok home_steps=1528
+can rx=380 tx=5639 err=0 drop=0
+>> enable 1 1
+ok
+can rx=380 tx=5641 err=0 drop=0
+>> home 1
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+can rx=380 tx=5644 err=0 drop=0
+can rx=380 tx=5647 err=0 drop=0
+home: tmc1@1 t=502 travel=252 pos=-1017 ma=300 sg=142 thr=180 lvl=1 sg_min=2 sg_max=158 bsg=0:-1..-1 sg_read=18 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc1@1 t=1000 travel=1000 pos=-387 ma=300 sg=172 thr=180 lvl=1 sg_min=2 sg_max=202 bsg=0:-1..-1 sg_read=32 sg_fail=13 ev=0 abort=0 diag=0
+can rx=381 tx=5650 err=0 drop=0
+home: tmc1@1 t=1501 travel=1146 pos=-127 ma=300 sg=44 thr=180 lvl=1 sg_min=2 sg_max=202 bsg=0:-1..-1 sg_read=51 sg_fail=18 ev=0 abort=0 diag=0
+home: tmc1@1 phase=retract
+can rx=381 tx=5653 err=0 drop=0
+can rx=381 tx=5656 err=0 drop=0
+home: tmc1@1 t=502 travel=252 pos=-1016 ma=300 sg=142 thr=180 lvl=1 sg_min=8 sg_max=156 bsg=0:-1..-1 sg_read=16 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc1@1 t=1000 travel=1000 pos=-263 ma=300 sg=230 thr=180 lvl=0 sg_min=8 sg_max=234 bsg=0:-1..-1 sg_read=31 sg_fail=15 ev=0 abort=0 diag=0
+can rx=381 tx=5659 err=0 drop=0
+home: tmc1@1 t=1500 travel=2000 pos=736 ma=300 sg=242 thr=180 lvl=0 sg_min=8 sg_max=252 bsg=17:230..252 sg_read=49 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc1@1 t=2002 travel=3004 pos=1740 ma=300 sg=228 thr=180 lvl=1 sg_min=8 sg_max=252 bsg=31:224..252 sg_read=63 sg_fail=29 ev=0 abort=0 diag=0
+home: tmc1@1 accept t=2002 travel=3004 pos=3004 ev=0 abort=0
+home: tmc1@1 accept-sg sg_read=63 sg_fail=29 sg_min=8 sg_max=252 sg_thr=180
+can rx=381 tx=5662 err=0 drop=0
+can rx=382 tx=5665 err=0 drop=0
+can rx=382 tx=5668 err=0 drop=0
+can rx=382 tx=5671 err=0 drop=0
+can rx=382 tx=5674 err=0 drop=0
+can rx=382 tx=5677 err=0 drop=0
+can rx=383 tx=5680 err=0 drop=0
+can rx=383 tx=5683 err=0 drop=0
+can rx=383 tx=5686 err=0 drop=0
+can rx=383 tx=5689 err=0 drop=0
+can rx=383 tx=5692 err=0 drop=0
+can rx=384 tx=5695 err=0 drop=0
+can rx=384 tx=5698 err=0 drop=0
+home: tmc1@1 ok-sg sg_read=63 sg_fail=29 sg_min=8 sg_max=252 sg_thr=180
+home: tmc1@1 ok home_steps=-1528
+>> enable 2 1
+ok
+can rx=384 tx=5701 err=0 drop=0
+>> home 2
+home: tmc2@2 pre_down steps=1273 measure=1146 settle=1059
+can rx=384 tx=5705 err=0 drop=0
+can rx=384 tx=5707 err=0 drop=0
+home: tmc2@2 t=500 travel=250 pos=-1015 ma=300 sg=160 thr=180 lvl=1 sg_min=2 sg_max=160 bsg=0:-1..-1 sg_read=15 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=1000 travel=1000 pos=-384 ma=300 sg=176 thr=180 lvl=1 sg_min=2 sg_max=212 bsg=0:-1..-1 sg_read=31 sg_fail=15 ev=0 abort=0 diag=0
+can rx=385 tx=5710 err=0 drop=0
+home: tmc2@2 t=1502 travel=1146 pos=-127 ma=300 sg=0 thr=180 lvl=1 sg_min=0 sg_max=212 bsg=0:-1..-1 sg_read=49 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc2@2 phase=retract
+can rx=385 tx=5713 err=0 drop=0
+can rx=385 tx=5716 err=0 drop=0
+home: tmc2@2 t=500 travel=250 pos=-1014 ma=300 sg=158 thr=180 lvl=1 sg_min=26 sg_max=158 bsg=0:-1..-1 sg_read=12 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc2@2 t=1001 travel=1002 pos=-253 ma=300 sg=222 thr=180 lvl=0 sg_min=26 sg_max=246 bsg=0:-1..-1 sg_read=25 sg_fail=21 ev=0 abort=0 diag=0
+can rx=385 tx=5719 err=0 drop=0
+home: tmc2@2 t=1500 travel=2000 pos=745 ma=300 sg=226 thr=180 lvl=0 sg_min=26 sg_max=254 bsg=11:226..254 sg_read=36 sg_fail=33 ev=0 abort=0 diag=0
+home: tmc2@2 t=2002 travel=3004 pos=1748 ma=300 sg=230 thr=180 lvl=0 sg_min=26 sg_max=254 bsg=25:226..254 sg_read=50 sg_fail=42 ev=0 abort=0 diag=0
+can rx=385 tx=5722 err=0 drop=0
+home: tmc2@2 accept t=2469 travel=3938 pos=3938 ev=0 abort=0
+home: tmc2@2 accept-sg sg_read=67 sg_fail=47 sg_min=26 sg_max=256 sg_thr=180
+can rx=386 tx=5725 err=0 drop=0
+can rx=386 tx=5728 err=0 drop=0
+can rx=386 tx=5731 err=0 drop=0
+can rx=386 tx=5734 err=0 drop=0
+can rx=386 tx=5737 err=0 drop=0
+can rx=387 tx=5740 err=0 drop=0
+can rx=387 tx=5743 err=0 drop=0
+can rx=387 tx=5746 err=0 drop=0
+can rx=387 tx=5749 err=0 drop=0
+can rx=387 tx=5752 err=0 drop=0
+can rx=388 tx=5755 err=0 drop=0
+can rx=388 tx=5758 err=0 drop=0
+home: tmc2@2 ok-sg sg_read=67 sg_fail=47 sg_min=26 sg_max=256 sg_thr=180
+home: tmc2@2 ok home_steps=-1528
+can rx=388 tx=5762 err=0 drop=0
+>> enable 3 1
+ok
+can rx=388 tx=5764 err=0 drop=0
+>> home 3
+home: tmc3@3 pre_down steps=1273 measure=1146 settle=1059
+can rx=388 tx=5768 err=0 drop=0
+can rx=389 tx=5770 err=0 drop=0
+home: tmc3@3 t=500 travel=250 pos=1015 ma=300 sg=144 thr=180 lvl=1 sg_min=58 sg_max=144 bsg=0:-1..-1 sg_read=6 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc3@3 t=1001 travel=1002 pos=383 ma=300 sg=148 thr=180 lvl=1 sg_min=58 sg_max=198 bsg=0:-1..-1 sg_read=16 sg_fail=30 ev=0 abort=0 diag=0
+can rx=389 tx=5773 err=0 drop=0
+home: tmc3@3 t=1502 travel=1146 pos=127 ma=300 sg=28 thr=180 lvl=1 sg_min=28 sg_max=198 bsg=0:-1..-1 sg_read=23 sg_fail=47 ev=0 abort=0 diag=0
+home: tmc3@3 phase=retract
+can rx=389 tx=5776 err=0 drop=0
+can rx=389 tx=5779 err=0 drop=0
+home: tmc3@3 t=500 travel=250 pos=1013 ma=300 sg=148 thr=180 lvl=1 sg_min=8 sg_max=148 bsg=0:-1..-1 sg_read=9 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc3@3 t=1001 travel=1002 pos=251 ma=300 sg=248 thr=180 lvl=0 sg_min=8 sg_max=248 bsg=0:-1..-1 sg_read=17 sg_fail=29 ev=0 abort=0 diag=0
+can rx=390 tx=5782 err=0 drop=0
+home: tmc3@3 t=1500 travel=2000 pos=-747 ma=300 sg=258 thr=180 lvl=0 sg_min=8 sg_max=258 bsg=9:222..258 sg_read=27 sg_fail=42 ev=0 abort=0 diag=0
+home: tmc3@3 t=2001 travel=3002 pos=-1749 ma=300 sg=234 thr=180 lvl=0 sg_min=8 sg_max=258 bsg=13:222..258 sg_read=31 sg_fail=62 ev=0 abort=0 diag=0
+can rx=390 tx=5785 err=0 drop=0
+home: tmc3@3 t=2501 travel=4002 pos=-2748 ma=300 sg=246 thr=180 lvl=0 sg_min=8 sg_max=258 bsg=25:220..258 sg_read=43 sg_fail=73 ev=0 abort=0 diag=0
+home: tmc3@3 t=3000 travel=5000 pos=-3747 ma=300 sg=254 thr=180 lvl=0 sg_min=8 sg_max=260 bsg=38:220..260 sg_read=56 sg_fail=83 ev=0 abort=0 diag=0
+can rx=390 tx=5788 err=0 drop=0
+home: tmc3@3 t=3500 travel=6000 pos=-4747 ma=300 sg=246 thr=180 lvl=0 sg_min=8 sg_max=260 bsg=44:220..260 sg_read=62 sg_fail=100 ev=0 abort=0 diag=0
+home: tmc3@3 t=4001 travel=7002 pos=-5749 ma=300 sg=234 thr=180 lvl=0 sg_min=8 sg_max=260 bsg=52:220..260 sg_read=70 sg_fail=115 ev=0 abort=0 diag=0
+can rx=390 tx=5791 err=0 drop=0
+home: tmc3@3 t=4501 travel=8002 pos=-6748 ma=300 sg=234 thr=180 lvl=0 sg_min=8 sg_max=260 bsg=58:220..260 sg_read=76 sg_fail=132 ev=0 abort=0 diag=0
+home: tmc3@3 t=5001 travel=9002 pos=-7751 ma=300 sg=258 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=64:220..264 sg_read=82 sg_fail=150 ev=0 abort=0 diag=0
+can rx=390 tx=5794 err=0 drop=0
+home: tmc3@3 t=5501 travel=10002 pos=-8748 ma=300 sg=232 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=71:220..264 sg_read=89 sg_fail=166 ev=0 abort=0 diag=0
+home: tmc3@3 t=6002 travel=11004 pos=-9750 ma=300 sg=224 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=76:220..264 sg_read=94 sg_fail=184 ev=0 abort=0 diag=0
+can rx=390 tx=5797 err=0 drop=0
+home: tmc3@3 t=6501 travel=12002 pos=-10748 ma=300 sg=246 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=82:220..264 sg_read=100 sg_fail=201 ev=0 abort=0 diag=0
+home: tmc3@3 t=7000 travel=13000 pos=-11747 ma=300 sg=226 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=88:220..264 sg_read=106 sg_fail=218 ev=0 abort=0 diag=0
+can rx=391 tx=5800 err=0 drop=0
+home: tmc3@3 t=7502 travel=14004 pos=-12752 ma=300 sg=244 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=97:220..264 sg_read=115 sg_fail=233 ev=0 abort=0 diag=0
+home: tmc3@3 t=8001 travel=15002 pos=-13750 ma=300 sg=256 thr=180 lvl=0 sg_min=8 sg_max=264 bsg=102:220..264 sg_read=120 sg_fail=251 ev=0 abort=0 diag=0
+can rx=391 tx=5803 err=0 drop=0
+home: tmc3@3 accept t=8314 travel=15628 pos=-15628 ev=0 abort=0
+home: tmc3@3 accept-sg sg_read=123 sg_fail=262 sg_min=8 sg_max=264 sg_thr=180
+can rx=391 tx=5806 err=0 drop=0
+can rx=391 tx=5809 err=0 drop=0
+can rx=392 tx=5812 err=0 drop=0
+can rx=392 tx=5815 err=0 drop=0
+can rx=392 tx=5818 err=0 drop=0
+can rx=392 tx=5821 err=0 drop=0
+can rx=392 tx=5824 err=0 drop=0
+can rx=393 tx=5827 err=0 drop=0
+can rx=393 tx=5830 err=0 drop=0
+can rx=393 tx=5833 err=0 drop=0
+can rx=393 tx=5836 err=0 drop=0
+can rx=393 tx=5839 err=0 drop=0
+home: tmc3@3 ok-sg sg_read=123 sg_fail=262 sg_min=8 sg_max=264 sg_thr=180
+home: tmc3@3 ok home_steps=1528
+can rx=394 tx=5843 err=0 drop=0
+>> pos 0
+pos 0 = 1474
+can rx=394 tx=5845 err=0 drop=0
+>> move 0 256 200
+queued 256 steps at 200 Hz
+can rx=394 tx=5848 err=0 drop=0
+>> pos 0
+pos 0 = 1668
+>> pos 0
+pos 0 = 1730
+can rx=394 tx=5851 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=394 tx=5854 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=395 tx=5857 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=395 tx=5860 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=395 tx=5863 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=395 tx=5866 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=395 tx=5869 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=396 tx=5872 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=396 tx=5875 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=396 tx=5878 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=396 tx=5881 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=396 tx=5884 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=397 tx=5887 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=397 tx=5890 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=397 tx=5893 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=397 tx=5896 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=397 tx=5899 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=398 tx=5902 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=398 tx=5905 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=398 tx=5908 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=398 tx=5911 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=398 tx=5914 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=399 tx=5917 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=399 tx=5920 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=399 tx=5923 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=399 tx=5926 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=399 tx=5929 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+can rx=400 tx=5932 err=0 drop=0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=400 tx=5935 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+can rx=400 tx=5938 err=0 drop=0
+>> pos 0
+pos 0 = 1730
+ABORT: Cycle 1 axis 0 down-move failed: axis 0 pos never reached (target=256, timeout)
+
