@@ -314,6 +314,9 @@ add_executable(motion_core_tests
     test_fly_loop.cpp
     test_fly_iterate.cpp
     test_virtual_can.cpp
+    test_show_player.cpp
+    test_playlist.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/src/playlist.cpp"
     test_fly_loop_frame.cpp
     test_fly_node.cpp
     test_can_core.cpp
@@ -364,6 +367,7 @@ target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_co
     tmc_regs fly_safety fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/include
 )
 
 # Release packer: writes a release directory, never publishes.
@@ -404,7 +408,8 @@ target_compile_definitions(motion_core_tests PRIVATE
     SHOW_GOLDEN_HBP="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/golden_sine.hbp"
     ESP32GUI_PLATFORMIO_INI="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/platformio.ini"
     ESP32GUI_RELEASE_GATE_H="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/include/release_gate.h"
-    RELEASE_WORKFLOW_YML="${CMAKE_CURRENT_SOURCE_DIR}/../.github/workflows/release.yml")
+    RELEASE_WORKFLOW_YML="${CMAKE_CURRENT_SOURCE_DIR}/../.github/workflows/release.yml"
+    SHOW_PLAYER_CPP="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/src/show_player.cpp")
 
 # The 60 s take is a 1.9 MB generated file and sd/ is not in the repository.
 # Run the extra parse check only where the SD export exists locally.

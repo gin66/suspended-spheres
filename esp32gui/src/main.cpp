@@ -36,6 +36,7 @@
 #include "panel_ota.h"
 #include "panel_update.h"
 #include "show_player.h"
+#include "playlist.h"
 #include "span_store.h"
 #include "ui.h"
 #include "upgrade_manager.h"
@@ -473,11 +474,24 @@ void action_animation_refresh(void) {
 }
 
 void action_animation_add(int index) {
-  SS_LOGI("anim", "playlist add %d requested", index);
+  if (index < 0 || index >= UI_MAX_ANIMATIONS) return;
+  if (show_player_playlist_add(index)) {
+    SS_LOGI("anim", "playlist add %d", index);
+    std::snprintf(s_animation_status, sizeof(s_animation_status),
+                  "queued %d", index);
+  } else {
+    std::snprintf(s_animation_status, sizeof(s_animation_status),
+                  "cannot queue %d (full or already queued)", index);
+  }
 }
 
 void action_animation_remove(int index) {
-  SS_LOGI("anim", "playlist remove %d requested", index);
+  if (index < 0 || index >= UI_MAX_ANIMATIONS) return;
+  if (show_player_playlist_remove(index)) {
+    SS_LOGI("anim", "playlist remove %d", index);
+    std::snprintf(s_animation_status, sizeof(s_animation_status),
+                  "removed %d", index);
+  }
 }
 
 void action_animation_select(int index) {
@@ -565,6 +579,22 @@ void action_animation_load(void) {
   /* The nodes must have the current motor -> position map before the first
    * window.  A node that just rebooted has none yet. */
   commission_sync_posmaps();
+  /* PLAY runs the queue when it is non-empty (todo/20 D3); otherwise it
+   * plays the selected animation on its own. */
+  if (!show_player_playlist_empty()) {
+    if (show_player_start_playlist()) {
+      s_home_required = false;
+      s_home_required_text[0] = '\0';
+      std::snprintf(s_animation_status, sizeof(s_animation_status),
+                    "loading playlist (%d)", st.playlist_count);
+      SS_LOGI("anim", "playlist start requested (%d items)",
+              st.playlist_count);
+    } else {
+      std::snprintf(s_animation_status, sizeof(s_animation_status),
+                    "playlist start refused");
+    }
+    return;
+  }
   if (show_player_start(path, name, s_show_cycle_on)) {
     s_home_required = false;
     s_home_required_text[0] = '\0';
@@ -756,6 +786,8 @@ void build_snapshot(ui_snapshot_t *snap) {
   snap->safe_hold = wd->safe_hold;
   snap->show_playing = show_playing;
   snap->show_cycle = (show_active || show_fault) ? show.cycle : s_show_cycle_on;
+  snap->playlist_count = show.playlist_count;
+  snap->playlist_pos = show.playlist_pos;
   std::snprintf(snap->hold_reason, sizeof(snap->hold_reason), "%s",
                 wd->hold_reason);
   if (!test_run && show_active) {
@@ -870,6 +902,15 @@ void build_snapshot(ui_snapshot_t *snap) {
   animation_store_snapshot(&animation_count, snap->animations,
                            UI_MAX_ANIMATIONS, animation_status,
                            sizeof(animation_status));
+  /* Mark the queued animations (todo/20 D3) so the UI flags them. */
+  int queued[PANEL_PLAYLIST_MAX];
+  const int queued_n = show_player_playlist_items(queued, PANEL_PLAYLIST_MAX);
+  for (int i = 0; i < animation_count; ++i)
+    snap->animations[i].in_playlist = false;
+  for (int i = 0; i < queued_n; ++i) {
+    if (queued[i] >= 0 && queued[i] < animation_count)
+      snap->animations[queued[i]].in_playlist = true;
+  }
   if (s_selected_animation >= animation_count)
     s_selected_animation = animation_count > 0 ? animation_count - 1 : 0;
   snap->animation_count = animation_count;

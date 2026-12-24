@@ -341,6 +341,72 @@ in the order written. Do not start a phase before the previous one is green.
   (no abrupt stop mid-adjustment unless the user asked for stop).
 - Test: host unit for cycle wrap; VC e2e for stop-mid-play.
 
+### As-built notes (Phase D, deviations and refinements)
+
+- **D1 — START is the homing gate only.**  `start_transitions()` now walks
+  the active positions, refuses the start when a node is unhealthy or its
+  axis is not homed (the panel-side half of the homing gate, alongside the
+  Fly's C1 seed gate), and returns.  The per-position MOVE_TO loop and the
+  2.2 s blind wait are gone.  The per-position `show_hbp_segment` first-frame
+  check went with the MOVE_TO loop — it only computed the MOVE_TO target;
+  `load_file()` already validates the HBP (grid, span fit).  A source
+  contract test (`tests/test_show_player.cpp` D1) pins the absence of
+  `commission_move_to` / the 2.2 s wait and the presence of the homing gate.
+- **D2 — feed depth.**  `kLookaheadUs` 1 s → 5 s and `kMaxAheadWindows` 64 →
+  192 (≈ 167 windows at the 30 ms house window, under the Fly's 256-entry
+  pending ring).  This is the Phase B as-built decision implemented; the D2
+  source contract test pins both constants.  The streaming loop, ring cap and
+  send-ahead order are otherwise unchanged (VC1–VC3 stay green).
+- **D3 — the queue is a module.**  `esp32gui/include/playlist.h` +
+  `esp32gui/src/playlist.cpp`: an ordered list of animation-store indexes,
+  pure data flow (no SD/CAN/FreeRTOS/LVGL), host-tested by `PL1`–`PL6`
+  (add/remove/order, cursor-on-remove, current/prefill target, cycle wrap vs
+  exhaustion, empty).  The show task owns the queue: add/remove arrive as
+  commands, `finish_show` advances it, the snapshot exposes `playlist_count`
+  and `playlist_pos`, and `in_playlist` now flags the queued rows in the UI
+  (the playlist panel already rendered count + rows; the flags were dead
+  until now).  PLAY (`action_animation_load`) runs the queue when non-empty
+  and falls back to the single selected animation when empty.
+- **D3 prefill — deferred (deviation).**  Streaming N+1's frames while N
+  plays needs a shared in-flight budget: N's 5 s lookahead (≈ 167 windows)
+  plus N+1's would exceed the Fly's 256-entry ring (334 > 256), and the two
+  takes' rolling tags and sync epochs would have to be reconciled on one feed
+  path.  Instead the boundary is a clean take change: `send_stop()` gives the
+  node a fresh state, the next HBP loads during the boundary, and the next
+  take's 5 s lookahead absorbs both the SD load and the STOP settle before
+  the first sync.  The Fly re-seeds each axis from the step counter (C1) and
+  the first gapped window converges from wherever the axis rested (the
+  general rule) — so the queue still flows without user action; the cost is a
+  brief settle at each item boundary, the same stop-restart the existing
+  single-file cycle already does.  Frame-level prefill is recorded as the
+  refinement it is (it needs the ring-budget + sync-epoch design).
+- **D4 end detection — no usable natural-end signal (deviation).**  The plan
+  assumed "existing axis-end reporting".  There is none the panel can use:
+  `playback::active()` stays set until a STOP or a reset (it is cleared only
+  by `begin`/`stop`/`fail`), so a node that finishes a take on its own keeps
+  reporting `MC_STATUS_PLAYING` and `commission_all_stopped()` never becomes
+  true.  The queue therefore advances on stream completion (the existing
+  `s_finish_at_us`, last window end + 50 ms); any residual convergence of the
+  last window is absorbed by the next item's first adjustment, which is
+  exactly what todo/20's general rule is for.  Waiting for the nodes would
+  need a Fly-side natural-end signal (a `playback::active()` clear or an
+  "ended" status bit) — out of scope here, recorded as a follow-up.
+- **D5 cycle/stop.**  Cycle wraps the queue (`playlist_advance(pl, cycle)`
+  → head after the tail); with cycle off the queue exhausts and the show
+  ends.  `s_cycle` is now the raw user toggle (not `&& s_loopable`); the
+  single-file cycle path still checks `s_loopable` at use, and the playlist
+  wrap does not depend on loopability.  STOP halts the feed through the
+  existing `stop_and_confirm()` (it broadcasts STOP and waits for the nodes
+  to report idle, so the Flays finish their deceleration).
+- **UI.**  The playlist panel renders the queued rows and count (now fed by
+  `in_playlist`); the snapshot carries `playlist_pos` (1-based current
+  position).  A "now playing" highlight on the current row is a UI refinement
+  left for later; the host PNG audit is clean apart from the pre-existing
+  motor-screen violation (todo/19).
+- **Verification:** 636 host tests green (`./tests/run.sh`); `pio run -d
+  esp32gui -e esp32usb` and `-e esp32can` build clean; host PNG audit clean
+  (only the todo/19 motor violation).
+
 ---
 
 ## 6. Phase E — virtual CAN e2e (`tests/test_virtual_can.cpp`)

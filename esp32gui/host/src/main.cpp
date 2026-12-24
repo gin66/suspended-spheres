@@ -300,6 +300,8 @@ ui_snapshot_t make_snapshot() {
     a->in_playlist = (i < 2);
   }
   s.selected_animation = 0;
+  s.playlist_count = 2;   /* matches in_playlist = (i < 2) above */
+  s.playlist_pos = 1;
   std::snprintf(s.animation_source, sizeof(s.animation_source), "%s", "SD");
   std::snprintf(s.animation_status, sizeof(s.animation_status), "%s",
                 "SD library ready");

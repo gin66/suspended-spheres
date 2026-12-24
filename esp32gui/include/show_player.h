@@ -41,6 +41,8 @@ typedef struct {
   int window;
   int window_count;
   bool cycle;
+  int playlist_count;   /* queued items (todo/20 D3) */
+  int playlist_pos;     /* 1-based position of the current item; 0 none */
 } ss_show_status_t;
 
 /* Create the task.  Safe before the CAN transport is started. */
@@ -49,6 +51,19 @@ void show_player_init(void);
 /* Load one file and start it.  The path is /sdcard/animations/<name>.
  * Returns false only when the request could not be queued. */
 bool show_player_start(const char *path, const char *name, bool cycle);
+
+/* Playlist (todo/20 D3).  The queue is an ordered list of animation-store
+ * indexes owned by the show task.  PLAY starts the queue from the head when
+ * it is non-empty; otherwise the single selected animation plays.  The queue
+ * advances item by item as each stream completes; cycle mode wraps. */
+bool show_player_playlist_add(int anim);
+bool show_player_playlist_remove(int anim);
+bool show_player_start_playlist(void);
+bool show_player_playlist_empty(void);
+
+/* Copy the queued animation indexes into out[] (at most cap); returns the
+ * total count even when it exceeds cap. */
+int show_player_playlist_items(int *out, int cap);
 
 void show_player_pause(void);
 bool show_player_resume(void);

@@ -136,6 +136,8 @@ typedef struct {
   bool safe_hold;
   bool show_playing;
   bool show_cycle;
+  int playlist_count;   /* todo/20 D3: animations queued for the playlist */
+  int playlist_pos;     /* 1-based position of the current item; 0 = none */
   char hold_reason[64];
   char run_state[24];
   char pattern_name[40];

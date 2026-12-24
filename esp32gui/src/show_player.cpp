@@ -11,9 +11,11 @@
 #include <cstring>
 
 #include "app_log.h"
+#include "animation_store.h"
 #include "can_transport.h"
 #include "commission.h"
 #include "config_store.h"
+#include "playlist.h"
 #include "show_core/show_core.h"
 #include "span_store.h"
 
@@ -26,11 +28,15 @@ enum : uint8_t {
   kCmdStop,
   kCmdCycle,
   kCmdMiss,
+  kCmdPlaylistAdd,
+  kCmdPlaylistRemove,
+  kCmdStartPlaylist,
 };
 
 struct ShowCommand {
   uint8_t cmd;
   bool cycle;
+  int16_t anim;                  /* playlist item (add/remove) */
   char path[160];
   char name[40];
   uint16_t miss_mask[MC_AXES_PER_NODE];
@@ -48,6 +54,11 @@ portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 ss_show_status_t s_status;
 bool s_cycle = false;
 
+/* The ordered animation queue (todo/20 D3).  Owned by the show task: add and
+ * remove arrive as commands, the queue advances in finish_show.  The snapshot
+ * reads it under s_lock. */
+playlist_t s_playlist;
+
 uint8_t *s_buf = nullptr;
 size_t s_buf_size = 0;
 show_hbp_t s_hbp;
@@ -55,9 +66,15 @@ bool s_hbp_valid = false;
 bool s_loopable = false;
 
 /* Motion frames for window W are sent at T_W - kLookaheadUs; its sync at
- * T_W - SHOW_SYNC_LEAD_US.  The node buffers by the rolling tag. */
-constexpr int64_t kLookaheadUs = 1000000;
-constexpr int kMaxAheadWindows = 64;
+ * T_W - SHOW_SYNC_LEAD_US.  The node buffers by the rolling tag.
+ *
+ * The feed depth is the node's setpoint horizon (todo/20 D3): an adjustment
+ * is solved against the buffered animation D ≈ 4 s ahead, so the panel must
+ * stream at least that far ahead.  5 s at the 30 ms house window is ≈ 167
+ * windows — under the Fly's 256-entry pending ring and under the send-ahead
+ * cap below. */
+constexpr int64_t kLookaheadUs = 5000000;
+constexpr int kMaxAheadWindows = 192;
 
 int s_next_window = 0;     /* next window whose sync to send (on time) */
 int s_next_frames = 0;     /* next window whose frames to send (ahead) */
@@ -239,21 +256,18 @@ bool load_file(const char *path, const char *name, char *error,
   return true;
 }
 
-/* The post-homing coordinate is authoritative: move every active ball from
- * its current position to the HBP's first absolute position before the first
- * motion window.  Without this the node plays the pattern relative to the
- * backoff position and the first upward excursion can hit the top stop. */
+/* START confirms the grid is homed and begins streaming.  The Fly seeds each
+ * homed axis from its step counter at the first sync (todo/20 D5); the first
+ * gapped window then converges with the general rule from wherever the axis
+ * is.  There is no MOVE_TO pre-position and no blind wait — the adjustment is
+ * part of the show, not a preamble to it.  The homing gate stays: an unhomed
+ * or unhealthy node refuses the start, because the Fly will not seed it. */
 bool start_transitions(void) {
   const ss_config_t *cfg = config_store_get();
   if (cfg == nullptr) return false;
-  int moving = 0;
+  int homed = 0;
   for (int p = 0; p < SS_MAX_POSITIONS; ++p) {
     if (!s_pos_active[p]) continue;
-    mc_segment_t seg;
-    if (show_hbp_segment(&s_hbp, 0, p, &seg) != 0) return false;
-    const int32_t target_um = mc_code_to_um(seg.p0);
-    if (target_um < 0) return false;
-    const uint16_t target_mm = (uint16_t)((target_um + 500) / 1000);
     const int node_idx = commission_find_node(cfg->positions[p].uuid);
     ss_node_t node;
     if (node_idx < 0 || !commission_get_node(node_idx, &node)) return false;
@@ -262,18 +276,45 @@ bool start_transitions(void) {
       SS_LOGW("show", "position %d not homed; start refused", p);
       return false;
     }
-    if (!commission_move_to(cfg->positions[p].uuid, cfg->positions[p].axis,
-                            target_mm)) {
-      SS_LOGW("show", "position %d MOVE_TO refused", p);
-      return false;
-    }
-    ++moving;
+    ++homed;
   }
-  SS_LOGI("show", "start transition: %d axes moved to first position", moving);
-  /* The node's transition is a 2 s rest-to-rest profile.  Wait for it before
-   * the first frames/sync; the last 200 ms absorb the task and CAN latency. */
-  vTaskDelay(pdMS_TO_TICKS(2200));
-  return moving > 0;
+  SS_LOGI("show", "start: %d axes homed; seeding from step counters", homed);
+  return homed > 0;
+}
+
+/* Load one animation and begin streaming it.  Shared by the single start,
+ * the playlist start and the playlist advance.  The node is expected to be
+ * clean (STOP acknowledged or just broadcast); the 5 s lookahead settles it
+ * before the first sync, so a just-broadcast STOP needs no extra wait. */
+bool begin_take(const char *path, const char *name, bool cycle,
+                int64_t gap_us) {
+  char error[64];
+  if (!load_file(path, name, error, sizeof(error))) {
+    release_buffer();
+    set_error(error);
+    return false;
+  }
+  s_cycle = cycle;
+  if (cycle && !s_loopable)
+    SS_LOGW("show", "%s does not end where it starts; CYCLE ignored", name);
+  refresh_active_positions();
+  if (!start_transitions()) {
+    release_buffer();
+    set_error("start transition refused");
+    return false;
+  }
+  s_next_window = 0;
+  s_next_frames = 0;
+  s_group_origin = -1;
+  s_finish_at_us = 0;
+  s_pause_pending = false;
+  s_epoch_us = esp_timer_get_time() + gap_us + kLookaheadUs;
+  portENTER_CRITICAL(&s_lock);
+  s_status.cycle = s_cycle;
+  portEXIT_CRITICAL(&s_lock);
+  set_state(SS_SHOW_PLAYING);
+  SS_LOGI("show", "play %s", name);
+  return true;
 }
 
 void start_show(const ShowCommand &cmd) {
@@ -284,37 +325,82 @@ void start_show(const ShowCommand &cmd) {
     return;
   }
   set_state(SS_SHOW_LOADING);
-  char error[64];
-  if (!load_file(cmd.path, cmd.name, error, sizeof(error))) {
-    release_buffer();
-    set_error(error);
+  begin_take(cmd.path, cmd.name, cmd.cycle, 0);
+}
+
+/* Start the playlist from the head (todo/20 D3). */
+void start_show_playlist(void) {
+  if (!stop_and_confirm()) {
+    set_error("STOP not confirmed");
     return;
   }
-  s_cycle = cmd.cycle && s_loopable;
-  if (cmd.cycle && !s_loopable)
-    SS_LOGW("show", "%s does not end where it starts; CYCLE ignored", cmd.name);
-  refresh_active_positions();
-  if (!start_transitions()) {
-    release_buffer();
-    set_error("start transition refused");
-    return;
-  }
-  s_next_window = 0;
-  s_next_frames = 0;
-  s_group_origin = -1;
-  s_finish_at_us = 0;
-  s_pause_pending = false;
-  s_epoch_us = esp_timer_get_time() + kLookaheadUs;
+  set_state(SS_SHOW_LOADING);
+  int anim;
   portENTER_CRITICAL(&s_lock);
-  s_status.cycle = s_cycle;
+  const bool ok = playlist_start(&s_playlist);
+  anim = ok ? playlist_current(&s_playlist) : -1;
   portEXIT_CRITICAL(&s_lock);
-  set_state(SS_SHOW_PLAYING);
-  SS_LOGI("show", "play %s", cmd.name);
+  if (anim < 0) {
+    set_error("playlist empty");
+    return;
+  }
+  char name[40];
+  char path[160];
+  if (!animation_store_get_name(anim, name, sizeof(name))) {
+    set_error("playlist item not on SD");
+    return;
+  }
+  std::snprintf(path, sizeof(path), "/sdcard/animations/%s", name);
+  begin_take(path, name, s_cycle, 0);
+}
+
+/* Advance to the next playlist item between takes.  STOP gives the node a
+ * clean state; the next take's 5 s lookahead settles it before the first
+ * sync.  The Fly re-seeds each axis from the step counter (todo/20 D5) and
+ * the first gapped window converges from wherever the axis came to rest. */
+bool start_next_item(int anim) {
+  char name[40];
+  if (!animation_store_get_name(anim, name, sizeof(name))) {
+    SS_LOGW("show", "playlist item %d not on SD", anim);
+    set_error("playlist item not on SD");
+    return false;
+  }
+  char path[160];
+  std::snprintf(path, sizeof(path), "/sdcard/animations/%s", name);
+  send_stop();
+  return begin_take(path, name, s_cycle, 500000);
+}
+
+void end_show(void) {
+  send_stop();
+  release_buffer();
+  portENTER_CRITICAL(&s_lock);
+  s_status.state = SS_SHOW_IDLE;
+  s_status.window = s_status.window_count;
+  s_status.elapsed_ms = s_status.duration_ms;
+  portEXIT_CRITICAL(&s_lock);
+  SS_LOGI("show", "finished");
 }
 
 void finish_show(int64_t now_us) {
   s_finish_at_us = 0;
   s_pause_pending = false;
+  /* D3/D4: the stream is complete (this call).  The queue advances here.  Any
+   * residual convergence of the last window is absorbed by the next item's
+   * first adjustment (todo/20's general rule), so no node-completion wait is
+   * needed — the panel has no usable natural-end signal: playback::active()
+   * stays set until a STOP or a reset, so the nodes never report "finished"
+   * on their own. */
+  int anim;
+  portENTER_CRITICAL(&s_lock);
+  const bool queued = !playlist_empty(&s_playlist);
+  anim = queued ? playlist_advance(&s_playlist, s_cycle) : -1;
+  portEXIT_CRITICAL(&s_lock);
+  if (queued && anim >= 0) {
+    if (start_next_item(anim)) return;  /* continue with the next item */
+    end_show();                          /* the item would not load */
+    return;
+  }
   if (s_cycle && s_loopable && s_hbp_valid) {
     send_stop();
     s_next_window = 0;
@@ -327,14 +413,7 @@ void finish_show(int64_t now_us) {
     SS_LOGI("show", "cycle restart");
     return;
   }
-  send_stop();
-  release_buffer();
-  portENTER_CRITICAL(&s_lock);
-  s_status.state = SS_SHOW_IDLE;
-  s_status.window = s_status.window_count;
-  s_status.elapsed_ms = s_status.duration_ms;
-  portEXIT_CRITICAL(&s_lock);
-  SS_LOGI("show", "finished");
+  end_show();
 }
 
 void play_step(void) {
@@ -475,6 +554,9 @@ void handle_command(const ShowCommand &cmd) {
     case kCmdStart:
       start_show(cmd);
       break;
+    case kCmdStartPlaylist:
+      start_show_playlist();
+      break;
     case kCmdPause:
       if (s_status.state == SS_SHOW_PLAYING) {
         s_pause_pending = true;
@@ -522,6 +604,16 @@ void handle_command(const ShowCommand &cmd) {
       if (s_status.state == SS_SHOW_PLAYING && s_hbp_valid)
         resend_miss(cmd.miss_group, cmd.miss_mask, cmd.miss_board);
       break;
+    case kCmdPlaylistAdd:
+      portENTER_CRITICAL(&s_lock);
+      playlist_add(&s_playlist, cmd.anim);
+      portEXIT_CRITICAL(&s_lock);
+      break;
+    case kCmdPlaylistRemove:
+      portENTER_CRITICAL(&s_lock);
+      playlist_remove(&s_playlist, cmd.anim);
+      portEXIT_CRITICAL(&s_lock);
+      break;
     default:
       break;
   }
@@ -553,11 +645,21 @@ bool queue_command(uint8_t cmd, const char *path, const char *name,
   return xQueueSend(s_queue, &c, 0) == pdTRUE;
 }
 
+bool queue_playlist_command(uint8_t cmd, int anim) {
+  if (s_queue == nullptr) return false;
+  ShowCommand c;
+  std::memset(&c, 0, sizeof(c));
+  c.cmd = cmd;
+  c.anim = (int16_t)anim;
+  return xQueueSend(s_queue, &c, 0) == pdTRUE;
+}
+
 }  // namespace
 
 void show_player_init(void) {
   std::memset(&s_status, 0, sizeof(s_status));
   s_status.state = SS_SHOW_IDLE;
+  playlist_init(&s_playlist);
   s_queue = xQueueCreate(kQueueDepth, sizeof(ShowCommand));
   if (s_queue == nullptr) {
     SS_LOGE("show", "queue alloc failed");
@@ -574,6 +676,39 @@ bool show_player_start(const char *path, const char *name, bool cycle) {
   /* The task sets LOADING when it receives the command.  Setting it here
    * would race the task's own transition to PLAYING on the other core. */
   return queue_command(kCmdStart, path, name, cycle);
+}
+
+bool show_player_playlist_add(int anim) {
+  return queue_playlist_command(kCmdPlaylistAdd, anim);
+}
+
+bool show_player_playlist_remove(int anim) {
+  return queue_playlist_command(kCmdPlaylistRemove, anim);
+}
+
+bool show_player_start_playlist(void) {
+  if (!can_transport_running()) {
+    SS_LOGW("show", "start refused: CAN is not running");
+    return false;
+  }
+  return queue_command(kCmdStartPlaylist, nullptr, nullptr, false);
+}
+
+bool show_player_playlist_empty(void) {
+  portENTER_CRITICAL(&s_lock);
+  const bool empty = playlist_empty(&s_playlist);
+  portEXIT_CRITICAL(&s_lock);
+  return empty;
+}
+
+int show_player_playlist_items(int *out, int cap) {
+  if (out == nullptr) return 0;
+  portENTER_CRITICAL(&s_lock);
+  const int n = s_playlist.count < cap ? s_playlist.count : cap;
+  for (int i = 0; i < n; ++i) out[i] = s_playlist.items[i];
+  const int total = s_playlist.count;
+  portEXIT_CRITICAL(&s_lock);
+  return total;
 }
 
 void show_player_pause(void) { queue_command(kCmdPause, nullptr, nullptr, false); }
@@ -612,5 +747,9 @@ void show_player_snapshot(ss_show_status_t *out) {
   if (out == nullptr) return;
   portENTER_CRITICAL(&s_lock);
   *out = s_status;
+  out->playlist_count = s_playlist.count;
+  out->playlist_pos = (s_playlist.cursor >= 0 && s_playlist.cursor < s_playlist.count)
+                          ? (s_playlist.cursor + 1)
+                          : 0;
   portEXIT_CRITICAL(&s_lock);
 }
