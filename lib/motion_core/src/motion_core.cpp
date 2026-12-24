@@ -1048,6 +1048,8 @@ int mc_cadence_change(int n, int dt_ms, int segment_in_flight,
 
 typedef struct {
     mc_segment_t seg;
+    mc_transition_t tr;      /* internal transition profile (full precision) */
+    int tr_active;           /* 1: the axis runs tr, not seg */
     int64_t start_us;
     int64_t tseg_us;
     int state;
@@ -1160,7 +1162,328 @@ void mc_core_reset(void) {
         g_axes[i].fault = 0;
         g_axes[i].held_um = 0;
         g_axes[i].step_pos = 0;
+        g_axes[i].tr_active = 0;
     }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Fly-side transition (todo/18): policy, planner, join repair        */
+/* ------------------------------------------------------------------ */
+
+static int64_t i64_abs(int64_t v) { return v < 0 ? -v : v; }
+
+/* Round num/den (den != 0) to nearest, halves away from zero. */
+static int64_t div_round(int64_t num, int64_t den) {
+    if (den < 0) { num = -num; den = -den; }
+    if (num >= 0) return (num + den / 2) / den;
+    return -((-num + den / 2) / den);
+}
+
+/* Floor integer square root (Newton from above; no libm on the Fly). */
+static int64_t i64_isqrt(int64_t v) {
+    if (v <= 0) return 0;
+    int64_t x = 1;
+    while (x <= 3037000499LL && x * x < v) x *= 2;
+    for (;;) {
+        const int64_t y = (x + v / x) / 2;
+        if (y >= x) break;
+        x = y;
+    }
+    return x;
+}
+
+/* s = τ/d in Q24 — the normalised basis the coefficients live in. */
+#define TR_S_Q24 (1LL << 24)
+
+static int64_t tr_s_q24(const mc_transition_t *tr, int32_t tau_us) {
+    return div_round((int64_t)tau_us << 24, tr->d_us);
+}
+
+/* Acceleration at a basis point s: a = (2·c2 + 6·c3·s)·10⁶/d², staged. */
+static int64_t tr_accel(const mc_transition_t *tr, int64_t s_q24) {
+    const int64_t lin = tr->c2_um * 2 +
+                        div_round(6 * (int64_t)tr->c3_um * s_q24, TR_S_Q24);
+    return div_round(lin * 1000000, tr->d_us) * 1000000 / tr->d_us;
+}
+
+int32_t mc_transition_accel_um_s2(const mc_transition_t *tr, int32_t tau_us) {
+    if (tr == 0 || tau_us < 0)
+        return -1;
+    if (tau_us > tr->d_us)
+        tau_us = tr->d_us;
+    return (int32_t)tr_accel(tr, tr_s_q24(tr, tau_us));
+}
+
+int mc_transition_plan(int32_t p_from_um, int32_t v_from_ums,
+                       int32_t p_to_um, int32_t v_to_ums,
+                       int32_t d_us, mc_transition_t *out) {
+    if (out == 0 || d_us <= 0)
+        return -1;
+    if (p_from_um < 0 || p_from_um > 2000000 ||
+        p_to_um < 0 || p_to_um > 2000000)
+        return -1;
+    if (v_from_ums < -1310720 || v_from_ums > 1310719 ||
+        v_to_ums < -1310720 || v_to_ums > 1310719)
+        return -1;
+
+    /* The baker's Hermite solve (hbp.cpp) in the normalised basis, one
+     * rounded division per coefficient:  c1 = v0·d/10⁶,
+     * c2 = 3Δp − (4v0+2v1)·d/2·10⁻⁶,  c3 = (v0+v1)·d/10⁶ − 2Δp.
+     * Normalising at plan time is what keeps the evaluation exact: a
+     * raw-τ Horner amplifies its rounding residual by τ², which breaks
+     * the join tolerance once d passes ~8 s; here every stage rounds to
+     * < 1 µm and nothing is amplified, for any d up to the ceiling. */
+    const int64_t dp = (int64_t)p_to_um - p_from_um;
+    out->p0_um = p_from_um;
+    out->v0_ums = v_from_ums;
+    out->c1_um = (int32_t)div_round((int64_t)v_from_ums * d_us, 1000000);
+    out->c2_um = (int32_t)(3 * dp - div_round(
+        (4 * (int64_t)v_from_ums + 2 * (int64_t)v_to_ums) * d_us, 2000000));
+    out->c3_um = (int32_t)(div_round(
+        ((int64_t)v_from_ums + v_to_ums) * d_us, 1000000) - 2 * dp);
+    out->d_us = d_us;
+
+    /* The ends must land inside the join tolerance the node checks with,
+     * and the interior must stay inside the travel: overshoot is allowed,
+     * hitting an end stop is not. */
+    const int32_t p_end = mc_transition_eval_um(out, d_us);
+    if (p_end < 0 || p_end > 2000000)
+        return -1;
+    if (i64_abs((int64_t)mc_um_to_code(p_end) -
+                (int64_t)mc_um_to_code(p_to_um)) > 1)
+        return -1;
+    if (i64_abs((int64_t)mc_transition_speed_um_s(out, d_us) -
+                (int64_t)v_to_ums) > 40)
+        return -1;
+
+    /* Interior extrema sit exactly at the zeros of the speed — a
+     * quadratic in s: 3·c3·s² + 2·c2·s + c1 = 0.  Check those points
+     * analytically; sampling can miss a dip between samples, and a
+     * 48 µm dip is still a stop hit. */
+    const int64_t c1 = out->c1_um, c2 = out->c2_um, c3 = out->c3_um;
+    int64_t s_roots[2];
+    int n_roots = 0;
+    if (c3 != 0) {
+        const int64_t disc = 4 * c2 * c2 - 12 * c3 * c1;
+        if (disc >= 0) {
+            const int64_t s = i64_isqrt(disc);
+            s_roots[0] = div_round((-2 * c2 - s) * TR_S_Q24, 6 * c3);
+            s_roots[1] = div_round((-2 * c2 + s) * TR_S_Q24, 6 * c3);
+            n_roots = 2;
+        }
+    } else if (c2 != 0) {
+        s_roots[0] = div_round(-c1 * TR_S_Q24, 2 * c2);
+        n_roots = 1;
+    }
+    for (int k = 0; k < n_roots; ++k) {
+        if (s_roots[k] <= 0 || s_roots[k] >= TR_S_Q24)
+            continue;   /* extremum outside the profile */
+        const int32_t pi = mc_transition_eval_um(
+            out, (int32_t)div_round(s_roots[k] * d_us, TR_S_Q24));
+        if (pi < 0 || pi > 2000000)
+            return -1;
+    }
+    return 0;
+}
+
+int32_t mc_transition_eval_um(const mc_transition_t *tr, int32_t tau_us) {
+    if (tr == 0 || tau_us < 0)
+        return -1;
+    if (tau_us > tr->d_us)
+        tau_us = tr->d_us;
+    /* p = p0 + s·(c1 + s·(c2 + s·c3)), s = τ/d in Q24.  Three rounded
+     * stages, each < 1 µm, none amplified: < 3 µm total for any d. */
+    const int64_t s = tr_s_q24(tr, tau_us);
+    int64_t x = div_round(s * tr->c3_um, TR_S_Q24) + tr->c2_um;
+    x = div_round(s * x, TR_S_Q24) + tr->c1_um;
+    return (int32_t)(tr->p0_um + div_round(s * x, TR_S_Q24));
+}
+
+int32_t mc_transition_speed_um_s(const mc_transition_t *tr, int32_t tau_us) {
+    if (tr == 0 || tau_us < 0)
+        return -1;
+    if (tau_us > tr->d_us)
+        tau_us = tr->d_us;
+    /* v = (c1 + 2·c2·s + 3·c3·s²)·10⁶/d — the basis differentiated. */
+    const int64_t s = tr_s_q24(tr, tau_us);
+    const int64_t t2 = div_round(s * tr->c2_um, TR_S_Q24);
+    const int64_t t3 = div_round(div_round(s * s, TR_S_Q24) * tr->c3_um,
+                                 TR_S_Q24);
+    return (int32_t)div_round(
+        ((int64_t)tr->c1_um + 2 * t2 + 3 * t3) * 1000000, tr->d_us);
+}
+
+int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
+                           int32_t p_to_um, int32_t v_to_ums,
+                           int32_t *d_us) {
+    if (d_us == 0)
+        return -1;
+    if (p_from_um < 0 || p_from_um > 2000000 ||
+        p_to_um < 0 || p_to_um > 2000000)
+        return -1;
+    if (v_from_ums < -1310720 || v_from_ums > 1310719 ||
+        v_to_ums < -1310720 || v_to_ums > 1310719)
+        return -1;
+
+    /* Closed-form duration — no search, no sampling.  Acceleration is
+     * linear in τ, so its extremes are the ends, and the triangle
+     * inequality over the Hermite basis gives |a| ≤ 6|Δp|/T² + c/T for
+     * c = 4|v₀|+2|v₁| (start end) and c = 2|v₀|+4|v₁| (end end).
+     * Inverting A·T² + c·T − 6|Δp| ≥ 0 bounds T from below: exact at
+     * rest, conservative otherwise, never faster than the policy. */
+    const int64_t adp = i64_abs((int64_t)p_to_um - p_from_um);
+    const int64_t av0 = i64_abs(v_from_ums);
+    const int64_t av1 = i64_abs(v_to_ums);
+    const int64_t v_max = av0 > av1 ? av0 : av1;
+    const int64_t v_lim = v_max > MC_TRANSITION_V_MAX_UM_S ?
+                              v_max : MC_TRANSITION_V_MAX_UM_S;
+    int64_t t = MC_TRANSITION_D_US;
+    for (int k = 0; k < 2; ++k) {
+        const int64_t c = k == 0 ? 4 * av0 + 2 * av1 : 2 * av0 + 4 * av1;
+        const int64_t ta = div_round(
+            (c + i64_isqrt(c * c +
+             24 * (int64_t)MC_TRANSITION_A_MAX_UM_S2 * adp)) * 1000000,
+            2 * (int64_t)MC_TRANSITION_A_MAX_UM_S2);
+        if (ta > t) t = ta;
+    }
+    /* Speed: the basis coefficients satisfy |c₀(s)|+|c₁(s)| ≤ 1, so
+     * |v| ≤ max(|v₀|,|v₁|) + 1.5|Δp|/T.  Below the limit the Δp term
+     * must fit the headroom; with the boundary at the limit it must fit
+     * the limit itself (3|Δp|/v_lim is a safe closed form). */
+    const int64_t tv = v_lim > v_max ?
+        div_round(3 * adp * 1000000, 2 * (v_lim - v_max)) :
+        div_round(3 * adp * 1000000, v_lim);
+    if (tv > t) t = tv;
+    if (t > MC_TRANSITION_D_MAX_US) t = MC_TRANSITION_D_MAX_US;
+
+    mc_transition_t tr;
+    if (mc_transition_plan(p_from_um, v_from_ums, p_to_um, v_to_ums,
+                           (int32_t)t, &tr) != 0)
+        return -1;
+
+    /* Exact limit check at the one candidate — the closed forms are
+     * bounds, this is the truth.  Speed vertex: dv/ds = 2·c2 + 6·c3·s = 0.
+     * Acceleration ends: a(0) and a(1) from the basis. */
+    if (tr.c3_um != 0) {
+        const int64_t s_v =
+            div_round(-(int64_t)tr.c2_um * TR_S_Q24, 3 * (int64_t)tr.c3_um);
+        if (s_v > 0 && s_v < TR_S_Q24) {
+            const int32_t v = mc_transition_speed_um_s(
+                &tr, (int32_t)div_round(s_v * tr.d_us, TR_S_Q24));
+            if (i64_abs(v) > v_lim)
+                return -1;
+        }
+    }
+    const int64_t a0 = tr_accel(&tr, 0);
+    const int64_t a1 = tr_accel(&tr, TR_S_Q24);
+    if (a0 < MC_ACCEL_FLOOR_UM || a0 > MC_TRANSITION_A_MAX_UM_S2 ||
+        a1 < MC_ACCEL_FLOOR_UM || a1 > MC_TRANSITION_A_MAX_UM_S2)
+        return -1;
+
+    *d_us = (int32_t)t;
+    return 0;
+}
+
+/* The axis end a joining frame is checked against: PLAYING -> the active
+ * profile's planned end (a running transition reports its own end);
+ * HOLD -> the held position at rest; IDLE -> *known = 0. */
+int mc_axis_end(int axis_id, int32_t *p_code, int32_t *v_code,
+                int *known) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT)
+        return -1;
+    const mc_axis_t *ax = &g_axes[axis_id];
+    if (ax->state == MC_AXIS_PLAYING) {
+        if (ax->tr_active) {
+            if (p_code != 0)
+                *p_code = (int32_t)mc_um_to_code(
+                    mc_transition_eval_um(&ax->tr, ax->tr.d_us));
+            if (v_code != 0)
+                *v_code = (int32_t)mc_speed_encode(
+                    mc_transition_speed_um_s(&ax->tr, ax->tr.d_us));
+        } else {
+            if (p_code != 0)
+                *p_code = (int32_t)mc_um_to_code((int32_t)seg_eval_um(
+                    &ax->seg, ax->tseg_us));
+            if (v_code != 0)
+                *v_code = (int32_t)mc_speed_encode((int32_t)seg_speed_um_s(
+                    &ax->seg, ax->tseg_us));
+        }
+        if (known != 0) *known = 1;
+        return 0;
+    }
+    if (ax->state == MC_AXIS_HOLD) {
+        if (p_code != 0)
+            *p_code = (int32_t)mc_um_to_code(ax->held_um);
+        if (v_code != 0) *v_code = 0;
+        if (known != 0) *known = 1;
+        return 0;
+    }
+    if (known != 0) *known = 0;
+    return 0;
+}
+
+int mc_axis_seed(int axis_id, int32_t p_um) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT)
+        return -1;
+    if (p_um < 0 || p_um > 2000000)
+        return -1;
+    mc_axis_t *ax = &g_axes[axis_id];
+    if (ax->state != MC_AXIS_IDLE)
+        return -1;
+    ax->held_um = p_um;
+    ax->step_pos = mc_um_to_steps_axis(axis_id, p_um);
+    ax->state = MC_AXIS_HOLD;
+    ax->fault = 0;
+    return 0;
+}
+
+int mc_transition_push(int axis_id, int64_t t_start_us,
+                       int32_t p_to_um, int32_t v_to_ums,
+                       int32_t *d_us_out) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT || d_us_out == 0)
+        return -1;
+    if (p_to_um < 0 || p_to_um > 2000000 ||
+        v_to_ums < -1310720 || v_to_ums > 1310719)
+        return -1;
+    mc_axis_t *ax = &g_axes[axis_id];
+
+    int32_t p_from_um;
+    int32_t v_from_ums;
+    if (ax->state == MC_AXIS_PLAYING) {
+        if (t_start_us < ax->start_us + ax->tseg_us)
+            return -2;   /* mid-window: corruption, not a boundary */
+        if (ax->tr_active) {
+            p_from_um = mc_transition_eval_um(&ax->tr, ax->tr.d_us);
+            v_from_ums = mc_transition_speed_um_s(&ax->tr, ax->tr.d_us);
+        } else {
+            p_from_um = (int32_t)seg_eval_um(&ax->seg, ax->tseg_us);
+            v_from_ums = (int32_t)seg_speed_um_s(&ax->seg, ax->tseg_us);
+        }
+    } else if (ax->state == MC_AXIS_HOLD) {
+        p_from_um = ax->held_um;
+        v_from_ums = 0;
+    } else {
+        return -1;       /* IDLE: position unknown until seeded */
+    }
+
+    int32_t d_us = 0;
+    mc_transition_t tr;
+    if (mc_transition_duration(p_from_um, v_from_ums, p_to_um, v_to_ums,
+                               &d_us) != 0)
+        return -1;
+    if (mc_transition_plan(p_from_um, v_from_ums, p_to_um, v_to_ums,
+                           d_us, &tr) != 0)
+        return -1;
+
+    ax->tr = tr;
+    ax->tr_active = 1;
+    ax->start_us = t_start_us;
+    ax->tseg_us = d_us;
+    ax->state = MC_AXIS_PLAYING;
+    ax->fault &= ~MC_FAULT_JOIN;   /* the delta is closed, not ignored */
+    ax->held_um = mc_transition_eval_um(&tr, d_us);
+    *d_us_out = d_us;
+    return 0;
 }
 
 int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
@@ -1193,17 +1516,43 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
     }
 
     if (ax->state == MC_AXIS_PLAYING) {
-        int64_t prev_end = seg_eval_um(&ax->seg, ax->tseg_us);
+        /* A window may not be accepted over a transition that has not
+         * landed; the node waits for the landing before it activates. */
+        if (ax->tr_active && t_start_us < ax->start_us + ax->tseg_us)
+            return -1;
+        int64_t prev_end;
+        int32_t prev_v_code;
+        if (ax->tr_active) {
+            prev_end = mc_transition_eval_um(&ax->tr, ax->tr.d_us);
+            prev_v_code = mc_speed_encode(
+                mc_transition_speed_um_s(&ax->tr, ax->tr.d_us));
+        } else {
+            prev_end = seg_eval_um(&ax->seg, ax->tseg_us);
+            prev_v_code =
+                mc_speed_encode((int32_t)seg_speed_um_s(&ax->seg,
+                                                        ax->tseg_us));
+        }
         int32_t prev_end_code = mc_um_to_code((int32_t)prev_end);
-        int32_t prev_v_code =
-            mc_speed_encode((int32_t)seg_speed_um_s(&ax->seg, ax->tseg_us));
         int32_t p_gap = (int32_t)seg->p0 - prev_end_code;
         int32_t v_gap = (int32_t)seg->v0 - prev_v_code;
 
         if (abs_i32(p_gap) > 1 || abs_i32(v_gap) > 1) {
             ax->state = MC_AXIS_HOLD;
             ax->fault |= MC_FAULT_JOIN;
-            ax->held_um = (int32_t)prev_end;
+            if (ax->tr_active) {
+                /* Hold where the axis actually was, not where the
+                 * aborted transition aimed. */
+                int64_t tau = t_start_us - ax->start_us;
+                if (tau < 0)
+                    tau = 0;
+                if (tau > ax->tseg_us)
+                    tau = ax->tseg_us;
+                ax->held_um =
+                    mc_transition_eval_um(&ax->tr, (int32_t)tau);
+            } else {
+                ax->held_um = (int32_t)prev_end;
+            }
+            ax->tr_active = 0;
             return -1;
         }
     } else if (ax->state == MC_AXIS_HOLD) {
@@ -1226,6 +1575,7 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
     ax->tseg_us = tseg_us;
     ax->state = MC_AXIS_PLAYING;
     ax->fault = 0;
+    ax->tr_active = 0;   /* the window takes over from any transition */
     ax->held_um = (int32_t)p_end;
     return 0;
 }
@@ -1241,6 +1591,8 @@ int32_t mc_eval(int axis_id, int64_t t_us) {
             tau = 0;
         if (tau > ax->tseg_us)
             tau = ax->tseg_us;
+        if (ax->tr_active)
+            return mc_transition_eval_um(&ax->tr, (int32_t)tau);
         return (int32_t)seg_eval_um(&ax->seg, tau);
     }
     if (ax->state == MC_AXIS_HOLD)

@@ -1,0 +1,314 @@
+# todo/20 — Fly-side transition: the general adjustment rule (TDD plan)
+
+Supersedes the transition design sketched in todo/18. Work in baby steps:
+every step is **test first (red) → implementation → `./tests/run.sh` green**,
+in the order written. Do not start a phase before the previous one is green.
+
+---
+
+## 0. Architecture (confirmed by Jochen)
+
+- **ESP32 panel is a dumb feeder.** It streams animation frames to the Fly
+  boards with sufficient buffer, sends START, and may stop an animation by
+  command. An animation ends when its data runs out and the Flays are
+  finished. The panel knows **nothing** about stepper positions, transition
+  duration, or timeline shifts. The current panel `MOVE_TO`-at-start plus the
+  blind 2.2 s wait (`esp32gui/src/show_player.cpp`, `start_transitions()`)
+  is wrong design and gets removed.
+- **Fly boards own convergence.** They receive commands, buffer frames
+  internally, and start execution on command. The Fly alone performs
+  transitions: whenever the stepper's state and the animation's requested
+  state differ, it adjusts them to match **in a reasonable time (≈ 4 s,
+  stretched only when the physical limits demand it)**. If a new gap arises
+  during animation (playlist change), it readjusts again.
+- **This is one general rule, not special cases.** When animation and motor
+  are in sync the rule zeros out (gap = 0 → nothing to do).
+- **Clock mismatch** adjustment between panel and Fly already exists
+  (node sync with per-window offset slewing in `lib/show_core/src/show_node.cpp`)
+  and is **not** changed by this work.
+
+### Design decisions inferred from the above (correct me if wrong)
+
+- **D1 — start means start.** START makes the Fly execute immediately; the
+  axis converges to the animation *while it plays* (early windows are
+  absorbed by the adjustment). The animation timeline is never shifted or
+  delayed by the Fly.
+- **D2 — the rule is evaluated at every window activation, per axis.**
+  Gap within ±1 position code / ±1 speed code → play the frame as-is
+  (this is the "zeros out" case). Any larger gap → adjustment. This
+  replaces both the special-case boundary trigger (empty ring + tag
+  lookahead in `show_node_motion_motor`) and the mid-show `MC_FAULT_JOIN`
+  path: a gap is a gap, wherever it comes from.
+- **D3 — the adjustment target is the setpoint D seconds ahead, not the
+  arriving frame.** Firing at time `t_f`, the Fly plans a cubic from the
+  axis state at `t_f` to the animation's requested state at `t_f + D`
+  (the node evaluates its buffered frames at that time). At `t_f + D` the
+  axis is exactly on the animation, the next window joins, and the rule
+  goes quiet. Landing on the arriving frame's `(p0, v0)` instead would be
+  stale by the time a 4 s adjustment lands.
+- **D4 — infeasible adjustment faults, it does not stop the show.** If no
+  duration inside the limits can carry the axis onto the setpoint
+  (`mc_transition_duration` returns −1), the axis holds where it is and
+  reports a fault; the rest of the grid keeps playing.
+- **D5 — position knowledge comes from the step counter.** After homing,
+  the wiring seeds each axis (`mc_axis_seed`) from the driver's step count
+  (`AxisFacts.current_steps`). An axis that was never homed has no known
+  position; its windows fault as today (homing gate).
+- **D6 — absorbed windows are dropped, not replayed.** While an adjustment
+  runs, window activations are deferred; windows whose T passed in the
+  meantime are never activated (the existing rolling-tag activation already
+  drops stale frames). After landing, activation resumes with the window
+  current at the landing time.
+
+---
+
+## 1. Current state of the tree
+
+- HBP3 (zero-parsing playback format) is complete and green: writer,
+  bake-time validator, `read_hbp_stream`, panel/animation_store/net_manager
+  HBP3-only, fixtures regenerated, 620 host tests passing before this
+  rework began.
+- `lib/motion_core` has the transition core: `mc_transition_t` (now all
+  int32, normalised-time basis `p = p0 + c1·s + c2·s² + c3·s³`, s = τ/d),
+  `mc_transition_plan`, `mc_transition_eval_um`, `mc_transition_speed_um_s`,
+  `mc_transition_duration` (closed form: no sampling, no ladder),
+  `mc_axis_end`, `mc_axis_seed`, `mc_transition_push`. **Not yet green:**
+  `tests/test_transition.cpp` still references the old int64 API
+  (`a0_ums2`, `j_ums3`, int64 durations) and does not compile.
+- `lib/show_core/src/show_node.cpp` has the *first-generation* wiring:
+  tag-lookahead trigger, activation deferral with a 1 s FOLLOWING fault,
+  static landing target (the arriving frame's `p0/v0`). Phase B reworks
+  this to the general rule (D2, D3, D6).
+- Panel `start_transitions()` still does per-axis `MOVE_TO` + 2.2 s.
+  Phase D removes it.
+
+---
+
+## 2. Phase A — motion_core: adjustment primitives (finish what exists)
+
+**A1. Migrate TR1–TR7 to the int32 API (red → green).**
+- File: `tests/test_transition.cpp`.
+- Changes: `int64_t d` → `int32_t d` everywhere; drop the test-local
+  `tr_accel` (the struct no longer stores `a0`/`j` — recompute acceleration
+  from the basis: `a(τ) = (2·c2 + 6·c3·s)·10⁶/d²`, s = τ/d, or expose a
+  small `mc_transition_accel_um_s2()` if the tests need it repeatedly);
+  TR4's stretch expectation becomes the closed-form value, not the old
+  ×1.5 ladder value (compute it from the formula, do not hard-code a guess:
+  for `(1000000, −1.3e6) → (1000000, −1.3e6)` the accel bound gives
+  T = c/A with c = 4·1300+2·1300 mm/s → assert `d` equals that, and assert
+  `d >= MC_TRANSITION_D_US`).
+- Green: `./tests/run.sh` compiles and TR1–TR7 pass.
+
+**A2. Test: adjustment lands on a *moving* setpoint (D3 primitive).**
+- New test `TR8 lands on a moving setpoint` in `tests/test_transition.cpp`:
+  build two chained segments s1 (t 0…30 ms) and s2 (t 30…60 ms) that join
+  within ±1 code (the baker's guarantee); treat their composition as the
+  setpoint; fire an adjustment at t = 10 ms from an arbitrary axis state;
+  target = setpoint state at 10 ms + D; assert the planned profile's end
+  lands within ±1 code / ±40 µm/s of that setpoint state.
+- Impl: none expected (uses existing plan/eval) — if a helper is missing,
+  add `mc_transition_lands_on()` or extend the test only.
+
+**A3. Test: in-sync is a no-op (the rule "zeros out").**
+- New test `TR9 zero gap plans the identity`: `mc_transition_duration`
+  and `mc_transition_plan` from (p, v) to (p, v) return D = 4 s and a
+  profile whose position is exactly p + v·τ for the whole duration
+  (sample 1 ms; ±1 µm), speed exactly v.
+- Impl: none expected.
+
+**A4. Test: rejection and cap behaviour.**
+- Extend TR2/TR4: pathological reversal (1.9 m, +1.3 m/s → 0.1 m,
+  −1.3 m/s) returns −1; a delta that needs more than
+  `MC_TRANSITION_D_MAX_US` returns −1 (not a stretched profile); `d_us`
+  output is never < `MC_TRANSITION_D_US`.
+- Impl: none expected (document current behaviour).
+
+**A5. Width audit (keep the 32-bit contract honest).**
+- Add `static_assert`-style compile checks in `tests/test_transition.cpp`
+  (`sizeof(mc_transition_t) == 20`, all fields int32) and a grep step:
+  no `int64_t` in the `mc_transition_*` declarations in
+  `lib/motion_core/include/motion_core.h` except none — the API is pure
+  int32; int64 stays only inside the staged scratch of the evaluators and
+  the show clock, like `seg_eval_um`.
+- Green: `./tests/run.sh`, then `pio run -d rp2040` (M0+ 32-bit sanity).
+
+---
+
+## 3. Phase B — show_node: the general rule (rework)
+
+**B1. Setpoint evaluator.**
+- Test `S setpoint across windows and ends` (new `tests/test_show.cpp`
+  case or `tests/test_transition.cpp`): feed syncs + frames for three
+  windows; `show_setpoint_at(node, t)` returns the covering window's frame
+  evaluated at t − T_window; before the first window and after the last it
+  returns the end-hold state (last frame's end, v from the last frame).
+- Impl: `int show_setpoint_at(show_node_t *node, int64_t t_us,
+  mc_segment_t *out_seg, int64_t *out_tau)` in `lib/show_core/src/show_node.cpp`
+  (walks the pending ring + active window; end-hold when past the last
+  buffered window).
+
+**B2. General trigger at activation (D2).**
+- Test: rewrite `S node join fault` → `S node readjusts on any gap`:
+  a gapped frame arriving **with** its sync (the old corruption case) now
+  starts an adjustment and lands — no `MC_FAULT_JOIN`, no FOLLOWING.
+  A frame that joins still activates immediately (zeros out).
+- Impl: delete the tag-lookahead condition and the `MC_FAULT_JOIN`/HOLD
+  path for gapped first frames in `show_node_motion_motor`/`show_node_tick`;
+  move the gap check to window activation: per axis, compare
+  `mc_axis_end()` with the activating frame's `(p0, v0)` codes; gap →
+  fire adjustment (B3). Keep `MC_FAULT_TYPE`, `MC_FAULT_RANGE`,
+  `MC_FAULT_UNDERRUN`, `MC_FAULT_CHUNK` as they are.
+
+**B3. Moving-target landing (D3).**
+- Test `S adjustment lands on the setpoint, not the stale frame`: fire at
+  t_f with a 4 s adjustment; assert the axis end at t_f + D equals the
+  setpoint at t_f + D (±1 code / ±40 µm/s), and that the window current at
+  t_f + D activates without re-firing.
+- Impl: in the fire path, compute `(p_to, v_to) = show_setpoint_at(node,
+  t_f + d_us)` (two-pass: duration first from the frame's gap, then target
+  — or duration from the gap and target at t_f + D directly), then
+  `mc_transition_push(axis, t_f, p_to, v_to, &d)`.
+
+**B4. Defer-until-land without the 1 s fault; absorbed windows drop (D6).**
+- Test `S adjustment absorbs windows and resumes on time`: a 4 s
+  adjustment over 30 ms windows absorbs ~133 windows; assert no fault, the
+  axis never runs a frame of the absorbed span, and after landing the
+  activated window is the one covering the landing time (not window 0).
+- Impl: in `show_node_tick`, replace the 1 s FOLLOWING timeout with
+  "defer while any axis transition is active"; safety timeout =
+  `MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US` → fault (B6 test covers
+  the stuck case). Stale frames die through the existing rolling-tag
+  activation (verify, don't reinvent).
+
+**B5. Node-level playlist concatenation.**
+- Test `S playlist boundary readjusts once`: stream animation 1 (frames +
+  syncs), then animation 2 whose first frame has a position/velocity delta;
+  assert exactly one adjustment fires at the boundary, it lands within D +
+  margin, animation 2 plays from there with no further faults, and the
+  timeline is continuous (no STOP between the two).
+- Impl: whatever B2–B4 leave missing (likely: end-of-stream detection so
+  the setpoint end-holds while animation 2's frames are still in flight).
+
+**B6. Stuck-adjustment safety.**
+- Test `S stuck adjustment faults after the cap`: an axis whose transition
+  never lands (simulate: abort/ignore) faults after the safety timeout
+  instead of hanging the show.
+- Impl: the timeout from B4.
+
+---
+
+## 4. Phase C — Fly wiring (rp2040)
+
+**C1. Seed axes from the step counter at show start (D5).**
+- Test (host harness, `tests/test_system.cpp` or the fly-loop harness):
+  after homing sets `AxisFacts.current_steps`, a show start seeds every
+  axis (`mc_axis_seed`) and the first gapped window fires an adjustment
+  from the seeded position — no MOVE_TO involved.
+- Impl: in the show start path (`lib/fly_loop/src/fly_iterate.cpp` /
+  `rp2040/src/hw_untested/` wiring): seed from `current_steps` before the
+  first activation; keep the homing gate (unhomed axis → no seed → its
+  windows fault as today).
+
+**C2. Remove the show-path MOVE_TO dependency.**
+- `MC_CMD_MOVE_TO` stays as a bench/commission tool (`help`, commission
+  screen); the show start path no longer expects it. Verify nothing in the
+  show path branches on it.
+- Green: `pio run -d rp2040` + `./tests/run.sh`.
+
+---
+
+## 5. Phase D — Panel (esp32gui): dumb feeder
+
+**D1. Remove MOVE_TO + 2.2 s from start.**
+- Test: host-side unit or VC e2e assertion — `show_player_start` sends no
+  `MC_CMD_MOVE_TO` and no blind wait; frames go out with the existing
+  1 s lookahead, syncs with the existing cadence.
+- Impl: `esp32gui/src/show_player.cpp` `start_transitions()` (~line 246):
+  drop the per-position MOVE_TO loop and `vTaskDelay(2200)`; START is
+  "buffer is sufficient → begin streaming window 0 with its sync".
+
+**D2. Streaming loop unchanged.**
+- Lookahead (`kLookaheadUs`), ring cap (`kMaxAheadWindows`), sync cadence,
+  and the send-ahead order (frames before their sync) stay as they are.
+  No new test — covered by existing VC1–VC3 staying green.
+
+**D3. Real playlist queue (data flow only).**
+- `esp32gui/src/main.cpp` `action_animation_add` / `action_animation_remove`
+  (~lines 475–481) are log-only stubs: make them manage an ordered queue
+  of animation indexes; the player pulls the next item when the current
+  one's data is fully sent and the Flays report finished (D4).
+- Prefill: while animation N plays, N+1's frames stream into the Flays'
+  buffers (same feed path, no START until the boundary).
+- Test: panel-side logic test (host harness) for queue add/remove/order +
+  prefill-during-playback state machine; UI snapshot shows queue position.
+
+**D4. End detection.**
+- "Animation ends when the data runs out and Flays are finished": the
+  player marks the stream complete after the last window's frames+syncs;
+  node completion = all transitions landed and the last window played
+  (existing axis-end reporting). Queue advances only on both.
+- Test: VC e2e (Phase E) covers the bus side; host unit covers the state
+  machine.
+
+**D5. Cycle/stop semantics.**
+- `s_show_cycle_on` loop mode: after the last item, restart from the first
+  (same feed path); STOP command halts feeding and lets the Flays finish
+  (no abrupt stop mid-adjustment unless the user asked for stop).
+- Test: host unit for cycle wrap; VC e2e for stop-mid-play.
+
+---
+
+## 6. Phase E — virtual CAN e2e (`tests/test_virtual_can.cpp`)
+
+**E1. VC4 — playlist concatenation.**
+- Feed animation 1, then animation 2 with a boundary delta (position and
+  velocity), over the virtual CAN with the real feed timing (lookahead,
+  sync cadence). Assert: no JOIN/UNDERRUN/FOLLOWING fault anywhere; the
+  axis converges from its offset within D + margin (sample chunk positions:
+  strictly gradual, |v| and |a| inside the policy bounds, every 2 ms chunk
+  inside `MC_MAX_STEPS_PER_CHUNK`); animation 2's timeline is continuous
+  (no STOP, no re-seed).
+
+**E2. VC5 — in-sync playlist is immediate.**
+- Animation 2 starts exactly where animation 1 ends (baker-guaranteed
+  join): assert zero adjustments fire (no profile deviation — axis follows
+  the frames exactly) and playback is seamless. This is the "zeros out"
+  guarantee end-to-end.
+
+**E3. VC6 — arbitrary start position.**
+- Axis seeded at an arbitrary position (never homed to the pattern), START
+  animation 1: assert convergence within D + margin, smoothness bounds as
+  in E1, and no fault — the panel never knew or cared where the motor was.
+
+---
+
+## 7. Phase F — verification and commit
+
+**F1.** `./tests/run.sh` — all host tests green (TR1–TR9, S-suite, VC1–VC6).
+**F2.** Compile checks: `pio run -d rp2040`, `pio run -d esp32gui -e
+esp32usb`, `pio run -d esp32gui -e esp32can` (with the Fly image env per
+AGENTS.md). No upload, no flash.
+**F3.** Host PNG audit (`esp32gui/host/build/esp32gui_host esp32gui/host/png`):
+only the pre-existing motor-screen violation (todo/19) may remain.
+**F4.** Commits (small, reviewable, one concern each):
+1. `motion_core: int32 transition core, closed-form duration` (+ TR1–TR9),
+2. `show_node: general adjustment rule at window activation` (+ S-suite),
+3. `fly: seed axes from step counter at show start` (+ C tests),
+4. `panel: dumb feeder — remove MOVE_TO start, real playlist queue` (+ D tests),
+5. `tests: VC4–VC6 playlist e2e` (+ E).
+Tag/version discipline per AGENTS.md only when the user asks to flash or
+publish; this work ends uncommitted-until-green, then committed as above.
+
+---
+
+## Harness reminders
+
+- `ASSERT` in `tests/assert.h` expands to `return 1` — helpers must return
+  `int`, never `void`.
+- Register every new test with `add_test(...)` in its file; CMake picks the
+  file up via `tests/CMakeLists.txt` (already lists `test_transition.cpp`).
+- `./tests/run.sh` builds first and refuses to run a stale binary.
+- µm → steps at the default Q16.16 calibration:
+  `(dp * MC_STEPS_PER_MM_Q16 + 32768000) / 65536000`.
+- Wire join tolerance: ±1 position code (≈ 30.5 µm), ±1 speed code
+  (40 µm/s). Setpoint/adjustment landing must stay inside it.

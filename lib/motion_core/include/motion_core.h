@@ -637,6 +637,119 @@ int32_t mc_axis_held_um(int axis_id);
 void mc_core_reset(void);
 
 /* ------------------------------------------------------------------ */
+/*  Fly-side transition: closing position/velocity deltas (todo/18)    */
+/* ------------------------------------------------------------------ */
+
+/* Policy: an animation may start from any position, and two concatenated
+ * animations may meet with a position and/or speed delta.  The Fly closes
+ * such a delta in a fixed time — not faster, not slower — unless the
+ * physical limits demand longer.  A cubic (constant-jerk) profile carries
+ * (p_from, v_from) to (p_to, v_to) inside the join tolerance.  The
+ * profile may overshoot the target when the boundary speeds demand it;
+ * overshoot stays inside the travel and inside the limits below.
+ *
+ * The transition is internal to the Fly and never crosses the bus, so it
+ * is planned in full-precision micrometre arithmetic — the 8-byte wire
+ * codes cannot carry it: one jerk code (1 m/s³) moves a 4 s profile by
+ * more than 10 m of position.
+ *
+ * Widths: every stored quantity fits int32 (position ≤ 2·10⁶ µm, speed
+ * ≤ 1.31·10⁶ µm/s, the policy limits below, duration ≤ 60 s).  int64
+ * appears only where the house already uses it: the show clock and the
+ * staged scratch of the Horner evaluation (µm·µs products exceed 2³¹ —
+ * the same trick seg_eval_um uses). */
+#define MC_TRANSITION_D_US        4000000   /* 4 s target duration   */
+#define MC_TRANSITION_D_MAX_US    30000000  /* stretch ceiling: 30 s */
+#define MC_TRANSITION_V_MAX_UM_S  300000    /* 300 mm/s, ordinary tier */
+#define MC_TRANSITION_A_MAX_UM_S2 1500000   /* +1.5 m/s², nominal tier;
+                                             * the floor is MC_ACCEL_FLOOR_UM */
+
+/* Cubic profile in the normalised-time basis: with s = τ/d ∈ [0, 1],
+ *   p(τ) = p0 + c1·s + c2·s² + c3·s³   [µm],
+ *   c1 = v0·d/10⁶,  c2 = 3Δp − (4v0+2v1)·d/2·10⁻⁶,  c3 = (v0+v1)·d/10⁶ − 2Δp.
+ * Normalising at plan time keeps the evaluation error below 3 µm for any
+ * duration (a raw-τ Horner amplifies its rounding residual by τ², which
+ * would break the join tolerance once d passes ~8 s) and keeps every
+ * coefficient inside int32. */
+typedef struct {
+    int32_t p0_um;    /* start position, µm            */
+    int32_t v0_ums;   /* start speed, µm/s             */
+    int32_t c1_um;    /* basis coefficients, µm        */
+    int32_t c2_um;
+    int32_t c3_um;
+    int32_t d_us;     /* duration, µs                  */
+} mc_transition_t;
+
+/* Plan (p_from_um, v_from_ums) -> (p_to_um, v_to_ums) over exactly d_us.
+ * Returns 0 and fills *out when the profile's ends land inside the join
+ * tolerance (±1 position code, ±40 µm/s) and its interior stays inside
+ * the travel; -1 otherwise (the caller stretches d_us — see
+ * mc_transition_duration). */
+int mc_transition_plan(int32_t p_from_um, int32_t v_from_ums,
+                       int32_t p_to_um, int32_t v_to_ums,
+                       int32_t d_us, mc_transition_t *out);
+
+/* Pure evaluation of a planned profile; τ clamped to [0, d_us].
+ * Returns µm / µm/s, -1 on a null profile or τ < 0. */
+int32_t mc_transition_eval_um(const mc_transition_t *tr, int32_t tau_us);
+int32_t mc_transition_speed_um_s(const mc_transition_t *tr, int32_t tau_us);
+
+/* Acceleration of the planned profile at τ, µm/s²: the basis
+ * differentiated twice, a(τ) = (2·c2 + 6·c3·s)·10⁶/d², s = τ/d.  Linear
+ * in τ, so its extremes are the ends — the duration check reads exactly
+ * these two points.  -1 on a null profile or τ < 0. */
+int32_t mc_transition_accel_um_s2(const mc_transition_t *tr, int32_t tau_us);
+
+/* Policy duration, in closed form: the Hermite basis bounds the profile
+ * by |a(τ)| ≤ 6|Δp|/T² + (4|v₀|+2|v₁|)/T (acceleration is linear in τ:
+ * its extremes are the ends) and |v(τ)| ≤ max(|v₀|,|v₁|) + 1.5|Δp|/T
+ * (the basis coefficients satisfy |c₀|+|c₁| ≤ 1).  Inverting both bounds
+ * gives the shortest T that clears the limits by construction — exact at
+ * rest, conservative otherwise — so D = max(MC_TRANSITION_D_US, T_a,
+ * T_v), capped at MC_TRANSITION_D_MAX_US, and mc_transition_plan plus an
+ * exact limit check (ends, speed vertex, position roots) verify the one
+ * candidate.  No search, no sampling.  Returns 0 with *d_us, or -1 when
+ * the profile cannot be kept inside the travel (the caller falls back to
+ * a stopped MOVE_TO pre-position). */
+int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
+                           int32_t p_to_um, int32_t v_to_ums,
+                           int32_t *d_us);
+
+/* The axis end a joining frame is checked against — the same pair
+ * mc_trajectory_push uses: PLAYING -> the active profile's planned end
+ * (position and speed codes; a running transition reports its own end);
+ * HOLD -> the held position at rest; IDLE -> *known = 0 (the physical
+ * position is unknown until the wiring seeds it with mc_axis_seed).
+ * Returns 0, -1 for a bad axis id. */
+int mc_axis_end(int axis_id, int32_t *p_code, int32_t *v_code,
+                int *known);
+
+/* Seed an IDLE axis with its known physical position (wiring: after
+ * homing, or from the driver's step counter).  The axis becomes HOLD at
+ * rest and its faults clear.  Returns -1 when the axis is not IDLE or
+ * the position is outside the travel. */
+int mc_axis_seed(int axis_id, int32_t p_um);
+
+/* Close the delta between the axis end and (p_to_um, v_to_ums): plan at
+ * the policy duration and run the transition profile from t_start_us.
+ * This is the join-repair path — a frame that does not join the axis end
+ * starts a transition instead of raising MC_FAULT_JOIN; MC_FAULT_JOIN
+ * clears, other faults stay.  The window segment pushed at T joins the
+ * transition's end; a window pushed before the transition lands is
+ * rejected (-1) rather than accepted over it.
+ *
+ *   PLAYING, profile finished -> transition from the planned end;
+ *   PLAYING, segment in flight -> -2 (a mid-window gap is corruption,
+ *       not a boundary; the fault path stays);
+ *   HOLD    -> transition from the held position at rest;
+ *   IDLE    -> -1 (position unknown; seed first).
+ *
+ * Returns 0 with *d_us_out set to the planned duration. */
+int mc_transition_push(int axis_id, int64_t t_start_us,
+                       int32_t p_to_um, int32_t v_to_ums,
+                       int32_t *d_us_out);
+
+/* ------------------------------------------------------------------ */
 /*  Steps and chunks (whitepaper §4.7, §5.3, §5.4; TDD §7)             */
 /* ------------------------------------------------------------------ */
 

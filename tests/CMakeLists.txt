@@ -302,6 +302,7 @@ add_executable(motion_core_tests
     test_steps.cpp
     test_node.cpp
     test_show.cpp
+    test_transition.cpp
     test_system.cpp
     test_commission.cpp
     test_pattern.cpp
