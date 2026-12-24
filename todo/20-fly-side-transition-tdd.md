@@ -431,6 +431,39 @@ in the order written. Do not start a phase before the previous one is green.
   animation 1: assert convergence within D + margin, smoothness bounds as
   in E1, and no fault — the panel never knew or cared where the motor was.
 
+### As-built notes (Phase E, deviations and refinements)
+
+- **Static synthetic windows, not a moving HBP.**  `mc_axis_seed` parks the
+  axis at v = 0, so any animation whose first frame carries v ≠ 0 fires an
+  initial velocity adjustment before the playlist rule is even reached.  The
+  three takes are therefore constant-position windows: the axis is seeded on
+  the frame line for VC4/VC5 and away from it for VC6.  VC4's boundary is a
+  position delta (P1 → P2), VC5 a zero delta, VC6 a large seed offset.  The
+  moving seamless join — position *and* velocity continuity across a
+  boundary — is the B-suite gap machinery (`p_gap` + `v_gap`, TR9's zero-gap
+  identity), which already covers it at the node level; VC5 pins the same
+  guarantee down end-to-end over the bus.
+- **The feed driver.**  `vc_run` mirrors `show_player`: each window's frame is
+  queued `kVcFeedAheadUs` (5 s) ahead and its sync `SHOW_SYNC_LEAD_US`
+  (20 ms) ahead, the node is ticked every 2 ms through `fly_loop::iterate`,
+  and `mc_eval(0, t)` is sampled every 2 ms from `t0`.  `push_sync_t` carries
+  an explicit master time / cadence / seq; `kMaxFrames` grows 512 → 2048 for
+  the multi-second single-ball stream.
+- **Only position 0 is mapped.**  `vc_map_pos0` assigns position 0 → axis 0
+  and leaves axes 1–3 `MC_POS_UNASSIGNED`, so their empty pending rings are
+  never activated — activating an axis with no buffered frame is an UNDERRUN
+  by design.  Mapping all four positions while feeding only ball 0 faulted
+  axis 1 at the first window; the single-axis map is the honest shape of a
+  one-motor test.
+- **Landing is the grid-rounded one.**  D = 4 s rounds up to
+  `ceil(4 s / 30 ms) · 30 ms` = 4.02 s (the Phase B/D3 refinement), so VC4
+  and VC6 assert convergence at `fire + 4.02 s`, not at `fire + 4 s`.
+- **Smoothness is sampled, not integrated.**  Each 2 ms sample pair must move
+  at most 2000 µm (the policy's 300 mm/s peak is 600 µm per 2 ms; 2000 µm is
+  far below any profile jump) and the trace is monotone toward the target —
+  a rest-to-rest cubic does not overshoot.  The 128-step chunk ceiling
+  follows from |v| ≤ V_MAX and is not re-asserted.
+
 ---
 
 ## 7. Phase F — verification and commit
