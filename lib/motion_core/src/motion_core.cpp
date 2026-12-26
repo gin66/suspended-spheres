@@ -1101,11 +1101,8 @@ int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
                                int32_t steps_per_mm_q16, int8_t up_sign) {
     if (steps_per_mm_q16 <= 0 || (up_sign != 1 && up_sign != -1))
         return 0;
-    /* target_um is µm: steps = µm · q16 / (1000 · 65536), rounded.
-     * Downward from the top is opposite the step sign toward the top. */
-    const int64_t denom = 1000LL * 65536LL;
-    const int64_t mag =
-        ((int64_t)target_um * steps_per_mm_q16 + denom / 2) / denom;
+    /* Downward from the top is opposite the step sign toward the top. */
+    const int64_t mag = mc_um_to_steps_q16(target_um, steps_per_mm_q16);
     const int64_t signed_target = -(int64_t)up_sign * mag;
     return (int32_t)(signed_target - current_steps);
 }
@@ -1648,10 +1645,19 @@ static int64_t round_div(int64_t num, int64_t den) {
     return -((-num + den / 2) / den);
 }
 
+int64_t mc_um_to_steps_q16(int64_t um, int32_t steps_per_mm_q16) {
+    if (steps_per_mm_q16 <= 0)
+        return 0;
+    /* steps = round(um µm / 1000 · q16 / 65536).  The /1000 turns µm into mm;
+     * the /65536 undoes the Q16 steps-per-mm scaling.  This is the single
+     * distance→steps implementation: move-to, jog, the default-calibration and
+     * the per-axis paths all route through it, so they cannot drift apart
+     * (the jog path once inlined it and dropped the /1000 — a 1000× error). */
+    return round_div(um * steps_per_mm_q16, 1000LL * 65536LL);
+}
+
 int32_t mc_um_to_steps(int32_t um) {
-    /* steps = round(um / 1000 mm × steps_per_mm_q16 / 65536) */
-    return (int32_t)round_div((int64_t)um * MC_STEPS_PER_MM_Q16,
-                              1000LL * 65536LL);
+    return (int32_t)mc_um_to_steps_q16(um, MC_STEPS_PER_MM_Q16);
 }
 
 int32_t mc_steps_to_um(int32_t steps) {
@@ -1693,8 +1699,7 @@ int32_t mc_stop_decel_steps_s2(int axis) {
 int32_t mc_um_to_steps_axis(int axis, int32_t um) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
-    return (int32_t)round_div((int64_t)um * g_steps_per_mm_q16[axis],
-                              1000LL * 65536LL);
+    return (int32_t)mc_um_to_steps_q16(um, g_steps_per_mm_q16[axis]);
 }
 
 int32_t mc_steps_to_um_axis(int axis, int32_t steps) {

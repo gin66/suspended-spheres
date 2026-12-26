@@ -588,6 +588,14 @@ int mc_window_plan_ok(int64_t start_us, int64_t finish_us, int64_t T_us,
 int mc_cadence_change(int n, int dt_ms, int segment_in_flight,
                       int at_boundary, int *cur_n, int *cur_dt_ms);
 
+/* Convert a distance in micrometres to whole steps under a Q16 steps-per-mm
+ * calibration: steps = um · q16 / (1000 · 65536), rounded.  The single source
+ * of truth for distance→steps; move-to and jog share it so the two cannot
+ * drift apart.  (The jog path once re-implemented this inline and dropped the
+ * /1000, inflating every jog — and the 5 mm safety margin — by 1000×, which
+ * made every UP jog be rejected as "already at the top stop".) */
+int64_t mc_um_to_steps_q16(int64_t um, int32_t steps_per_mm_q16);
+
 /* Absolute move from a homed coordinate.  target_um is the HBP position
  * (top = 0, downward positive); up_sign is the step sign toward the top.
  * Returns the signed step delta from the current stepper position. */

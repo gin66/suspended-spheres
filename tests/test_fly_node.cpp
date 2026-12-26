@@ -136,8 +136,11 @@ static int test_plan_jog_defaults(void) {
     ASSERT(n == MC_AXIS_COUNT);
     for (uint8_t k = 0; k < n; ++k) {
         ASSERT(plans[k].axis == k);
-        ASSERT(plans[k].steps == 10000);
-        ASSERT(plans[k].speed_hz == 20000);
+        /* 10 mm at 1 step/mm = 10 steps.  20 mm/s at 1 step/mm = 20 Hz, which
+         * the 32 Hz minimum jog speed clamps up.  (These were 10000/20000 —
+         * the ×1000 µm→mm bug; see FN26.) */
+        ASSERT(plans[k].steps == 10);
+        ASSERT(plans[k].speed_hz == 32);
         ASSERT(plans[k].accel_hz2 == fly_node::kJogAccelStepsS2);
     }
     return 0;
@@ -158,10 +161,10 @@ static int test_plan_jog_mask_and_ready(void) {
     const uint8_t n = fly_node::plan_jog(false, 0x0D, 5, 10, facts, plans);
     ASSERT(n == 2);
     ASSERT(plans[0].axis == 0);
-    ASSERT(plans[0].steps == -5000);
-    ASSERT(plans[0].speed_hz == 10000);
+    ASSERT(plans[0].steps == -5);
+    ASSERT(plans[0].speed_hz == 32);  /* 10 Hz clamped to the 32 Hz floor */
     ASSERT(plans[1].axis == 3);
-    ASSERT(plans[1].steps == -5000);
+    ASSERT(plans[1].steps == -5);
     return 0;
 }
 
@@ -186,10 +189,10 @@ static int test_plan_jog_default_q_and_clamps(void) {
     facts[0].up_sign = -1;
     n = fly_node::plan_jog(true, 0x01, 5, 10, facts, plans);
     ASSERT(n == 1);
-    ASSERT(plans[0].steps == -5000);
+    ASSERT(plans[0].steps == -5);
     n = fly_node::plan_jog(false, 0x01, 5, 10, facts, plans);
     ASSERT(n == 1);
-    ASSERT(plans[0].steps == 5000);
+    ASSERT(plans[0].steps == 5);
     return 0;
 }
 
@@ -593,3 +596,25 @@ static int test_boot_policy(void) {
     return 0;
 }
 static int reg_fn25 = add_test("FN25", test_boot_policy);
+
+/* FN26 — regression: jog distance/speed must equal mm × steps_per_mm.  The
+ * old inline Q16 math dropped the /1000 (µm→mm), so every jog — and the 5 mm
+ * safety margin — came out 1000× too large.  The inflated margin (127,323
+ * steps ≈ 5000 mm, larger than the whole stroke) made every UP jog be
+ * rejected as "already at the top stop": the "FWD does not work" bug. */
+static int test_plan_jog_default_q16_mm_accuracy(void) {
+    fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
+    for (int i = 0; i < MC_AXIS_COUNT; ++i) {
+        facts[i].driver_ready = true;
+        facts[i].steps_per_mm_q16 = MC_STEPS_PER_MM_Q16;  /* 25.4648 steps/mm */
+    }
+    fly_node::AxisPlan plans[MC_AXIS_COUNT];
+    /* 100 mm up at the default calibration: 100 × 25.4648 = 2546 steps (not
+     * 2,546,000); 20 mm/s → 20 × 25.4648 = 509 Hz (not 509,295). */
+    const uint8_t n = fly_node::plan_jog(true, 0x01, 100, 20, facts, plans);
+    ASSERT(n == 1);
+    ASSERT(plans[0].steps == 2546);
+    ASSERT(plans[0].speed_hz == 509);
+    return 0;
+}
+static int reg_fn26 = add_test("FN26", test_plan_jog_default_q16_mm_accuracy);

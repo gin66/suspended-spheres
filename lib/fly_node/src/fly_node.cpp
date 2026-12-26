@@ -114,7 +114,7 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
             continue;
         }
         const int32_t q = steps_per_mm_or_default(facts[i].steps_per_mm_q16);
-        int32_t steps = (int32_t)((um * q + 32768) >> 16);
+        int32_t steps = (int32_t)mc_um_to_steps_q16(um, q);
         if (steps <= 0) {
             steps = 1;
         }
@@ -122,7 +122,7 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
         // steps below the top stop: signed_target = -up_sign * magnitude.
         if (facts[i].homed && facts[i].up_sign != 0) {
             const int64_t m_um = (int64_t)kJogSafetyMarginMm * 1000LL;
-            const int32_t margin = (int32_t)((m_um * q + 32768) >> 16);
+            const int32_t margin = (int32_t)mc_um_to_steps_q16(m_um, q);
             const int32_t down = -facts[i].up_sign * facts[i].current_steps;
             if (down < 0) {
                 // Position above the top stop: reference not usable for a
@@ -148,8 +148,11 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
                 // No span: lower endstop unknown, do not clamp.
             }
         }
+        /* hz = speed_mm_s · steps_per_mm = speed_mm_s · q16 / 65536, rounded.
+         * Speed is already per millimetre, so there is no µm factor and no
+         * /1000 here (the inline copy once carried a spurious ×1000). */
         uint32_t hz =
-            (uint32_t)(((uint64_t)speed_mm_s * 1000u * (uint32_t)q) >> 16);
+            (uint32_t)(((uint64_t)speed_mm_s * (uint64_t)q + 32768u) >> 16);
         if (hz < 32u) {
             hz = 32u;
         }
