@@ -47,3 +47,93 @@ Group: sg-diag (SG_RESULT + DIAG observability)
   means pin/wiring, failing `restored` means the StallGuard path itself.
   (b) The ESP32 verbal/major-issue report needs a CAN/health field and panel
   surface - recorded as follow-up, not guessed here.
+
+## HW test 26 Dec (Fly at v0.1.97 build 1798321854, panel esp32can_bench same tag)
+
+1. **DIAG wiring is present — proven without a probe.** `stepper_axes.cpp`
+   `begin()` sets every DIAG pin (GPIO 12..15) `INPUT_PULLUP` (the Klipper
+   `^gpio13..15/12` convention). With the ~50k pull-up enabled, `diag lvl=0000`
+   on all four axes means each TMC is actively driving its DIAG line low — a
+   missing jumper would float the pin high. The "missing jumper" case the
+   feature was built for is NOT present on this board.
+
+2. **The check can never pass on an idle board — design flaw, not a wiring
+   fault.** StallGuard DIAG is enabled only in StealthChop
+   (`doc/tmc2209_characterization.md`: "DIAG is pulsed by StallGuard when
+   SG_RESULT <= 2 * SGTHRS. It is only enabled in StealthChop and when
+   TCOOLTHRS >= TSTEP > TPWMTHRS"; SG_RESULT "intended for StealthChop mode,
+   only"). Motion runs in SpreadCycle; homing is the only StealthChop user
+   (`homing_core.cpp:388,421-424`). Idle drivers are SpreadCycle
+   (`status`: `stealth=0`), so the forced SGTHRS=255 test measured
+   `forced=0` on 20/20 checks — on healthy, wired drivers. The check also
+   refuses to run while homing owns SGTHRS, i.e. exactly when StallGuard is
+   live. `mode N stealth` does flip the drivers (`status` then shows
+   `stealth=1`, DRV_STATUS 0xc0080000), so a StealthChop-mode check is
+   possible without motion — but the standstill comparator question
+   (open item (a)) is still open: the StealthChop re-run failed at the read
+   layer below before it could judge the pin.
+
+3. **Check-context read reliability is the second failure layer.** Across five
+   back-to-back `diag path` runs, only 5/20 IOIN reads succeeded
+   (`ioin=0x0`, nostart/stoplow); the same registers read ~100% through
+   `read N` and the background poller runs at ~1.5% failure
+   (`stats 0`: rd_fail=23/1563, nostart=11 stoplow=12, rd_diag=0). The check
+   interleaves writes (SGTHRS force/restore, IFCNT-verified) between reads;
+   the pure-read paths do not. Root cause pending — candidates: senddelay /
+   reply-window timing (use `sweep`), write-then-read interaction in the wire
+   engine, contention with the core-0 fly-loop status poll. Same class as
+   todo/16 (SG fail rate ~10%). Until fixed, `diag path` cannot give a
+   trustworthy verdict even after the mode fix.
+
+4. **Verdict wording is misleading.** "DIAG did not assert at SGTHRS=255
+   (pin/wiring)" fires on every healthy idle board. Redesign proposal:
+   (a) idle pin-driven check via the pull-up state (no motion, no UART write
+   needed beyond reading the level — proves the driver holds the line);
+   (b) comparator check in StealthChop on a stopped axis (mode guard already
+   exists), with the standstill-evaluation question answered on the bench —
+   if the comparator needs motion, fold the check into a short slow move
+   (todo/17's FWD/BACK test is the natural carrier);
+   (c) only report pin/wiring when the level fails to follow in StealthChop
+   with a verified SGTHRS write.
+
+5. **Side finding — serial output interleaves (todo/21).** The status dump
+   lost its last digit mid-number and merged with the periodic CAN-stats line
+   (`tstep=104857` + `can rx=...`, no newline): two writers share the USB CDC
+   without framing. Cosmetic, but it also broke automated log parsing during
+   this session (a `can rx` filter silently ate truncated dump lines).
+
+Core layout verified against the architecture rule: main.cpp header —
+core 1 = can2040 (PIO1, IRQ, all receive work; `can_node::begin` panics
+off-core-1), core 0 = FastAccelStepper + console + TMC bit-bang + status
+printing; bit-bang spin loops are `BSP_RAM` against cross-core XIP stalls
+(`bsp_rp2040.cpp:17`). Compliant — the interleaving above is same-core
+framing, not a core violation.
+
+## Motion probe + user jumper experiment (26 Dec, follow-up)
+
+- **Motion probe (AX1, StealthChop, SGTHRS=255, slow -600 move):** the
+  comparator chain is proven end-to-end — mid-move `status` showed
+  `sg_result=52/510`, `stealth=1` (SG_RESULT live in StealthChop while
+  moving; answers todo/13's mechanism question), and DIAG asserted
+  (`diag=0100 lvl=0100`, sticky latched). Sequence: SG load > forced
+  threshold -> DIAG edge -> immediate abort path stopped the move at
+  -192 ("endstop: emergency stop mask=0x02; home invalidated") -> DIAG
+  held (SGTHRS=255 makes every load a "stall") -> 1 s hold -> driver-error
+  latch, "power cycle required" (fly_safety: one-way, fresh state only).
+  **Verdict: correct policy on a correct comparator with a pathological
+  bench setting — not a hardware false positive.** Lesson: never force
+  SGTHRS=255 during a bench move (it guarantees the latch); the check
+  redesign must not include a motion-based forced-comparator test —
+  homing already validates the full SG/DIAG chain at sane thresholds.
+  Board recovered by power cycle (user).
+- **User pull-up/jumper experiment (all four axes confirmed by user):**
+  with jumper `diag=0000` (driver holds low); jumper removed -> `diag=1000`
+  (pin floats, pull-up high, rising edge latches sticky); jumper
+  re-installed -> still `1000` (the sticky event latch only clears via
+  `diag clear` or power cycle — `lvl` follows the pin); `diag clear`
+  confirmed working; power cycle -> `0000`. Pull-up detection, sticky
+  semantics and the clear path all behave as specified.
+- **FWD/BACK button archaeology (todo/17 link):** the `on_jog` wiring for
+  the jog FWD/BACK buttons exists since 1f85c58 (pre-5 Dec) — never
+  unwired in code; the 22-Dec failure was not a missing callback. Prime
+  suspect stays todo/19's overlay; on-panel button verification pending.
