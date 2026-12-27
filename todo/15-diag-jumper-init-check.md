@@ -1,6 +1,8 @@
 # DIAG jumper init check via register 0x06 pin read
 
-Status: open (code side implemented 24 Dec; HW verification + ESP32 report pending)
+Status: open (27 Dec: register-decides held-DIAG policy implemented +
+host-tested, jumper detection HW-verified by user, suspect report on serial
++ CAN + panel; pending flash re-verification; diagPathCheck redesign open)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Feature request
@@ -137,3 +139,72 @@ framing, not a core violation.
   the jog FWD/BACK buttons exists since 1f85c58 (pre-5 Dec) — never
   unwired in code; the 22-Dec failure was not a missing callback. Prime
   suspect stays todo/19's overlay; on-panel button verification pending.
+
+## Bench 27 Dec — jumper pull/re-insert (user, live board)
+
+- **Level semantics verified.** Jumper pulled: `diag=1000 lvl=1000 irq=0000`
+  — the board's **hardware pull-up** holds the line HIGH, detectable without
+  a probe. Jumper re-inserted: `diag=1000 lvl=0000 irq=0000` (driver holds
+  LOW; the sticky bit only clears via `diag clear`). After `diag clear`:
+  `diag=0000 lvl=0000 irq=0000`. The board pull-up makes the MCU internal
+  pull-up redundant: `stepper_axes.cpp` now uses `pinMode(pins.diag, INPUT)`
+  (INPUT_PULLUP stays off).
+- **False positive confirmed and root-caused.** Pulling the jumper at idle
+  produced `thermal: emergency stop kind=driver-error; … power cycle
+  required`: the old `thermal_step` classified *any* held DIAG with a clean
+  DRV_STATUS as a generic driver error and latched it one-way. A pulled
+  jumper is exactly that signature (line HIGH via the board pull-up,
+  registers clean), so a benign wiring change bricked the node until power
+  cycle. DIAG high alone does not mean a thermal/driver issue — the
+  registers must decide.
+
+## Fix (implemented 27 Dec, TDD: FS8/FS18/FS19 red first)
+
+**The registers decide.** `fly_safety::thermal_step` now classifies from the
+sampled DRV_STATUS only:
+
+- OT/OTPW on any trusted axis (or MCU ≥ 85 °C) → thermal trip (unchanged).
+- Power-stage short bits (s2ga/s2gb/s2vsa/s2vsb — the bits that disable the
+  driver; datasheet rev 1.09 §5.5.3) → driver-error trip.
+- **Clean, valid registers on every held axis → DIAG-suspect: reported, no
+  trip, no latch.** The hold re-arms, so a real fault appearing while the
+  line stays high still upgrades to a trip (FS19). The suspect clears when
+  the line goes low.
+- Unreadable sample → conservative driver-error trip (unchanged, FS21).
+- Open-load bits (ola/olb) deliberately excluded: the datasheet warns of
+  false detection at standstill and the driver takes no action on them.
+
+Reporting — serial AND CAN AND panel (27 Dec requirement):
+
+- Serial: `diag: tmcN line held high, driver registers clean - DIAG
+  jumper/wiring suspect` / `diag: tmcN line low - suspect cleared`.
+- CAN: health frame byte [2] high nibble now carries `diag_suspect_mask`
+  (low nibble `diag_mask` unchanged — old panels/nodes stay compatible;
+  P12 pins the layout and the legacy byte).
+- Panel: motor-node health line appends `SUSPECT 0x%x`
+  (`commission.cpp` → `main.cpp` snapshot → `ui.cpp`; host PNG audit clean).
+- Trip message prefix `thermal:` → `safety:` (it printed `kind=driver-error`
+  under a "thermal:" label; no tool parses the old prefix).
+
+Tests: FS8 updated (OT on any trusted axis is thermal), FS10/FS13/FS15 use a
+real fault bit, FS18–FS21 new (suspect cycle, upgrade-to-trip, fault bits,
+unreadable stays conservative), FL22 new (loop-level suspect effects, no
+trip), P12/FN20 extended. 656 host tests green; `rp2040 fly_micro4` and
+`esp32gui esp32usb` build clean.
+
+## Still open
+
+1. **Bench re-verification after the next flash** (tag per AGENTS.md):
+   pull the jumper → expect the suspect line on serial + `SUSPECT 0x?` on the
+   panel and NO e-stop; re-insert → `suspect cleared`; a real OT still trips.
+2. **`diagPathCheck` redesign** (26 Dec item 4): the forced SGTHRS=255
+   comparator check can never pass on an idle board (StallGuard DIAG is
+   StealthChop-only). The level-based suspect check now covers the jumper
+   case honestly; drop the forced-comparator variant or fold it into a
+   StealthChop-mode check.
+3. ~~`supplyLostMask()` bit-1 claim~~ → **split out as todo/26** (found
+   27 Dec: "uv_cp is bit 1" — DRV_STATUS has no uv_cp, bit 1 is `ot`).
+   Independent of this todo; does not block closing it.
+4. ESP32 "verbal info" beyond the health line (e.g. a fault banner): the
+   SUSPECT line satisfies the 27 Dec requirement; a louder surface is a UI
+   refinement.
