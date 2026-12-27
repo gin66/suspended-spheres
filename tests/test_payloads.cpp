@@ -175,8 +175,8 @@ static int reg_p3 = add_test("P3", test_p3_length_rejected);
 static int reg_p9 = add_test("P9", test_p9_per_node_frame);
 static int reg_p10 = add_test("P10", test_p10_variants_through_abi);
 /* P12 — the type-14 health payload packs the MCU temperature, per-driver
- * OTPW/OT masks, DIAG mask, optional NTC temperatures, validity mask and
- * sequence counter into exactly 8 bytes. */
+ * OTPW/OT masks, DIAG mask, DIAG-suspect mask (todo/15), optional NTC
+ * temperatures, validity mask and sequence counter into exactly 8 bytes. */
 static int test_p12_health_payload(void) {
     const mc_health_t in = {
         -12,
@@ -187,12 +187,13 @@ static int test_p12_health_payload(void) {
         -5,
         MC_HEALTH_VALID_MCU | MC_HEALTH_VALID_NTC_T0,
         77,
-        0x05
+        0x05,
+        0x03
     };
     const uint8_t expect[8] = {
         0xF4,  /* −12 °C */
         0x35,  /* otpw 0x05 | ot 0x03 << 4 */
-        0x0A,  /* DIAG mask */
+        0x3A,  /* DIAG 0x0A low | suspect 0x03 high */
         0x19,  /* 25 °C */
         0xFB,  /* −5 °C */
         0x03,  /* valid mask */
@@ -211,11 +212,20 @@ static int test_p12_health_payload(void) {
     ASSERT(out.otpw_mask == in.otpw_mask);
     ASSERT(out.ot_mask == in.ot_mask);
     ASSERT(out.diag_mask == in.diag_mask);
+    ASSERT(out.diag_suspect_mask == in.diag_suspect_mask);
     ASSERT(out.ntc_t0_c == in.ntc_t0_c);
     ASSERT(out.ntc_bed_c == in.ntc_bed_c);
     ASSERT(out.valid_mask == in.valid_mask);
     ASSERT(out.seq == in.seq);
     ASSERT(out.homed_mask == in.homed_mask);
+
+    /* Backward compatibility: with no suspect the byte-2 layout is exactly
+     * the pre-todo/15 one (DIAG low nibble only), so an old panel still
+     * reads it and an old node packs a zero high nibble. */
+    mc_health_t legacy = in;
+    legacy.diag_suspect_mask = 0;
+    ASSERT(mc_pack_health(&legacy, buf) == 0);
+    ASSERT(buf[2] == 0x0A);
 
     ASSERT(mc_pack_health(0, buf) == -1);
     ASSERT(mc_pack_health(&in, 0) == -1);

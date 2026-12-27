@@ -1211,6 +1211,20 @@ uint8_t otMask() {
     return mask;
 }
 
+uint8_t driverFaultMask() {
+    uint8_t mask = 0;
+    for (uint8_t i = 0; i < kDriverCount; ++i) {
+        if ((s_ready_mask & (uint8_t)(1u << i)) == 0) continue;
+        const uint32_t v = s_status[i].drv_status;
+        // s2ga/s2gb (short to GND) and s2vsa/s2vsb (low-side short): the
+        // bits that disable the power stage. Datasheet rev 1.09 §5.5.3.
+        if ((v & ((1u << 2) | (1u << 3) | (1u << 4) | (1u << 5))) != 0) {
+            mask |= (uint8_t)(1u << i);
+        }
+    }
+    return mask;
+}
+
 bool statusValid() {
     return s_ready_mask != 0 && (s_seen_mask & s_ready_mask) == s_ready_mask;
 }

@@ -168,6 +168,12 @@ bool startMonitor(uint8_t index, uint32_t duration_ms, uint32_t interval_ms);
 
 uint8_t otpwMask();
 uint8_t otMask();
+// Non-thermal driver fault bits per axis: the power-stage shorts (s2ga/s2gb,
+// bits 2/3; s2vsa/s2vsb, bits 4/5 — TMC2209 datasheet rev 1.09 §5.5.3) that
+// disable the driver. Open-load bits (ola/olb) are informational only and
+// deliberately excluded: the datasheet warns of false detection at standstill.
+// OT/OTPW (bits 0/1) are the thermal classification (otMask/otpwMask).
+uint8_t driverFaultMask();
 bool statusValid();
 
 /* Bit per driver: VM is absent or the charge pump reports undervoltage

@@ -67,6 +67,15 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
                        (uint8_t)(facts.diag_present_mask &
                                  ((1u << fly_bsp::kAxisCount) - 1u)));
         }
+        // todo/15: a held DIAG with clean, valid driver registers is a broken
+        // DIAG connection (jumper/wiring), reported without stopping.
+        if (thermal.suspect_set != 0) {
+            add_effect(effects, EffectKind::DiagSuspectSet, thermal.suspect_set);
+        }
+        if (thermal.suspect_clear != 0) {
+            add_effect(effects, EffectKind::DiagSuspectClear,
+                       thermal.suspect_clear);
+        }
 
         if (!facts.homing_busy) {
             const fly_safety::GuardAction guard =

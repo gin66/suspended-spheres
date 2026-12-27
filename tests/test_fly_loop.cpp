@@ -485,9 +485,9 @@ static int test_thermal_waits_for_all_stopped(void) {
     facts.diag_present_mask = 0x01;
     effects_for(facts, state, &sb, &hb, &pb, 0);
     effects_for(facts, state, &sb, &hb, &pb, 1000);
-    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, 0x0F);
 
     facts.axis_running_mask = 0x04;  // axis 2 still moving
+    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, 0x0F, 0x00);
     const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1001);
     ASSERT(has_effect(e1, fly_loop::EffectKind::ThermalDecelerate, 0x0F));
     ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDisableDrivers));
@@ -512,7 +512,7 @@ static int test_thermal_blocks_reinit(void) {
     facts.diag_present_mask = 0x01;
     effects_for(facts, state, &sb, &hb, &pb, 0);
     effects_for(facts, state, &sb, &hb, &pb, 1000);
-    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, 0x0F);
+    fly_safety::thermal_sample(&state.thermal, 0x01, 0x00, 0x0F, 0x00);
     ASSERT(effects_for(facts, state, &sb, &hb, &pb, 1001).thermal_latched);
 
     facts.diag_present_mask = 0;
@@ -561,6 +561,32 @@ static int test_tmc_status_round_robin(void) {
     return 0;
 }
 
+/* FL22 (todo/15, bench 27 Dec): a held DIAG with clean, valid registers is a
+ * broken DIAG connection (jumper/wiring), reported as a suspect — never a
+ * trip, never latched — and the suspect clears when the line goes low. */
+static int test_thermal_clean_diag_reports_suspect(void) {
+    fly_loop::State state;
+    fly_node::Heartbeat sb, hb, pb;
+    fly_loop::Facts facts = idle_ready();
+    facts.diag_present_mask = 0x01;
+    effects_for(facts, state, &sb, &hb, &pb, 0);
+    ASSERT(has_effect(effects_for(facts, state, &sb, &hb, &pb, 1000),
+                      fly_loop::EffectKind::ThermalSample));
+    fly_safety::thermal_sample(&state.thermal, 0x00, 0x00, 0x01, 0x00);
+    const fly_loop::Effects e1 = effects_for(facts, state, &sb, &hb, &pb, 1001);
+    ASSERT(!e1.thermal_latched);
+    ASSERT(!e1.thermal_trip);
+    ASSERT(has_effect(e1, fly_loop::EffectKind::DiagSuspectSet, 0x01));
+    ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDecelerate));
+    ASSERT(!has_effect(e1, fly_loop::EffectKind::ThermalDisableDrivers));
+
+    facts.diag_present_mask = 0;
+    const fly_loop::Effects e2 = effects_for(facts, state, &sb, &hb, &pb, 2000);
+    ASSERT(has_effect(e2, fly_loop::EffectKind::DiagSuspectClear, 0x01));
+    ASSERT(!e2.thermal_latched);
+    return 0;
+}
+
 static int reg_fl1 = add_test("FL1", test_loss_edge);
 static int reg_fl2 = add_test("FL2", test_busy_emits_nothing);
 static int reg_fl3 = add_test("FL3", test_recovery_clears_lost);
@@ -582,5 +608,6 @@ static int reg_fl18 = add_test("FL18", test_thermal_homing_reads_flags);
 static int reg_fl19 = add_test("FL19", test_thermal_waits_for_all_stopped);
 static int reg_fl20 = add_test("FL20", test_thermal_blocks_reinit);
 static int reg_fl21 = add_test("FL21", test_tmc_status_round_robin);
+static int reg_fl22 = add_test("FL22", test_thermal_clean_diag_reports_suspect);
 
 }  // namespace

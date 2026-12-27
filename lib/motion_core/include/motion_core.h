@@ -397,7 +397,8 @@ int mc_version_stamp(const char *text, uint32_t build, int dirty,
 
 /* Health / temperature frame, type 14, exactly 8 bytes, little-endian:
  *   [0] mcu_temp_c (s8) [1] otpw_mask low nibble | ot_mask high nibble
- *   [2] diag_mask low nibble [3] ntc_t0_c (s8) [4] ntc_bed_c (s8)
+ *   [2] diag_mask low nibble | diag_suspect_mask high nibble
+ *   [3] ntc_t0_c (s8) [4] ntc_bed_c (s8)
  *   [5] valid_mask [6] seq [7] homed_mask (bits 0…3)
  * The frame is periodic telemetry, not the fault path. */
 #define MC_TYPE_HEALTH 14
@@ -419,6 +420,9 @@ typedef struct {
     uint8_t valid_mask;
     uint8_t seq;
     uint8_t homed_mask;   /* bits 0…3: axis has a valid home reference */
+    uint8_t diag_suspect_mask; /* bits 0…3: DIAG held high while the driver
+                                * registers read clean — jumper/wiring
+                                * suspect, not a driver fault (todo/15) */
 } mc_health_t;
 
 int mc_pack_health(const mc_health_t *h, uint8_t buf[8]);

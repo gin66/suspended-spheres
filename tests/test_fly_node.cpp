@@ -402,6 +402,7 @@ static int test_build_telemetry(void) {
     hf.ot_mask = 0x18;
     hf.driver_status_valid = true;
     hf.diag_mask = 0x02;
+    hf.diag_suspect_mask = 0x8C;  // high nibble dropped
     hf.homed_mask = 0x1F;  // high nibble dropped
     hf.seq = 7;
     mc_health_t h;
@@ -410,6 +411,7 @@ static int test_build_telemetry(void) {
     ASSERT(h.otpw_mask == 0x03);
     ASSERT(h.ot_mask == 0x08);
     ASSERT(h.diag_mask == 0x02);
+    ASSERT(h.diag_suspect_mask == 0x0C);
     ASSERT(h.homed_mask == 0x0F);
     ASSERT(h.seq == 7);
     ASSERT(h.ntc_t0_c == 0 && h.ntc_bed_c == 0);

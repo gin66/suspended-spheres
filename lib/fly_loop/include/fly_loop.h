@@ -77,6 +77,8 @@ enum class EffectKind : uint8_t {
     ThermalDecelerate,     // `mask` = running axes: stopMove with deceleration
     ThermalDisableDrivers, // standstill reached: clear queue, then ENN high
     ThermalSample,         // `mask` = axes whose DRV_STATUS the caller refreshes
+    DiagSuspectSet,        // `mask` = axes: DIAG held high, registers clean (todo/15)
+    DiagSuspectClear,      // `mask` = axes: DIAG line returned low
     TmcStatusPoll,         // `mask` = one axis: cheap DRV_STATUS refresh
     PlaybackPoll,
     SinePoll,

@@ -72,6 +72,7 @@ void sendHealth(const Runtime& rt, const homing::Controller& homing_ctrl,
     for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
         if (tmc2209::diagSticky(i)) facts.diag_mask |= (uint8_t)(1u << i);
     }
+    facts.diag_suspect_mask = s.loop_state.thermal.suspect_mask;
     facts.homed_mask = homing::homedMask(homing_ctrl);
     facts.seq = s.health_seq++;
 
@@ -592,14 +593,37 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
             case EffectKind::ThermalSample: {
                 uint8_t ot = 0;
                 uint8_t otpw = 0;
+                uint8_t fault = 0;
                 uint8_t valid = 0;
                 if (rt.thermal_sample != nullptr) {
-                    valid = rt.thermal_sample(rt.ctx, e.mask, &ot, &otpw);
+                    valid = rt.thermal_sample(rt.ctx, e.mask, &ot, &otpw,
+                                              &fault);
                 }
                 fly_safety::thermal_sample(&state.loop_state.thermal, ot, otpw,
-                                           valid);
+                                           valid, fault);
                 break;
             }
+            case EffectKind::DiagSuspectSet:
+                // todo/15: DIAG held high while the driver registers read
+                // clean is a broken DIAG connection (jumper removed / wiring),
+                // not a driver fault. Report; never an e-stop, never latched.
+                for (uint8_t a = 0; a < fly_bsp::kAxisCount; ++a) {
+                    if (e.mask & (uint8_t)(1u << a)) {
+                        emit(rt,
+                             "diag: tmc%u line held high, driver registers "
+                             "clean - DIAG jumper/wiring suspect\n",
+                             (unsigned)a);
+                    }
+                }
+                break;
+            case EffectKind::DiagSuspectClear:
+                for (uint8_t a = 0; a < fly_bsp::kAxisCount; ++a) {
+                    if (e.mask & (uint8_t)(1u << a)) {
+                        emit(rt, "diag: tmc%u line low - suspect cleared\n",
+                             (unsigned)a);
+                    }
+                }
+                break;
             case EffectKind::ThermalStopGenerators:
                 // No axis abort here: the deceleration below owns the stop.
                 playback::stop();   // decelerate_all
@@ -710,7 +734,7 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     }
     if (effects.thermal_trip) {
         emit(rt,
-             "thermal: emergency stop kind=%s; decelerating all axes, then "
+             "safety: emergency stop kind=%s; decelerating all axes, then "
              "drivers off; power cycle required\n",
              effects.thermal_kind == fly_safety::ThermalKind::Thermal
                  ? "thermal"

@@ -104,16 +104,18 @@ static int test_thermal_classify_thermal(void) {
     return 0;
 }
 
-/* FS8: OT on a different axis does not make this axis thermal. */
-static int test_thermal_classify_driver_error(void) {
+/* FS8: OT on any trusted axis is thermal, even when a different axis holds
+ * DIAG (todo/15: the registers decide; a real overtemperature still stops
+ * the board whatever the held line is doing). */
+static int test_thermal_ot_any_trusted_axis(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x02, 0x00, 0x0F);
+    fly_safety::thermal_sample(&st, 0x02, 0x00, 0x0F, 0x00);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
     ASSERT(a.trip);
-    ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
+    ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
     return 0;
 }
 
@@ -135,7 +137,7 @@ static int test_thermal_latch_needs_power_cycle(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
+    fly_safety::thermal_sample(&st, 0x01, 0x00, 0x0F, 0x00);
     ASSERT(fly_safety::thermal_step(tf(1001, 0x01, 25), &st).trip);
 
     const fly_safety::ThermalAction after =
@@ -183,22 +185,29 @@ static int test_thermal_classify_otpw_and_validity(void) {
     return 0;
 }
 
-/* FS13: the MCU threshold is inclusive at 85 and not at 84. */
+/* FS13: the MCU threshold is inclusive at 85 and not at 84. Below it a
+ * driver fault bit still stops the board as a driver error; at/above it the
+ * event is thermal even with clean driver registers (todo/15). */
 static int test_thermal_mcu_boundary(void) {
-    for (int i = 0; i < 2; ++i) {
-        const int8_t temp = i == 0 ? 84 : 85;
+    {   // 84 C + a power-stage short bit: driver error, not thermal.
         fly_safety::ThermalState st;
         fly_safety::thermal_step(tf(0, 0x01, 25), &st);
         ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-        fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
+        fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F, 0x01);
         const fly_safety::ThermalAction a =
-            fly_safety::thermal_step(tf(1001, 0x01, temp), &st);
+            fly_safety::thermal_step(tf(1001, 0x01, 84), &st);
         ASSERT(a.trip);
-        if (i == 0) {
-            ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
-        } else {
-            ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
-        }
+        ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
+    }
+    {   // 85 C + clean registers: the MCU decides; thermal.
+        fly_safety::ThermalState st;
+        fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+        ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+        fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F, 0x00);
+        const fly_safety::ThermalAction a =
+            fly_safety::thermal_step(tf(1001, 0x01, 85), &st);
+        ASSERT(a.trip);
+        ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
     }
     return 0;
 }
@@ -218,7 +227,7 @@ static int test_thermal_samples_once(void) {
     fly_safety::ThermalState st;
     fly_safety::thermal_step(tf(0, 0x01, 25), &st);
     ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
-    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F);
+    fly_safety::thermal_sample(&st, 0x01, 0x00, 0x0F, 0x00);
     const fly_safety::ThermalAction a =
         fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
     ASSERT(!a.sample);
@@ -275,6 +284,106 @@ static int test_thermal_unfresh_not_trusted(void) {
     return 0;
 }
 
+/* FS18 (todo/15, bench 27 Dec): DIAG held high while the driver registers
+ * read clean is a broken DIAG connection (jumper pulled / wiring), not a
+ * driver fault. No trip, no latch, no power cycle: report the suspect axes.
+ * The suspect clears when the line goes low and re-fires when it is pulled
+ * again; while the line stays high the hold re-arms, so a later real fault
+ * still trips. */
+static int test_thermal_clean_diag_is_suspect(void) {
+    fly_safety::ThermalState st;
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x01, 0x00);  // valid, clean
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
+    ASSERT(!a.trip);
+    ASSERT(!a.latched);
+    ASSERT(a.suspect_set == 0x01);
+    // Re-armed while the line stays high: another sample comes, still clean,
+    // and the suspect is not re-reported (no log spam).
+    ASSERT(!fly_safety::thermal_step(tf(1500, 0x01, 25), &st).sample);
+    ASSERT(fly_safety::thermal_step(tf(2002, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x01, 0x00);
+    const fly_safety::ThermalAction b =
+        fly_safety::thermal_step(tf(2003, 0x01, 25), &st);
+    ASSERT(!b.trip);
+    ASSERT(b.suspect_set == 0);
+    ASSERT(b.suspect_clear == 0);
+    // Jumper back in: the line goes low, the suspect clears, no e-stop ever.
+    const fly_safety::ThermalAction c =
+        fly_safety::thermal_step(tf(3000, 0x00, 25), &st);
+    ASSERT(c.suspect_clear == 0x01);
+    ASSERT(!c.trip);
+    // Pulled again: the full cycle reports again.
+    fly_safety::thermal_step(tf(4000, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(5000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x01, 0x00);
+    const fly_safety::ThermalAction d =
+        fly_safety::thermal_step(tf(5001, 0x01, 25), &st);
+    ASSERT(!d.trip);
+    ASSERT(d.suspect_set == 0x01);
+    return 0;
+}
+
+/* FS19: a suspect axis is re-sampled, not parked: an OT that appears while
+ * the line stays high upgrades to a real thermal trip. */
+static int test_thermal_suspect_upgrades_to_trip(void) {
+    fly_safety::ThermalState st;
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x01, 0x00);
+    ASSERT(!fly_safety::thermal_step(tf(1001, 0x01, 25), &st).trip);
+    // Re-armed; the next sample shows overtemperature on the same axis.
+    ASSERT(fly_safety::thermal_step(tf(2002, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x01, 0x00, 0x01, 0x00);
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(2003, 0x01, 25), &st);
+    ASSERT(a.trip);
+    ASSERT(a.latched);
+    ASSERT(a.kind == fly_safety::ThermalKind::Thermal);
+    return 0;
+}
+
+/* FS20: non-thermal driver fault bits (power-stage shorts) on a trusted axis
+ * still stop the board as a driver error, on the held axis or another one. */
+static int test_thermal_fault_bits_still_trip(void) {
+    fly_safety::ThermalState st;   // fault on the held axis
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x0F, 0x04);  // s2vsa
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
+    ASSERT(a.trip);
+    ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
+
+    fly_safety::ThermalState st2;  // fault on another axis
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st2);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st2).sample);
+    fly_safety::thermal_sample(&st2, 0x00, 0x00, 0x0F, 0x02);  // s2gb, axis 1
+    const fly_safety::ThermalAction b =
+        fly_safety::thermal_step(tf(1001, 0x01, 25), &st2);
+    ASSERT(b.trip);
+    ASSERT(b.kind == fly_safety::ThermalKind::DriverError);
+    return 0;
+}
+
+/* FS21: a sample that did not read is not trusted in either direction. A
+ * clean-looking verdict from an unreadable register cannot prove the driver
+ * healthy: the conservative driver-error stop stays (todo/15). */
+static int test_thermal_unreadable_stops(void) {
+    fly_safety::ThermalState st;
+    fly_safety::thermal_step(tf(0, 0x01, 25), &st);
+    ASSERT(fly_safety::thermal_step(tf(1000, 0x01, 25), &st).sample);
+    fly_safety::thermal_sample(&st, 0x00, 0x00, 0x00, 0x00);  // read failed
+    const fly_safety::ThermalAction a =
+        fly_safety::thermal_step(tf(1001, 0x01, 25), &st);
+    ASSERT(a.trip);
+    ASSERT(a.kind == fly_safety::ThermalKind::DriverError);
+    ASSERT(a.suspect_set == 0);
+    return 0;
+}
+
 static int reg_fs1 = add_test("FS1", test_guard_running_axis);
 static int reg_fs2 = add_test("FS2", test_guard_non_running_axis);
 static int reg_fs3 = add_test("FS3", test_guard_mixed_and_mask);
@@ -282,7 +391,7 @@ static int reg_fs4 = add_test("FS4", test_bootloader_all_stopped);
 static int reg_fs5 = add_test("FS5", test_bootloader_waits_for_stop);
 static int reg_fs6 = add_test("FS6", test_thermal_hold);
 static int reg_fs7 = add_test("FS7", test_thermal_classify_thermal);
-static int reg_fs8 = add_test("FS8", test_thermal_classify_driver_error);
+static int reg_fs8 = add_test("FS8", test_thermal_ot_any_trusted_axis);
 static int reg_fs9 = add_test("FS9", test_thermal_classify_mcu);
 static int reg_fs10 = add_test("FS10", test_thermal_latch_needs_power_cycle);
 static int reg_fs11 = add_test("FS11", test_thermal_hold_restarts);
@@ -292,3 +401,7 @@ static int reg_fs14 = add_test("FS14", test_thermal_ignores_spare_bits);
 static int reg_fs15 = add_test("FS15", test_thermal_samples_once);
 static int reg_fs16 = add_test("FS16", test_thermal_homing_rereads);
 static int reg_fs17 = add_test("FS17", test_thermal_unfresh_not_trusted);
+static int reg_fs18 = add_test("FS18", test_thermal_clean_diag_is_suspect);
+static int reg_fs19 = add_test("FS19", test_thermal_suspect_upgrades_to_trip);
+static int reg_fs20 = add_test("FS20", test_thermal_fault_bits_still_trip);
+static int reg_fs21 = add_test("FS21", test_thermal_unreadable_stops);

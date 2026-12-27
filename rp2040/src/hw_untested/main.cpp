@@ -135,8 +135,10 @@ uint8_t rt_diag_level(void*) {
 // Called once when the held-DIAG policy asks for a classification sample.
 // DRV_STATUS only (~650 us per axis); an axis whose read failed this time is
 // not trusted, so its diagnosis is retried rather than read from stale data.
+// `fault_mask` carries the non-thermal power-stage short bits (todo/15): a
+// held DIAG with clean registers is a wiring/jumper fault, not a driver one.
 uint8_t rt_thermal_sample(void*, uint8_t mask, uint8_t* ot_mask,
-                          uint8_t* otpw_mask) {
+                          uint8_t* otpw_mask, uint8_t* fault_mask) {
     uint8_t fresh = 0;
     for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
         const uint8_t bit = (uint8_t)(1u << i);
@@ -146,6 +148,7 @@ uint8_t rt_thermal_sample(void*, uint8_t mask, uint8_t* ot_mask,
     }
     *ot_mask = tmc2209::otMask();
     *otpw_mask = tmc2209::otpwMask();
+    *fault_mask = tmc2209::driverFaultMask();
     return fresh;
 }
 

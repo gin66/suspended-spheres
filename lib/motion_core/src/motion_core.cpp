@@ -703,7 +703,8 @@ int mc_pack_health(const mc_health_t *h, uint8_t buf[8]) {
     buf[0] = (uint8_t)h->mcu_temp_c;
     buf[1] = (uint8_t)((h->otpw_mask & 0x0Fu) |
                        ((h->ot_mask & 0x0Fu) << 4));
-    buf[2] = (uint8_t)(h->diag_mask & 0x0Fu);
+    buf[2] = (uint8_t)((h->diag_mask & 0x0Fu) |
+                       ((h->diag_suspect_mask & 0x0Fu) << 4));
     buf[3] = (uint8_t)h->ntc_t0_c;
     buf[4] = (uint8_t)h->ntc_bed_c;
     buf[5] = h->valid_mask;
@@ -720,6 +721,7 @@ int mc_unpack_health(const uint8_t buf[8], mc_health_t *h) {
     tmp.otpw_mask = (uint8_t)(buf[1] & 0x0Fu);
     tmp.ot_mask = (uint8_t)((buf[1] >> 4) & 0x0Fu);
     tmp.diag_mask = (uint8_t)(buf[2] & 0x0Fu);
+    tmp.diag_suspect_mask = (uint8_t)((buf[2] >> 4) & 0x0Fu);
     tmp.ntc_t0_c = (int8_t)buf[3];
     tmp.ntc_bed_c = (int8_t)buf[4];
     tmp.valid_mask = buf[5];

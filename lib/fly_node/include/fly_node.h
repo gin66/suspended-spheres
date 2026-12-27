@@ -167,6 +167,7 @@ struct HealthFacts {
     uint8_t ot_mask;            // per-driver over-temperature shutdown
     bool driver_status_valid;   // every driver answered its status read
     uint8_t diag_mask;          // latched DIAG per axis
+    uint8_t diag_suspect_mask;  // DIAG held high, registers clean (todo/15)
     uint8_t homed_mask;         // valid home reference per axis
     uint8_t seq;
 };

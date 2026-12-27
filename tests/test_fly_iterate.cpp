@@ -36,6 +36,7 @@ uint32_t s_thermal_sample_calls;
 uint8_t s_thermal_last_mask;
 uint8_t s_thermal_ot;
 uint8_t s_thermal_otpw;
+uint8_t s_thermal_fault;
 uint8_t s_thermal_fresh;
 uint8_t s_last_status[8];
 bool s_status_seen;
@@ -82,11 +83,13 @@ void poll_console(void*) { ++s_console_calls; }
 bool take_reinit(void*) { return s_reinit_request; }
 uint8_t take_diag(void*) { return s_diag_mask; }
 uint8_t diag_level(void*) { return s_diag_level_mask; }
-uint8_t thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw) {
+uint8_t thermal_sample(void*, uint8_t mask, uint8_t* ot, uint8_t* otpw,
+                       uint8_t* fault) {
     ++s_thermal_sample_calls;
     s_thermal_last_mask = mask;
     *ot = s_thermal_ot;
     *otpw = s_thermal_otpw;
+    *fault = s_thermal_fault;
     return s_thermal_fresh;
 }
 uint32_t s_status_poll_calls;

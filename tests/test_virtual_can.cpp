@@ -118,9 +118,11 @@ uint8_t tmc_begin(void *) { return fly_loop::kTmcAll; }
 int mcu_temp(void *) { return 25; }
 void log_line(void *, const char *) {}
 bool console_stats(void *) { return false; }
-uint8_t thermal_sample(void *, uint8_t, uint8_t *ot, uint8_t *otpw) {
+uint8_t thermal_sample(void *, uint8_t, uint8_t *ot, uint8_t *otpw,
+                       uint8_t *fault) {
     *ot = 0;
     *otpw = 0;
+    *fault = 0;
     return s_thermal_fresh;
 }
 void status_poll(void *, uint8_t) {}

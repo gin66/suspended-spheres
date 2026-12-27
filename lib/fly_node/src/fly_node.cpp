@@ -308,6 +308,7 @@ int build_health(const HealthFacts& facts, mc_health_t* out) {
     out->otpw_mask = (uint8_t)(facts.otpw_mask & 0x0Fu);
     out->ot_mask = (uint8_t)(facts.ot_mask & 0x0Fu);
     out->diag_mask = (uint8_t)(facts.diag_mask & 0x0Fu);
+    out->diag_suspect_mask = (uint8_t)(facts.diag_suspect_mask & 0x0Fu);
     out->ntc_t0_c = 0;
     out->ntc_bed_c = 0;
     out->valid_mask = (uint8_t)(MC_HEALTH_VALID_MCU |

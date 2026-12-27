@@ -82,11 +82,13 @@ struct Runtime {
     // Held-DIAG thermal emergency. `diag_level_mask` is the live per-axis
     // DIAG pin level, not the consumed edge (a held level has no new edge).
     // `thermal_sample` reads DRV_STATUS for the masked axes, writes the
-    // OT/OTPW masks and returns the axes whose read succeeded this call.
-    // Both may be null on the host.
+    // OT/OTPW masks and the non-thermal driver fault bits (shorts that
+    // disable the power stage), and returns the axes whose read succeeded
+    // this call. Both may be null on the host.
     uint8_t (*diag_level_mask)(void* ctx) = nullptr;
     uint8_t (*thermal_sample)(void* ctx, uint8_t mask, uint8_t* ot_mask,
-                              uint8_t* otpw_mask) = nullptr;
+                              uint8_t* otpw_mask, uint8_t* fault_mask) =
+        nullptr;
 
     // One cheap DRV_STATUS read for the round-robin health/supply poll.
     void (*tmc_status_poll)(void* ctx, uint8_t axis) = nullptr;
