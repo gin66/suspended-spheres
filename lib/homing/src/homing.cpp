@@ -239,6 +239,11 @@ void applyResult(Controller& c, const fly_bsp::Ops& bsp,
         if (r.fault != homing_core::FaultReason::None) {
             c.reason = homing_core::faultReasonString(r.fault);
         }
+        // todo/25: the fault must reach the log. It used to be silent — only
+        // `home status` showed the reason, and a bench script or a CAN
+        // operator saw a home that never completed.
+        emitCritical(c, "home: tmc%u@%u fault=%s\n", axis, axis,
+                     c.reason[0] != '\0' ? c.reason : "?");
         if (validAxis(axis)) {
             c.homed_mask &= (uint8_t)~(1u << axis);
         }

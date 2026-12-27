@@ -54,6 +54,25 @@ bool read_reply(const uint8_t* request, size_t len, const Config& cfg,
 // Send a write-only datagram.
 void send(const uint8_t* data, size_t len, const Config& cfg);
 
+// todo/24: duration of the interrupt-masked bit-bang sections, in us. Every
+// read_reply()/send() stamps `start` right after irq_save and `finish` right
+// before irq_restore — the delta is the masked bit-bang alone, never the ISRs
+// that run after the re-enable. `window_us` is the protocol worst case of the
+// most recent section (the engine's own bounds: TX bits + idle + one start
+// window + sample bits per reply byte + slack); `over` counts sections that
+// exceeded it. A section longer than its window is not protocol: something
+// outside the wire engine stretched it (a flash fetch stall, a non-maskable
+// exception, clock modulation) — the signal todo/24 hunts for.
+struct Timing {
+    uint32_t count;
+    uint32_t last_us;
+    uint32_t max_us;
+    uint32_t window_us;  // window of the most recent section
+    uint32_t over;       // sections whose duration exceeded their window
+};
+Timing timing();
+void timing_reset();
+
 // Why the last read_reply() failed (None on success). fail_byte() is the
 // reply byte index at which a NoStart or StopLow was seen.
 enum class Fail : uint8_t {

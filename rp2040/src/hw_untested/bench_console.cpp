@@ -17,6 +17,7 @@
 #include "span_measure.h"
 #include "stepper_axes.h"
 #include "tmc2209.h"
+#include "tmc_wire.h"
 
 #ifndef SS_FW_VERSION
 #define SS_FW_VERSION "0.0.0"
@@ -68,6 +69,7 @@ void print_help() {
     Serial.println("  senddelay <axis> <0..15>   SLAVECONF SENDDELAY reply gap");
     Serial.println("  monitor <axis> <s> [ms]    SG/PWM/current samples; 0 s = stop");
     Serial.println("  timeuart <axis> [n]        time one SG read and one refresh, us");
+    Serial.println("  wiretime [reset]           masked bit-bang section timing, us (todo/24)");
     Serial.println("  sample [cycles]            UART sample period, 60..250 clk cycles");
     Serial.println("  cur <axis> <run_ma> [hold_ma]");
     Serial.println("  sg <axis> <0..255|off>     SGTHRS; off closes TCOOLTHRS");
@@ -211,6 +213,28 @@ void command_monitor(const bench_core::MonitorArg& a) {
 
 void command_timeuart(const bench_core::TimeUartArg& a) {
     tmc2209::timeUart(a.axis, a.n);
+}
+
+void command_wiretime(const bench_core::WireTimeArg& a) {
+    if (a.reset) {
+        tmc_wire::timing_reset();
+        Serial.println("wire: timing cleared");
+        return;
+    }
+    // todo/24: start/finish are stamped inside the irq-masked bit-bang, so
+    // these are the masked spans alone. over counts spans past the protocol
+    // window — an overrun is a stretch from outside the wire engine.
+    const tmc_wire::Timing t = tmc_wire::timing();
+    Serial.print("wire: count=");
+    Serial.print(t.count);
+    Serial.print(" last=");
+    Serial.print(t.last_us);
+    Serial.print("us max=");
+    Serial.print(t.max_us);
+    Serial.print("us window=");
+    Serial.print(t.window_us);
+    Serial.print("us over=");
+    Serial.println(t.over);
 }
 
 void command_sample(const bench_core::SampleArg& a) {
@@ -692,6 +716,9 @@ void execute(char* line) {
             break;
         case bench_core::Cmd::TimeUart:
             command_timeuart(parsed.command.body.time_uart);
+            break;
+        case bench_core::Cmd::WireTime:
+            command_wiretime(parsed.command.body.wiretime);
             break;
         case bench_core::Cmd::Sample:
             command_sample(parsed.command.body.sample);

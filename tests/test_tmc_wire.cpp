@@ -285,3 +285,83 @@ static int reg_w9 =
              test_wire_byte1_late_start_accepted);
 static int reg_w10 = add_test("TW10 reply byte-1 beyond window",
                             test_wire_byte1_too_late);
+
+/* todo/24: the section timer stamps start right after irq_save and finish
+ * right before irq_restore, so a clean transaction must land well inside the
+ * protocol window and never count as an overrun. Window arithmetic: the 4-byte
+ * request is 40 bit-times; kBit = 532 cycles at 133 MHz is exactly 4 us per
+ * bit, so read_reply's window is (40 + 3 + 16 + 8*74) * 4 = 2604 us and
+ * send's is (40 + 3 + 16) * 4 = 236 us. */
+static int test_wire_section_timing_clean(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8);
+
+    bsp_pc::bind(&sim);
+    tmc_wire::timing_reset();
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    tmc_wire::Timing t = tmc_wire::timing();
+    ASSERT(t.count == 1);
+    ASSERT(t.window_us == 2604);
+    ASSERT(t.over == 0);
+    ASSERT(t.last_us > 0 && t.last_us <= t.window_us);
+    ASSERT(t.max_us >= t.last_us);
+
+    tmc_wire::send(req, len, cfg);
+    t = tmc_wire::timing();
+    ASSERT(t.count == 2);
+    ASSERT(t.window_us == 236);  // the send section's own window
+    ASSERT(t.over == 0);
+    ASSERT(t.last_us > 0 && t.last_us <= t.window_us);
+    ASSERT(t.max_us >= t.last_us);
+
+    sim.advance_to_tmc_idle();
+    ASSERT(memcmp(out, reply, 8) == 0);
+    bsp_pc::clear();
+    return 0;
+}
+
+/* A fixed wall stretch from outside the wire engine (modelled by bsp_pc's
+ * wait stall: a flash fetch stall or a non-maskable exception) must push the
+ * section past its protocol window and trip the overrun counter. The stall
+ * only touches the us counters, so the transaction itself still succeeds —
+ * exactly the hardware behaviour: a correct reply, measured longer. */
+static int test_wire_section_timing_stall(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8);
+
+    bsp_pc::bind(&sim);
+    tmc_wire::timing_reset();
+    bsp_pc::set_wait_stall(60);  // wall us added to every wait_until16
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    const tmc_wire::Timing t = tmc_wire::timing();
+    ASSERT(t.count == 1);
+    ASSERT(t.window_us == 2604);
+    ASSERT(t.over >= 1);
+    ASSERT(t.last_us > t.window_us);
+    ASSERT(memcmp(out, reply, 8) == 0);  // the reply itself survived
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int reg_w11 =
+    add_test("TW11 masked section timing: clean read+send",
+             test_wire_section_timing_clean);
+static int reg_w12 = add_test("TW12 masked section timing: stall over window",
+                              test_wire_section_timing_stall);

@@ -14,6 +14,12 @@ bool g_toggle_state = false;
 bool g_dir_out = true;
 bool g_pulled_up = true;
 bool g_pulled_down = false;
+// todo/24 stall model: wall microseconds added to every wait_until16. The
+// cycle deadline grid stays untouched — on hardware a flash fetch stall or a
+// non-maskable exception delays the spin, it does not move the free-running
+// counter — so only the us conversion below sees the stretch.
+uint32_t g_wait_stall_us_per_wait = 0;
+uint32_t g_wait_stall_us = 0;
 
 uint16_t pc_now16(void*) {
     return g_sim == nullptr ? 0 : (uint16_t)g_sim->now();
@@ -31,6 +37,10 @@ bool pc_wait16(void*, uint16_t target) {
     }
     const uint16_t delta = (uint16_t)(target - now);
     g_sim->advance_to(g_sim->now() + delta);
+    // Wall-time stretch from outside the wire engine (todo/24): the deadline
+    // is reached on schedule, the us counters simply ran longer. Test-only;
+    // see bsp_pc::set_wait_stall.
+    g_wait_stall_us += g_wait_stall_us_per_wait;
     // Model the DIAG pad: a scheduled edge sets the GPIO interrupt register
     // (pin 0, pc_diag_pin) so the shared latch logic sees it like hardware.
     if (g_diag_armed && !g_diag_fired && g_sim->now() >= g_diag_at) {
@@ -83,11 +93,22 @@ uint32_t pc_clock_hz(void*) { return 133000000u; }
 uint32_t pc_now_ms(void*) {
     return g_sim == nullptr ? 0 : (uint32_t)(g_sim->now() / 1000u);
 }
+// The bsp contract is a 1 MHz microsecond counter; the sim's clock is in
+// clk_sys cycles at kFcpuHz, so convert. Returning raw cycles here would make
+// every us-based measurement (todo/24 section timing, timeUart) 133x wide.
 uint16_t pc_us_now16(void*) {
-    return g_sim == nullptr ? 0 : (uint16_t)g_sim->now();
+    return g_sim == nullptr
+               ? 0
+               : (uint16_t)((uint64_t)g_sim->now() * 1000000ull /
+                                uart_sim::kFcpuHz +
+                            g_wait_stall_us);
 }
 uint32_t pc_us_now32(void*) {
-    return g_sim == nullptr ? 0 : (uint32_t)g_sim->now();
+    return g_sim == nullptr
+               ? 0
+               : (uint32_t)((uint64_t)g_sim->now() * 1000000ull /
+                                uart_sim::kFcpuHz +
+                            g_wait_stall_us);
 }
 uint8_t pc_diag_pin(void*, uint8_t) { return 0; }
 uint8_t pc_uart_address(void*, uint8_t axis) { return axis; }
@@ -158,6 +179,10 @@ void set_gpio_props(bool dir_out, bool pulled_up, bool pulled_down) {
     g_pulled_down = pulled_down;
 }
 
+void set_wait_stall(uint32_t us_per_wait) {
+    g_wait_stall_us_per_wait = us_per_wait;
+}
+
 void bind(uart_sim::Sim* sim) {
     g_sim = sim;
 }
@@ -181,6 +206,8 @@ void clear() {
     g_dir_out = true;
     g_pulled_up = true;
     g_pulled_down = false;
+    g_wait_stall_us_per_wait = 0;
+    g_wait_stall_us = 0;
 }
 
 }  // namespace bsp_pc

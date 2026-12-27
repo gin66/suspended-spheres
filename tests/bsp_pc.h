@@ -25,5 +25,9 @@ void set_gpio_read_override(bool enabled, bool level);
 void set_line_toggle(bool on);
 // Report alternate pad properties for the selftest print branches.
 void set_gpio_props(bool dir_out, bool pulled_up, bool pulled_down);
+// Add `us_per_wait` wall microseconds to every wait_until16 — a stretch from
+// outside the wire engine (todo/24: flash stall / non-maskable exception).
+// The cycle deadline grid is untouched; only the us counters see it.
+void set_wait_stall(uint32_t us_per_wait);
 
 }  // namespace bsp_pc

@@ -725,7 +725,38 @@ static int test_hc_ctrl18_phase_transition_lines(void) {
     ASSERT(i_ok > i_backoff);
     return 0;
 }
+/* 19. A homing fault must reach the log (todo/25): a refused TMC write in
+ *     the startPhase setup faults with reason=mode. Before the fault line
+ *     existed the fault was invisible — `home status` was the only trace and
+ *     a bench script just saw a home that never completed (the 27 Dec
+ *     endurance aborts). */
+static int test_hc_ctrl19_fault_line_emitted(void) {
+    reset(true);
+    s_ctrl.log_line = log_capture;
+    s_log.clear();
+    stub::set_driver_ready(0, true);
+    stub::set_sg(0, 200);
+    stub::set_spread_cycle_fail(true);  // refused write in the startPhase setup
+    Config c = bench_config();
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
+    /* The PreDown move is running; one stopped poll reaches startMeasure,
+     * where the refused write faults. The controller must settle in Fault,
+     * not hang. */
+    stub::set_stopped(0, true);
+    stub::set_now_ms(0);
+    homing::poll(s_ctrl, stub::ops(), 0);
+    ASSERT(homing::state(s_ctrl) == homing::State::Fault);
+    bool found = false;
+    for (const std::string& line : s_log) {
+        if (strstr(line.c_str(), "fault=mode")) found = true;
+    }
+    ASSERT(found);
+    stub::set_spread_cycle_fail(false);
+    return 0;
+}
+
 static int reg17 = add_test("HC17", test_hc_ctrl17_critical_line_held_then_flushed);
 static int reg18 = add_test("HC18", test_hc_ctrl18_phase_transition_lines);
+static int reg19 = add_test("HC-CTRL19", test_hc_ctrl19_fault_line_emitted);
 static int reg16 = add_test("HC16", test_hc_ctrl16_accept_order_and_backoff);
 static int reg_fh1 = add_test("FH1", test_fh1_captures_through_poll);

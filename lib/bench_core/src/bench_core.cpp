@@ -115,6 +115,7 @@ const Name kNames[] = {
     {"quiet", Cmd::Quiet},     {"reinit", Cmd::Reinit},
     {"selftest", Cmd::Selftest}, {"scan", Cmd::Scan},
     {"bbprobe", Cmd::Bbprobe}, {"diag", Cmd::Diag},
+    {"wiretime", Cmd::WireTime},
 };
 
 bool home_geometry(uint8_t axis, uint16_t microsteps, const char* backoff_text,
@@ -678,6 +679,14 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
         case Cmd::Diag: {
             c.body.diag.clear = argc >= 2 && eq(argv[1], "clear");
             c.body.diag.path = argc >= 2 && eq(argv[1], "path");
+            break;
+        }
+
+        case Cmd::WireTime: {
+            c.body.wiretime.reset = argc >= 2 && eq(argv[1], "reset");
+            if (argc >= 2 && !c.body.wiretime.reset) {
+                return fail("usage: wiretime [reset]");
+            }
             break;
         }
         default:

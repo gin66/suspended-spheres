@@ -48,6 +48,7 @@ enum class Cmd : uint8_t {
     Scan,
     Bbprobe,
     Diag,
+    WireTime,
 };
 
 struct AxisArg {
@@ -242,6 +243,10 @@ struct BbprobeArg {
     uint8_t address;
 };
 
+struct WireTimeArg {
+    bool reset;  // "wiretime reset": clear the todo/24 section counters
+};
+
 union Body {
     AxisArg axis;
     CurArg cur;
@@ -268,6 +273,7 @@ union Body {
     QuietArg quiet;
     BbprobeArg bbprobe;
     DiagArg diag;
+    WireTimeArg wiretime;
 };
 
 struct Command {

@@ -13,6 +13,48 @@ bool BSP_RAM(sample_at)(void*, uint16_t deadline) {
 uint8_t s_fail = 0;
 uint8_t s_fail_byte = 0;
 
+// --- todo/24: masked bit-bang section timing --------------------------------
+// The timestamps are taken inside the interrupt-masked region:
+//   irq_save -> start = us_now32 -> bit-bang -> finish = us_now32 -> irq_restore
+// A timestamp after the re-enable would include the ISRs that were waiting;
+// one before the disable would include the pre-idle drive. The delta is the
+// masked bit-bang and nothing else.
+
+// Slack for the per-bit DIAG poll, the gpio calls and function overhead, on
+// top of the protocol bounds.
+constexpr uint32_t kSectionSlackBits = 16;
+// Bits sampled per reply byte once its start edge is found (8 data + stop).
+constexpr uint32_t kReplySampleBits = 10;
+
+uint32_t s_sec_last_us = 0;
+uint32_t s_sec_max_us = 0;
+uint32_t s_sec_count = 0;
+uint32_t s_sec_over = 0;
+uint32_t s_sec_window_us = 0;
+
+// Window in us: `bit_times` bit periods at clock_hz. Computed outside the
+// masked region (a 64-bit divide must not sit inside the measured span).
+// 0 when the clock is unknown; a 0 window never counts as an overrun.
+uint32_t window_us_for(uint32_t bit_times, uint16_t bit_cycles) {
+    const bsp::Ops& o = bsp::ops();
+    const uint32_t hz = o.clock_hz(o.ctx);
+    if (hz == 0) return 0;
+    return (uint32_t)(((uint64_t)bit_times * bit_cycles * 1000000ull) / hz);
+}
+
+// Bookkeeping only, called after irq_restore; start/finish were taken inside
+// the mask. A duration past the window is not protocol: something outside the
+// wire engine stretched the section.
+void record_section(uint32_t start_us, uint32_t finish_us,
+                    uint32_t window_us) {
+    const uint32_t dur_us = finish_us - start_us;
+    ++s_sec_count;
+    s_sec_last_us = dur_us;
+    s_sec_window_us = window_us;
+    if (s_sec_count == 1 || dur_us > s_sec_max_us) s_sec_max_us = dur_us;
+    if (window_us != 0 && dur_us > window_us) ++s_sec_over;
+}
+
 }  // namespace
 
 // Find the reply start bit: the first low after an observed high. A start is
@@ -73,14 +115,20 @@ void BSP_RAM(send)(const uint8_t* data, size_t len, const Config& cfg) {
     o.wait_until16(o.ctx,
                    (uint16_t)(o.cycles_now16(o.ctx) +
                               (uint16_t)(cfg.pre_idle_bits * cfg.bit_cycles)));
+    const uint32_t window_us =
+        window_us_for((uint32_t)nbits + cfg.idle_bits + kSectionSlackBits,
+                      cfg.bit_cycles);
     const uint32_t irq = o.irq_save(o.ctx);
+    const uint32_t start_us = o.us_now32(o.ctx);
     uint16_t t = o.cycles_now16(o.ctx);
     for (size_t k = 0; k < nbits; ++k) {
         o.gpio_drive(o.ctx, o.tmc_uart_pin, true, bits[k] != 0);
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
     }
+    const uint32_t finish_us = o.us_now32(o.ctx);
     o.irq_restore(o.ctx, irq);
+    record_section(start_us, finish_us, window_us);
 
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     t += (uint16_t)(cfg.idle_bits * cfg.bit_cycles);
@@ -116,7 +164,17 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     o.wait_until16(o.ctx,
                    (uint16_t)(o.cycles_now16(o.ctx) +
                               (uint16_t)(cfg.pre_idle_bits * cfg.bit_cycles)));
+    // Window: TX bits + idle + one start window plus sample bits per reply
+    // byte + slack — the engine's own bounds. Beyond it is not protocol.
+    uint32_t window_bits = (uint32_t)nbits + cfg.idle_bits + kSectionSlackBits;
+    for (uint8_t n = 0; n < tmc_uart_bits::kReplyBytes; ++n) {
+        window_bits += (n == 0 ? kByte0StartWindowBits
+                               : kLaterByteStartWindowBits) +
+                       kReplySampleBits;
+    }
+    const uint32_t window_us = window_us_for(window_bits, cfg.bit_cycles);
     const uint32_t irq = o.irq_save(o.ctx);
+    const uint32_t start_us = o.us_now32(o.ctx);
 
     uint16_t t = o.cycles_now16(o.ctx);
     for (size_t k = 0; k < nbits; ++k) {
@@ -124,7 +182,9 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
         if (cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o)) {
+            const uint32_t finish_us = o.us_now32(o.ctx);
             o.irq_restore(o.ctx, irq);
+            record_section(start_us, finish_us, window_us);
             if (k + 1u < nbits) {
                 // Request incomplete: the TMC will not answer, so taking the
                 // line here cannot collide.
@@ -176,7 +236,9 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         const bool diag_hit =
             cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o);
         if (diag_hit || !stop_high) {
+            const uint32_t finish_us = o.us_now32(o.ctx);
             o.irq_restore(o.ctx, irq);
+            record_section(start_us, finish_us, window_us);
             idle_after_reply(
                 o, cfg,
                 (uint8_t)(tmc_uart_bits::kReplyBytes - 1u - n));
@@ -189,11 +251,26 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     // All eight stops were high; the TMC is still driving its (high) postamble,
     // so taking the line now is safe.
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
+    const uint32_t finish_us = o.us_now32(o.ctx);
     o.irq_restore(o.ctx, irq);
+    record_section(start_us, finish_us, window_us);
     return ok;
 }
 
 Fail fail_reason() { return (Fail)s_fail; }
 uint8_t fail_byte() { return s_fail_byte; }
+
+Timing timing() {
+    return Timing{s_sec_count, s_sec_last_us, s_sec_max_us, s_sec_window_us,
+                  s_sec_over};
+}
+
+void timing_reset() {
+    s_sec_last_us = 0;
+    s_sec_max_us = 0;
+    s_sec_count = 0;
+    s_sec_over = 0;
+    s_sec_window_us = 0;
+}
 
 }  // namespace tmc_wire
