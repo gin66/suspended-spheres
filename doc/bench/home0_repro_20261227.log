@@ -1,0 +1,6 @@
+run 1: accept=True ok=True | home: state=idle axis=- ma=300 speed_hz=2000 sgthrs=90 max_steps=256000 home_steps=1528 sg=234 sg_min=0 sg_max=272 sg_read=93 sg_fail=0
+run 2: accept=True ok=True | home: state=idle axis=- ma=300 speed_hz=2000 sgthrs=90 max_steps=256000 home_steps=1528 sg=192 sg_min=12 sg_max=264 sg_read=93 sg_fail=0
+run 3: accept=True ok=True | home: state=idle axis=- ma=300 speed_hz=2000 sgthrs=90 max_steps=256000 home_steps=1528 sg=188 sg_min=16 sg_max=268 sg_read=92 sg_fail=0
+run 4: accept=True ok=True | home: state=idle axis=- ma=300 speed_hz=2000 sgthrs=90 max_steps=256000 home_steps=1528 sg=190 sg_min=28 sg_max=266 sg_read=92 sg_fail=1
+run 5: accept=True ok=True | home: state=idle axis=- ma=300 speed_hz=2000 sgthrs=90 max_steps=256000 home_steps=1528 sg=226 sg_min=0 sg_max=260 sg_read=91 sg_fail=1
+run 6: accept=True ok=True | home: state=idle axis=- ma=300 speed_hz=2000 sgthrs=90 max_steps=256000 home_steps=1528 sg=182 sg_min=14 sg_max=262 sg_read=92 sg_fail=1

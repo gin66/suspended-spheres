@@ -1,0 +1,145 @@
+>> quiet on
+
+logs off
+logs off
+>> enable 0 1
+ok
+>> home 0
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+home: tmc0@0 t=501 travel=251 pos=1016 ma=300 sg=120 thr=180 lvl=1 sg_min=2 sg_max=158 bsg=0:-1..-1 sg_read=23 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=1000 travel=1000 pos=385 ma=300 sg=134 thr=180 lvl=1 sg_min=2 sg_max=228 bsg=0:-1..-1 sg_read=46 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=1501 travel=1146 pos=127 ma=300 sg=2 thr=180 lvl=1 sg_min=2 sg_max=228 bsg=0:-1..-1 sg_read=71 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+home: tmc0@0 t=500 travel=250 pos=1015 ma=300 sg=118 thr=180 lvl=1 sg_min=8 sg_max=140 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1001 travel=1002 pos=255 ma=300 sg=238 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1503 travel=2006 pos=-749 ma=300 sg=260 thr=180 lvl=0 sg_min=8 sg_max=268 bsg=24:218..268 sg_read=74 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=stopwait
+home: tmc0@0 accept t=1908 travel=2816 pos=-2816 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=94 sg_fail=0 sg_min=8 sg_max=278 sg_thr=180
+home: tmc0@0 phase=crawl
+home: tmc0@0 phase=backoff
+home: tmc0@0 ok-sg sg_read=94 sg_fail=0 sg_min=8 sg_max=278 sg_thr=180
+home: tmc0@0 ok home_steps=1528
+>> enable 1 1
+ok
+>> home 1
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+home: tmc1@1 t=502 travel=252 pos=-1015 ma=300 sg=142 thr=180 lvl=1 sg_min=2 sg_max=158 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1003 travel=1006 pos=-382 ma=300 sg=154 thr=180 lvl=1 sg_min=2 sg_max=212 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1501 travel=1146 pos=-127 ma=300 sg=42 thr=180 lvl=1 sg_min=2 sg_max=212 bsg=0:-1..-1 sg_read=73 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 phase=retract
+home: tmc1@1 t=502 travel=252 pos=-1019 ma=300 sg=142 thr=180 lvl=1 sg_min=8 sg_max=142 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1000 travel=1000 pos=-268 ma=300 sg=226 thr=180 lvl=0 sg_min=8 sg_max=242 bsg=0:-1..-1 sg_read=48 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1500 travel=2000 pos=732 ma=300 sg=226 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=24:224..256 sg_read=73 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=2000 travel=3000 pos=1732 ma=300 sg=250 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=48:224..256 sg_read=97 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 phase=stopwait
+home: tmc1@1 accept t=2005 travel=3010 pos=3010 ev=0 abort=0
+home: tmc1@1 accept-sg sg_read=97 sg_fail=0 sg_min=8 sg_max=256 sg_thr=180
+home: tmc1@1 phase=crawl
+home: tmc1@1 phase=backoff
+home: tmc1@1 ok-sg sg_read=97 sg_fail=0 sg_min=8 sg_max=256 sg_thr=180
+home: tmc1@1 ok home_steps=-1528
+>> enable 2 1
+ok
+>> home 2
+home: tmc2@2 pre_down steps=1273 measure=1146 settle=1059
+home: tmc2@2 t=501 travel=251 pos=-1011 ma=300 sg=160 thr=180 lvl=1 sg_min=2 sg_max=160 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc2@2 t=1003 travel=1006 pos=-377 ma=300 sg=168 thr=180 lvl=1 sg_min=2 sg_max=208 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc2@2 phase=retract
+home: tmc2@2 t=500 travel=250 pos=-1017 ma=300 sg=158 thr=180 lvl=1 sg_min=8 sg_max=158 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc2@2 t=1000 travel=1000 pos=-263 ma=300 sg=254 thr=180 lvl=0 sg_min=8 sg_max=254 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc2@2 t=1501 travel=2002 pos=741 ma=300 sg=228 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=23:228..256 sg_read=73 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=2000 travel=3000 pos=1737 ma=300 sg=254 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=47:226..256 sg_read=97 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=2500 travel=4000 pos=2736 ma=300 sg=226 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=72:226..256 sg_read=122 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=3001 travel=5002 pos=3741 ma=300 sg=228 thr=180 lvl=0 sg_min=8 sg_max=256 bsg=96:226..256 sg_read=146 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 phase=stopwait
+home: tmc2@2 accept t=3248 travel=5496 pos=5496 ev=0 abort=0
+home: tmc2@2 accept-sg sg_read=158 sg_fail=2 sg_min=8 sg_max=256 sg_thr=180
+home: tmc2@2 phase=crawl
+home: tmc2@2 phase=backoff
+home: tmc2@2 ok-sg sg_read=158 sg_fail=2 sg_min=8 sg_max=256 sg_thr=180
+home: tmc2@2 ok home_steps=-1528
+>> enable 3 1
+ok
+>> home 3
+home: tmc3@3 pre_down steps=1273 measure=1146 settle=1059
+home: tmc3@3 t=500 travel=250 pos=1016 ma=300 sg=126 thr=180 lvl=1 sg_min=2 sg_max=148 bsg=0:-1..-1 sg_read=18 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc3@3 t=1002 travel=1004 pos=382 ma=300 sg=134 thr=180 lvl=1 sg_min=2 sg_max=216 bsg=0:-1..-1 sg_read=35 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc3@3 t=1501 travel=1146 pos=127 ma=300 sg=2 thr=180 lvl=1 sg_min=2 sg_max=216 bsg=0:-1..-1 sg_read=52 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 phase=retract
+home: tmc3@3 t=500 travel=250 pos=1019 ma=300 sg=148 thr=180 lvl=1 sg_min=10 sg_max=148 bsg=0:-1..-1 sg_read=19 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc3@3 t=1001 travel=1002 pos=263 ma=300 sg=248 thr=180 lvl=0 sg_min=10 sg_max=252 bsg=0:-1..-1 sg_read=37 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc3@3 t=1500 travel=2000 pos=-735 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=260 bsg=19:222..260 sg_read=56 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc3@3 t=2001 travel=3002 pos=-1737 ma=300 sg=248 thr=180 lvl=0 sg_min=10 sg_max=260 bsg=34:218..260 sg_read=71 sg_fail=26 ev=0 abort=0 diag=0
+home: tmc3@3 t=2503 travel=4006 pos=-2740 ma=300 sg=226 thr=180 lvl=0 sg_min=10 sg_max=260 bsg=54:218..260 sg_read=91 sg_fail=31 ev=0 abort=0 diag=0
+home: tmc3@3 phase=stopwait
+home: tmc3@3 accept t=2922 travel=4844 pos=-4844 ev=0 abort=0
+home: tmc3@3 accept-sg sg_read=108 sg_fail=34 sg_min=10 sg_max=260 sg_thr=180
+home: tmc3@3 phase=crawl
+home: tmc3@3 phase=backoff
+home: tmc3@3 ok-sg sg_read=108 sg_fail=34 sg_min=10 sg_max=260 sg_thr=180
+home: tmc3@3 ok home_steps=1528
+>> pos 0
+pos 0 = 1474
+>> move 0 256 200
+queued 256 steps at 200 Hz
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 0
+pos 0 = 1730
+>> pos 1
+pos 1 = -1473
+>> move 1 -256 200
+queued -256 steps at 200 Hz
+>> pos 1
+pos 1 = -1729
+>> pos 1
+pos 1 = -1729
+>> pos 1
+pos 1 = -1729
+>> pos 2
+pos 2 = -1469
+>> move 2 -256 200
+queued -256 steps at 200 Hz
+>> pos 2
+pos 2 = -1725
+>> pos 2
+pos 2 = -1725
+>> pos 2
+pos 2 = -1725
+>> pos 3
+pos 3 = 1471
+>> move 3 256 200
+queued 256 steps at 200 Hz
+>> pos 3
+pos 3 = 1727
+>> pos 3
+pos 3 = 1727
+>> pos 3
+pos 3 = 1727
+>> home 0
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+home: tmc0@0 t=501 travel=251 pos=2741 ma=300 sg=146 thr=180 lvl=1 sg_min=0 sg_max=148 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1002 travel=1004 pos=2108 ma=300 sg=158 thr=180 lvl=1 sg_min=0 sg_max=224 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+home: tmc0@0 t=500 travel=250 pos=2744 ma=300 sg=146 thr=180 lvl=1 sg_min=0 sg_max=150 bsg=0:-1..-1 sg_read=23 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=1000 travel=1000 pos=1985 ma=300 sg=238 thr=180 lvl=0 sg_min=0 sg_max=260 bsg=0:-1..-1 sg_read=48 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=1500 travel=2000 pos=985 ma=300 sg=274 thr=180 lvl=0 sg_min=0 sg_max=274 bsg=23:220..274 sg_read=72 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=2000 travel=3000 pos=-15 ma=300 sg=246 thr=180 lvl=0 sg_min=0 sg_max=274 bsg=48:214..274 sg_read=97 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 phase=stopwait
+home: tmc0@0 accept t=2017 travel=3034 pos=-3034 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=98 sg_fail=1 sg_min=0 sg_max=274 sg_thr=180
+home: tmc0@0 phase=crawl
+home: tmc0@0 phase=backoff
+home: tmc0@0 ok-sg sg_read=98 sg_fail=1 sg_min=0 sg_max=274 sg_thr=180
+home: tmc0@0 ok home_steps=1528
+>> home 1
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+home: tmc1@1 t=501 travel=251 pos=-2744 ma=300 sg=134 thr=180 lvl=1 sg_min=0 sg_max=138 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1002 travel=1004 pos=-2111 ma=300 sg=142 thr=180 lvl=1 sg_min=0 sg_max=214 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1502 travel=1146 pos=-1856 ma=300 sg=24 thr=180 lvl=1 sg_min=0 sg_max=214 bsg=0:-1..-1 sg_read=73 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 phase=retract
+ABORT: Cycle 1 axis 1 home-again failed: axis 1 home timed out after 120s (accept=None)
+

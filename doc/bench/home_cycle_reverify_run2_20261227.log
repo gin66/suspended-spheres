@@ -1,0 +1,13 @@
+>> quiet on
+
+logs off
+logs off
+>> enable 0 1
+ok
+>> home 0
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+home: tmc0@0 t=501 travel=251 pos=2483 ma=300 sg=148 thr=180 lvl=1 sg_min=2 sg_max=148 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1001 travel=1002 pos=1852 ma=300 sg=156 thr=180 lvl=1 sg_min=2 sg_max=226 bsg=0:-1..-1 sg_read=49 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+ABORT: Cycle 1 axis 0 home failed: axis 0 home timed out after 120s (accept=None)
+
