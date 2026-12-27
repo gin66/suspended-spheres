@@ -473,6 +473,7 @@ void handle_health(const ss_can_frame_t *frame) {
     node->otpw_mask = h.otpw_mask;
     node->ot_mask = h.ot_mask;
     node->diag_mask = h.diag_mask;
+    node->diag_suspect_mask = h.diag_suspect_mask;
     node->ntc_t0_c = h.ntc_t0_c;
     node->ntc_bed_c = h.ntc_bed_c;
     node->health_valid = h.valid_mask;

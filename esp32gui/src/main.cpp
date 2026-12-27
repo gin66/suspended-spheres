@@ -843,6 +843,7 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->otpw_mask = n.otpw_mask;
     u->ot_mask = n.ot_mask;
     u->diag_mask = n.diag_mask;
+    u->diag_suspect_mask = n.diag_suspect_mask;
     u->ntc_t0_c = n.ntc_t0_c;
     u->ntc_bed_c = n.ntc_bed_c;
     u->health_valid = n.health_valid;

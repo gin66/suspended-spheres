@@ -69,6 +69,7 @@ typedef struct {
   uint8_t otpw_mask;
   uint8_t ot_mask;
   uint8_t diag_mask;
+  uint8_t diag_suspect_mask;  /* DIAG held high, registers clean (todo/15) */
   int8_t ntc_t0_c;
   int8_t ntc_bed_c;
   uint8_t health_valid;

@@ -3721,6 +3721,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     hash = (hash ^ n->otpw_mask) * 16777619u;
     hash = (hash ^ n->ot_mask) * 16777619u;
     hash = (hash ^ n->diag_mask) * 16777619u;
+    hash = (hash ^ n->diag_suspect_mask) * 16777619u;
     hash = (hash ^ n->health_valid) * 16777619u;
     hash = (hash ^ (n->version_seen ? 1u : 0u)) * 16777619u;
     for (const char *p = n->sw_version; *p != '\0'; ++p)
@@ -3861,7 +3862,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     } else {
       set_label_text(s_motor_board, lang.board_unassigned);
     }
-    char health[64];
+    char health[72];
     if (!sel->health_seen) {
       std::snprintf(health, sizeof(health), "%s", lang.no_health_frame);
     } else if (sel->health_age_ms > 3000u) {
@@ -3877,18 +3878,27 @@ void ui_update(const ui_snapshot_t *snapshot) {
           (unsigned long)(sel->health_age_ms / 1000u);
       const unsigned long age_t =
           (unsigned long)((sel->health_age_ms % 1000u) / 100u);
+      char base[56];
       if (ntc0 || ntc1) {
-        std::snprintf(health, sizeof(health),
+        std::snprintf(base, sizeof(base),
                       "MCU %dC TMC %s %lu.%lus\nDIAG 0x%x NTC %d/%d",
                       (int)sel->mcu_temp_c, tmc, age_s, age_t,
                       (unsigned)sel->diag_mask,
                       ntc0 ? (int)sel->ntc_t0_c : -128,
                       ntc1 ? (int)sel->ntc_bed_c : -128);
       } else {
-        std::snprintf(health, sizeof(health),
+        std::snprintf(base, sizeof(base),
                       "MCU %dC TMC %s %lu.%lus\nDIAG 0x%x",
                       (int)sel->mcu_temp_c, tmc, age_s, age_t,
                       (unsigned)sel->diag_mask);
+      }
+      if (sel->diag_suspect_mask) {
+        // todo/15: DIAG held high while the driver registers read clean —
+        // the DIAG jumper/wiring is suspect. Reported, never an e-stop.
+        std::snprintf(health, sizeof(health), "%s\nSUSPECT 0x%x", base,
+                      (unsigned)sel->diag_suspect_mask);
+      } else {
+        std::snprintf(health, sizeof(health), "%s", base);
       }
     }
     char span[72] = "";
