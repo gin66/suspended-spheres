@@ -34,12 +34,21 @@ BIT_BAUD = 250000  # TMC2209 wire baud (doc/motion_streaming_whitepaper.md 5.6)
 
 
 def crc8(data):
-    """TMC CRC8: polynomial 0x07, initial 0 (tmc_uart_bits::crc8)."""
+    """TMC2209 datagram CRC: poly 0x07, init 0, LSB-first byte order.
+
+    Mirrors tmc_uart_bits::crc8 exactly: bit 0 of each byte enters first and
+    the crc shifts left with 0x07 feedback.  The textbook MSB-first variant
+    decodes valid frames as CRC-bad (it disagreed with the wire on the first
+    hardware capture, v0.1.100).
+    """
     crc = 0
-    for b in data:
-        crc ^= b
+    for byte in data:
         for _ in range(8):
-            crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+            if ((crc >> 7) ^ (byte & 1)) != 0:
+                crc = ((crc << 1) ^ 0x07) & 0xFF
+            else:
+                crc = (crc << 1) & 0xFF
+            byte >>= 1
     return crc
 
 
@@ -153,28 +162,34 @@ def decode_reply(bits, s, spb):
 
 def refine_spb(bits, s_reply, spb_nominal):
     """Refine samples-per-bit for one candidate so the reply decodes with a
-    valid CRC.
+    valid CRC and clean 8N1 framing.
 
-    The lock quantises the rate to its search grid, and the request's 40-bit
-    centre match tolerates up to ~0.4 samples/bit of drift, so the true rate
-    can sit that far from the locked value; scan that range at 0.01 steps.
+    The TMC2209 replies from its own internal oscillator, so the reply's bit
+    time differs from the master request's by a few percent (measured +2.3%
+    on the first hardware capture, v0.1.100); the request lock cannot pin the
+    reply rate.  Scan a wide band at 0.01 steps and score by framing: every
+    stop bit high is necessary for valid 8N1, and the CRC settles it.
     """
     best = spb_nominal
     best_score = -1
     best_dist = 1 << 30
-    for k in range(-50, 51):
-        spb = spb_nominal + k * 0.01
+    lo = int(spb_nominal * 0.90 * 100)
+    hi = int(spb_nominal * 1.15 * 100)
+    for k in range(lo, hi + 1):
+        spb = k / 100.0
         if spb <= 4:
             continue
-        reply, _ = decode_reply(bits, s_reply, spb)
+        reply, stops = decode_reply(bits, s_reply, spb)
         score = 0
         if reply[0] == KSYNC:
             score += 2
+        score += 2 * sum(1 for s in stops if s == 1)
         if crc8(reply[:7]) == reply[7]:
             score += 10
-        if score > best_score or (score == best_score and abs(k) < best_dist):
+        dist = abs(k - spb_nominal * 100)
+        if score > best_score or (score == best_score and dist < best_dist):
             best_score = score
-            best_dist = abs(k)
+            best_dist = dist
             best = spb
     return best
 
@@ -210,7 +225,8 @@ def parse_capture(text):
             continue
         k, v = tok.split("=", 1)
         header[k] = v
-    req_m = re.search(r"req=((?:[0-9A-Fa-f]{2} )*[0-9A-Fa-f]{2})", m.group(0))
+    req_m = re.search(r"req=\s*((?:[0-9A-Fa-f]{2} )*?[0-9A-Fa-f]{2})(?:\s+\w+=|$)",
+                      m.group(0))
     header["req"] = [int(x, 16) for x in req_m.group(1).split()] if req_m else []
     words = []
     for line in text[m.end():].splitlines():
@@ -311,17 +327,24 @@ def implied_hz(spb):
 
 
 def report(r, plot=False):
-    hz = implied_hz(r["spb"])
+    hz_req = implied_hz(r["spb_nominal"])
     spb = r["spb"]
-    print(f"  sample rate implied by the frame: {hz / 1e6:.3f} MS/s "
+    hz_rep = implied_hz(spb)
+    print(f"  sample rate implied by the request frame: {hz_req / 1e6:.3f} MS/s "
           f"(header nominal {r['hz'] / 1e6:.3f})")
+    if r["s_reply"] is not None:
+        print(f"  reply frame rate: {hz_rep / 1e6:.3f} MS/s "
+              f"({(hz_rep / hz_req - 1) * 100:+.1f}% vs request - the TMC "
+              f"replies from its own oscillator)")
     print(f"  request locked at sample {r['s0']} "
-          f"(t={r['s0'] / hz * 1e6:.1f} us, bit order "
+          f"(t={r['s0'] / hz_req * 1e6:.1f} us, bit order "
           f"{'LSB' if r['lsb_first'] else 'MSB'}-first)")
     if r["s_reply"] is not None:
         g = r["gap_samples"]
-        print(f"  gap: {g} samples = {g / spb:.2f} bit times "
-              f"({g / hz * 1e6:.1f} us), reply starts at sample {r['s_reply']}")
+        print(f"  gap: {g} samples = {g / hz_req * 1e6:.1f} us = "
+              f"{g / r['spb_nominal']:.2f} master bit times = "
+              f"{g / spb:.2f} reply bit times, reply starts at sample "
+              f"{r['s_reply']}")
     else:
         print("  gap: NO reply start edge within 170 bit times after the "
               "request")
@@ -334,7 +357,8 @@ def report(r, plot=False):
     runs = run_length(r["bits"], r["req_end"], hi)
     print("  gap waveform (run-length, level x count):")
     for level, count in runs[:40]:
-        print(f"    {'HIGH' if level else 'LOW '} x{count} ({count / spb:.2f} bit)")
+        print(f"    {'HIGH' if level else 'LOW '} x{count} "
+              f"({count / r['spb_nominal']:.2f} master bit)")
     if len(runs) > 40:
         print(f"    ... {len(runs) - 40} more runs")
 
@@ -348,7 +372,7 @@ def report(r, plot=False):
     print("  reply stop bits: " +
           " ".join("1" if s else ("0" if s is False else "?") for s in r["stops"]))
     end = r["s_reply"] + int(80 * spb)
-    print(f"  reply ends at sample {end} (t={end / hz * 1e6:.1f} us)")
+    print(f"  reply ends at sample {end} (t={end / hz_rep * 1e6:.1f} us)")
     if r["outcome"] == "pattern_nocrc":
         print("gaplog decode: outcome = a sync-shaped pattern was seen but no "
               "candidate decoded with a valid CRC - suspect the line during "

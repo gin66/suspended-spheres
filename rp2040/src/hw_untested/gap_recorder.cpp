@@ -47,10 +47,21 @@ void begin() {
 
     s_dma = (uint16_t)dma_claim_unused_channel(true);
     dma_channel_config d = dma_channel_get_default_config(s_dma);
+    // The SDK default is the opposite of what a FIFO source needs: read
+    // increment ON (walks off the FIFO register), write increment OFF (every
+    // word lands on buffer[0]) and DREQ_FORCE (free-runs). Set all three
+    // explicitly: fixed read address (the FIFO), advancing write address, and
+    // the RX FIFO as the pacing source.
+    channel_config_set_read_increment(&d, false);
+    channel_config_set_write_increment(&d, true);
     channel_config_set_dreq(&d, (uint)(DREQ_PIO0_RX0 + s_sm));
     channel_config_set_transfer_data_size(&d, DMA_SIZE_32);
     dma_channel_configure(s_dma, &d, s_buffer, &pio0_hw->rxf[s_sm], kWords,
                           false);
+    Serial.print("gaplog: dma ch");
+    Serial.print((int)s_dma);
+    Serial.print(" al1_ctrl=0x");
+    Serial.println((unsigned)dma_channel_hw_addr(s_dma)->al1_ctrl, HEX);
 
     // Two SM clocks per sample (`in pins, 1` + the taken `jmp`).
     s_sample_hz = clock_get_hz(clk_sys) / kClkDivInt / 2u;
@@ -94,6 +105,21 @@ uint32_t stop() {
     // The write address advanced by one word per transferred sample word.
     const uint32_t written =
         (dma_channel_hw_addr(s_dma)->write_addr - (uintptr_t)s_buffer) / 4u;
+    // Bench diagnostics: where the chain stopped. fifo>0 with written==0 means
+    // the SM pushed but the DMA never ran; fifo==0 with dma_left==kWords means
+    // the SM never pushed.
+    Serial.print("gaplog: stop words=");
+    Serial.print((unsigned)written);
+    Serial.print(" fifo=");
+    Serial.print((unsigned)pio_sm_get_rx_fifo_level(pio0, s_sm));
+    Serial.print(" dma_left=");
+    Serial.print((unsigned)dma_channel_hw_addr(s_dma)->transfer_count);
+    Serial.print(" ctrl=0x");
+    Serial.print((unsigned)dma_channel_hw_addr(s_dma)->ctrl_trig, HEX);
+    Serial.print(" al1=0x");
+    Serial.print((unsigned)dma_channel_hw_addr(s_dma)->al1_ctrl, HEX);
+    Serial.print(" pc_instr=0x");
+    Serial.println((unsigned)pio0_hw->sm[s_sm].instr, HEX);
     return written > kWords ? kWords : written;
 }
 

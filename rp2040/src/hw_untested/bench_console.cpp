@@ -728,7 +728,7 @@ void command_gaplog(const char* args) {
     Serial.print((unsigned)gap_ms);
     Serial.print(" req=");
     for (uint32_t i = 0; i < len; ++i) {
-        Serial.print(' ');
+        if (i > 0) Serial.print(' ');
         print_hex2(request[i]);
     }
     Serial.print(" ok=");
