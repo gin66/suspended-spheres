@@ -66,8 +66,12 @@ void begin() {
 
     for (uint8_t i = 0; i < board::kDriveCount; i++) {
         const board::DrivePins& pins = board::kDrives[i];
-        // The official Klipper config uses ^gpio13..15/12, i.e. a pull-up.
-        pinMode(pins.diag, INPUT_PULLUP);
+        // The board carries a hardware pull-up on every DIAG net (bench
+        // 27 Dec: jumper removed -> the line reads high through it, the
+        // driver pulls it low when installed). The MCU internal pull-up
+        // stays off; a plain input is enough, and the held-high level is
+        // what marks a removed jumper / broken wiring (todo/15).
+        pinMode(pins.diag, INPUT);
 
         axes[i] = engine.stepperConnectToPin(pins.step);
         if (axes[i] == nullptr) {
