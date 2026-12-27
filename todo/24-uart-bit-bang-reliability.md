@@ -361,3 +361,96 @@ is only observable from the wire).
   it was offered for belongs to the receiver-side rejection family (same as
   nostart), not a short start bit.
 - The CHOPCONF "~7 of 8" sentence carries pre-rewrite evidence (see above).
+
+## HW measurement 2026-12-27, v0.1.101 (tagged dfb5be7): the gap data is in
+
+The recorder ran on the first hardware attempt, after two fixes that the
+first run itself exposed (below). Board E66430A64B38B627, `fly_micro4_gaplog`
+v0.1.101 build 1798403865 dirty 0. Capture harness: `tools/gaplog_capture.py`.
+
+### Captures
+
+260 transactions on axis 0:
+
+| variant | n | outcome | gap µs (min/med/max) | reply rate vs request |
+|---|---|---|---|---|
+| `gaplog 0` (natural idle) | 20 | 20 reply, CRC ok | 100.7 / 101.3 / 102.0 | +1.8..+2.5 % |
+| `gaplog 0 250` | 20 | 20 reply, CRC ok | 100.7 / 101.1 / 102.0 | +1.8..+2.5 % |
+| `gaplog 0 250 0x6C` (CHOPCONF) | 20 | 20 reply, CRC ok | 101.0 / 101.3 / 102.0 | +2.0..+2.6 % |
+| failure hunt: `gaplog 0` ×100 + `gaplog 0 250 0x6C` ×100 | 200 | 200 reply, CRC ok | 100.1 / 101.3 / 102.0 | +1.4..+2.6 % |
+
+Logs: `doc/bench/gaplog_v01101_run1_20261227.txt` and
+`doc/bench/gaplog_v01101_failhunt_20261227.txt`. Every capture: `ok=1`,
+`rf=0 dn=0 dl=0 db=0`. The gap is the recorded-waveform distance from the
+request's last stop-bit edge to the reply's first start-bit edge (the
+decoder re-derives the sample rate from the request frame); pooled σ ≈ 0.4 µs
+(0.4 %). The first capture decoded byte-for-byte against the bit-bang's own
+read: reply `05 FF 00 00 00 01 C4 DB`, GCONF = 0x1C4, CRC ok = `val=000001C4`.
+
+### What the captures settle
+
+1. **The gap is deterministic and ≈ 24–25 bit times.** 101 µs ± 0.4 µs at
+   250 kBaud = 25.2 master bit times = 24.7 reply bit times. SENDDELAY = 2 ⇒
+   (2|1)×8 = 24 bit times: the gap tracks the configured SENDDELAY plus ~0.7
+   bit of edge. Idle duration does not matter — 250 ms of driven-high idle is
+   indistinguishable from natural console idle, ruling out the 63-bit reset /
+   recovery-timing family for the healthy path, as predicted.
+2. **The TMC replies from its own oscillator.** The reply bit time runs
+   +1.4 %..+2.6 % (median +2.1 %) off the master request in all 260 captures,
+   consistently, never zero. Reply sampling must keep margin for this; the
+   recorder now measures it per transaction.
+3. **The gap never crosses low in these 260 transactions.** The recorded
+   waveform is solid HIGH from the request stop to the reply start (798+
+   sample runs, no transitions): no pull-down contest, no nostart or stoplow
+   precursor. Mechanism note (hypothesis, not settled): the engine drives HIGH
+   for only `idle_bits` = 4 bit times (`tmc_wire.cpp`: "hold the stop bit high
+   during the reply delay"), then releases; the remaining ~20 bit times of
+   solid HIGH are either the released line at the 20 k/50 k divider (≈0.94 V,
+   which the pad reads high) or TMC drive — a single-threshold recorder cannot
+   tell them apart. The `idle` sweep settles it.
+4. **CHOPCONF does not reproduce "~7 of 8" on the current engine.** 120
+   CHOPCONF reads (20 planned + 100 failure hunt), all valid. The 88 % figure
+   still carries pre-rewrite evidence (2245a12, 20 Nov) and still has no raw
+   capture filed with it.
+5. **260/260 zero failures — with a caveat.** The historical rate was ~1.5 %
+   (23/1563, 26 Dec, production image). At that rate 260 captures would be
+   expected to yield ~4 failures; observing 0 (p ≈ 0.02) says the quiet
+   gaplog context — no CAN, no FastAccelStepper, no motion interrupts — is
+   cleaner than production, or the failures need the production context. It
+   does not say the wire defect is gone. The tool captures failed
+   transactions too (`stop()` runs whatever `readRaw` returned), so the next
+   hunt that catches an `ok=0` yields the first capture of a failed wire
+   transaction.
+
+### Decoder bugs the first capture exposed (fixed in dfb5be7)
+
+- The decoder's CRC used the textbook MSB-first convention and decoded the
+  first perfectly valid hardware reply as CRC-bad. The TMC2209 CRC is
+  LSB-first (`tmc_uart_bits::crc8`: bit 0 of each byte first, `(crc<<1)^0x07`
+  feedback). Mirrored exactly; `--selftest` covers it.
+- The reply's bit time is not the request's (own oscillator, +2 %): the
+  per-candidate samples-per-bit refinement now scans 0.90–1.15× scored by 8N1
+  stop-bit framing plus CRC. At the request-locked rate the reply's later
+  bytes drift out of their bit centres and decode as garbage.
+- `gap_recorder.cpp`: the SDK DMA default is wrong for a FIFO source (read
+  increment ON walks off `rxf`, write increment OFF stacks every word on
+  `buffer[0]`, DREQ_FORCE free-runs); set explicitly, with boot/stop
+  diagnostics that pinpointed it (words/fifo/dma_left/ctrl/al1/pc).
+
+### Next step (supersedes the list above)
+
+1. **Failure hunt in a context that can fail.** The gaplog context is too
+   clean. Options: a tagged diagnostic build with the recorder in the
+   production image; or reproducing the production interrupt load here; or a
+   conditioned hunt (the 26 Dec failures were per-address — hunt those axes,
+   after motion, at temperature). Any `ok=0` capture is the first raw record
+   of a failed transaction and settles the three-outcome race model.
+2. **`idle`/`senddelay` sweep** (old step 5, now with measured inputs): set
+   `idle 0/4/12/32` and `senddelay 0 0/2/4`, capture each. Settles who drives
+   the gap (item 3 above) and whether the failure rate tracks gap length.
+3. **`uart_sim` gap variants** (old step 4) with the measured numbers: gap =
+   24–25 bit times solid HIGH (not floating low), reply rate +2 %. The
+   zero-capacitance release sample that flipped the predicted failure code
+   stays flagged until C_line is measured.
+4. **Whitepaper flags** (previous section) still open: the "1 µs timer tick"
+   text and the "~7 of 8" sentence both carry pre-rewrite evidence.

@@ -99,6 +99,10 @@ def main():
         print("board:", boot.strip().splitlines()[-1] if boot.strip() else "?")
 
         with open(args.out, "w") as f:
+            # Record the board identity and firmware stamp with the data.
+            f.write("# board: " +
+                    (boot.strip().splitlines()[-1] if boot.strip() else "?")
+                    + "\n")
             for cmd, count in pairs:
                 for i in range(count):
                     # Timeout must cover an explicit gap_ms plus the
@@ -106,6 +110,9 @@ def main():
                     gm = re.search(r"gaplog\s+\d+\s+(\d+)", cmd)
                     to = args.timeout + (int(gm.group(1)) / 1000.0 if gm else 0)
                     text = capture_once(ser, cmd, to)
+                    # The board's console emits CRLF; the repo's bench logs
+                    # are LF and the decoder is line-based, so normalise.
+                    text = text.replace("\r", "")
                     f.write(f"### cmd: {cmd} #{i + 1}\n{text}")
                     if not text.endswith("\n"):
                         f.write("\n")
