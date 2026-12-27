@@ -1,0 +1,50 @@
+# Armed SG-read timing during StallGuard homing — v0.1.102 (dc614ac), board E66430A64B38B627
+# 2026-12-27. Axis 0, homing run (home 0), mechanism connected. Bounded monitor +
+# home stop; homing completed on its own (ok home_steps=1528) before the stop.
+
+## Homing sequence (home status / log)
+- pre_down steps=1273 measure=1146 settle=1059; search speed 2000 Hz, sgthrs=90.
+- sg rose 2 -> 274 (thr 180); accept at travel=2760 (accept-sg sg_read=91 sg_fail=0);
+  crawl -> backoff -> ok home_steps=1528. home log: 164 samples (= armed read count).
+- Stall found via SG_RESULT value in armed reads (accept-sg), NOT a DIAG-pin abort:
+  abort=0 diag=0 ev=0 throughout. Axis idle at home afterwards (stst=1).
+
+## wiretime progression during homing (axis 0)
+t= 4s (search):  read n=176 dur 581-594 mean 589 | tx 160/162 gap 15/16 rwait 85/87 rx 327/331
+                 write n=10 320 | ok=186 armed=124 | spacing min=73 thr=48 under=0
+t= 8s (backoff): read n=252 dur 580-594 mean 588 | rwait 84/87 rx 327/331
+                 write n=15 320 | ok=267 armed=164 | spacing min=72 under=0
+t=12s:           read n=273 dur 580-594 mean 588 | armed=164 | spacing min=72 under=0
+FINAL:           count=304 read n=289 dur 580-594 mean 588 | tx 160/162 gap 15/16
+                 rwait 84/87 rx 326/331 | write n=15 320
+                 ok=304 nostart=0 stoplow=0 diag=0 armed=164
+                 spacing n=303 min=72 last=250573 thr=48 under=0
+                 hist [2^8>15 2^9>289]
+
+## Quiet baseline (same board, no motion — doc/bench/wiretime_v01102_20261227.txt)
+read n=813 dur 580-584 mean 581 | tx 160/161 gap 15/16 rwait 82/84 rx 322/325
+spacing min=69 | ok, 0 failures | armed=0
+
+## Comparison: quiet plain read  vs  homing armed read (during motion)
+| phase (mean/max us) | quiet | homing armed | delta |
+|---------------------|-------|--------------|-------|
+| section duration    | 581 / 584 | 588 / 594 | +7 / +10 |
+| tx                  | 160 / 161 | 160 / 162 | ~0 |
+| gap (idle hold)     | 15 / 16   | 15 / 16   | ~0 |
+| replywait (rwait)   | 82 / 84   | 84 / 87   | +2 / +3 |
+| rx (reply bytes)    | 323 / 325 | 326 / 331 | +3 / +6 |
+| spacing min         | 69 us     | 72 us     | +3 |
+| outcomes            | all ok    | all ok, diag=0 | — |
+
+## Findings
+- Armed SG reads during homing: 164, all ok, 0 nostart/stoplow/diag. No read failures.
+- Armed/motion reads run ~7 us longer on mean (588 vs 581), max +10 us (594 vs 584).
+  The increase is entirely in the REPLY phases (rwait +2-3, rx +3-6); tx/gap unchanged.
+  Hypothesis: the TMC starts/clocks its reply slightly differently while StallGuard
+  computation is active (chip-side), not master-side stretching (the section is
+  IRQ-masked, so step interrupts cannot inflate it).
+- Spacing stays safe under homing: min 72 us, thr=48, under=0.
+- DIAG-abort path (Fail::Diag -> idle_after_reply) NOT exercised: the stall was
+  detected from the SG_RESULT value between reads, not a DIAG pulse mid-read.
+  Forcing it needs a synthetic SGTHRS (e.g. 255, as diagPathCheck does) so DIAG
+  trips during a read.

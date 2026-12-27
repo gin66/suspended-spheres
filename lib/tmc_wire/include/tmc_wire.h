@@ -131,6 +131,13 @@ void wire_timing_reset();
 // as a violation. Kept across wire_timing_reset().
 void wire_timing_set_spacing_threshold(uint32_t us);
 
+// The recorder gate (todo/24 close-out). Off by default so a production image
+// runs without the instrumentation: with the gate down read_reply()/send() take
+// no timestamps and record nothing. The bench console raises it over serial
+// (`wiretime on`); the state is a setting and survives wire_timing_reset().
+void wire_timing_enable(bool on);
+bool wire_timing_enabled();
+
 // Why the last read_reply() failed (None on success). fail_byte() is the
 // reply byte index at which a NoStart or StopLow was seen.
 enum class Fail : uint8_t {

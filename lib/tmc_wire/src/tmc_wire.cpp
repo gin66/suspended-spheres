@@ -83,6 +83,10 @@ uint32_t s_spacing_under_us = 0;
 uint32_t s_hist[24] = {0};
 uint32_t s_prev_finish_us = 0;
 bool s_have_prev = false;
+// The recorder gate. Off by default so a production image runs clean; the bench
+// console raises it over serial (`wiretime on`). Read once per section at entry
+// so a section is consistently measured or not.
+bool s_timing_enabled = false;
 
 void acc_phase(PhaseAcc& a, uint32_t val) {
     a.sum_us += val;
@@ -210,25 +214,30 @@ void BSP_RAM(send)(const uint8_t* data, size_t len, const Config& cfg) {
     o.wait_until16(o.ctx,
                    (uint16_t)(o.cycles_now16(o.ctx) +
                               (uint16_t)(cfg.pre_idle_bits * cfg.bit_cycles)));
-    const uint32_t window_us =
-        window_us_for((uint32_t)nbits + cfg.idle_bits + kSectionSlackBits,
-                      cfg.bit_cycles);
+    const bool timing = s_timing_enabled;
+    const uint32_t window_us = timing
+        ? window_us_for((uint32_t)nbits + cfg.idle_bits + kSectionSlackBits,
+                        cfg.bit_cycles)
+        : 0;
     const uint32_t irq = o.irq_save(o.ctx);
-    const uint32_t start_us = o.us_now32(o.ctx);
+    const uint32_t start_us = timing ? o.us_now32(o.ctx) : 0;
     uint16_t t = o.cycles_now16(o.ctx);
     for (size_t k = 0; k < nbits; ++k) {
         o.gpio_drive(o.ctx, o.tmc_uart_pin, true, bits[k] != 0);
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
     }
-    const uint32_t tx_end_us = o.us_now32(o.ctx);
-    const uint32_t finish_us = o.us_now32(o.ctx);
+    const uint32_t tx_end_us = timing ? o.us_now32(o.ctx) : 0;
+    const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;
     o.irq_restore(o.ctx, irq);
     // A write has no reply phase inside the mask; the driven-high hold below
     // runs after irq_restore and is not part of the section.
-    const SectionInfo sinfo = {start_us, tx_end_us, 0, 0, finish_us, window_us,
-                               SectionKind::Write, false, Fail::None};
-    record_section(sinfo);
+    if (timing) {
+        const SectionInfo sinfo = {start_us, tx_end_us, 0, 0, finish_us,
+                                   window_us, SectionKind::Write, false,
+                                   Fail::None};
+        record_section(sinfo);
+    }
 
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     t += (uint16_t)(cfg.idle_bits * cfg.bit_cycles);
@@ -272,12 +281,14 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
                                : kLaterByteStartWindowBits) +
                        kReplySampleBits;
     }
-    const uint32_t window_us = window_us_for(window_bits, cfg.bit_cycles);
+    const bool timing = s_timing_enabled;
+    const uint32_t window_us =
+        timing ? window_us_for(window_bits, cfg.bit_cycles) : 0;
     const uint32_t irq = o.irq_save(o.ctx);
-    const uint32_t start_us = o.us_now32(o.ctx);
+    const uint32_t start_us = timing ? o.us_now32(o.ctx) : 0;
     // Armed-ness is read at entry: bb_tx_read always passes the latch, so the
     // engine cannot tell an armed (StallGuard) read from a plain one later.
-    const bool armed = cfg.diag != nullptr && cfg.diag->watch >= 0;
+    const bool armed = timing && cfg.diag != nullptr && cfg.diag->watch >= 0;
 
     uint16_t t = o.cycles_now16(o.ctx);
     uint32_t tx_end_us = 0;
@@ -286,13 +297,15 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
         if (cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o)) {
-            const uint32_t finish_us = o.us_now32(o.ctx);
+            const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;
             o.irq_restore(o.ctx, irq);
             // The partial request is the whole section: no hold, no reply.
-            const SectionInfo sinfo = {start_us, finish_us, 0, 0, finish_us,
-                                       window_us, SectionKind::Read, armed,
-                                       Fail::Diag};
-            record_section(sinfo);
+            if (timing) {
+                const SectionInfo sinfo = {start_us, finish_us, 0, 0, finish_us,
+                                           window_us, SectionKind::Read, armed,
+                                           Fail::Diag};
+                record_section(sinfo);
+            }
             if (k + 1u < nbits) {
                 // Request incomplete: the TMC will not answer, so taking the
                 // line here cannot collide.
@@ -308,13 +321,13 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         }
     }
 
-    tx_end_us = o.us_now32(o.ctx);
+    tx_end_us = timing ? o.us_now32(o.ctx) : 0;
     // Hold the stop bit high during the reply delay, then release the pad.
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     t += (uint16_t)(cfg.idle_bits * cfg.bit_cycles);
     o.wait_until16(o.ctx, t);
     o.gpio_drive(o.ctx, o.tmc_uart_pin, false, true);
-    const uint32_t release_us = o.us_now32(o.ctx);
+    const uint32_t release_us = timing ? o.us_now32(o.ctx) : 0;
 
     const tmc_uart_bits::SampleIo io = {nullptr, sample_at};
 
@@ -337,7 +350,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
             ok = false;
             break;
         }
-        if (n == 0) reply_start_us = o.us_now32(o.ctx);
+        if (n == 0) reply_start_us = timing ? o.us_now32(o.ctx) : 0;
         uint8_t value = 0;
         const bool stop_high =
             tmc_uart_bits::read_byte_8n1(io, start, cfg.bit_cycles, &value);
@@ -348,14 +361,16 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         const bool diag_hit =
             cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o);
         if (diag_hit || !stop_high) {
-            const uint32_t finish_us = o.us_now32(o.ctx);
+            const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;
             o.irq_restore(o.ctx, irq);
-            const SectionInfo sinfo = {start_us, tx_end_us, release_us,
-                                       reply_start_us, finish_us, window_us,
-                                       SectionKind::Read, armed,
-                                       (Fail)(diag_hit ? Fail::Diag
-                                                       : Fail::StopLow)};
-            record_section(sinfo);
+            if (timing) {
+                const SectionInfo sinfo = {start_us, tx_end_us, release_us,
+                                           reply_start_us, finish_us, window_us,
+                                           SectionKind::Read, armed,
+                                           (Fail)(diag_hit ? Fail::Diag
+                                                           : Fail::StopLow)};
+                record_section(sinfo);
+            }
             idle_after_reply(
                 o, cfg,
                 (uint8_t)(tmc_uart_bits::kReplyBytes - 1u - n));
@@ -368,13 +383,15 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     // All eight stops were high; the TMC is still driving its (high) postamble,
     // so taking the line now is safe.
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
-    const uint32_t finish_us = o.us_now32(o.ctx);
+    const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;
     o.irq_restore(o.ctx, irq);
     // Reached both on success (s_fail == None) and after a NoStart break.
-    const SectionInfo sinfo = {start_us, tx_end_us, release_us, reply_start_us,
-                               finish_us, window_us, SectionKind::Read, armed,
-                               (Fail)s_fail};
-    record_section(sinfo);
+    if (timing) {
+        const SectionInfo sinfo = {start_us, tx_end_us, release_us,
+                                   reply_start_us, finish_us, window_us,
+                                   SectionKind::Read, armed, (Fail)s_fail};
+        record_section(sinfo);
+    }
     return ok;
 }
 
@@ -440,5 +457,8 @@ void wire_timing_reset() {
 void wire_timing_set_spacing_threshold(uint32_t us) {
     s_spacing_threshold_us = us;
 }
+
+void wire_timing_enable(bool on) { s_timing_enabled = on; }
+bool wire_timing_enabled() { return s_timing_enabled; }
 
 }  // namespace tmc_wire

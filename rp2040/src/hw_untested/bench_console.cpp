@@ -307,6 +307,14 @@ void command_wiretime(const bench_core::WireTimeArg& a) {
         Serial.println("us");
         return;
     }
+    if (a.set_en) {
+        tmc_wire::wire_timing_enable(a.enable);
+        Serial.print("wire: recorder ");
+        Serial.println(a.enable ? "on" : "off");
+        return;
+    }
+    Serial.print("wire: recorder ");
+    Serial.println(tmc_wire::wire_timing_enabled() ? "on" : "off");
     // todo/24: start/finish are stamped inside the irq-masked bit-bang, so
     // these are the masked spans alone. over counts spans past the protocol
     // window — an overrun is a stretch from outside the wire engine.
@@ -318,7 +326,7 @@ void command_wiretime(const bench_core::WireTimeArg& a) {
     Serial.print("us max=");
     Serial.print(t.max_us);
     Serial.print("us window=");
-   Serial.print(t.window_us);
+    Serial.print(t.window_us);
     Serial.print("us over=");
     Serial.println(t.over);
     print_wire_timing();

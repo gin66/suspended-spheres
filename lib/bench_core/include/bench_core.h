@@ -247,6 +247,8 @@ struct WireTimeArg {
     bool reset;    // "wiretime reset": clear the todo/24 section counters
     bool set_thr;  // "wiretime thr <us>": set the spacing floor
     uint32_t thr_us;
+    bool set_en;   // "wiretime on|off": raise/lower the recorder gate
+    bool enable;   // the gate state carried by set_en
 };
 
 union Body {

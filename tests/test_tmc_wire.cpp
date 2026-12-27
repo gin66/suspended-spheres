@@ -301,6 +301,7 @@ static int test_wire_section_timing_clean(void) {
     sim.schedule_reply(request_end(), reply, 8);
 
     bsp_pc::bind(&sim);
+    tmc_wire::wire_timing_enable(true);  // the gate is off by default
     tmc_wire::timing_reset();
     uint8_t req[8];
     const uint32_t len = read_request(req);
@@ -342,6 +343,7 @@ static int test_wire_section_timing_stall(void) {
     sim.schedule_reply(request_end(), reply, 8);
 
     bsp_pc::bind(&sim);
+    tmc_wire::wire_timing_enable(true);  // the gate is off by default
     tmc_wire::timing_reset();
     bsp_pc::set_wait_stall(60);  // wall us added to every wait_until16
     uint8_t req[8];
@@ -373,6 +375,7 @@ static int reg_w12 = add_test("TW12 masked section timing: stall over window",
  * lower bounds are tight and the phases tile the section duration exactly. */
 
 static void reset_recorders(void) {
+    tmc_wire::wire_timing_enable(true);  // the gate is off by default; tests measure
     tmc_wire::timing_reset();
     tmc_wire::wire_timing_reset();
     tmc_wire::wire_timing_set_spacing_threshold(0);
@@ -533,6 +536,43 @@ static int test_wire_rich_armed(void) {
     return 0;
 }
 
+/* The recorder gate (todo/24 close-out): off by default so a production image
+ * runs clean. With the gate down a read still works but records nothing; the
+ * bench console (`wiretime on`) raises it. */
+static int test_wire_rich_gate(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    // The responder answers every read, so the gate can be toggled between reads.
+    sim.enable_tmc_responder(true);
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+
+    // Gate down (the production default): the read works but records nothing.
+    tmc_wire::wire_timing_enable(false);
+    tmc_wire::timing_reset();
+    tmc_wire::wire_timing_reset();
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    ASSERT(!tmc_wire::wire_timing_enabled());
+    ASSERT(tmc_wire::timing().count == 0);
+    ASSERT(tmc_wire::wire_timing()
+               .kind[(uint8_t)tmc_wire::SectionKind::Read].count == 0);
+
+    // Gate up: the same read is recorded.
+    tmc_wire::wire_timing_enable(true);
+    tmc_wire::timing_reset();
+    tmc_wire::wire_timing_reset();
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    ASSERT(tmc_wire::timing().count == 1);
+    ASSERT(tmc_wire::wire_timing()
+               .kind[(uint8_t)tmc_wire::SectionKind::Read].count == 1);
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
 static int reg_w13 = add_test(
     "TW13 rich recorder: read phases tile the section",
     test_wire_rich_read_phases);
@@ -544,3 +584,5 @@ static int reg_w16 = add_test("TW16 rich recorder: nostart outcome",
                               test_wire_rich_nostart);
 static int reg_w17 = add_test("TW17 rich recorder: armed tagging",
                               test_wire_rich_armed);
+static int reg_w18 = add_test("TW18 rich recorder: gate off by default",
+                              test_wire_rich_gate);

@@ -1,7 +1,9 @@
 # UART bit-bang reliability: time delta in interrupt
 
-Status: open (instrumentation in place 27 Dec; HW measurement run pending —
-needs a flash, see below)
+Status: resolved (27 Dec) — the current wire engine is reliable and no failure
+reproduces; production timing reference values + a spacing violation detector
+are established; the recorder is gated off by default and serial-enableable.
+See "Close-out 2026-12-27" below; optional follow-ups are listed there.
 
 Group: uart-bit-bang (UART bit-bang interrupt timing)
 
@@ -454,3 +456,67 @@ read: reply `05 FF 00 00 00 01 C4 DB`, GCONF = 0x1C4, CRC ok = `val=000001C4`.
    stays flagged until C_line is measured.
 4. **Whitepaper flags** (previous section) still open: the "1 µs timer tick"
    text and the "~7 of 8" sentence both carry pre-rewrite evidence.
+
+---
+
+## Close-out 2026-12-27 — resolved for the current engine; instrumentation gated
+
+Status: **resolved** for the current wire engine. The masked bit-bang is not
+stretched (`over=0` in every run), and the historical ~1.5 % read-failure rate
+does not reproduce: 1471/1471 reads ok on the production image, 260/260 gaplog
+captures valid, 164/164 armed SG reads ok during homing — zero nostart/stoplow/
+diag/badframe anywhere on the current engine. The 88 % CHOPCONF figure and the
+~1.5 % rate both carry pre-rewrite evidence (2245a12, 20 Nov) and pre-date the
+30 Nov wire-engine rewrite (597faff).
+
+### Production timing reference values (v0.1.102, board E66430A64B38B627)
+
+Filed: `doc/bench/wiretime_v01102_20261227.txt` (quiet) and
+`doc/bench/wiretime_home_v01102_20261227.txt` (homing).
+
+| | quiet plain read | homing armed read | write (SGTHRS) |
+|---|---|---|---|
+| section duration | 581 us (580-584) | 588 us (580-594) | 320 us |
+| tx / gap / rwait / rx (mean us) | 160/15/82/323 | 160/15/84-87/326-331 | 320/-/-/- |
+| spacing min | 69 us | 72 us | - |
+| outcomes | all ok | all ok, diag=0 | all ok |
+
+- The phases tile the section exactly; `rwait+gap ~= 97 us` matches the 101 us
+  request->reply gap the PIO gap recorder measured — two methods agree.
+- **Inter-request spacing floor: 69 us**, decomposing into the engine's 48 us
+  driven-high pre-idle (`pre_idle_bits=12`) + ~21 us caller overhead. The engine
+  structurally cannot space tighter than ~48 us. Violation detector:
+  `wiretime thr 48` -> `under=0` in production (quiet and homing).
+- **Armed SG reads run ~+7 us vs quiet** (588 vs 581), entirely in the reply
+  phases (rwait +2-3, rx +3-6); tx/gap unchanged. Hypothesis: the TMC clocks its
+  reply slightly differently while StallGuard computation is active. No
+  reliability cost. The stall was found from the SG_RESULT value between reads,
+  not a DIAG-pin abort, so the Fail::Diag abort path was not exercised.
+- **The wire is deterministic; the variation is in the layer.** The masked
+  section is 580-594 us (+/-7); `timeuart`'s broader `mask_us` spans 638-694 us
+  (+/-28). Any "SG read timing quite different" seen in production text is
+  layer/context overhead around the engine, not the engine.
+
+### Recorder gating (close-out per review)
+
+The rich recorder is **gated off by default** so a production image runs without
+the instrumentation: with the gate down `read_reply()`/`send()` take no
+timestamps and record nothing (`s_timing_enabled = false` is the default). The
+bench console raises it over serial — `wiretime on` / `wiretime off`; `wiretime`
+dumps the gate state + stats, `wiretime reset` clears, `wiretime thr <us>` sets
+the spacing floor. Host test TW18 covers the gate (off -> records nothing; on ->
+records). 651 host tests green; all three firmware envs build.
+
+### Optional follow-ups (not blockers; the current engine is reliable)
+
+1. Failure hunt in a context that can fail (adversarial interrupt load / the
+   26 Dec per-address axes after motion at temperature) — would capture the
+   first raw `ok=0` transaction and settle the three-outcome race model.
+2. `idle`/`senddelay` sweep to settle who drives the gap HIGH (our 4-bit hold vs
+   the released-line divider vs TMC drive).
+3. `uart_sim` gap variants with the measured numbers (24-25 bit-times solid
+   HIGH, reply rate +2 %).
+4. Whitepaper text flags: the "1 us timer tick" sentence and the "~7 of 8"
+   CHOPCONF sentence both carry pre-rewrite evidence.
+5. Forcing the DIAG-abort path (synthetic SGTHRS=255 so DIAG trips mid-read) to
+   time the abort + `idle_after_reply` recovery.

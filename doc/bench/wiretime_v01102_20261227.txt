@@ -1,0 +1,37 @@
+# wiretime production reference — v0.1.102 (tagged dc614ac), board E66430A64B38B627
+# 2026-12-27. Production fly_micro4 image (bench console armed over USB).
+# Axis 0 (tmc0@0), 4-driver node, live on CAN.
+# Collection: wiretime reset; timeuart 0 50; sg 0 50 (SGTHRS write); status 0;
+#             scan; monitor 0 5 100 (5 s SG/PWM/current sampling @100 ms).
+
+## clean final wiretime dump (after monitor stopped)
+wire: count=814 last=583us max=584us window=2608us over=0
+wire: read  n=813 dur min=580 max=584 mean=581us | tx 160/161 gap 15/16 rwait 82/84 rx 322/325 (mean/max us)
+wire: write n=1 dur min=320 max=320 mean=320us | tx 320/320 gap 0/0 rwait 0/0 rx 0/0 (mean/max us)
+wire: ok=814 nostart=0 stoplow=0 diag=0 armed=0
+wire: spacing n=813 min=69 last=250746 thr=0 under=0
+wire: hist(dur us, log2 bucket)= [2^8>1 [2^9>813
+
+## tmc0 UART stats (cumulative)
+tmc0@0: ready=1 rd_ok=1471 rd_att=1471 rd_fail=0 rd_nostart=0 rd_stoplow=0
+        rd_diag=0 rd_badframe=0 wr=10 wr_ok=1 wr_fail=0 ifcnt=0xa5 checks=2 mism=0 pending=0
+
+## timeuart 0 30 (legacy SG-read + refresh bench)
+timeuart tmc0@0 sg_read_us min=650 mean=659 max=719 ok=30/30 nostart=0 stoplow=0
+        diag=0 badframe=0 lastfailbyte=0 mask_us min=638 mean=647 max=694
+        refresh_us min=3929 mean=3942 max=3967
+
+## monitor 0 5 100 — representative sample line (axis idle, standstill)
+mon tmc0@0 t=760082 fail=0/6 sg=0/100 cs=8/8 pwm=10/0 auto=36/14 tstep=1048575
+
+## Notes
+- Read phases tile the section exactly: 160+15+82+323 = 580 us = dur min.
+- rwait(82)+gap(15) ~= the 101 us request->reply-start gap measured by the PIO
+  gap recorder (v0.1.101, 260 captures) — two independent methods agree.
+- tx 160 us = 40 request bits x 4 us; write tx 320 us = 80 bits x 4 us.
+- spacing min 69 us is the tight back-to-back floor (refresh burst); the monitor's
+  100 ms periodic samples give the wide (last=250746 us) end.
+- armed=0: no StallGuard/homing armed reads in this run (op_sg_read with
+  stop_on_diag is only invoked by the motion/homing layer — needs motor motion).
+- mask_us (638-694, legacy lastMaskUs) is a broader span than the wire section
+  (580-584); different definitions, not a contradiction.
