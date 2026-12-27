@@ -19,6 +19,10 @@
 #include "tmc2209.h"
 #include "tmc_wire.h"
 
+#ifdef SS_GAP_RECORDER
+#include "gap_recorder.h"
+#endif
+
 #ifndef SS_FW_VERSION
 #define SS_FW_VERSION "0.0.0"
 #endif
@@ -94,6 +98,9 @@ void print_help() {
     Serial.println("  enable <axis> <0|1>");
     Serial.println("  diag [clear|path]          levels; clear latches; path = end-to-end DIAG pin check");
     Serial.println("  sweep [axis]                bus timing sweep (SENDDELAY x hold)");
+#ifdef SS_GAP_RECORDER
+    Serial.println("  gaplog [axis] [gap_ms] [reg]  record one read on the wire (todo/24)");
+#endif
     Serial.println("  version                     firmware tag and build id");
     print_axes();
 }
@@ -624,6 +631,133 @@ void command_sweep(const char* args) {
     Serial.println("sweep done");
 }
 
+#ifdef SS_GAP_RECORDER
+// todo/24 gap recorder: one production read, recorded by the PIO sampler on
+// GPIO9. The capture covers the whole transaction (pre-idle, request, the
+// reply gap, reply) plus the ~15 ms of idle before it: when gap_ms is given,
+// the recorder re-arms after the delay, because the buffer (16 KiB, ~15.8 ms)
+// would otherwise fill up during the delay and miss the read. The delay
+// length itself is known from the command; what the capture shows is the line
+// state when the read starts and everything the read does.
+bool gaplog_u32(const char*& p, uint32_t& out) {
+    while (*p == ' ') ++p;
+    if (*p == 0) return false;
+    char* end = nullptr;
+    const unsigned long v = strtoul(p, &end, 0);  // base 0: 0x.. or decimal
+    if (end == p) return false;
+    out = (uint32_t)v;
+    p = end;
+    return true;
+}
+
+void print_hex8(uint32_t v) {
+    static const char digits[] = "0123456789ABCDEF";
+    for (int shift = 28; shift >= 0; shift -= 4) {
+        Serial.print(digits[(v >> shift) & 0xFu]);
+    }
+}
+
+// Compact 2-digit byte for the req= field: the decoder reads it as a list of
+// two-digit hex bytes.
+void print_hex2(uint32_t v) {
+    static const char digits[] = "0123456789ABCDEF";
+    Serial.print(digits[(v >> 4) & 0xFu]);
+    Serial.print(digits[v & 0xFu]);
+}
+
+void command_gaplog(const char* args) {
+    uint8_t axis = 0;
+    uint32_t gap_ms = 0;
+    uint32_t reg = 0x00;  // GCONF: the readable register bbprobe uses
+    const char* p = args;
+    uint32_t tok = 0;
+    if (gaplog_u32(p, tok)) {
+        if (tok > 3) {
+            Serial.println("gaplog: axis 0..3");
+            return;
+        }
+        axis = (uint8_t)tok;
+    }
+    if (gaplog_u32(p, tok)) gap_ms = tok;
+    if (gaplog_u32(p, tok)) reg = tok;
+    while (*p == ' ') ++p;
+    if (*p != 0) {
+        Serial.println("gaplog: usage: gaplog [axis 0..3] [gap_ms] [reg hex/dec]");
+        return;
+    }
+    if (gap_ms > 60000) {
+        Serial.println("gaplog: gap_ms > 60000 refused");
+        return;
+    }
+    if (tmc2209::uartBaud() == 0) {
+        Serial.println("gaplog: begin first (no baud)");
+        return;
+    }
+
+    const bsp::Ops& o = bsp::ops();
+    const uint8_t addr = o.uart_address(o.ctx, axis);
+    uint8_t request[tmc_uart_bits::kReplyBytes];
+    const uint32_t len = tmc_uart_bits::encode(addr, reg, 0, false, request);
+    const tmc2209::UartStats before = tmc2209::uartStats(axis);
+
+    if (!gap_recorder::arm()) return;
+    if (gap_ms > 0) {
+        delay(gap_ms);
+        // Re-arm so the capture holds the idle tail plus the transaction
+        // instead of 15.8 ms of idle from the start of the delay.
+        if (!gap_recorder::arm()) return;
+    }
+    uint32_t value = 0;
+    const bool ok = tmc2209::readRaw(axis, (uint8_t)reg, &value);
+    const uint32_t words = gap_recorder::stop();
+    const tmc2209::UartStats after = tmc2209::uartStats(axis);
+
+    Serial.print("gaplog: hz=");
+    Serial.print((unsigned)gap_recorder::sample_hz());
+    Serial.print(" idle=");
+    Serial.print((unsigned)tmc2209::idleBits());
+    Serial.print(" sd=");
+    Serial.print((unsigned)tmc2209::sendDelay());
+    Serial.print(" axis=");
+    Serial.print((unsigned)axis);
+    Serial.print(" addr=");
+    Serial.print((unsigned)addr);
+    Serial.print(" reg=");
+    print_hex8(reg);
+    Serial.print(" gap_ms=");
+    Serial.print((unsigned)gap_ms);
+    Serial.print(" req=");
+    for (uint32_t i = 0; i < len; ++i) {
+        Serial.print(' ');
+        print_hex2(request[i]);
+    }
+    Serial.print(" ok=");
+    Serial.print(ok ? 1 : 0);
+    Serial.print(" val=");
+    print_hex8(value);
+    Serial.print(" rf=");
+    Serial.print((unsigned)(after.read_failures - before.read_failures));
+    Serial.print(" dn=");
+    Serial.print((unsigned)(after.read_nostart - before.read_nostart));
+    Serial.print(" dl=");
+    Serial.print((unsigned)(after.read_stoplow - before.read_stoplow));
+    Serial.print(" db=");
+    Serial.print((unsigned)(after.read_badframe - before.read_badframe));
+    Serial.print(" words=");
+    Serial.println((unsigned)words);
+
+    const uint32_t* buf = gap_recorder::buffer();
+    for (uint32_t i = 0; i < words; i += 8) {
+        for (uint32_t j = 0; j < 8 && i + j < words; ++j) {
+            if (j > 0) Serial.print(' ');
+            print_hex8(buf[i + j]);
+        }
+        Serial.println();
+    }
+    Serial.println("gaplog end");
+}
+#endif  // SS_GAP_RECORDER
+
 void execute(char* line) {
     if (strcmp(line, "version") == 0) {
         Serial.print("version ");
@@ -642,6 +776,12 @@ void execute(char* line) {
         command_sweep(line + 5);
         return;
     }
+#ifdef SS_GAP_RECORDER
+    if (strncmp(line, "gaplog", 6) == 0 && (line[6] == 0 || line[6] == ' ')) {
+        command_gaplog(line + 6);
+        return;
+    }
+#endif
     uint16_t microsteps[bench_core::kAxisCount];
     for (uint8_t i = 0; i < bench_core::kAxisCount; ++i) {
         microsteps[i] = tmc2209::microsteps(i);

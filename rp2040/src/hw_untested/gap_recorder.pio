@@ -1,0 +1,32 @@
+// gap_recorder.pio - fixed-rate sampler for the TMC PDN_UART gap log (todo/24).
+//
+// The TMC2209 single-wire UART gap (request stop bit -> reply start) is the
+// measurement todo/24 needs and no external probe can take. This state
+// machine samples the mapped input pin (GPIO9, mapped in software) at a
+// fixed rate and packs the samples into 32-sample words; a DMA channel paced
+// by DREQ_PIO0_RX0 moves the words to a RAM buffer. The machine runs
+// autonomously, so it keeps recording through the bit-bang's interrupt-masked
+// sections - no CPU sampler can.
+//
+// Rate: the SM clock divider (set in software, default 8) gives the SM clock;
+// each sample costs two SM clocks (`in pins, 1` + the taken `jmp`), so the
+// sample rate is SM_clock/2. At clk_sys = 133 MHz and divider 8 that is
+// ~8.3 MS/s; 32 samples per push, and the 16 KiB buffer holds ~15.8 ms -
+// the ~700 us transaction fits with margin. The analysis script re-derives
+// the true rate from the request frame, so the exact divider semantics do
+// not have to be perfect.
+//
+// The X counter loop makes the push explicit every 32 samples (no reliance on
+// autopush thresholds); word boundaries are irrelevant to the decoder, which
+// concatenates the words into one bit stream. Bit order inside a word is
+// whatever `in pins, 1` produces; the decoder calibrates it against the
+// known request datagram.
+
+.program gap_sampler
+.wrap_target
+    set x, 31              ; 32 samples per word
+loop:
+    in pins, 1             ; one sample into the ISR
+    jmp x--, loop
+    push                   ; ISR -> RX FIFO -> DMA
+.wrap

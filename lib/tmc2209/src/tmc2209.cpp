@@ -509,6 +509,10 @@ uint32_t idleBits() {
     return s_idle_bits;
 }
 
+uint8_t sendDelay() {
+    return s_send_delay;
+}
+
 bool setSampleCycles(uint32_t cycles) {
     // At 125 MHz: 60 cycles -> 240 cycles/bit -> ~521 kBaud (above the
     // TMC2209's rough 500 kbit/s limit); 250 -> ~156 kBaud. The lower bound

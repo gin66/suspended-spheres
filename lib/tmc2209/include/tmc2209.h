@@ -201,6 +201,9 @@ void sampleLine(uint32_t us);
 // driving into the reply start.
 bool setIdleBits(uint32_t bits);
 uint32_t idleBits();
+// SLAVECONF SENDDELAY the firmware last wrote (register value; NODECONF is
+// write-only, so the shadow is the only record). Bench reporting.
+uint8_t sendDelay();
 
 void printDriver(uint8_t index);
 

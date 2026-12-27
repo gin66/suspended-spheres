@@ -91,6 +91,10 @@ All technical Markdown belongs in `doc/`. Only `README.md` and `AGENTS.md` sit a
   `home` holds 10 s at the stop before a true-mm retract at the current
   microsteps; `cosine` (`sine` alias) and `pos` are the motion/position bench
   commands. `tools/bench_cosine_test.py` is the 4 µstep envelope harness.
+  The bench-only `fly_micro4_gaplog` env (no FastAccelStepper, so PIO0 is
+  free) adds `gaplog [axis] [gap_ms] [reg]`: a PIO+DMA sampler records one
+  whole TMC read transaction on GPIO9 and `tools/gaplog_decode.py` decodes the
+  console dump (todo/24). The production image never contains the recorder.
 - **BOOTSEL over USB.** The same Fly-Micro4 console has `bootsel`, which calls
   `reset_usb_boot(0, 0)` and enumerates `RPI-RP2` with no BOOT-button press.
   This works only while an application is running; a dead board still needs

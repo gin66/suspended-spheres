@@ -1127,6 +1127,17 @@ image does not follow this rule: its bench console stays compiled out.
 | `bit [us]` | Show/set the bit time: 4 µs = 250 kBaud (default), 5 µs = 200 kBaud |
 | `idle [bits]` | Show/set idle high bits after the request stop (0..12, default 4) |
 | `senddelay <axis> <0..15>` | Set `SLAVECONF.SENDDELAY` (reply gap in bit times) |
+| `gaplog [axis] [gap_ms] [reg]` | Record one whole read transaction on GPIO9 with the PIO gap recorder; bench-only build (below) |
+
+`gaplog` exists only in the bench-only `fly_micro4_gaplog` build: that image
+ever starts FastAccelStepper, so PIO0 is free and one state machine samples
+the wire at ~8.3 MS/s into a 16 KiB DMA buffer (~15.8 ms), recording the
+request, the reply gap and the reply autonomously - including through the
+bit-bang's interrupt-masked sections. `gap_ms` inserts a driven-high idle
+before the read so the "first read after a long idle" case is measurable. The
+console dump decodes with `tools/gaplog_decode.py` (request lock, gap length
+and waveform, reply bytes and CRC; `--selftest` checks the decoder). The
+production image never contains the recorder.
 
 `raw` is for register diagnosis, not current control: use `cur` so the 800 mA
 cap and the VSENSE selection apply. The console can still command motion, so
