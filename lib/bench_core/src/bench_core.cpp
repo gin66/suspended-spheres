@@ -684,8 +684,13 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
 
         case Cmd::WireTime: {
             c.body.wiretime.reset = argc >= 2 && eq(argv[1], "reset");
-            if (argc >= 2 && !c.body.wiretime.reset) {
-                return fail("usage: wiretime [reset]");
+            c.body.wiretime.set_thr = argc >= 2 && eq(argv[1], "thr");
+            if (c.body.wiretime.set_thr) {
+                if (argc < 3 || !u32_tok(argv[2], &c.body.wiretime.thr_us)) {
+                    return fail("usage: wiretime thr <us>");
+                }
+            } else if (argc >= 2 && !c.body.wiretime.reset) {
+                return fail("usage: wiretime [reset | thr <us>]");
             }
             break;
         }

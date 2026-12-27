@@ -35,3 +35,6 @@ sd/
 
 # local host build trees
 build-verify/
+
+# working scratch pad (append-only, never committed)
+notes.md

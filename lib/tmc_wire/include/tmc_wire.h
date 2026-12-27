@@ -73,6 +73,64 @@ struct Timing {
 Timing timing();
 void timing_reset();
 
+// --- todo/24: per-section phase timing, kind/outcome tagging and the
+// inter-request spacing ----------------------------------------------
+// The masked-section duration above says *that* a section ran long; these say
+// *where* the time went and *how close* consecutive transactions sit. Two
+// questions the production workload raises (SG reads and occasional SG writes
+// time differently from plain reads) need the phase split and the per-kind
+// split; the spacing question ("is the next request starting too soon after
+// the previous one?") needs the gap between the previous section's finish and
+// this section's start, with a floor below which a spacing is flagged.
+//
+// Kind is structural: a read_reply() section is Read, a send() section is
+// Write. Armed-ness is read from the DIAG latch at section entry (watch >= 0)
+// and recorded separately, because bb_tx_read always passes the latch and the
+// engine cannot otherwise tell an armed (StallGuard) read from a plain one.
+//
+// All bookkeeping runs after irq_restore; the stamps inside the mask are
+// plain us_now32 reads. Spacings are u32 µs deltas, so they survive the
+// counter wrap as long as the true spacing is under ~4295 s.
+enum class SectionKind : uint8_t { Read = 0, Write = 1, Count = 2 };
+
+struct WireTiming {
+    struct KindStats {
+        uint32_t count;
+        uint32_t min_us;   // masked section duration
+        uint32_t max_us;
+        uint32_t sum_us;   // mean = sum/count; wraps only after 4295 s of bus
+        // Phase extremes and means of the masked section, µs. tx = request
+        // bits; gap = the driven-high hold after the stop bit; replywait =
+        // release until the reply's first start edge; rx = reply sampling.
+        // A phase that did not run in a section contributes 0 to sum and max.
+        uint32_t tx_max_us, tx_sum_us;
+        uint32_t gap_max_us, gap_sum_us;
+        uint32_t replywait_max_us, replywait_sum_us;
+        uint32_t rx_max_us, rx_sum_us;
+    };
+    KindStats kind[(uint8_t)SectionKind::Count];
+
+    uint32_t armed_count;        // sections entered with the DIAG latch armed
+    uint32_t outcome_count[4];   // [None, NoStart, StopLow, Diag]
+
+    // Inter-request spacing: previous section finish -> this section start.
+    uint32_t spacing_count;
+    uint32_t spacing_min_us;
+    uint32_t spacing_last_us;
+    uint32_t spacing_threshold_us;  // 0 disables the flag
+    uint32_t spacing_under_us;      // spacings below the threshold
+
+    // Histogram of masked section durations, log2 buckets: hist[i] counts
+    // sections in [2^i, 2^(i+1)) µs; i == 23 saturates.
+    uint32_t hist[24];
+};
+
+WireTiming wire_timing();
+void wire_timing_reset();
+// Set (or clear, us == 0) the spacing floor below which a spacing is counted
+// as a violation. Kept across wire_timing_reset().
+void wire_timing_set_spacing_threshold(uint32_t us);
+
 // Why the last read_reply() failed (None on success). fail_byte() is the
 // reply byte index at which a NoStart or StopLow was seen.
 enum class Fail : uint8_t {

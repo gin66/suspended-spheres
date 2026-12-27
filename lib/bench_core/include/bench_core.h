@@ -244,7 +244,9 @@ struct BbprobeArg {
 };
 
 struct WireTimeArg {
-    bool reset;  // "wiretime reset": clear the todo/24 section counters
+    bool reset;    // "wiretime reset": clear the todo/24 section counters
+    bool set_thr;  // "wiretime thr <us>": set the spacing floor
+    uint32_t thr_us;
 };
 
 union Body {

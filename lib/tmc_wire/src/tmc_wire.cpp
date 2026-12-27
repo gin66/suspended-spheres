@@ -42,17 +42,112 @@ uint32_t window_us_for(uint32_t bit_times, uint16_t bit_cycles) {
     return (uint32_t)(((uint64_t)bit_times * bit_cycles * 1000000ull) / hz);
 }
 
-// Bookkeeping only, called after irq_restore; start/finish were taken inside
-// the mask. A duration past the window is not protocol: something outside the
-// wire engine stretched the section.
-void record_section(uint32_t start_us, uint32_t finish_us,
-                    uint32_t window_us) {
-    const uint32_t dur_us = finish_us - start_us;
+// --- todo/24: rich per-section recorder ------------------------------------
+// One masked section, filled at its exit and recorded after irq_restore. The
+// phase boundaries are 0 when the section never reached them; record_section
+// turns the boundaries into durations and folds them into the per-kind
+// aggregates, the outcome/armed counters, the duration histogram and the
+// inter-request spacing.
+struct SectionInfo {
+    uint32_t start_us;
+    uint32_t tx_end_us;      // request bits done; 0 if TX did not complete
+    uint32_t release_us;     // hold ended, pad released; 0 if not reached
+    uint32_t reply_start_us; // reply byte-0 start edge; 0 if never found
+    uint32_t finish_us;
+    uint32_t window_us;
+    SectionKind kind;
+    bool armed;
+    Fail outcome;
+};
+
+struct PhaseAcc {
+    uint32_t max_us = 0;
+    uint32_t sum_us = 0;
+};
+struct KindAcc {
+    uint32_t count = 0;
+    uint32_t dur_min_us = 0;  // section duration; 0 until the first section
+    uint32_t dur_max_us = 0;
+    uint32_t dur_sum_us = 0;
+    PhaseAcc tx, gap, replywait, rx;
+};
+
+KindAcc s_kind[2];
+uint32_t s_armed_count = 0;
+uint32_t s_outcome_count[4] = {0, 0, 0, 0};
+uint32_t s_spacing_count = 0;
+uint32_t s_spacing_min_us = 0;
+uint32_t s_spacing_last_us = 0;
+uint32_t s_spacing_threshold_us = 0;
+uint32_t s_spacing_under_us = 0;
+uint32_t s_hist[24] = {0};
+uint32_t s_prev_finish_us = 0;
+bool s_have_prev = false;
+
+void acc_phase(PhaseAcc& a, uint32_t val) {
+    a.sum_us += val;
+    if (val > a.max_us) a.max_us = val;
+}
+
+// Highest set bit index, saturating at 23 (buckets cover up to ~8.4 M us).
+uint32_t log2_bucket(uint32_t v) {
+    uint32_t b = 0;
+    while (v >>= 1) ++b;
+    return b > 23 ? 23 : b;
+}
+
+// Bookkeeping only, called after irq_restore; the stamps were taken inside the
+// mask. A duration past the window is not protocol: something outside the wire
+// engine stretched the section.
+void record_section(const SectionInfo& s) {
+    const uint32_t dur_us = s.finish_us - s.start_us;
+    // Legacy Timing fields (the wiretime command).
     ++s_sec_count;
     s_sec_last_us = dur_us;
-    s_sec_window_us = window_us;
+    s_sec_window_us = s.window_us;
     if (s_sec_count == 1 || dur_us > s_sec_max_us) s_sec_max_us = dur_us;
-    if (window_us != 0 && dur_us > window_us) ++s_sec_over;
+    if (s.window_us != 0 && dur_us > s.window_us) ++s_sec_over;
+
+    // Per-kind section duration.
+    KindAcc& k = s_kind[(uint8_t)s.kind];
+    ++k.count;
+    if (k.count == 1 || dur_us < k.dur_min_us) k.dur_min_us = dur_us;
+    if (dur_us > k.dur_max_us) k.dur_max_us = dur_us;
+    k.dur_sum_us += dur_us;
+
+    // Phase durations; a boundary of 0 means the section never reached it.
+    const uint32_t tx_us = s.tx_end_us ? s.tx_end_us - s.start_us : 0;
+    const uint32_t gap_us =
+        (s.release_us && s.tx_end_us) ? s.release_us - s.tx_end_us : 0;
+    uint32_t rw_us = 0;
+    if (s.reply_start_us && s.release_us) {
+        rw_us = s.reply_start_us - s.release_us;
+    } else if (s.outcome == Fail::NoStart && s.release_us) {
+        rw_us = s.finish_us - s.release_us;  // waited out the whole window
+    }
+    const uint32_t rx_us =
+        (s.reply_start_us) ? s.finish_us - s.reply_start_us : 0;
+    acc_phase(k.tx, tx_us);
+    acc_phase(k.gap, gap_us);
+    acc_phase(k.replywait, rw_us);
+    acc_phase(k.rx, rx_us);
+
+    if (s.armed) ++s_armed_count;
+    ++s_outcome_count[(uint8_t)s.outcome];
+    ++s_hist[log2_bucket(dur_us)];
+
+    // Inter-request spacing: previous section finish -> this section start.
+    if (s_have_prev) {
+        const uint32_t spacing_us = s.start_us - s_prev_finish_us;
+        ++s_spacing_count;
+        s_spacing_last_us = spacing_us;
+        if (s_spacing_count == 1 || spacing_us < s_spacing_min_us)
+            s_spacing_min_us = spacing_us;
+        if (s_spacing_threshold_us != 0 && spacing_us < s_spacing_threshold_us)
+            ++s_spacing_under_us;
+    }
+    s_prev_finish_us = s.finish_us;
+    s_have_prev = true;
 }
 
 }  // namespace
@@ -126,9 +221,14 @@ void BSP_RAM(send)(const uint8_t* data, size_t len, const Config& cfg) {
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
     }
+    const uint32_t tx_end_us = o.us_now32(o.ctx);
     const uint32_t finish_us = o.us_now32(o.ctx);
     o.irq_restore(o.ctx, irq);
-    record_section(start_us, finish_us, window_us);
+    // A write has no reply phase inside the mask; the driven-high hold below
+    // runs after irq_restore and is not part of the section.
+    const SectionInfo sinfo = {start_us, tx_end_us, 0, 0, finish_us, window_us,
+                               SectionKind::Write, false, Fail::None};
+    record_section(sinfo);
 
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     t += (uint16_t)(cfg.idle_bits * cfg.bit_cycles);
@@ -175,8 +275,12 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     const uint32_t window_us = window_us_for(window_bits, cfg.bit_cycles);
     const uint32_t irq = o.irq_save(o.ctx);
     const uint32_t start_us = o.us_now32(o.ctx);
+    // Armed-ness is read at entry: bb_tx_read always passes the latch, so the
+    // engine cannot tell an armed (StallGuard) read from a plain one later.
+    const bool armed = cfg.diag != nullptr && cfg.diag->watch >= 0;
 
     uint16_t t = o.cycles_now16(o.ctx);
+    uint32_t tx_end_us = 0;
     for (size_t k = 0; k < nbits; ++k) {
         o.gpio_drive(o.ctx, o.tmc_uart_pin, true, bits[k] != 0);
         t += cfg.bit_cycles;
@@ -184,7 +288,11 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         if (cfg.diag != nullptr && diag_latch::poll(*cfg.diag, o)) {
             const uint32_t finish_us = o.us_now32(o.ctx);
             o.irq_restore(o.ctx, irq);
-            record_section(start_us, finish_us, window_us);
+            // The partial request is the whole section: no hold, no reply.
+            const SectionInfo sinfo = {start_us, finish_us, 0, 0, finish_us,
+                                       window_us, SectionKind::Read, armed,
+                                       Fail::Diag};
+            record_section(sinfo);
             if (k + 1u < nbits) {
                 // Request incomplete: the TMC will not answer, so taking the
                 // line here cannot collide.
@@ -200,15 +308,18 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         }
     }
 
+    tx_end_us = o.us_now32(o.ctx);
     // Hold the stop bit high during the reply delay, then release the pad.
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     t += (uint16_t)(cfg.idle_bits * cfg.bit_cycles);
     o.wait_until16(o.ctx, t);
     o.gpio_drive(o.ctx, o.tmc_uart_pin, false, true);
+    const uint32_t release_us = o.us_now32(o.ctx);
 
     const tmc_uart_bits::SampleIo io = {nullptr, sample_at};
 
     bool ok = true;
+    uint32_t reply_start_us = 0;
     for (uint8_t n = 0; n < tmc_uart_bits::kReplyBytes; ++n) {
         uint16_t start = 0;
         // First byte: the reply arrives within the SENDDELAY gap after the
@@ -226,6 +337,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
             ok = false;
             break;
         }
+        if (n == 0) reply_start_us = o.us_now32(o.ctx);
         uint8_t value = 0;
         const bool stop_high =
             tmc_uart_bits::read_byte_8n1(io, start, cfg.bit_cycles, &value);
@@ -238,7 +350,12 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
         if (diag_hit || !stop_high) {
             const uint32_t finish_us = o.us_now32(o.ctx);
             o.irq_restore(o.ctx, irq);
-            record_section(start_us, finish_us, window_us);
+            const SectionInfo sinfo = {start_us, tx_end_us, release_us,
+                                       reply_start_us, finish_us, window_us,
+                                       SectionKind::Read, armed,
+                                       (Fail)(diag_hit ? Fail::Diag
+                                                       : Fail::StopLow)};
+            record_section(sinfo);
             idle_after_reply(
                 o, cfg,
                 (uint8_t)(tmc_uart_bits::kReplyBytes - 1u - n));
@@ -253,7 +370,11 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     const uint32_t finish_us = o.us_now32(o.ctx);
     o.irq_restore(o.ctx, irq);
-    record_section(start_us, finish_us, window_us);
+    // Reached both on success (s_fail == None) and after a NoStart break.
+    const SectionInfo sinfo = {start_us, tx_end_us, release_us, reply_start_us,
+                               finish_us, window_us, SectionKind::Read, armed,
+                               (Fail)s_fail};
+    record_section(sinfo);
     return ok;
 }
 
@@ -271,6 +392,53 @@ void timing_reset() {
     s_sec_count = 0;
     s_sec_over = 0;
     s_sec_window_us = 0;
+}
+
+WireTiming wire_timing() {
+    WireTiming t{};
+    for (uint8_t i = 0; i < (uint8_t)SectionKind::Count; ++i) {
+        const KindAcc& k = s_kind[i];
+        t.kind[i].count = k.count;
+        t.kind[i].min_us = k.dur_min_us;
+        t.kind[i].max_us = k.dur_max_us;
+        t.kind[i].sum_us = k.dur_sum_us;
+        t.kind[i].tx_max_us = k.tx.max_us;
+        t.kind[i].tx_sum_us = k.tx.sum_us;
+        t.kind[i].gap_max_us = k.gap.max_us;
+        t.kind[i].gap_sum_us = k.gap.sum_us;
+        t.kind[i].replywait_max_us = k.replywait.max_us;
+        t.kind[i].replywait_sum_us = k.replywait.sum_us;
+        t.kind[i].rx_max_us = k.rx.max_us;
+        t.kind[i].rx_sum_us = k.rx.sum_us;
+    }
+    t.armed_count = s_armed_count;
+    for (uint8_t i = 0; i < 4; ++i) t.outcome_count[i] = s_outcome_count[i];
+    t.spacing_count = s_spacing_count;
+    t.spacing_min_us = s_spacing_min_us;
+    t.spacing_last_us = s_spacing_last_us;
+    t.spacing_threshold_us = s_spacing_threshold_us;
+    t.spacing_under_us = s_spacing_under_us;
+    for (uint8_t i = 0; i < 24; ++i) t.hist[i] = s_hist[i];
+    return t;
+}
+
+void wire_timing_reset() {
+    for (uint8_t i = 0; i < (uint8_t)SectionKind::Count; ++i)
+        s_kind[i] = KindAcc{};
+    s_armed_count = 0;
+    for (uint8_t i = 0; i < 4; ++i) s_outcome_count[i] = 0;
+    s_spacing_count = 0;
+    s_spacing_min_us = 0;
+    s_spacing_last_us = 0;
+    s_spacing_under_us = 0;
+    for (uint8_t i = 0; i < 24; ++i) s_hist[i] = 0;
+    s_prev_finish_us = 0;
+    s_have_prev = false;
+    // The spacing threshold is a setting and survives the reset.
+}
+
+void wire_timing_set_spacing_threshold(uint32_t us) {
+    s_spacing_threshold_us = us;
 }
 
 }  // namespace tmc_wire

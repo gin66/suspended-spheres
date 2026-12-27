@@ -222,10 +222,89 @@ void command_timeuart(const bench_core::TimeUartArg& a) {
     tmc2209::timeUart(a.axis, a.n);
 }
 
+// todo/24 rich dump: per-kind phase split, outcome/armed counters, the
+// inter-request spacing and the duration histogram. Means are sum/count over
+// the sections of that kind; phases a kind never runs (write gap/replywait/rx)
+// read 0.
+static void print_wire_timing(void) {
+    const tmc_wire::WireTiming t = tmc_wire::wire_timing();
+    for (uint8_t k = 0; k < (uint8_t)tmc_wire::SectionKind::Count; ++k) {
+        const auto& ks = t.kind[k];
+        if (ks.count == 0) continue;
+        Serial.print("wire: ");
+        Serial.print(k == 0 ? "read " : "write");
+        Serial.print(" n=");
+        Serial.print(ks.count);
+        Serial.print(" dur min=");
+        Serial.print(ks.min_us);
+        Serial.print(" max=");
+        Serial.print(ks.max_us);
+        Serial.print(" mean=");
+        Serial.print(ks.sum_us / ks.count);
+        Serial.print("us | tx ");
+        Serial.print(ks.tx_sum_us / ks.count);
+        Serial.print('/');
+        Serial.print(ks.tx_max_us);
+        Serial.print(" gap ");
+        Serial.print(ks.gap_sum_us / ks.count);
+        Serial.print('/');
+        Serial.print(ks.gap_max_us);
+        Serial.print(" rwait ");
+        Serial.print(ks.replywait_sum_us / ks.count);
+        Serial.print('/');
+        Serial.print(ks.replywait_max_us);
+        Serial.print(" rx ");
+        Serial.print(ks.rx_sum_us / ks.count);
+        Serial.print('/');
+        Serial.print(ks.rx_max_us);
+        Serial.println(" (mean/max us)");
+    }
+    Serial.print("wire: ok=");
+    Serial.print(t.outcome_count[(uint8_t)tmc_wire::Fail::None]);
+    Serial.print(" nostart=");
+    Serial.print(t.outcome_count[(uint8_t)tmc_wire::Fail::NoStart]);
+    Serial.print(" stoplow=");
+    Serial.print(t.outcome_count[(uint8_t)tmc_wire::Fail::StopLow]);
+    Serial.print(" diag=");
+    Serial.print(t.outcome_count[(uint8_t)tmc_wire::Fail::Diag]);
+    Serial.print(" armed=");
+    Serial.println(t.armed_count);
+    Serial.print("wire: spacing n=");
+    Serial.print(t.spacing_count);
+    Serial.print(" min=");
+    Serial.print(t.spacing_min_us);
+    Serial.print(" last=");
+    Serial.print(t.spacing_last_us);
+    Serial.print(" thr=");
+    Serial.print(t.spacing_threshold_us);
+    Serial.print(" under=");
+    Serial.println(t.spacing_under_us);
+    Serial.print("wire: hist(dur us, log2 bucket)=");
+    bool any = false;
+    for (uint32_t i = 0; i < 24; ++i) {
+        if (t.hist[i] == 0) continue;
+        Serial.print(" [2^");
+        Serial.print(i);
+        Serial.print(">");
+        Serial.print(t.hist[i]);
+        any = true;
+    }
+    if (!any) Serial.print(" none");
+    Serial.println();
+}
+
 void command_wiretime(const bench_core::WireTimeArg& a) {
     if (a.reset) {
         tmc_wire::timing_reset();
+        tmc_wire::wire_timing_reset();
         Serial.println("wire: timing cleared");
+        return;
+    }
+    if (a.set_thr) {
+        tmc_wire::wire_timing_set_spacing_threshold(a.thr_us);
+        Serial.print("wire: spacing threshold=");
+        Serial.print(a.thr_us);
+        Serial.println("us");
         return;
     }
     // todo/24: start/finish are stamped inside the irq-masked bit-bang, so
@@ -239,9 +318,10 @@ void command_wiretime(const bench_core::WireTimeArg& a) {
     Serial.print("us max=");
     Serial.print(t.max_us);
     Serial.print("us window=");
-    Serial.print(t.window_us);
+   Serial.print(t.window_us);
     Serial.print("us over=");
     Serial.println(t.over);
+    print_wire_timing();
 }
 
 void command_sample(const bench_core::SampleArg& a) {

@@ -365,3 +365,182 @@ static int reg_w11 =
              test_wire_section_timing_clean);
 static int reg_w12 = add_test("TW12 masked section timing: stall over window",
                               test_wire_section_timing_stall);
+
+/* --- todo/24: rich per-section recorder (phases, kind, spacing) -----------
+ * The legacy Timing says a section ran long; these check the recorder that
+ * says where the time went and how close consecutive transactions sit. The
+ * virtual clock is exact (532 cycles/bit at 133 MHz = 4 us/bit), so phase
+ * lower bounds are tight and the phases tile the section duration exactly. */
+
+static void reset_recorders(void) {
+    tmc_wire::timing_reset();
+    tmc_wire::wire_timing_reset();
+    tmc_wire::wire_timing_set_spacing_threshold(0);
+}
+
+static int test_wire_rich_read_phases(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8);
+
+    bsp_pc::bind(&sim);
+    reset_recorders();
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    ASSERT(memcmp(out, reply, 8) == 0);
+
+    const tmc_wire::WireTiming t = tmc_wire::wire_timing();
+    const auto& rd = t.kind[(uint8_t)tmc_wire::SectionKind::Read];
+    ASSERT(rd.count == 1);
+    ASSERT(t.kind[(uint8_t)tmc_wire::SectionKind::Write].count == 0);
+    ASSERT(t.outcome_count[(uint8_t)tmc_wire::Fail::None] == 1);
+    ASSERT(t.armed_count == 0);
+    // One section: min == max == sum.
+    ASSERT(rd.min_us == rd.max_us && rd.max_us == rd.sum_us && rd.sum_us > 0);
+    // The four phases tile the section exactly (telescoping boundaries).
+    ASSERT(rd.tx_sum_us + rd.gap_sum_us + rd.replywait_sum_us + rd.rx_sum_us ==
+           rd.sum_us);
+    // 40 request bits, a 3-bit hold (kIdle); the reply samples 8 bytes whose
+    // stops land at ~9.125 bits, so rx runs ~79 bits — floor it at 75.
+    ASSERT(rd.tx_sum_us >= 40 * 4);
+    ASSERT(rd.gap_sum_us >= 3 * 4);
+    ASSERT(rd.rx_sum_us >= 75 * 4);
+    ASSERT(t.spacing_count == 0);
+    uint32_t hist_total = 0;
+    for (uint32_t v : t.hist) hist_total += v;
+    ASSERT(hist_total == 1);
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_rich_write_section(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    bsp_pc::bind(&sim);
+    reset_recorders();
+    uint8_t req[8];
+    // An 8-byte write datagram: 80 request bits, no reply phase in the mask.
+    const uint32_t len = tmc_uart_bits::encode(0, 0x6C, 0x12345678u, true, req);
+    ASSERT(len == 8);
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    tmc_wire::send(req, len, cfg);
+
+    const tmc_wire::WireTiming t = tmc_wire::wire_timing();
+    const auto& wr = t.kind[(uint8_t)tmc_wire::SectionKind::Write];
+    ASSERT(wr.count == 1);
+    ASSERT(t.kind[(uint8_t)tmc_wire::SectionKind::Read].count == 0);
+    ASSERT(t.outcome_count[(uint8_t)tmc_wire::Fail::None] == 1);
+    ASSERT(wr.tx_sum_us >= 80 * 4);
+    // A write has no gap/replywait/rx inside the mask.
+    ASSERT(wr.gap_sum_us == 0 && wr.replywait_sum_us == 0 && wr.rx_sum_us == 0);
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_rich_spacing(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    // The responder decodes each request on the line and replies, so back-to-
+    // back reads all succeed without manual (absolute-time) reply scheduling.
+    sim.enable_tmc_responder(true);
+    bsp_pc::bind(&sim);
+    reset_recorders();
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+
+    // Two back-to-back reads: the spacing is the previous finish to the next
+    // start, dominated by the 12-bit pre-idle the next request drives first.
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+
+    const tmc_wire::WireTiming t2 = tmc_wire::wire_timing();
+    ASSERT(t2.spacing_count == 1);
+    ASSERT(t2.spacing_min_us == t2.spacing_last_us);
+    ASSERT(t2.spacing_min_us >= 12 * 4);  // at least the pre-idle
+    ASSERT(t2.spacing_under_us == 0);     // no threshold set
+
+    // A high floor flags the next spacing as too short.
+    tmc_wire::wire_timing_set_spacing_threshold(100000);
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+    const tmc_wire::WireTiming t3 = tmc_wire::wire_timing();
+    ASSERT(t3.spacing_count == 2);
+    ASSERT(t3.spacing_under_us == 1);
+    tmc_wire::wire_timing_set_spacing_threshold(0);
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_rich_nostart(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    bsp_pc::bind(&sim);
+    reset_recorders();
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    // No reply scheduled: the engine waits out the byte-0 window and fails.
+    ASSERT(!tmc_wire::read_reply(req, len, cfg, out));
+
+    const tmc_wire::WireTiming t = tmc_wire::wire_timing();
+    ASSERT(t.outcome_count[(uint8_t)tmc_wire::Fail::NoStart] == 1);
+    const auto& rd = t.kind[(uint8_t)tmc_wire::SectionKind::Read];
+    ASSERT(rd.count == 1);
+    ASSERT(rd.tx_sum_us >= 40 * 4);   // the request went out
+    ASSERT(rd.replywait_sum_us > 0);  // and the wait was measured
+    ASSERT(rd.rx_sum_us == 0);        // no reply start ever found
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int test_wire_rich_armed(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 4);
+    uint8_t reply[8];
+    make_reply(reply);
+    sim.schedule_reply(request_end(), reply, 8);
+
+    bsp_pc::bind(&sim);
+    reset_recorders();
+    diag_latch::State diag;
+    diag_latch::arm(diag, 0);  // armed, but no edge scheduled: a clean read
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle, &diag};
+    ASSERT(tmc_wire::read_reply(req, len, cfg, out));
+
+    const tmc_wire::WireTiming t = tmc_wire::wire_timing();
+    ASSERT(t.armed_count == 1);
+    ASSERT(t.outcome_count[(uint8_t)tmc_wire::Fail::None] == 1);
+    ASSERT(t.kind[(uint8_t)tmc_wire::SectionKind::Read].count == 1);
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int reg_w13 = add_test(
+    "TW13 rich recorder: read phases tile the section",
+    test_wire_rich_read_phases);
+static int reg_w14 = add_test("TW14 rich recorder: write section",
+                              test_wire_rich_write_section);
+static int reg_w15 = add_test("TW15 rich recorder: inter-request spacing",
+                              test_wire_rich_spacing);
+static int reg_w16 = add_test("TW16 rich recorder: nostart outcome",
+                              test_wire_rich_nostart);
+static int reg_w17 = add_test("TW17 rich recorder: armed tagging",
+                              test_wire_rich_armed);
