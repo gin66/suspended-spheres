@@ -1,9 +1,8 @@
 # AX1 FWD does not work; BACK works — the ALIGN MOTORS direction BUTTONS
 
-Status: open (26 Dec reframed: it is the panel UI, not the motion layer;
-console motion verified healthy both directions — HW button test pending,
-blocked on a Fly power cycle after the 26-Dec DIAG probe latched the
-thermal latch)
+Status: resolved (28 Dec: real-panel HW verification complete — user tapped
+FWD/BACK on all four axes × both directions, all jog; confirms todo/19's
+global layout fix end-to-end)
 Group: panel-ui (esp32gui UI); ties to todo/19
 
 ## Reframe (26 Dec, user)
@@ -32,3 +31,24 @@ the HW confirmation of todo/19's fix, axis by axis.
    original report. Record which axes needed todo/19's layout fix to work.
 3. If a button still fails after todo/19: dump the UI snapshot state for the
    screen (disabled flag? wrong axis mapping? action handler?).
+
+## HW verification 28 Dec (real panel, v0.1.105) — complete
+
+The user tapped the FWD/BACK direction buttons on the panel's ALIGN MOTORS
+screen for **all four axes × both directions (the full 8-combo sweep)** and
+confirmed every combination jogs the carriage. No dead button; the original
+"AX1 FWD does not work" report does not reproduce.
+
+- This is the real-panel confirmation todo/17 existed for: todo/19's fix was a
+  global layout change (the assign panel covered the DIR row on every axis),
+  host-audited 24 Dec but never run on the panel until now. With the full
+  sweep passing, the fix is confirmed end-to-end on hardware.
+- The motion layer was already proven healthy independently (26-Dec console
+  evidence above: `move 1 ±200` jogs both directions, signs match
+  kAxisUpSign[1]). Motion layer + UI layer together = FWD/BACK works.
+- The old blocker (Fly power cycle after the 26-Dec DIAG probe latched the
+  thermal latch) is long cleared: the board runs v0.1.105 and ran `home 0` +
+  `timeuart` cleanly on 28 Dec.
+- Evidence: user report (consultant on the bench, real panel, 28 Dec). No
+  serial capture was taken during the tap sweep; the confirmation is the
+  physical button test the plan called for.

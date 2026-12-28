@@ -1,6 +1,7 @@
 # Direction buttons in ALIGN MOTORS are not usable
 
-Status: resolved (code + host audit, 24 Dec)
+Status: resolved (code + host audit 24 Dec; real-panel HW verification 28 Dec
+via todo/17 — all four axes × both directions jog)
 Group: panel-ui (esp32gui UI)
 
 ## Observed / reported by user
@@ -29,3 +30,6 @@ The direction buttons on the ALIGN MOTORS screen are not usable.
 - Verification: `esp32gui_host` PNG audit is now `layout audit: clean` (the
   motor-screen violation that todo/20 Phase F3 tolerated is gone); the DIR
   buttons render fully under each axis card.
+- HW verification (28 Dec, via todo/17): the user tapped FWD/BACK on all four
+  axes × both directions on the real panel; every combination jogs. The layout
+  fix is confirmed end-to-end on hardware, closing the loop todo/17 tracked.
