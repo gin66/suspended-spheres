@@ -3646,7 +3646,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                           (void *)(intptr_t)i);
 
       lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_14, C_TEXT);
-      lv_obj_set_width(name, 300);
+      lv_obj_set_width(name, 290);
       lv_obj_t *size = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
       lv_obj_set_width(size, 100);
       lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
@@ -3662,6 +3662,15 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                    a->valid ? C_OK : C_ERR);
       lv_obj_set_width(state, 80);
       lv_obj_set_style_text_align(state, LV_TEXT_ALIGN_RIGHT, 0);
+      /* Queue this file for the SHOW playlist (whitepaper: ".hbp library
+       * with add/remove").  An invalid file is not a playlist entry
+       * (ui design §2), so only valid rows get the + control.  Duplicate
+       * adds are refused by the playlist with a status message. */
+      if (a->valid) {
+        lv_obj_t *add = make_button(row, LV_SYMBOL_PLUS, 24, 24,
+                                    on_anim_add, (void *)(intptr_t)i);
+        lv_obj_set_style_text_font(add, &lv_font_ss_montserrat_12, 0);
+      }
     }
   }
   set_label_text_fmt(s_anim_summary, lang.fmt_files,
