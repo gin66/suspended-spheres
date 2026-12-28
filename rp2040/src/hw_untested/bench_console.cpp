@@ -612,16 +612,19 @@ void command_enable(const bench_core::EnableArg& a) {
 
 void command_diag(bool clear, bool path) {
     if (path) {
-        // SGTHRS belongs to a running search: never rewrite it under homing.
+        // Descriptive per-axis snapshot (IOIN, live level, sticky). Read-only:
+        // it no longer rewrites SGTHRS, but homing owns the SG/DIAG UART
+        // sampling, so a concurrent read would only add traffic and risk a
+        // false comm fault. Refuse it while a home is running.
         if (homing::busy(homing_ctrl)) {
             Serial.println("diag path: rejected (homing busy)");
             return;
         }
         uint8_t mask = 0;
         for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
-            if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+            if (!tmc2209::diagPathReport(i)) mask |= (uint8_t)(1u << i);
         }
-        Serial.print("diag path check: mask=0x");
+        Serial.print("diag path report, IOIN comm-fault mask=0x");
         Serial.println(mask, HEX);
         return;
     }

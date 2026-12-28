@@ -680,28 +680,31 @@ static int reg_tm4 = add_test("TM4", test_refresh_and_masks);
 static int reg_tm5 = add_test("TM5", test_prints);
 static int reg_tm6 = add_test("TM6", test_monitor_and_sample);
 static int reg_tm7 = add_test("TM7", test_diag);
-// DIAG path check (todo/15). The host BSP idles the shared line high after a
-// UART transaction, so both pin reads come back high; the restored-threshold
-// expectation decides the outcome. SG_RESULT below 2*SGTHRS (40 -> 80) must
-// pass, above it must fail.
+// DIAG path report (todo/15). Descriptive snapshot: the outcome must NOT
+// depend on SG_RESULT - the old forced-comparator check failed whenever
+// SG_RESULT > 2*SGTHRS, and that misleading verdict is gone. A suppressed IOIN
+// reply is a genuine comm fault and is the only thing that gets flagged.
 static int test_tmc21_diag_path_check(void) {
     bind_responder();
     ASSERT(tmc2209::begin() == 0x0F);
+    // SG_RESULT that would have failed the old comparator (200 > 2*40 = 80).
+    for (uint8_t i = 0; i < 4; ++i) g_sim.tmc_set_reg(i, 0x41, 200);
     uint8_t mask = 0;
-    for (uint8_t i = 0; i < 4; ++i) g_sim.tmc_set_reg(i, 0x41, 60);
     for (uint8_t i = 0; i < 4; ++i) {
-        if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+        if (!tmc2209::diagPathReport(i)) mask |= (uint8_t)(1u << i);
     }
-    ASSERT(mask == 0);
+    ASSERT(mask == 0);  // descriptive: SG_RESULT no longer decides anything
     ASSERT(tmc2209::diagPathFaultMask() == 0);
 
-    for (uint8_t i = 0; i < 4; ++i) g_sim.tmc_set_reg(i, 0x41, 200);
+    // Suppress the IOIN reply: a genuine comm fault, flagged on every axis.
+    g_sim.tmc_fail_read(0x06, true);
     mask = 0;
     for (uint8_t i = 0; i < 4; ++i) {
-        if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+        if (!tmc2209::diagPathReport(i)) mask |= (uint8_t)(1u << i);
     }
     ASSERT(mask == 0x0F);
     ASSERT(tmc2209::diagPathFaultMask() == 0x0F);
+    g_sim.tmc_fail_read(0x06, false);
     unbind();
     return 0;
 }

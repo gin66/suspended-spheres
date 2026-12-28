@@ -109,11 +109,16 @@ void clearDiag(uint8_t index);
 // guard use this instead of relying on the pin level alone.
 uint8_t takeDiagEvents();
 
-// DIAG path commission check (todo/15): force the StallGuard comparator
-// (SGTHRS=255), read the DIAG pin back, restore, and compare with the level
-// SG_RESULT implies. Report-only; diagPathFaultMask() is the sticky per-axis
-// failure mask.
-bool diagPathCheck(uint8_t index);
+// DIAG path report (todo/15): a descriptive per-axis bench snapshot - IOIN
+// (0x06), the live DIAG pin level, and the sticky rising-edge latch. This is
+// not a pass/fail check: the old forced-comparator variant (SGTHRS=255 at
+// idle) could never pass, because StallGuard DIAG is StealthChop-only while
+// idle drivers run SpreadCycle, so a healthy board always read forced=0 and
+// was misreported as pin/wiring. The jumper case is covered honestly by the
+// continuous held-DIAG suspect classification (fly_safety::thermal_step).
+// Returns false only when IOIN cannot be read (a genuine comm fault);
+// diagPathFaultMask() accumulates those axes.
+bool diagPathReport(uint8_t index);
 uint8_t diagPathFaultMask();
 
 // One raw datagram (write) or one read transaction, no IFCNT retry. Used by

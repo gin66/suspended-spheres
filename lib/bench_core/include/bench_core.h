@@ -235,7 +235,7 @@ struct QuietArg {
 
 struct DiagArg {
     bool clear;
-    bool path;  // "diag path": end-to-end DIAG pin check (todo/15)
+    bool path;  // "diag path": descriptive DIAG pin report (todo/15)
 };
 
 struct BbprobeArg {

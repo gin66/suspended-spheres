@@ -164,9 +164,12 @@ uint8_t rt_supply_lost(void*) { return tmc2209::supplyLostMask(); }
 
 void rt_tmc_poll(void*, uint32_t now_ms) { tmc2209::poll(now_ms); }
 
-// The DIAG path check runs once per boot, right after the first bring-up
-// that leaves every driver ready (todo/15). The bench can re-run it on
-// demand with `diag path`.
+// The DIAG path report runs once per boot, right after the first bring-up
+// that leaves every driver ready (todo/15). It is a descriptive snapshot
+// (IOIN, live level, sticky per axis); the mask lists axes whose IOIN could
+// not be read. The bench can re-run it on demand with `diag path`. The
+// jumper case is reported continuously by the held-DIAG suspect
+// classification, not by this boot snapshot.
 bool s_diag_path_reported = false;
 
 uint8_t rt_tmc_begin(void*) {
@@ -176,10 +179,10 @@ uint8_t rt_tmc_begin(void*) {
         s_diag_path_reported = true;
         uint8_t mask = 0;
         for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
-            if (!tmc2209::diagPathCheck(i)) mask |= (uint8_t)(1u << i);
+            if (!tmc2209::diagPathReport(i)) mask |= (uint8_t)(1u << i);
         }
-        fly_log("diag: path check %s mask=0x%02X\n",
-                mask == 0 ? "ok" : "FAILED", (unsigned)mask);
+        fly_log("diag: path report, IOIN comm-fault mask=0x%02X\n",
+                (unsigned)mask);
     }
     return ready;
 }

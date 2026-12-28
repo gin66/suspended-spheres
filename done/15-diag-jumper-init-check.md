@@ -1,8 +1,9 @@
 # DIAG jumper init check via register 0x06 pin read
 
-Status: open (28 Dec: bench re-verification of the suspect cycle PASSED on
+Status: resolved (28 Dec: bench re-verification of the suspect cycle PASSED on
 v0.1.105 — jumper pull reports suspect with no e-stop, re-insert clears;
-diagPathCheck redesign pending direction)
+diagPathCheck redesign implemented — forced comparator dropped, descriptive
+diagPathReport, host-tested + firmware build clean)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Feature request
@@ -221,17 +222,50 @@ serial suspect/cleared cycle plus the no-e-stop result are the core requirement
 and are satisfied. CAN health byte[2] high nibble carries the same
 `suspect_mask` (fly_iterate.cpp facts), host-tested.
 
+## Redesign (28 Dec, option a — drop the forced comparator)
+
+The 26-Dec finding stands: the forced SGTHRS=255 comparator check can never
+pass on an idle board (StallGuard DIAG is StealthChop-only; idle drivers run
+SpreadCycle), so a healthy board always read `forced=0` and was misreported as
+pin/wiring. A motion-based version is ruled out (the 26-Dec probe showed it
+guarantees a latch), and a StealthChop-at-standstill check stays unverifiable
+until the read-layer issue (todo/16) is fixed. Decision: **drop the forced
+comparator** and make `diag path` a descriptive snapshot.
+
+- `tmc2209::diagPathCheck` → `tmc2209::diagPathReport`: reads only IOIN
+  (0x06), the live DIAG pin level and the sticky rising-edge latch, and prints
+  them per axis (`tmcN: diag path ioin=0x… lvl=… sticky=…`). It no longer
+  writes SGTHRS, no longer reads SG_RESULT, and no longer renders a pass/fail
+  verdict. It returns false — and sets its bit in `diagPathFaultMask()` —
+  solely when IOIN cannot be read (a genuine comm fault).
+- The boot report (`rt_tmc_begin`) and the bench `diag path` command now print
+  `diag: path report, IOIN comm-fault mask=0x..` / `diag path report, IOIN
+  comm-fault mask=0x..`. The `diag path` homing guard stays (a concurrent read
+  would only add UART traffic and risk a false comm fault), re-worded off the
+  old SGTHRS rationale.
+- The jumper case is covered honestly by the continuous held-DIAG suspect
+  classification (the 27-Dec fix, re-verified 28 Dec), not by a boot check;
+  homing validates the full SG/DIAG chain at sane thresholds.
+- TM21 rewritten: SG_RESULT no longer decides the outcome (200 — which would
+  have failed the old comparator — now reports ok), and a suppressed IOIN reply
+  is the only thing flagged (comm fault on every axis). 656/656 host tests
+  pass; `rp2040 fly_micro4` and `fly_micro4_katapult` build clean.
+
+The new descriptive output is host-tested and compiles; its on-bench print will
+be confirmed at the next flash (the board here runs v0.1.105, which still has
+the old forced-comparator build). That is a routine next-flash check, not an
+open question.
+
 ## Still open
 
 1. ~~**Bench re-verification after the next flash**~~ — **done 28 Dec** (see
    the bench re-verification section above): jumper pull → suspect on serial,
    NO e-stop; re-insert → suspect cleared. A real OT still trips is pinned by
    FS8.
-2. **`diagPathCheck` redesign** (26 Dec item 4): the forced SGTHRS=255
-   comparator check can never pass on an idle board (StallGuard DIAG is
-   StealthChop-only). The level-based suspect check now covers the jumper
-   case honestly; drop the forced-comparator variant or fold it into a
-   StealthChop-mode check.
+2. ~~**`diagPathCheck` redesign**~~ — **done 28 Dec** (option a): the forced
+   comparator is dropped; `diagPathReport` is a descriptive IOIN/level/sticky
+   snapshot (see the Redesign section above). Host-tested + firmware build
+   clean; on-bench print confirmed at the next flash.
 3. ~~`supplyLostMask()` bit-1 claim~~ → **split out as todo/26** (found
    27 Dec: "uv_cp is bit 1" — DRV_STATUS has no uv_cp, bit 1 is `ot`).
    Independent of this todo; does not block closing it.
