@@ -15,6 +15,12 @@ Group: tmc2209 (register observability)
 - Historical bench logs show the same pattern on a healthy M0: 8 samples
   with `drv=0x800800C0 ola=1 olb=1` in the 2026-11-10 sessions
   (M0-uart-05/07/08, M0-valid-01) against 130 samples with 0/0.
+- 2026-12-28 update (doc/bench/todo11_reinit_20261228.log): after a full
+  `reinit` (all registers rewritten, motor stationary), tmc1's init read
+  already shows `DRV_STATUS=0x800800c0` while the other three axes read
+  `0x80080000`. The bits are a sticky driver-internal state, not set by
+  today's motion, and they survive a register re-init (the driver was not
+  power-cycled).
 
 ## Question
 

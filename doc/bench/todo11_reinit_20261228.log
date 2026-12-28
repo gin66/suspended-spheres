@@ -1,0 +1,97 @@
+>> reinit
+reinit requested
+tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+tmc0@0: init PWMCONF=0xc10d0024
+tmc0@0: init TPOWERDOWN=20
+tmc0@0: init TPWMTHRS=0
+tmc0@0: init TCOOLTHRS=0xfffff
+tmc0@0: init SGTHRS=40
+tmc0@0: init DRV_STATUS=0x80080000
+tmc0@0: init complete, UART line high
+tmc0@0: ready
+tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+tmc1@1: init PWMCONF=0xc10d0024
+tmc1@1: init TPOWERDOWN=20
+tmc1@1: init TPWMTHRS=0
+tmc1@1: init TCOOLTHRS=0xfffff
+tmc1@1: init SGTHRS=40
+tmc1@1: init DRV_STATUS=0x800800c0
+tmc1@1: init complete, UART line high
+tmc1@1: ready
+tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+tmc2@2: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+tmc2@2: init PWMCONF=0xc10d0024
+tmc2@2: init TPOWERDOWN=20
+tmc2@2: init TPWMTHRS=0
+tmc2@2: init TCOOLTHRS=0xfffff
+tmc2@2: init SGTHRS=40
+tmc2@2: init DRV_STATUS=0x80080000
+tmc2@2: init complete, UART line high
+tmc2@2: ready
+tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+tmc3@3: init PWMCONF=0xc10d0024
+tmc3@3: init TPOWERDOWN=20
+tmc3@3: init TPWMTHRS=0
+tmc3@3: init TCOOLTHRS=0xfffff
+tmc3@3: init SGTHRS=40
+tmc3@3: init DRV_STATUS=0x80080000
+tmc3@3: init complete, UART line high
+tmc3@3: ready
+tmc: init done ready=0xf/0xf
+reinit: TMC ready=0x0F; axes stay disabled
+>> status
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=14/80 tstep=0 pwmtmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=104857tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857>> help
+bench commands:
+  status [axis]              read DRV_STATUS, SG_RESULT, TSTEP
+  read <axis>                read all registers + expected init values
+  stats [axis]               UART read/write/IFCNT health counters
+  reinit                     stop, re-run TMC bring-up; axes stay disabled
+  quiet [on|off]             silence periodic CAN stats only
+  bootsel                    reboot into the RP2040 USB boot ROM
+  selftest                   bit-banged TX pad readback
+  scan                       read GCONF at UART addresses 0..3
+  bbprobe [addr]             pure bit-banged GCONF read + raw samples
+  line [us]                  release GPIO9 and report bus level/edges
+  idle [bits]                show/set idle high bits after request (0..12)
+  senddelay <axis> <0..15>   SLAVECONF SENDDELAY reply gap
+  monitor <axis> <s> [ms]    SG/PWM/current samples; 0 s = stop
+  timeuart <axis> [n]        time one SG read and one refresh, us
+  wiretime [reset]           masked bit-bang section timing, us (todo/24)
+  sample [cycles]            UART sample period, 60..250 clk cycles
+  cur <axis> <run_ma> [hold_ma]
+  sg <axis> <0..255|off>     SGTHRS; off closes TCOOLTHRS
+  mode <axis> <stealth|spread>  chopper mode, axis stopped
+  tcool <axis> <value>       TCOOLTHRS (20 bit)
+  accel <axis> <steps_s2>    acceleration for move/run (default 2000)
+  micro <axis> <2..256> [intpol 0|1]
+  chop <axis> <hex>          raw CHOPCONF, e.g. 0x14020054
+  pwm <axis> <hex>           raw PWMCONF, e.g. 0xC10D0024
+  raw <axis> <reg> [value]   register access, hex e.g. 0x6C
+  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm]  homing; true mm, current microsteps
+  home stop                  cancel homing
+  home log [clear]           dump the last search SG trace (traveled,sg,thr)
+  span <axis> <turns>        set the stored span cap (turns)
+  span run <axis> <turns>    run the down+up double-home and report turns
+  cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest; true mm
+  cosine stop|status         stop or report local cosine playback (sine alias)
+  move <axis> <steps> <hz>   finite move (requires enable)
+  run <axis> <hz> [0|1]      continuous, 1 = forward (requires enable)
+  pos [axis]                 commanded step position; no arg = all axes
+  stop [axis]
+  enable <axis> <0|1>
+  diag [clear|path]          levels; clear latches; path = end-to-end DIAG pin check
+  sweep [axis]                bus timing sweep (SENDDELAY x hold)
+  version                     firmware tag and build id
+tmc0..3
