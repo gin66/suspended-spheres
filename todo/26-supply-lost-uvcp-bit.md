@@ -1,8 +1,10 @@
 # supplyLostMask() reads the wrong DRV_STATUS bit ("uv_cp is bit 1")
 
-Status: fixed (code + host test, 28 Dec — TDD: TM20 red→green; 656 tests
-green; `fly_micro4_katapult` builds). Datasheet-verified; see the two open
-follow-ups below.
+Status: fixed + bench regression green (28 Dec — TDD: TM20 red→green; 656
+tests green; `fly_micro4_katapult` builds; v0.1.105 flashed, 5-cycle
+home-cycle regression green with zero false supply-lost, see "Bench
+evidence" below). Datasheet-verified; the OT bench A/B needs heat (declined)
+and stays host-covered; two open follow-ups below.
 Group: sg-diag / supply loss
 
 ## Observed (code + datasheet, 27 Dec)
@@ -136,6 +138,33 @@ upload`); verify the running version before testing.
    TM20 pins the logic; this is the A/B confirmation only.
 4. **Panel side:** no behaviour change from this fix; the usual screen walk
    (host PNG audit + one live look) suffices.
+
+## Bench evidence (28 Dec, board v0.1.105 build 1798450108, dirty 0)
+
+Plan test 1 (regression) executed: `tools/home_cycle_test.py --loops 5`
+ran green (exit 0), 5 cycles × 4 axes, log
+`doc/bench/home_cycle_v01105_20261228.log`.
+
+- **No false supply-lost**: zero `supply` lines in 928 lines of captured
+  serial over ~15 min of heavy homing. The corrected `supplyLostMask()`
+  never fired falsely.
+- **Kept debounce arm validated under real noise**: each driver took ~3 870
+  DRV_STATUS reads with rd_fail 26–33 (~0.8 %), rd_nostart 22–26 — the
+  six-consecutive-failure debounce absorbed every one; no run reached six
+  deep, so no supply-lost. This is the bench UART/motor noise todo/16
+  tracks, correctly absorbed.
+- No OT/thermal/`WAIT_DRIVER` misroute (normal temps), no reject/abort
+  (`abort=0` throughout), `wr_fail=0`, `rd_badframe=0`.
+
+Scope honesty: this regression proves the new code raises no false
+supply-lost and the debounce holds under noise — but it ran at normal
+temperature, so it does **not** exercise the removed OT (bit-1) arm. The
+OT→thermal routing (plan test 3) needs a driver heated to ~143 °C; per
+Jochen the driver will not be heated, so that arm stays host-covered (TM20)
+and is the one part of the fix without bench confirmation. The kept
+read-failure debounce arm (plan test 2) is not cleanly observable on this
+single-`+24V_PROT` board and stays host-covered (TM20); the ~0.8 % rd_fail
+absorbed above is indirect confirmation it works.
 
 ## Open follow-ups (decision, not implemented)
 

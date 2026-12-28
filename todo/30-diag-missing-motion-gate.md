@@ -21,13 +21,13 @@ Group: precaution / motion gate
 
 ## Gate source
 
-`thermal.suspect_mask` (fly_safety → fly_precaution after todo/29;
+`thermal.suspect_mask` (fly_safety → fly_precaution after todo/32;
 fly_safety.cpp:90-98): set per axis when DIAG is held HIGH with clean, valid
 registers after the 1 s hold (`kThermalHoldMs = 1000`); cleared when the line
 goes LOW (jumper re-inserted, fly_safety.cpp:25-27). Healthy idle boards read
 LOW (todo/15: `diag=0000` at idle), so there is no false gate. The same mask
 already rides the health frame (byte[2] high nibble) and shows as SUSPECT on
-the panel (todo/15; prominent alert per todo/28).
+the panel (todo/15; prominent alert per todo/31).
 
 Open decision — boot window: suspect needs ~1 s (timing + hold) after boot,
 so a home issued in the first second with the jumper out is not gated.
@@ -42,7 +42,7 @@ commands; bring-up precedes motion), revisit on bench evidence.
 1. `handleHome` (fly_iterate.cpp:276) — CAN/panel HOME frame: refuse before
    `homing::start` when `home.axis_mask & gate`; message names the axes
    ("home refused: tmcN DIAG missing — check jumper/wiring"; "precaution:"
-   wording per todo/29).
+   wording per todo/32).
 2. `handleJog` / `handleMoveTo` (ALIGN MOTORS, position moves): refuse/skip
    gated axes.
 3. Playback/sine/span start frames: refuse when the target axes intersect the
@@ -52,7 +52,7 @@ commands; bring-up precedes motion), revisit on bench evidence.
    directly — gate at the console layer or pass the gate mask in; the bench
    console must not bypass the gate (AGENTS.md: it drives the same
    implementation, not a second one).
-5. Panel: surface the refusal (LOG + the todo/28 alert);
+5. Panel: surface the refusal (LOG + the todo/31 alert);
    `commission_home_all_poll` must not misread a refusal as
    offline/deadlined (it sends `send_stop_board()` on an offline judgement,
    commission.cpp).
@@ -96,4 +96,4 @@ thermal latch, which the latched state already enforces globally
   that axis, with a named-axis message on serial and a panel-visible state;
   re-inserting the jumper re-enables without a power cycle.
 - Host tests green; fly_micro4 + esp32can_bench build; the refusal is visible
-  on the panel (todo/28).
+  on the panel (todo/31).

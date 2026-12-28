@@ -1,9 +1,31 @@
 # AX1 home runs long with no accept while AX0 accepts
 
-Status: keep open — original no-accept symptom not reproduced (re-verified
-27 Dec), but the HW endurance gate is NOK on a different defect (silent
-homing fault: todo/25, bit-bang write failures: todo/24). Close only when
-`tools/home_cycle_test.py` runs green.
+Status: resolved (28 Dec) — `tools/home_cycle_test.py` ran green (5 cycles ×
+4 axes, exit 0), the gate this item waited on. AX1 (tmc1) accepted all 10
+homes; the original no-accept symptom stays absent. The intermittent Mode
+fault that made the 27 Dec runs NOK did not recur; its suspected cause
+(bit-bang write failures) was fixed in todo/24 (done). Silent-fault
+reporting is todo/25 (open, separate). See "Close-out 2026-12-28" below.
+
+## Close-out 2026-12-28 (board v0.1.105 build 1798450108, dirty 0)
+
+`tools/home_cycle_test.py --loops 5` ran green (exit 0): 5 cycles × 4 axes,
+every home printed `accept` + `accept-sg` + `ok home_steps=`, every 2 cm
+down-move hit its exact target, no reject/cancel/fault/timeout. Log:
+`doc/bench/home_cycle_v01105_20261228.log`.
+
+AX1 (tmc1) specifically: 10/10 homes accepted (5× home + 5× home-again),
+`abort=0` throughout, zero rejects — travel 8306 on the first full stroke,
+2780–3076 on re-homes. The original "search runs to the cap with SG above
+thr, no accept" symptom did not appear once.
+
+This is the gate the 27 Dec re-verification was blocked on. Those runs were
+NOK on an intermittent `state=fault reason=mode` (startSearch's GCONF
+write+readback failed 3×) traced to the bit-bang wire engine — fixed in
+todo/24 (done/, 27 Dec). 40 clean homes here with zero Mode faults is
+consistent with that fix. The separate "a homing fault is silent on the
+console" concern remains todo/25 (open); it is not this item's no-accept
+symptom.
 
 ## HW verification 2026-12-23 (port /dev/cu.usbmodem1134201)
 
