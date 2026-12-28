@@ -1,6 +1,6 @@
 # AX1 home: rejected (busy) then a mid-phase fragment
 
-Status: open (code side done 24 Dec; HW repro pending)
+Status: resolved (code 24 Dec; HW cancel-then-restart repro 28 Dec on v0.1.105)
 Group: homing-ax1 (AX0/AX1 asymmetry)
 
 ## Observed
@@ -44,3 +44,24 @@ and make the phase-start log unconditional or surface dropped lines.
   Search/Measure, and `start()` refuses while `CancelWait` is busy.
 - Remaining: reproduce the cancel-then-restart run on the bench to confirm
   the observed fragment is gone with the current firmware.
+
+## HW verification 2026-12-28 (v0.1.105 build 1798450108, port /dev/cu.usbmodem11343101)
+
+Cancel-then-restart repro (doc/bench/todo03_cancel_restart_20261228.log):
+`home 1` -> mid-retract `stop` ("cancelled") -> immediate `home 1`.
+
+- Rejects are split: a redundant start while a home ran printed
+  `home: rejected (busy)` — the lumped "busy, not ready, or axis running"
+  message is gone (todo/09 code side confirmed on HW).
+- No mid-phase fragment: every start printed the full
+  `pre_down steps=1273 measure=1146 settle=1059` header before samples;
+  no header-less t≈500 stream, no frozen-sg drift (todo/12 critical FIFO
+  confirmed; SG also live — 134→198, 232→262 in the same traces, todo/02).
+- No stray samples from the cancelled phase: after `cancelled`, output came
+  only from the actually-running home; both completed runs reached
+  `accept` → `ok home_steps=-1528`.
+- Host coverage for cancel-then-start exists (test_homing_controller HC6);
+  656/656 host tests pass on this tree.
+
+The 24-Dec code-side status stands; the observed fragment no longer
+reproduces. Closed.
