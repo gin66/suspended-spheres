@@ -1,6 +1,6 @@
 # Panel animation playback is completely broken
 
-Status: open (HW session: playback runs; safety fixes pending, see Findings)
+Status: open (safety fixes 9eba1f4 / ac78134 / aeffdd9 host-verified; awaiting HW re-test)
 Group: panel-animation (esp32gui SHOW / SD animation library)
 
 ## Observed (reported by user, 22 Dec; no webapp is involved)
@@ -118,9 +118,39 @@ does the SD scan find files, and does playlist state survive a refresh?
 5. **OBS - serial push of SD-installed images/commands is still missing**
    (deferred follow-up todo from the previous session).
 
+## Fixes landed (host-verified; HW re-test pending)
+
+- **9eba1f4** motion_core: one convention<->hardware crossing. Per-axis
+  hardware crossing sign (`mc_set_axis_hw_sign`, default +1); the crossing
+  is applied only inside `mc_um_to_steps_axis` / `mc_steps_to_um_axis`.
+  `mc_step_chunk` faults `MC_FAULT_RANGE` for a target outside the band
+  instead of driving the axis into the endstop.
+  `fly_iterate::axisFacts` pushes `hw_sign = -up_sign` and the playable
+  band from the same homing truth the planners use. Host test E-SGN.
+- **ac78134** playable band = persisted span minus the bottom safety
+  margin: `[top_margin, top_margin + l_axis]` in the show's from-endstop
+  coordinates, where `l_axis` is the double-home span persisted on the
+  panel until the next double home (top+bottom margins deducted);
+  fallback is the node's own `spanTurns` end-to-end minus the bottom
+  margin. New per-axis floor (`mc_set_axis_floor_um`).
+- **aeffdd9** panel pre-play gate: `pc_play_spans_complete()` and
+  show_player refuse the load when an assigned board axis lacks its stored
+  double-home span ("run HOME x2 before play"). Host test R6-G5.
+- Follow-ups split out: todo/34 (CAN resend storm), todo/35 (console
+  replay/push).
+
+Operator convention (confirmed 28 Dec): 0 = endstop with margin, negative
+= endstop zone, playable = positive 0..y downward. Inverting a stepper is
+the direction-pin polarity, applied at the single crossing; no mixed +/-
+coordinates anywhere outside it.
+
 ## Next step
 
-Process items 1-5 in order. Item 1+2 are safety-critical firmware changes
-(unified coordinate system + node-side [0, y] clamp + pre-play gate) with
-host tests; items 4-5 are separate todos. Keep this file open until 1/2 are
-fixed and hardware-verified.
+1. Tag the chain (f7f84cf -> aeffdd9) v0.1.106; flash panel and Fly from
+   the tagged commit.
+2. HW re-test of the same bench show: (a) play before double-home is
+   refused by the gate; (b) after HOME x2 on all axes, golden_sine plays
+   inside the band with no endstop contact; (c) a pattern beyond the band
+   faults MC_FAULT_RANGE and stops the show. Record in doc/bench/.
+3. Close items 1-3 here once HW-verified; items 4-5 live in todo/34 and
+   todo/35.
