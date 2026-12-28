@@ -1,0 +1,43 @@
+# todo/15 DIAG jumper suspect-cycle re-verification, 2026-12-28
+# Fly-Micro4 v0.1.105 build 1798450108, /dev/cu.usbmodem11343101
+# `diag` polled every 4 s; user pulled the tmc1 DIAG jumper, held ~10 s, re-inserted.
+# Expect: suspect reported (no e-stop) while held high; cleared on re-insert.
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag: tmc1 line held high, driver registers clean - DIAG jumper/wiring suspect
+diag=0100 lvl=0100 irq=0000
+diag=0100 lvl=0100 irq=0000
+diag: tmc1 line low - suspect cleared
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000
+diag=0100 lvl=0000 irq=0000

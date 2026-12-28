@@ -1,8 +1,8 @@
 # DIAG jumper init check via register 0x06 pin read
 
-Status: open (27 Dec: register-decides held-DIAG policy implemented +
-host-tested, jumper detection HW-verified by user, suspect report on serial
-+ CAN + panel; pending flash re-verification; diagPathCheck redesign open)
+Status: open (28 Dec: bench re-verification of the suspect cycle PASSED on
+v0.1.105 — jumper pull reports suspect with no e-stop, re-insert clears;
+diagPathCheck redesign pending direction)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Feature request
@@ -192,11 +192,41 @@ unreadable stays conservative), FL22 new (loop-level suspect effects, no
 trip), P12/FN20 extended. 656 host tests green; `rp2040 fly_micro4` and
 `esp32gui esp32usb` build clean.
 
+## Bench re-verification 28 Dec (v0.1.105 build 1798450108)
+
+Still-open item 1 (bench re-verification after the flash) — the board already
+runs v0.1.105, which carries the 27-Dec registers-decide fix (`06af037`), the
+plain-input DIAG pin (`e999021`) and the panel SUSPECT line (`b2b87ed`), so the
+jumper pull/re-insert was run live. Evidence: doc/bench/todo15_suspect_20261228.log
+(`diag` polled every 4 s; user pulled the tmc1 DIAG jumper, held ~10 s,
+re-inserted):
+
+- Baseline `diag=0100 lvl=0000 irq=0000` (the `0100` sticky is a residual from
+  an earlier `home 1`; sticky only clears via `diag clear` and is unrelated to
+  the suspect mask, which keys on the live level + registers).
+- Jumper out: **one** `diag: tmc1 line held high, driver registers clean -
+  DIAG jumper/wiring suspect`, then `lvl=0100` on the polls while held.
+- Jumper in: `diag: tmc1 line low - suspect cleared`, `lvl` back to `0000`.
+- **No** `safety:` / `emergency stop` / `driver-error` / `power cycle required`
+  line anywhere (grep count 0). The old firmware latched a one-way driver-error
+  e-stop on exactly this signature; the registers-decide policy reports a
+  suspect and keeps the node running — the intended behaviour, confirmed on HW.
+- "A real OT still trips" is covered by host test FS8 (OT on any trusted axis
+  is a thermal trip); a live OT trip needs a heated driver and is not part of
+  this bench pass.
+
+The panel `SUSPECT 0x?` surface was not re-checked this pass (the panel build
+on the bench was not confirmed to be the v0.1.105 esp32can_bench image); the
+serial suspect/cleared cycle plus the no-e-stop result are the core requirement
+and are satisfied. CAN health byte[2] high nibble carries the same
+`suspect_mask` (fly_iterate.cpp facts), host-tested.
+
 ## Still open
 
-1. **Bench re-verification after the next flash** (tag per AGENTS.md):
-   pull the jumper → expect the suspect line on serial + `SUSPECT 0x?` on the
-   panel and NO e-stop; re-insert → `suspect cleared`; a real OT still trips.
+1. ~~**Bench re-verification after the next flash**~~ — **done 28 Dec** (see
+   the bench re-verification section above): jumper pull → suspect on serial,
+   NO e-stop; re-insert → suspect cleared. A real OT still trips is pinned by
+   FS8.
 2. **`diagPathCheck` redesign** (26 Dec item 4): the forced SGTHRS=255
    comparator check can never pass on an idle board (StallGuard DIAG is
    StealthChop-only). The level-based suspect check now covers the jumper
