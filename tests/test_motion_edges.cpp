@@ -210,9 +210,20 @@ static int test_edges_sign_span(void) {
     ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == -1);
     ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) != 0);
 
+    /* Playable floor: the node sets the top margin; a target inside the
+     * endstop margin band faults instead of entering it. */
+    ASSERT(mc_set_axis_span_um(1, 0) == 0);
+    ASSERT(mc_set_axis_floor_um(1, 500000) == 0);
+    mc_core_reset();
+    mc_segment_t hi = {mc_um_to_code(100000), 0, 0, 0};
+    ASSERT(mc_trajectory_push(1, 0, 0, 20000, &hi) == 0);
+    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == -1);
+    ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) != 0);
+
     /* Restore defaults so later suites see the unchanged convention. */
     ASSERT(mc_set_axis_hw_sign(0, +1) == 0);
     ASSERT(mc_set_axis_span_um(1, 0) == 0);
+    ASSERT(mc_set_axis_floor_um(1, 0) == 0);
     ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16) == 0);
     ASSERT(mc_set_axis_steps_per_mm_q16(1, MC_STEPS_PER_MM_Q16) == 0);
     return 0;

@@ -1075,6 +1075,11 @@ static int32_t g_steps_per_mm_q16[MC_AXIS_COUNT] = {
  * calibration, deliberately not cleared by mc_core_reset(). */
 static int8_t g_axis_hw_sign[MC_AXIS_COUNT] = {1, 1, 1, 1};
 static int32_t g_axis_span_um[MC_AXIS_COUNT] = {0, 0, 0, 0};
+/* Playable floor in um (default 0).  The node sets the top margin so the
+ * clamp band is exactly [top_margin, top_margin + l_axis] in the show's
+ * from-endstop coordinates: the span end-to-end minus the bottom safety
+ * margin, the persisted panel span until the next double home. */
+static int32_t g_axis_floor_um[MC_AXIS_COUNT] = {0, 0, 0, 0};
 
 static int32_t abs_i32(int32_t v) {
     return v < 0 ? -v : v;
@@ -1722,6 +1727,21 @@ int32_t mc_axis_span_um(int axis) {
     return g_axis_span_um[axis];
 }
 
+int mc_set_axis_floor_um(int axis, int32_t um) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    if (um < 0)
+        return -1;
+    g_axis_floor_um[axis] = um;
+    return 0;
+}
+
+int32_t mc_axis_floor_um(int axis) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 0;
+    return g_axis_floor_um[axis];
+}
+
 int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16) {
     return axis_q16 > 0 ? axis_q16 : mc_steps_per_mm_q16();
 }
@@ -1773,7 +1793,7 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
         }
 
         int32_t um = mc_eval(i, t_us);
-        if (um < 0 ||
+        if (um < g_axis_floor_um[i] ||
             (g_axis_span_um[i] > 0 && um > g_axis_span_um[i])) {
             ax->state = MC_AXIS_HOLD;
             ax->fault |= MC_FAULT_RANGE;

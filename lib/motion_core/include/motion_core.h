@@ -790,6 +790,8 @@ int mc_set_axis_hw_sign(int axis, int8_t sign);
 int8_t mc_axis_hw_sign(int axis);
 int mc_set_axis_span_um(int axis, int32_t um);
 int32_t mc_axis_span_um(int axis);
+int mc_set_axis_floor_um(int axis, int32_t um);
+int32_t mc_axis_floor_um(int axis);
 
 /* Use the per-axis value when it is positive, otherwise the firmware default
  * MC_STEPS_PER_MM_Q16. Pure; the caller has already read the axis value. */

@@ -142,15 +142,36 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
         out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
         /* One crossing for the whole node: the motion_core show/clamp path
          * works in the convention (um, down positive), so push the hardware
-         * sign (-up_sign) and the stored span (steps -> um) with the facts;
-         * mc_step_chunk then sees the same wiring truth as the planners and
-         * faults MC_FAULT_RANGE instead of running into an endstop. */
+         * sign (-up_sign) and the playable band with the facts; mc_step_chunk
+         * then sees the same wiring truth as the planners and faults
+         * MC_FAULT_RANGE instead of running into an endstop.
+         *
+         * Band: the panel's persisted geometry carries l_axis (the stored
+         * double-home span minus top+bottom safety margins, 0 when no span is
+         * stored).  In the show's from-endstop coordinates the playable band
+         * is [top_margin, top_margin + l_axis].  Without geometry, fall back
+         * to the node's own measured spanTurns end-to-end minus the bottom
+         * margin; without either, no upper clamp (legacy um<0 backstop). */
         mc_set_axis_hw_sign(i, out[i].up_sign == 1 ? (int8_t)-1 : (int8_t)1);
-        if (out[i].span_steps > 0 && in.steps_per_mm_q16 > 0) {
+        const mc_geometry_t *g =
+            rt.geometry != nullptr ? rt.geometry(rt.ctx) : nullptr;
+        const int32_t top_um =
+            g != nullptr ? (int32_t)g->top_margin_0p1mm * 100 : 0;
+        const int32_t l_axis =
+            g != nullptr ? (int32_t)g->l_axis_0p1mm[i] : 0;
+        if (l_axis > 0) {
+            mc_set_axis_floor_um(i, top_um);
+            mc_set_axis_span_um(i, top_um + l_axis * 100);
+        } else if (out[i].span_steps > 0 && in.steps_per_mm_q16 > 0) {
             const int32_t q = in.steps_per_mm_q16;
-            const int32_t span_um = (int32_t)(
+            int32_t span_um = (int32_t)(
                 ((int64_t)out[i].span_steps * 65536LL * 1000LL + q / 2) / q);
-            mc_set_axis_span_um(i, span_um);
+            if (g != nullptr)
+                span_um -= (int32_t)g->bottom_margin_0p1mm * 100;
+            if (span_um > 0) {
+                mc_set_axis_floor_um(i, top_um);
+                mc_set_axis_span_um(i, top_um + span_um);
+            }
         }
     }
 }
