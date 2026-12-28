@@ -217,6 +217,27 @@ bool load_file(const char *path, const char *name, char *error,
                   hbp.rows, cfg->grid_cols, cfg->grid_rows);
     return false;
   }
+  /* Pre-play span gate (todo/18): every assigned motor needs the span the
+   * last double-home stored.  Without it the node cannot clamp the show
+   * band and the pattern would run into the endstop, so refuse the load. */
+  for (int n = 0; n < commission_node_count(); ++n) {
+    ss_node_t node;
+    if (!commission_get_node(n, &node)) continue;
+    if (node.board_id < 0 || node.assigned_positions <= 0) continue;
+    uint8_t pos[4];
+    if (!commission_positions_for_board(node.board_id, pos)) continue;
+    uint16_t spans[4];
+    for (int a = 0; a < 4; ++a)
+      spans[a] = span_store_get(node.board_id, (uint8_t)a);
+    if (!pc_play_spans_complete(pos, spans)) {
+      heap_caps_free(buf);
+      std::snprintf(error, error_cap,
+                    "board %d: assigned axis without stored span; "
+                    "run HOME x2 (double-home) before play", node.board_id);
+      return false;
+    }
+  }
+
   /* The machine span is the homed coordinate range.  A pattern authored for
    * the full 2 m wire range must be rejected, not played into the endstop. */
   const uint16_t span_mm = span_store_span_mm();

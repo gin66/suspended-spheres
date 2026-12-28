@@ -165,7 +165,29 @@ static int test_g4_axis_direction(void) {
     return 0;
 }
 
+static int test_g5_play_spans(void) {
+    /* All motors unassigned: nothing to gate. */
+    const uint8_t none[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    const uint16_t zero[4] = {0, 0, 0, 0};
+    ASSERT(pc_play_spans_complete(none, zero));
+
+    /* An assigned motor without a stored span blocks play: the node could
+     * not clamp and the pattern would run into the endstop. */
+    const uint8_t pos[4] = {0, 1, 0xFF, 0xFF};
+    ASSERT(!pc_play_spans_complete(pos, zero));
+    const uint16_t partial[4] = {100, 0, 0, 0};
+    ASSERT(!pc_play_spans_complete(pos, partial));
+    const uint16_t full[4] = {100, 200, 0, 0};
+    ASSERT(pc_play_spans_complete(pos, full));
+
+    /* Null arrays are a refusal, not a crash. */
+    ASSERT(!pc_play_spans_complete(0, zero));
+    ASSERT(!pc_play_spans_complete(pos, 0));
+    return 0;
+}
+
 static int reg_g1 = add_test("R6-G1", test_g1_config_v2);
 static int reg_g2 = add_test("R6-G2", test_g2_version_query);
 static int reg_g3 = add_test("R6-G3", test_g3_config_migrate);
 static int reg_g4 = add_test("R6-G4", test_g4_axis_direction);
+static int reg_g5 = add_test("R6-G5", test_g5_play_spans);

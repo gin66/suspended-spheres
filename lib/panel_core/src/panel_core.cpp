@@ -74,6 +74,17 @@ bool pc_drum_circumference_valid(uint16_t circumference_0p1mm) {
            (circumference_0p1mm >= 200 && circumference_0p1mm <= 4000);
 }
 
+bool pc_play_spans_complete(const uint8_t positions[4],
+                            const uint16_t spans_x100[4]) {
+    if (positions == 0 || spans_x100 == 0)
+        return false;
+    for (int a = 0; a < 4; ++a) {
+        if (positions[a] == 0xFF) continue;  /* unassigned motor */
+        if (spans_x100[a] == 0) return false;
+    }
+    return true;
+}
+
 int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
                                 pc_config_v2_t *out) {
     if (blob == 0 || out == 0)

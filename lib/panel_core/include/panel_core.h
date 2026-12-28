@@ -100,6 +100,14 @@ uint8_t pc_config_v2_axis_direction(const pc_config_v2_t *cfg, uint8_t axis);
  * mechanical range of 20 mm … 400 mm. */
 bool pc_drum_circumference_valid(uint16_t circumference_0p1mm);
 
+/* Pre-play span gate (todo/18): every assigned local motor of a board must
+ * carry the span the last double-home stored (turns_x100 > 0).  Without a
+ * stored span the node cannot clamp the show band and the pattern would run
+ * into the endstop.  positions[a] is the grid slot of local motor a
+ * (0xFF = unassigned); spans[a] the stored span in 0.01 turns. */
+bool pc_play_spans_complete(const uint8_t positions[4],
+                            const uint16_t spans_x100[4]);
+
 void pc_config_v2_defaults(pc_config_v2_t *cfg);
 int  pc_config_v2_find_position(const pc_config_v2_t *cfg,
                                 const uint8_t uuid[PC_UUID_LEN], uint8_t axis);
