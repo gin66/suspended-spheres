@@ -638,12 +638,15 @@ static int test_stoplow_reason(void) {
 static int test_supply_lost_mask(void) {
     bind_responder();
     ASSERT(tmc2209::begin() == 0x0F);
-    // begin() sampled every DRV_STATUS and none reports UV: no axis lost.
+    // begin() sampled every DRV_STATUS and none is unreadable: no axis lost.
     ASSERT(tmc2209::supplyLostMask() == 0);
-    // uv_cp (bit 1) on axis 1 marks only that axis after its poll.
+    // todo/26: DRV_STATUS has no uv_cp bit (datasheet rev 1.09 §5.5.3);
+    // bit 1 is ot and belongs to the thermal path (otMask / fly_safety).
+    // An overtemperature axis must NOT raise supply loss: supply loss is
+    // only the six-consecutive-failed-read debounce below.
     g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 1u << 1);
     ASSERT(tmc2209::refreshDrvStatus(1));
-    ASSERT(tmc2209::supplyLostMask() == 0x02);
+    ASSERT(tmc2209::supplyLostMask() == 0);
     g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 0);
     ASSERT(tmc2209::refreshDrvStatus(1));
     ASSERT(tmc2209::supplyLostMask() == 0);
@@ -656,7 +659,9 @@ static int test_supply_lost_mask(void) {
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(tmc2209::supplyLostMask() == 0);
-    // Six consecutive failures mean the axis is unreadable (VM missing).
+    // Six consecutive failures mean the axis is unreadable (VM missing):
+    // with VM gone the port simply cannot read DRV_STATUS, which is the
+    // only observable supply loss on the 2209.
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(!tmc2209::refreshDrvStatus(1));
     ASSERT(!tmc2209::refreshDrvStatus(1));

@@ -342,9 +342,10 @@ The 1 A figure is the bench supply used that day, not a motor rating. It may be
 ample for one motor at 300 mA RMS, but it is not proof that the supply is not
 involved, and four axes at 300 mA are not 1.2 A of rail current in any simple
 way. StealthChop can draw more than the configured current when its guess is
-wrong, and acceleration transients add demand. Read `DRV_STATUS` at the event:
-`uv_cp` (undervoltage), `reset`, `otpw`/`ot`, `short`/`open load` separate a
-supply or fault event from a torque limit. Measure the supply voltage and
+wrong, and acceleration transients add demand. Read `GSTAT` and
+`DRV_STATUS` at the event: `uv_cp` (charge-pump undervoltage) and `reset` are
+GSTAT (0x01) bits; `otpw`/`ot`, `short`/`open load` are DRV_STATUS (0x6F).
+Together they separate a supply or fault event from a torque limit. Measure the supply voltage and
 current with a scope or a logging meter; do not infer them from the current
 setting.
 
@@ -581,8 +582,8 @@ observation.
   tach-confirmed stall the open-loop position is wrong by at least that amount.
 - **StallGuard event**: `SG_RESULT <= 2 * SGTHRS` with the DIAG gate open.
   This is an indication, not proof of a true stall.
-- **Driver fault**: a non-stall `DRV_STATUS` flag (`otpw`, `ot`, `short`,
-  `open load`, `uv_cp`, `reset`).
+- **Driver fault**: a non-stall flag — `otpw`, `ot`, `short`,
+  `open load` in `DRV_STATUS` (0x6F); `uv_cp`, `reset` in `GSTAT` (0x01).
 - **Operating margin**: one rule, from the tach-confirmed minimum over
   repetitions: `f_op <= 0.7 * f_stall` and `a_op <= 0.5 * a_stall`. The
   nominal tier is the acceptance target. The optional tier is filled in with
@@ -781,7 +782,7 @@ that names a gate is done only when `doc/bench/tmc2209/<run_id>/note.md` and
 - [ ] `read` M0, M1, and M2. Copy GCONF, CHOPCONF, and PWMCONF into the header
 - [ ] Write "COOLCONF 0x42 not read; firmware writes none; SEMIN reset = 0"
 - [ ] `stats` on M0, M1, and M2. `mism` is 0 and `wr_fail` is 0, or the session stops
-- [ ] Enable one axis and `status` while stationary. No `otpw`, `ot`, `short`, `open load`, or `uv_cp`
+- [ ] Enable one axis and `status` while stationary. No `otpw`, `ot`, `short`, `open load`; `read` shows `GSTAT` without `uv_cp`
 - [ ] 500 mA and 800 mA are allowed on M0, M1, and M2. The required first current is still 300 mA
 - [ ] Mark G1–G6 `not this session`
 
@@ -886,7 +887,7 @@ after a tach-confirmed good speed exists.
    `0x42`. A nonzero SEMIN is possible only after a recorded write to that
    address, and every StallGuard number in that log is then suspect.
 5. `status <axis>` with the motor enabled but stationary. Confirm no `otpw`,
-   `ot`, `short`, `open load` or `uv_cp`.
+   `ot`, `short`, `open load`; `read` shows `GSTAT` without `uv_cp`.
 6. Stop here. Session 1 owns the first motion.
 
 Stop-source timings, once session 1 has a tach-confirmed good speed. Scope on
@@ -1204,7 +1205,7 @@ is a small effect from friction and ramps, not a 19.6 mNm signal.
 |--------|---------|--------|
 | DIAG edge | StallGuard, `otpw`, `ot`, short, open load | Read `DRV_STATUS` and `SG_RESULT`; classify; stop |
 | Tach error | Measured RPM differs from commanded by more than a threshold, or drops to zero | True loss of synchronisation; stop |
-| Supply monitor | `uv_cp`, supply below a threshold | Stop; check supply and wiring |
+| Supply monitor | GSTAT `uv_cp`, supply below a threshold | Stop; check supply and wiring |
 | Operator, `stop`, `enable 0`, supply removed | The stops that exist today (§9.3). `abort` is not in this build | Record which one. `stop` is the deceleration ramp, not an immediate stop |
 | Safety limit | A written limit from §8 fired | Stop; record which limit |
 

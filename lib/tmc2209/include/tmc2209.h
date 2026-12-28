@@ -176,10 +176,13 @@ uint8_t otMask();
 uint8_t driverFaultMask();
 bool statusValid();
 
-/* Bit per driver: VM is absent or the charge pump reports undervoltage
- * (DRV_STATUS.uv_cp). Uses the cached DRV_STATUS from refreshDrvStatus() and
- * a three-failure counter for unreadable drivers, so it does no UART work and
- * can be sampled while moving. Feed it from the 250 ms round-robin poll. */
+/* Bit per driver: the motor supply is absent — DRV_STATUS is unreadable
+ * after six consecutive failed polls. The TMC2209 DRV_STATUS has no uv_cp
+ * bit (datasheet rev 1.09 §5.5.3): with VM missing the port simply cannot
+ * read DRV_STATUS, so the read-failure debounce is the only observable.
+ * Uses the cached failure counters from refreshDrvStatus(), so it does no
+ * UART work and can be sampled while moving. Feed it from the 250 ms
+ * round-robin poll. */
 uint8_t supplyLostMask();
 
 // Bench self-test: bit-bang a pattern through SIO and sample the pad at every

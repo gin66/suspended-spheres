@@ -312,7 +312,6 @@ uint16_t s_microsteps[kDriverCount] = {16, 16, 16, 16};
 uint32_t s_chopconf[kDriverCount];
 uint8_t s_ready_mask = 0;
 uint8_t s_seen_mask = 0;
-uint8_t s_drv_ok_mask = 0;    // DRV_STATUS read succeeded at least once
 uint8_t s_drv_fail[kDriverCount] = {};  // consecutive failed DRV_STATUS reads
 
 void initPrefix(uint8_t index) {
@@ -547,7 +546,6 @@ uint8_t begin() {
 
     s_ready_mask = 0;
     s_seen_mask = 0;
-    s_drv_ok_mask = 0;
     for (uint8_t i = 0; i < kDriverCount; ++i) s_drv_fail[i] = 0;
 
     Serial.print("tmc: init GPIO");
@@ -1103,8 +1101,10 @@ uint8_t supplyLostMask() {
     for (uint8_t i = 0; i < kDriverCount; ++i) {
         const uint8_t bit = (uint8_t)(1u << i);
         if ((s_ready_mask & bit) == 0) continue;
-        /* A missing VM makes DRV_STATUS unreadable on this port; uv_cp is
-         * bit 1 of the register. Six *consecutive* failed polls (the
+        /* The TMC2209 DRV_STATUS has no uv_cp bit (datasheet rev 1.09
+         * §5.5.3); bit 1 is ot and belongs to the thermal path (otMask /
+         * fly_safety::thermal_step). A missing VM makes DRV_STATUS
+         * unreadable on this port, so six *consecutive* failed polls (the
          * 250 ms round-robin) mean lost; one lost frame must not drop a
          * held ball. At >=3, a noisy UART during motor motion triggers
          * supply-loss edges every ~60 s (10 % fail rate ×3 ≃ 1/1 000 per
@@ -1113,9 +1113,6 @@ uint8_t supplyLostMask() {
          * is 1/87 000 samples, once every ~6 h.
          */
         if (s_drv_fail[i] >= 6) {
-            mask |= bit;
-        } else if ((s_drv_ok_mask & bit) != 0 &&
-                   (s_status[i].drv_status & (1u << 1)) != 0) {
             mask |= bit;
         }
     }
@@ -1134,7 +1131,6 @@ bool refreshDrvStatus(uint8_t index) {
     s_status[index].drv_status = value;
     s_status[index].cs_actual = (uint8_t)((value >> 16) & 0x1Fu);
     s_seen_mask |= (uint8_t)(1u << index);
-    s_drv_ok_mask |= (uint8_t)(1u << index);
     s_drv_fail[index] = 0;
     return true;
 }

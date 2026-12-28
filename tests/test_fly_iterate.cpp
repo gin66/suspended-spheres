@@ -339,7 +339,7 @@ static int test_it6_supply_loss_and_retry(void) {
 }
 
 // The VM-loss guard must not disable axes while homing owns them: the
-// round-robin DRV_STATUS read can fail / report uv_cp transiently during a
+// round-robin DRV_STATUS read can fail transiently during a
 // search or the crawl back-down, and disabling mid-home drops it. Same
 // exemption as TmcPoll / the DIAG guard.
 static int test_it6b_supply_loss_ignored_during_homing(void) {

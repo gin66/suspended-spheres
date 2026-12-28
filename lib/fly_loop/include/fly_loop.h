@@ -55,7 +55,7 @@ struct Facts {
     bool playback_active = false;
     bool sine_active = false;
     uint8_t axis_running_mask = 0; // stepper running, bit per axis
-    uint8_t supply_lost_mask = 0;  // bit per axis: VM absent / charge pump low
+    uint8_t supply_lost_mask = 0;  // bit per axis: DRV_STATUS unreadable (VM absent)
     uint8_t diag_latch_mask = 0;   // DIAG rising-edge latches
     uint8_t diag_present_mask = 0; // DIAG held per axis (sticky level)
     int8_t mcu_temp_c = 0;         // MCU temperature for the thermal classify

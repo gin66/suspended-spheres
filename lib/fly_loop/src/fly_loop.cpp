@@ -97,7 +97,7 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
         // VM-loss guard: fully ready, one-second cadence. The mask is the
         // cached result of the round-robin DRV_STATUS poll, so this now also
         // runs while the axes move. It is not run while homing owns an axis:
-        // DRV_STATUS reads fail / report uv_cp transiently during a search
+        // DRV_STATUS reads fail transiently during a search
         // and the crawl back-down, so disabling then would kill an in-flight
         // home (the same exemption as the DIAG guard and tmc2209::poll).
 
