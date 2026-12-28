@@ -1,0 +1,11 @@
+>> home 1
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+home: tmc1@1 t=501 travel=251 pos=-2489 ma=300 sg=140 thr=180 lvl=1 sg_min=0 sg_max=142 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+>> stop
+stopped all
+home: tmc1@1 cancelled
+>> status 1
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=14/80 tstep=10485>> stats 1
+tmc1@1: ready=1 rd_ok=14371 rd_att=14454 rd_fail=83 rd_nostart=72 rd_stoplow=6 rd_diag=4 rd_badframe=1 wr=298 wr_ok=186 wr_fail=0 ifcnt=0x6e checks=1 mism=0 pending=0
+>> status
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=14/80 tstep=10485tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=104857tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857
