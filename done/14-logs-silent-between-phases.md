@@ -1,6 +1,7 @@
 # Home logs go silent between phases
 
-Status: resolved (code + HC18, 24 Dec); SG-frozen sub-question -> todo/13
+Status: resolved (code + HC18 24 Dec; HW-confirmed 28 Dec — every phase
+transition logged); SG-frozen sub-question -> todo/13 (closed)
 Group: homing-ax1 (AX0/AX1 asymmetry)
 
 ## Observed
@@ -61,3 +62,22 @@ happening to the stepper during `StopWait` (stopped?) and how long those phases 
   Measure. No phase transition is unlogged now.
 - The "SG frozen at exactly 56" observation remains a bench question
   (todo/13): it is a register/StealthChop question, not a logging one.
+
+## Re-verification 2026-12-28 (v0.1.105 build 1798450108)
+
+Reopened 27 Dec (batch); re-verified clean, resolution above stands:
+
+- `phaseName()` covers all five silent-gap phases (adjust/retract/crawl/
+  backoff/stopwait, homing.cpp, comment cites todo/14) and every phase
+  change emits the critical `phase=` line via emitCritical.
+- HC18 walks the full PreDown->Measure->Retract->Search->accept->StopWait
+  ->Crawl->Backoff->ok cycle with backoff > crawl and asserts the line
+  order. 656/656 pass.
+- HW across the 28-Dec logs (todo02, todo08 HOME ALL, todo13): six
+  complete homes, each printing phase=retract, phase=stopwait, phase=
+  crawl, phase=backoff — no silent gap in any run. phase=adjust did not
+  occur (no false trip today); HC18 pins its ordering.
+- The remaining question 1 (SG frozen at 56) was answered by todo/13's
+  28-Dec bench decision: TSTEP at homing speeds sits ~1000x inside
+  TCOOLTHRS, SG_RESULT updates during the home, and the frozen-SG
+  symptom was todo/02.
