@@ -1,0 +1,30 @@
+# todo/16 current SG read fail-rate check, 2026-12-28, v0.1.105
+# stats baseline -> home 0 (fresh sg_read/sg_fail) -> stats after
+>> stats 0
+tmc0@0: ready=1 rd_ok=17071 rd_att=17151 rd_fail=80 rd_nostart=67 rd_stoplow=6 rd_diag=7 rd_badframe=0 wr=236 wr_ok=134 wr_fail=0 ifcnt=0x2c checks=1 mism=0 pending=0
+>> home 0
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+home: tmc0@0 t=501 travel=251 pos=2487 ma=300 sg=120 thr=180 lvl=1 sg_min=2 sg_max=142 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1001 travel=1002 pos=1856 ma=300 sg=148 thr=180 lvl=1 sg_min=2 sg_max=220 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=1500 travel=1146 pos=1599 ma=300 sg=18 thr=180 lvl=1 sg_min=2 sg_max=220 bsg=0:-1..-1 sg_read=69 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+home: tmc0@0 t=502 travel=252 pos=2484 ma=300 sg=122 thr=180 lvl=1 sg_min=14 sg_max=142 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1000 travel=1000 pos=1727 ma=300 sg=256 thr=180 lvl=0 sg_min=14 sg_max=256 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1501 travel=2002 pos=724 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=258 bsg=22:214..258 sg_read=69 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=stopwait
+home: tmc0@0 accept t=1893 travel=2786 pos=-2786 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=87 sg_fail=0 sg_min=14 sg_max=258 sg_thr=180
+home: tmc0@0 phase=crawl
+home: tmc0@0 phase=backoff
+home: tmc0@0 ok-sg sg_read=87 sg_fail=0 sg_min=14 sg_max=258 sg_thr=180
+home: tmc0@0 ok home_steps=1528
+>> stats 0
+tmc0@0: ready=1 rd_ok=17287 rd_att=17370 rd_fail=83 rd_nostart=68 rd_stoplow=8 rd_diag=7 rd_badframe=0 wr=251 wr_ok=146 wr_fail=0 ifcnt=0x3b checks=2 mism=0 pending=0
+# --- timeuart SG-loop failure breakdown (the todo/16 metric) ---
+>> timeuart 0 500
+timeuart tmc0@0 sg_read_us min=643 mean=647 max=706 ok=500/500 nostart=0 stoplow=0 diag=0 badframe=0 lastfailbyte=7 mask_us min=631 mean=635 max=677 refresh_us min=3875 mean=3894 max=4184 ref>> timeuart 1 500
+timeuart tmc1@1 sg_read_us min=642 mean=647 max=815 ok=500/500 nostart=0 stoplow=0 diag=0 badframe=0 lastfailbyte=0 mask_us min=630 mean=635 max=749 refresh_us min=3735 mean=3894 max=4048 refcommand: STOP
+>> timeuart 2 500
+timeuart tmc2@2 sg_read_us min=643 mean=648 max=710 ok=500/500 nostart=0 stoplow=0 diag=0 badframe=0 lastfailbyte=0 mask_us min=631 mean=636 max=692 refresh_us min=3858 mean=3897 max=4101 refcommand: STOP
+>> timeuart 3 500
+timeuart tmc3@3 sg_read_us min=642 mean=647 max=765 ok=500/500 nostart=0 stoplow=0 diag=0 badframe=0 lastfailbyte=7 mask_us min=630 mean=635 max=692 refresh_us min=3875 mean=3894 max=4081 refcommand: STOP
