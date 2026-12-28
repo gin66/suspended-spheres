@@ -1,0 +1,40 @@
+# 36 — Panel keeps the stateless fly updated
+
+## Problem
+
+The Fly carries no persistent memory by design; the panel is the only
+persistent store (span NVS via `span_store`, config v2).  But the panel
+pushes geometry/posmap to the node only on **assign** and **span-change**
+events (`commission_send_geometry` callers: `main.cpp` assign path, span
+bench command, post-span-measurement).  A node that reboots or is re-flashed
+starts on `can_core` defaults — nominal 2000 mm stroke — until something
+happens to re-trigger a push.  That stale-copy window is exactly what let
+incident #2 (todo/18) run the axes past the real endstop: the stored spans
+were never lost, they were never carried to the enforcing layer.
+
+## Work
+
+1. Panel: send `commission_send_geometry_all()` (or per-board, from the
+   commission state) on node (re)boot/reconnect detection and at show start,
+   before the first playback frame — the node must never play on defaults
+   while a stored truth exists (`FR-MOT-018`).
+2. Node: treat geometry as unknown until a geometry frame has arrived after
+   boot; refuse playback (or hold) instead of playing on the nominal
+   defaults.  The per-iteration fact push (v0.1.107) already clamps once the
+   panel's truth arrives.
+3. Host tests: a panel-side test for the push-on-boot/show-start triggers,
+   and a node-side test that playback is refused before the first geometry
+   frame after a reset (pattern: `tests/test_show_endstop.cpp` SE1).
+
+## Acceptance
+
+- After a Fly reboot with the panel already commissioned, `press play`
+  either plays with the stored spans (geometry re-sent first) or is refused
+  with a clear message — never plays on the nominal 2000 mm.
+- HW: re-flash the Fly mid-session, immediately `press play`: no nominal
+  stroke motion, no endstop contact.
+
+## References
+
+- `doc/system_requirements.md` FR-MOT-017/FR-MOT-018, T-MOTION-001.
+- `doc/RISK.md` #22; `todo/18-panel-animation-broken.md` lessons section.

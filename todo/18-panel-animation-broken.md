@@ -27,11 +27,16 @@ and AX1/AX2 still drove into the endstop. Post-incident fly counters:
   `span = 0`: the `mc_step_chunk` clamp was inert and no sign correction
   happened. The safety logic was correct and wired to a chokepoint the show
   never passes through.
-- Contributing: `playback::set_geometry()` has **no production caller**.
-  The HBP-to-physical mapping therefore uses the default nominal 2000 mm
-  stroke while the stored bench spans are 1433-1525 mm: a pattern baked for
-  the nominal stroke commands positions up to ~450 mm beyond the real
-  endstop. An optimistic default, not a fail-safe one.
+- Contributing: the Fly is **stateless by design** — it has no persistent
+  memory; the panel is the only persistent store (span NVS, config v2).
+  The node receives geometry only when the panel sends a geometry frame
+  (`can_node.cpp` `apply_geometry` → `playback::set_geometry`), and the
+  panel sends it only on assign/span-change events, never after a node
+  reboot or at show start.  After a flash the node therefore ran the
+  default nominal 2000 mm stroke while the stored bench spans are
+  1433-1525 mm: a pattern baked for the nominal stroke commands positions
+  up to ~450 mm beyond the real endstop.  The stored span was never
+  "lost" — it was simply never carried to the enforcing layer.
 
 ### Host reproduction (test-first, against unmodified production code)
 
@@ -58,6 +63,9 @@ windows climbing the wire scale toward ~1900 mm.
 2. **Optimistic fallbacks are unsafe defaults.** "No span info → nominal
    2000 mm" turned unknown geometry into permission to run past the real
    endstop. Unknown span must refuse motion, not guess the large value.
+   The node is stateless and the panel is its persistent memory, so the
+   panel must keep the node updated: push geometry/posmap/span on node
+   (re)boot and at show start, not only on assign/span-change events.
 3. **Defence-in-depth holes align where two layers each assume the other
    clamps.** The panel gate checked that spans exist; the node clamp trusted
    facts that were never pushed. Each enforcing layer must be proven at its
@@ -82,6 +90,9 @@ windows climbing the wire scale toward ~1900 mm.
   `iterate()`, before playback polling — not per command frame.
 - Unknown span refuses motion; the nominal stroke is never trusted as a
   fallback.
+- The Fly is stateless: the panel is the only persistent memory and must
+  keep the node updated (geometry, posmap, span) on node boot/reconnect
+  and before play (todo/36).
 
 ## Next step
 
