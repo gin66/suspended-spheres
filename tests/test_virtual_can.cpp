@@ -222,6 +222,14 @@ void reset_all(uint32_t now_ms) {
     sine::stop();
     span_measure::cancel();
     homing::init(s_ctrl, homing::Config{}, s_trace);
+    /* motion_core keeps span/floor/sign across mc_core_reset() (persistence
+     * semantics); a host scenario must clear them explicitly or a previous
+     * test's geometry leaks into the next one. */
+    for (int i = 0; i < MC_AXIS_COUNT; ++i) {
+        mc_set_axis_span_um(i, 0);
+        mc_set_axis_floor_um(i, 0);
+        mc_set_axis_hw_sign(i, 1);
+    }
     s_frame_count = 0;
     s_frame_at = 0;
     s_diag_mask = 0;

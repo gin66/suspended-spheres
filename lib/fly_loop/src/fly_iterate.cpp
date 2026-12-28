@@ -153,15 +153,20 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
          * to the node's own measured spanTurns end-to-end minus the bottom
          * margin; without either, no upper clamp (legacy um<0 backstop). */
         mc_set_axis_hw_sign(i, out[i].up_sign == 1 ? (int8_t)-1 : (int8_t)1);
+        /* Coordinates: the node convention is 0 at the homed top-margin
+         * position, negative inside the top endstop zone, playable
+         * downward.  l_axis (stored double-home span minus both safety
+         * margins) is therefore the whole playable band: [0, l_axis].  The
+         * top margin belongs to the panel's wire-scale mapping, not to the
+         * node floor; adding it here would double-count and fault a legal
+         * show at the first window. */
         const mc_geometry_t *g =
             rt.geometry != nullptr ? rt.geometry(rt.ctx) : nullptr;
-        const int32_t top_um =
-            g != nullptr ? (int32_t)g->top_margin_0p1mm * 100 : 0;
         const int32_t l_axis =
             g != nullptr ? (int32_t)g->l_axis_0p1mm[i] : 0;
         if (l_axis > 0) {
-            mc_set_axis_floor_um(i, top_um);
-            mc_set_axis_span_um(i, top_um + l_axis * 100);
+            mc_set_axis_floor_um(i, 0);
+            mc_set_axis_span_um(i, l_axis * 100);
         } else if (out[i].span_steps > 0 && in.steps_per_mm_q16 > 0) {
             const int32_t q = in.steps_per_mm_q16;
             int32_t span_um = (int32_t)(
@@ -169,8 +174,8 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
             if (g != nullptr)
                 span_um -= (int32_t)g->bottom_margin_0p1mm * 100;
             if (span_um > 0) {
-                mc_set_axis_floor_um(i, top_um);
-                mc_set_axis_span_um(i, top_um + span_um);
+                mc_set_axis_floor_um(i, 0);
+                mc_set_axis_span_um(i, span_um);
             }
         }
     }
@@ -583,6 +588,17 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     facts.diag_latch_mask =
         rt.take_diag_events != nullptr ? rt.take_diag_events(rt.ctx) : 0;
     facts.board_id = id;
+    /* Push the wiring sign and the playable band into motion_core on every
+     * loop iteration, before the playback poll runs.  A show is SYNC plus
+     * motion frames and never sends a jog/move-to command, so a per-frame
+     * push would leave the show path clamped by nothing at all (todo/18
+     * incident #2).  Per-iteration, every motion producer is covered. */
+#if 1
+    {
+        fly_node::AxisFacts pushed[MC_AXIS_COUNT];
+        axisFacts(rt, homing_ctrl, pushed);  /* bisect: setters no-op */
+    }
+#endif
     facts.current_state = state.node_state;
     facts.homing_faulted = homing::faulted(homing_ctrl);
     facts.playback_fault_flags = playback::fault_flags();
