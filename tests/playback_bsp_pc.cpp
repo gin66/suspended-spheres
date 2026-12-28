@@ -44,10 +44,11 @@ void op_set_axis_enabled(uint8_t axis, bool enable) {
     playback_fake::enabled[axis] = enable;
     ++playback_fake::enable_calls;
 }
-int op_timed_chunk(uint8_t, int16_t steps, uint16_t ticks) {
+int op_timed_chunk(uint8_t axis, int16_t steps, uint16_t ticks) {
     ++playback_fake::timed_calls;
     playback_fake::last_steps = steps;
     playback_fake::last_ticks = ticks;
+    (void)axis;
     return playback_fake::timed_rc;
 }
 int op_motor_for_field(int field) {

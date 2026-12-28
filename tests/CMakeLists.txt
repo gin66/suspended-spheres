@@ -313,6 +313,7 @@ add_executable(motion_core_tests
     test_fly_safety.cpp
     test_fly_loop.cpp
     test_fly_iterate.cpp
+    test_show_endstop.cpp
     test_virtual_can.cpp
     test_show_player.cpp
     test_playlist.cpp
