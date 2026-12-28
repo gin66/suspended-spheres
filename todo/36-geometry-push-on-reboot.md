@@ -15,22 +15,28 @@ were never lost, they were never carried to the enforcing layer.
 ## Work
 
 1. Panel: send `commission_send_geometry_all()` (or per-board, from the
-   commission state) on node (re)boot/reconnect detection and at show start,
-   before the first playback frame — the node must never play on defaults
-   while a stored truth exists (`FR-MOT-018`).
-2. Node: treat geometry as unknown until a geometry frame has arrived after
+   commission state) whenever the Fly is recognized by a CAN message —
+   not only on assign/span-change.  The trigger is the Fly being recognized
+   by a CAN message (presence/heartbeat), not a periodic timer: on each
+   Fly-present/recognition, the panel re-sends the stored geometry/posmap
+   before any playback frame.  The node must never play on defaults while a
+   stored truth exists (`FR-MOT-018`).
+2. The fly-present message must carry the measured/stored range (span /
+   endstop-referenced range per axis) so the panel can verify the node is
+   carrying the stored truth, not the nominal 2000 mm.
+3. Node: treat geometry as unknown until a geometry frame has arrived after
    boot; refuse playback (or hold) instead of playing on the nominal
    defaults.  The per-iteration fact push (v0.1.107) already clamps once the
    panel's truth arrives.
-3. Host tests: a panel-side test for the push-on-boot/show-start triggers,
+4. Host tests: a panel-side test for the push-on-fly-present triggers,
    and a node-side test that playback is refused before the first geometry
    frame after a reset (pattern: `tests/test_show_endstop.cpp` SE1).
 
 ## Acceptance
 
 - After a Fly reboot with the panel already commissioned, `press play`
-  either plays with the stored spans (geometry re-sent first) or is refused
-  with a clear message — never plays on the nominal 2000 mm.
+  either plays with the stored spans (geometry re-sent on fly-present) or
+  is refused with a clear message — never plays on the nominal 2000 mm.
 - HW: re-flash the Fly mid-session, immediately `press play`: no nominal
   stroke motion, no endstop contact.
 

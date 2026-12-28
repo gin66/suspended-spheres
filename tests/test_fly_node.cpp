@@ -265,6 +265,12 @@ static int test_plan_home_span(void) {
     p = fly_node::plan_home(home, micro, q16);
     ASSERT(p.span_turns == 50);
 
+    /* todo/37: a stored span may never drop the cap below the worst-case
+     * unwind+wind travel (MC_HOME_MIN_TURNS). */
+    home.max_turns = 5;
+    p = fly_node::plan_home(home, micro, q16);
+    ASSERT(p.span_turns == MC_HOME_MIN_TURNS);
+
     home.axis_mask = 0x06;
     p = fly_node::plan_home(home, micro, q16);
     ASSERT(p.kind == fly_node::HomeKind::Reject);
@@ -332,7 +338,8 @@ static int test_plan_home_cap_clamp_and_zero_micro(void) {
     micro[0] = 0;
     home.max_turns = 1;
     p = fly_node::plan_home(home, micro, q16);
-    ASSERT(p.max_travel_steps == 2 * 200);
+    /* todo/37 floor: even a tiny stored cap is raised to MC_HOME_MIN_TURNS. */
+    ASSERT(p.max_travel_steps == (MC_HOME_MIN_TURNS + 1u) * 200);
     return 0;
 }
 

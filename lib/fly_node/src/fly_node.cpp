@@ -223,6 +223,9 @@ HomePlan plan_home(const mc_home_t& home,
         plan.kind = HomeKind::Span;
         plan.span_axis = axis;
         plan.span_turns = home.max_turns > 0 ? home.max_turns : 200;
+        if (plan.span_turns < MC_HOME_MIN_TURNS) {
+            plan.span_turns = MC_HOME_MIN_TURNS;
+        }
         return plan;
     }
 
@@ -237,7 +240,11 @@ HomePlan plan_home(const mc_home_t& home,
 
     if (home.max_turns > 0) {
         const uint16_t micro = microsteps[first_axis];
-        uint64_t cap = (uint64_t)(home.max_turns + 1u) * 200u *
+        uint16_t turns = home.max_turns;
+        if (turns < MC_HOME_MIN_TURNS) {
+            turns = MC_HOME_MIN_TURNS;
+        }
+        uint64_t cap = (uint64_t)(turns + 1u) * 200u *
                        (micro == 0 ? 1u : micro);
         if (cap > 2000000000ull) {
             cap = 2000000000ull;

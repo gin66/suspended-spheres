@@ -306,6 +306,12 @@ typedef struct {
     uint8_t  flags;       /* MC_HOME_FLAG_* */
 } mc_home_t;
 
+/* Minimum search cap for ANY homing, in drum turns.  Worst case the search
+ * must unwind the full stroke and then wind the full stroke:
+ * 2 * 2 m / (40 mm * pi) = 31.8 turns, rounded up (todo/37).  A cap derived
+ * from a stored span may never fall below this. */
+#define MC_HOME_MIN_TURNS 35u
+
 int mc_pack_home(uint8_t axis_mask, uint8_t buf[8]);
 int mc_unpack_home(const uint8_t buf[8], int len, uint8_t *axis_mask);
 int mc_pack_home_ex(const mc_home_t *h, uint8_t buf[8]);

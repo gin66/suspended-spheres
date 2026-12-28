@@ -1353,6 +1353,10 @@ void commission_home_all_poll(void) {
       uint16_t max_turns = (uint16_t)((span_x100 + 99u) / 100u);
       if (s_ha_mode) {
         if (max_turns == 0) max_turns = 200;
+        /* todo/37: worst case is unwind + wind of the full stroke,
+         * 2 * 2 m / (40 mm * pi) ~ 31.8 turns; never cap below 35.  The
+         * node floors independently; this also protects older nodes. */
+        if (max_turns < MC_HOME_MIN_TURNS) max_turns = MC_HOME_MIN_TURNS;
         commission_measure_span(n.uuid, s_ha_axis, max_turns);
       } else {
         commission_home(n.uuid, s_ha_axis, max_turns, 0);
