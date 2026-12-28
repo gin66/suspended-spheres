@@ -1,0 +1,153 @@
+[PANEL] [10951.041][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32675 tx=2189 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10953.090][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32681 tx=2190 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10955.090][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32687 tx=2190 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10957.091][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32693 tx=2190 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10959.091][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32699 tx=2191 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10961.140][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32705 tx=2191 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10963.140][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32711 tx=2192 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10965.140][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32717 tx=2192 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10967.189][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32724 tx=2192 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10969.238][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32730 tx=2193 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10971.239][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32736 tx=2193 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10973.239][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32742 tx=2194 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10975.240][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32748 tx=2194 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10977.288][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32754 tx=2194 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10979.288][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32760 tx=2195 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10981.290][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32766 tx=2195 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10983.338][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32772 tx=2196 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10985.339][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32778 tx=2196 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10985.557][I][bench] screen 11 built t=10985557
+[PANEL] [10985.958][I][bench] render screen 400 ms (last flush 153 ms)
+[PANEL] [10987.339][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32784 tx=2196 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10989.339][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32790 tx=2197 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10991.388][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32796 tx=2197 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10992.986][I][bench] screen 13 built t=10992986
+[PANEL] [10993.388][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32802 tx=2198 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10993.443][I][bench] render screen 457 ms (last flush 147 ms)
+[PANEL] [10995.388][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32808 tx=2198 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+[PANEL] [10996.868][I][home] ALL start mode 0
+[PANEL] [10996.911][I][commission] HOME board 0 axis 0 turns 25 backoff 0 mm
+[PANEL] [10997.075][I][bench] ui_update 61 ms
+[FLY] home: start (mask=0x01 turns=25)
+[PANEL] [10997.422][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32814 tx=2199 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [10998.137][I][bench] ui_update 56 ms
+[FLY] home: tmc0@0 t=502 travel=252 pos=2484 ma=300 sg=118 thr=180 lvl=1 sg_min=2 sg_max=158 bsg=0:-1..-1 sg_read=20 sg_fail=3 ev=0 abort=0 diag=0
+[FLY] home: tmc0@0 t=1001 travel=1002 pos=1854 ma=300 sg=136 thr=180 lvl=1 sg_min=2 sg_max=202 bsg=0:-1..-1 sg_read=43 sg_fail=3 ev=0 abort=0 diag=0
+[PANEL] [10999.438][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32820 tx=2200 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc0@0 phase=retract
+[PANEL] [11001.438][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32827 tx=2200 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc0@0 t=500 travel=250 pos=2487 ma=300 sg=148 thr=180 lvl=1 sg_min=14 sg_max=156 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc0@0 t=1000 travel=1000 pos=1727 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=252 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc0@0 t=1503 travel=2006 pos=719 ma=300 sg=240 thr=180 lvl=0 sg_min=14 sg_max=260 bsg=23:218..260 sg_read=70 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc0@0 phase=stopwait
+[FLY] home: tmc0@0 accept t=1891 travel=2782 pos=-2782 ev=0 abort=0
+[FLY] home: tmc0@0 accept-sg sg_read=88 sg_fail=0 sg_min=14 sg_max=260 sg_thr=180
+[PANEL] [11003.439][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32833 tx=2201 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc0@0 phase=crawl
+[PANEL] [11005.488][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32839 tx=2201 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11007.488][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32845 tx=2201 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11009.489][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32851 tx=2202 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11011.489][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32857 tx=2202 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11013.490][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32863 tx=2203 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc0@0 phase=backoff
+[PANEL] [11015.490][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32869 tx=2203 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc0@0 ok-sg sg_read=88 sg_fail=0 sg_min=14 sg_max=260 sg_thr=180
+[FLY] home: tmc0@0 ok home_steps=1528
+[PANEL] [11016.332][I][bench] ui_update 57 ms
+[FLY] home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+[FLY] home: start (mask=0x02 turns=0)
+[PANEL] [11016.722][I][home] ALL board 0 axis 0 done span=2494
+[PANEL] [11016.728][W][commission] HOME board 0 axis 1: no stored span, default search cap
+[PANEL] [11016.729][I][commission] HOME board 0 axis 1 turns 0 backoff 0 mm
+[PANEL] [11016.892][I][bench] ui_update 57 ms
+[PANEL] [11017.538][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32875 tx=2204 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11017.956][I][bench] ui_update 57 ms
+[FLY] home: tmc1@1 t=500 travel=250 pos=-2484 ma=300 sg=144 thr=180 lvl=1 sg_min=2 sg_max=144 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc1@1 t=1002 travel=1004 pos=-1850 ma=300 sg=166 thr=180 lvl=1 sg_min=2 sg_max=198 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+[PANEL] [11019.540][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32881 tx=2205 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc1@1 t=1502 travel=1146 pos=-1596 ma=300 sg=6 thr=180 lvl=1 sg_min=2 sg_max=198 bsg=0:-1..-1 sg_read=69 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc1@1 phase=retract
+[PANEL] [11021.540][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32887 tx=2205 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc1@1 t=501 travel=251 pos=-2482 ma=300 sg=160 thr=180 lvl=1 sg_min=4 sg_max=160 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc1@1 t=1001 travel=1002 pos=-1722 ma=300 sg=236 thr=180 lvl=0 sg_min=4 sg_max=238 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc1@1 t=1502 travel=2004 pos=-720 ma=300 sg=236 thr=180 lvl=0 sg_min=4 sg_max=250 bsg=22:228..250 sg_read=69 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc1@1 phase=stopwait
+[FLY] home: tmc1@1 accept t=1890 travel=2780 pos=2780 ev=0 abort=0
+[FLY] home: tmc1@1 accept-sg sg_read=87 sg_fail=0 sg_min=4 sg_max=250 sg_thr=180
+[PANEL] [11023.589][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32893 tx=2206 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc1@1 phase=crawl
+[PANEL] [11025.589][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32899 tx=2206 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11027.637][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32905 tx=2206 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11029.637][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32911 tx=2207 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11031.637][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32917 tx=2207 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11033.639][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32923 tx=2208 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc1@1 phase=backoff
+[FLY] home: tmc1@1 ok-sg sg_read=87 sg_fail=0 sg_min=4 sg_max=250 sg_thr=180
+[FLY] home: tmc1@1 ok home_steps=-1528
+[FLY] home: tmc2@2 pre_down steps=1273 measure=1146 settle=1059
+[FLY] home: start (mask=0x04 turns=24)
+[PANEL] [11035.668][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32930 tx=2208 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11035.692][I][home] ALL board 0 axis 1 done span=0
+[PANEL] [11035.699][I][commission] HOME board 0 axis 2 turns 24 backoff 0 mm
+[PANEL] [11036.156][I][bench] ui_update 57 ms
+[PANEL] [11037.218][I][bench] ui_update 57 ms
+[PANEL] [11037.689][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32936 tx=2209 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc2@2 t=501 travel=251 pos=-2482 ma=300 sg=138 thr=180 lvl=1 sg_min=2 sg_max=156 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc2@2 t=1002 travel=1004 pos=-1850 ma=300 sg=164 thr=180 lvl=1 sg_min=2 sg_max=206 bsg=0:-1..-1 sg_read=44 sg_fail=2 ev=0 abort=0 diag=0
+[FLY] home: tmc2@2 t=1502 travel=1146 pos=-1596 ma=300 sg=0 thr=180 lvl=1 sg_min=0 sg_max=206 bsg=0:-1..-1 sg_read=67 sg_fail=2 ev=0 abort=0 diag=0
+[FLY] home: tmc2@2 phase=retract
+[PANEL] [11039.689][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32941 tx=2210 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc2@2 t=501 travel=251 pos=-2482 ma=300 sg=138 thr=180 lvl=1 sg_min=8 sg_max=156 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc2@2 t=1002 travel=1004 pos=-1720 ma=300 sg=262 thr=180 lvl=0 sg_min=8 sg_max=262 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc2@2 t=1500 travel=2000 pos=-723 ma=300 sg=250 thr=180 lvl=0 sg_min=8 sg_max=262 bsg=22:226..254 sg_read=69 sg_fail=0 ev=0 abort=0 diag=0
+[PANEL] [11041.690][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32948 tx=2210 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc2@2 phase=stopwait
+[FLY] home: tmc2@2 accept t=1892 travel=2784 pos=2784 ev=0 abort=0
+[FLY] home: tmc2@2 accept-sg sg_read=88 sg_fail=0 sg_min=8 sg_max=262 sg_thr=180
+[FLY] home: tmc2@2 phase=crawl
+[PANEL] [11043.691][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32954 tx=2211 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11045.740][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32960 tx=2211 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11047.788][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32966 tx=2211 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11049.790][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32972 tx=2212 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11051.839][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32978 tx=2212 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc2@2 phase=backoff
+[PANEL] [11053.888][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32984 tx=2213 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc2@2 ok-sg sg_read=88 sg_fail=0 sg_min=8 sg_max=262 sg_thr=180
+[FLY] home: tmc2@2 ok home_steps=-1528
+[FLY] home: tmc3@3 pre_down steps=1273 measure=1146 settle=1059
+[FLY] home: start (mask=0x08 turns=0)
+[PANEL] [11054.691][I][home] ALL board 0 axis 2 done span=2344
+[PANEL] [11054.698][W][commission] HOME board 0 axis 3: no stored span, default search cap
+[PANEL] [11054.698][I][commission] HOME board 0 axis 3 turns 0 backoff 0 mm
+[PANEL] [11054.911][I][bench] ui_update 56 ms
+[PANEL] [11055.891][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32991 tx=2214 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11055.974][I][bench] ui_update 56 ms
+[FLY] home: tmc3@3 t=501 travel=251 pos=2483 ma=300 sg=126 thr=180 lvl=1 sg_min=2 sg_max=148 bsg=0:-1..-1 sg_read=21 sg_fail=2 ev=0 abort=0 diag=0
+[FLY] home: tmc3@3 t=1003 travel=1006 pos=1849 ma=300 sg=136 thr=180 lvl=1 sg_min=2 sg_max=218 bsg=0:-1..-1 sg_read=44 sg_fail=3 ev=0 abort=0 diag=0
+[FLY] home: tmc3@3 phase=retract
+[PANEL] [11057.891][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=32996 tx=2214 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc3@3 t=502 travel=252 pos=2483 ma=300 sg=126 thr=180 lvl=1 sg_min=10 sg_max=152 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[PANEL] [11059.940][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33002 tx=2215 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc3@3 t=1000 travel=1000 pos=1722 ma=300 sg=226 thr=180 lvl=0 sg_min=10 sg_max=244 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc3@3 t=1502 travel=2004 pos=722 ma=300 sg=258 thr=180 lvl=0 sg_min=10 sg_max=262 bsg=23:222..262 sg_read=70 sg_fail=0 ev=0 abort=0 diag=0
+[FLY] home: tmc3@3 phase=stopwait
+[FLY] home: tmc3@3 accept t=1890 travel=2780 pos=-2780 ev=0 abort=0
+[FLY] home: tmc3@3 accept-sg sg_read=88 sg_fail=0 sg_min=10 sg_max=262 sg_thr=180
+[PANEL] [11061.987][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33008 tx=2215 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc3@3 phase=crawl
+[PANEL] [11063.989][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33014 tx=2216 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11065.990][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33020 tx=2216 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11067.990][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33026 tx=2217 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11069.990][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33032 tx=2217 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc3@3 phase=backoff
+[PANEL] [11072.038][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33038 tx=2217 err=388351 txfail=0 txq=0 rxq=0
+[FLY] home: tmc3@3 ok-sg sg_read=88 sg_fail=0 sg_min=10 sg_max=262 sg_thr=180
+[FLY] home: tmc3@3 ok home_steps=1528
+[PANEL] [11073.691][I][home] ALL board 0 axis 3 done span=0
+[PANEL] [11073.697][I][home] ALL complete
+[PANEL] [11074.087][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33045 tx=2218 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11074.175][I][bench] ui_update 59 ms
+[PANEL] [11076.089][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33050 tx=2218 err=388351 txfail=0 txq=0 rxq=0
+[PANEL] [11078.138][I][can] st=1 tec=0 rec=0 arb=0 bus=388351 rx=33056 tx=2219 err=388351 txfail=0 txq=0 rxq=0
+[CAPTURE] ended after 129.6s (ALL complete seen)
