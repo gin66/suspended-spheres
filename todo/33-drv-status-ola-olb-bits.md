@@ -21,6 +21,12 @@ Group: tmc2209 (register observability)
   `0x80080000`. The bits are a sticky driver-internal state, not set by
   today's motion, and they survive a register re-init (the driver was not
   power-cycled).
+- Related mapping question (doc/bench/todo13_inhome_status_20261228.log):
+  during an in-home dump the early move read `stst=0 stealth=0` while a
+  later dump read `stealth=1` — if the bit-30 label is also wrong (or the
+  bit has a different meaning across the move), the `stallArmed` gate and
+  the stall shadow flag inherit the error. Fold the bit-30 (and bit-31)
+  labels into the same datasheet cross-check.
 
 ## Question
 
