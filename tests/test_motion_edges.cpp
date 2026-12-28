@@ -172,6 +172,52 @@ static int test_edges_cadence(void) {
     return 0;
 }
 
+static int test_edges_sign_span(void) {
+    int16_t steps[4];
+    uint16_t ticks = 0;
+
+    /* Wiring truth is validated; the crossing applies the sign. */
+    ASSERT(mc_set_axis_hw_sign(0, -1) == 0);
+    ASSERT(mc_set_axis_hw_sign(1, +1) == 0);
+    ASSERT(mc_set_axis_hw_sign(0, 0) == -1);
+    ASSERT(mc_set_axis_hw_sign(0, +2) == -1);
+    ASSERT(mc_axis_hw_sign(0) == -1 && mc_axis_hw_sign(1) == 1);
+
+    /* Round trip through the signed crossing is the identity with a clean
+     * calibration (10 steps/mm: 1 um = 10 steps in q16). */
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, 655360) == 0);
+    ASSERT(mc_steps_to_um_axis(0, mc_um_to_steps_axis(0, 1000)) == 1000);
+
+    /* The same convention move yields opposite hardware deltas on
+     * oppositely wired axes - the show must move both axes the same way
+     * in the convention, whichever way their direction pin points. */
+    mc_core_reset();
+    ASSERT(mc_set_axis_steps_per_mm_q16(1, 655360) == 0);
+    mc_segment_t down = {mc_um_to_code(100000), mc_speed_encode(-100000),
+                         0, 0};
+    ASSERT(mc_trajectory_push(0, 0, 0, 20000, &down) == 0);
+    ASSERT(mc_trajectory_push(1, 0, 0, 20000, &down) == 0);
+    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == 0);
+    ASSERT(steps[1] != 0);
+    ASSERT(steps[0] == -steps[1]);
+
+    /* Lower endstop: a target beyond the stored span faults MC_FAULT_RANGE
+     * instead of running the axis into the endstop. */
+    ASSERT(mc_set_axis_span_um(1, 100) == 0);
+    mc_core_reset();
+    mc_segment_t low = {mc_um_to_code(1000), 0, 0, 0};
+    ASSERT(mc_trajectory_push(1, 0, 0, 20000, &low) == 0);
+    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == -1);
+    ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) != 0);
+
+    /* Restore defaults so later suites see the unchanged convention. */
+    ASSERT(mc_set_axis_hw_sign(0, +1) == 0);
+    ASSERT(mc_set_axis_span_um(1, 0) == 0);
+    ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16) == 0);
+    ASSERT(mc_set_axis_steps_per_mm_q16(1, MC_STEPS_PER_MM_Q16) == 0);
+    return 0;
+}
+
 static int reg_edges1 = add_test("E-GID", test_edges_identifiers);
 static int reg_edges2 = add_test("E-POS", test_edges_posmap_duplicate);
 static int reg_edges3 = add_test("E-CMD", test_edges_command);
@@ -183,3 +229,4 @@ static int reg_edges8 = add_test("E-CHK", test_edges_trajectory_chunk);
 static int reg_edges9 = add_test("E-JON", test_edges_trajectory_join);
 static int reg_edges10 = add_test("E-IDV", test_edges_id_valid_paths);
 static int reg_edges11 = add_test("E-CAD", test_edges_cadence);
+static int reg_edges12 = add_test("E-SGN", test_edges_sign_span);

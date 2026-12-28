@@ -780,6 +780,17 @@ int32_t mc_steps_per_mm_q16(void);
 int mc_set_axis_steps_per_mm_q16(int axis, int32_t q16);
 int32_t mc_axis_steps_per_mm_q16(int axis);
 
+/* Per-axis hardware crossing sign: steps_hw = sign * convention steps
+ * (default +1; the node sets it to -up_sign from the wiring truth), and the
+ * stored playable span in um (0 = unknown).  The convention-to-hardware
+ * crossing is applied only inside mc_um_to_steps_axis / mc_steps_to_um_axis;
+ * segments, trajectories and chunks stay in the convention (um, downward
+ * positive).  A chunk target outside [0, span_um] faults MC_FAULT_RANGE. */
+int mc_set_axis_hw_sign(int axis, int8_t sign);
+int8_t mc_axis_hw_sign(int axis);
+int mc_set_axis_span_um(int axis, int32_t um);
+int32_t mc_axis_span_um(int axis);
+
 /* Use the per-axis value when it is positive, otherwise the firmware default
  * MC_STEPS_PER_MM_Q16. Pure; the caller has already read the axis value. */
 int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16);

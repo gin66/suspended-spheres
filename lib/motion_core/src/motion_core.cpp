@@ -1067,6 +1067,15 @@ static int32_t g_steps_per_mm_q16[MC_AXIS_COUNT] = {
     MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16,
     MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16};
 
+/* Per-axis hardware crossing sign (steps_hw = sign * convention steps;
+ * the node sets -up_sign from the wiring truth) and the stored playable
+ * span in um (0 = unknown).  The convention-to-hardware crossing happens
+ * exactly here (mc_um_to_steps_axis / mc_steps_to_um_axis); every other
+ * module works in the convention (um, downward positive).  Like the drum
+ * calibration, deliberately not cleared by mc_core_reset(). */
+static int8_t g_axis_hw_sign[MC_AXIS_COUNT] = {1, 1, 1, 1};
+static int32_t g_axis_span_um[MC_AXIS_COUNT] = {0, 0, 0, 0};
+
 static int32_t abs_i32(int32_t v) {
     return v < 0 ? -v : v;
 }
@@ -1683,6 +1692,36 @@ int32_t mc_axis_steps_per_mm_q16(int axis) {
     return g_steps_per_mm_q16[axis];
 }
 
+int mc_set_axis_hw_sign(int axis, int8_t sign) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    if (sign != 1 && sign != -1)
+        return -1;
+    g_axis_hw_sign[axis] = sign;
+    return 0;
+}
+
+int8_t mc_axis_hw_sign(int axis) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 1;
+    return g_axis_hw_sign[axis];
+}
+
+int mc_set_axis_span_um(int axis, int32_t um) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    if (um < 0)
+        return -1;
+    g_axis_span_um[axis] = um;
+    return 0;
+}
+
+int32_t mc_axis_span_um(int axis) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 0;
+    return g_axis_span_um[axis];
+}
+
 int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16) {
     return axis_q16 > 0 ? axis_q16 : mc_steps_per_mm_q16();
 }
@@ -1701,13 +1740,15 @@ int32_t mc_stop_decel_steps_s2(int axis) {
 int32_t mc_um_to_steps_axis(int axis, int32_t um) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
-    return (int32_t)mc_um_to_steps_q16(um, g_steps_per_mm_q16[axis]);
+    const int32_t mag = mc_um_to_steps_q16(um, g_steps_per_mm_q16[axis]);
+    return g_axis_hw_sign[axis] == -1 ? -mag : mag;
 }
 
 int32_t mc_steps_to_um_axis(int axis, int32_t steps) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
-    return (int32_t)round_div((int64_t)steps * 1000LL * 65536LL,
+    const int32_t s = g_axis_hw_sign[axis] == -1 ? -steps : steps;
+    return (int32_t)round_div((int64_t)s * 1000LL * 65536LL,
                               (int64_t)g_steps_per_mm_q16[axis]);
 }
 
@@ -1732,7 +1773,8 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
         }
 
         int32_t um = mc_eval(i, t_us);
-        if (um < 0) {
+        if (um < 0 ||
+            (g_axis_span_um[i] > 0 && um > g_axis_span_um[i])) {
             ax->state = MC_AXIS_HOLD;
             ax->fault |= MC_FAULT_RANGE;
             return -1;

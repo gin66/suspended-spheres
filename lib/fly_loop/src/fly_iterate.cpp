@@ -140,6 +140,18 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
                             : 0;
         out[i].up_sign = homing::upSign(homing_ctrl, i);
         out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
+        /* One crossing for the whole node: the motion_core show/clamp path
+         * works in the convention (um, down positive), so push the hardware
+         * sign (-up_sign) and the stored span (steps -> um) with the facts;
+         * mc_step_chunk then sees the same wiring truth as the planners and
+         * faults MC_FAULT_RANGE instead of running into an endstop. */
+        mc_set_axis_hw_sign(i, out[i].up_sign == 1 ? (int8_t)-1 : (int8_t)1);
+        if (out[i].span_steps > 0 && in.steps_per_mm_q16 > 0) {
+            const int32_t q = in.steps_per_mm_q16;
+            const int32_t span_um = (int32_t)(
+                ((int64_t)out[i].span_steps * 65536LL * 1000LL + q / 2) / q);
+            mc_set_axis_span_um(i, span_um);
+        }
     }
 }
 
