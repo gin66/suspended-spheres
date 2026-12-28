@@ -1,6 +1,6 @@
 # Free-band calibration polluted by ramp/decel SG dips
 
-Status: resolved (code, 24 Dec)
+Status: resolved (code 24 Dec; re-verified 28 Dec on v0.1.105)
 Group: sg-diag (SG_RESULT + DIAG observability)
 
 ## Observed
@@ -39,3 +39,30 @@ decide whether adjust should start from a blanked minimum.
 - The adjust step is `band/8` of the blanked band in DIAG-level units (floor
   1), so the loop moves by a fraction of the *true* free-band width per
   lower instead of the polluted raw band.
+
+## Re-verification 2026-12-28 (v0.1.105 build 1798450108)
+
+Reopened 27 Dec (batch); re-verified clean, resolution above stands:
+
+- `bandOpen()` (homing_core.cpp) opens the band past the accel blank
+  (speed*1000/accel + 20 ms) and closes it before the decel zone
+  (speed²/(2*accel) + 1000 steps); `pollMeasure` accumulates the band only
+  when `band_open && sg_valid && sg != 0`.
+- The log's `bsg=` window uses the same `homing_core::bandOpen` gating
+  (homing.cpp) and skips zero reads; the raw `sg_min/sg_max` accumulate
+  every valid read unblanked, on purpose.
+- The artifact claim is documented in the core header: ramp/decel dips
+  "measured 0..8 in the Measure's decel tail", blanked for trip and band.
+- `adjust_sgthrs` steps `band >> 3` (band/8, floor 1) on the blanked band.
+- Host tests pin it: the phase test excludes invalid and zero SG samples
+  inside the band; HC5 replays the *bench-recorded* free bands
+  (ax0/ax1/ax2 repeatability CSVs) through the production `adjust_sgthrs`
+  and asserts no false trip by construction; test_homing_replay replays
+  recorded traces through the same production formula. 656/656 pass.
+- Today's v0.1.105 traces show the documented signature: raw sg_min=6..8
+  (ramp dips visible) next to the clean blanked window — todo02 log
+  sg_min=8/sg_max=256 vs bsg=23:224..256;
+  home_cycle_v01105 AX0 sg_min=6/sg_max=262 vs bsg=23:220..262.
+
+No code change; no new HW run needed (calibration is verified against
+recorded bench bands; today's traces are consistent).
