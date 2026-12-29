@@ -38,3 +38,4 @@ build-verify/
 
 # working scratch pad (append-only, never committed)
 notes.md
+.qwen/settings.json

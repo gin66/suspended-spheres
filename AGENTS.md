@@ -254,3 +254,9 @@ Read `data.componentPageInfo.list[].stockCount` and `.componentLibraryType` (`ba
 - Run the check for every LCSC C-number in the BOM before releasing a board revision.
 - Treat `stockCount` below roughly 100 as a supply risk worth an alternate part; below ~10 it is a blocker.
 - Resolve MPN → C-number with `easyeda lib search --query <MPN>` or `easyeda lib by-lcsc --lcsc <C-number>`.
+
+5. Process
+
+- keep an append only notes.md file about your progress/notes/LL/state
+- test first, then fix any issues/new features
+- tests must always test production code
