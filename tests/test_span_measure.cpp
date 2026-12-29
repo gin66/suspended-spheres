@@ -22,7 +22,7 @@ int reach_home_b() {
     span_fake::now_ms = 1000;
     span_measure::poll();  // HomeA -> HomeB
     if (span_fake::starts != 2) return 1;
-    if (span_fake::start_up != 1) return 1;
+    if (!span_fake::start_search_down) return 1;
     return 0;
 }
 
@@ -67,7 +67,7 @@ static int test_start_clears_a_prior_fault(void) {
     ASSERT(span_fake::cancels == 1);
     ASSERT(span_fake::starts == 1);
     ASSERT(span_fake::start_axis == 1);
-    ASSERT(span_fake::start_up == -1);
+    ASSERT(!span_fake::start_search_down);  // HomeA searches up
     ASSERT(span_fake::start_cap == (int32_t)(10 * kPerTurn));
     ASSERT(span_measure::busy());
     return 0;
@@ -137,25 +137,25 @@ static int test_poll_timeout_cancels(void) {
 static int test_home_b_full_excursion(void) {
     reset();
     ASSERT(reach_home_b() == 0);
-    span_fake::last_accept = -(int32_t)(10 * kPerTurn - span_fake::predown);
+    span_fake::last_accept = (int32_t)(10 * kPerTurn - span_fake::predown);
     span_fake::now_ms = 1000;
     span_measure::poll();  // HomeB branch -> fast down
     ASSERT(span_fake::span_sets == 0);
     ASSERT(span_fake::moves == 1);
-    ASSERT(span_fake::move_steps == -16000);
+    ASSERT(span_fake::move_steps == 16000);
     ASSERT(span_fake::set_hz == 3000);   // 300 mm/s x 10.0 steps/mm
     ASSERT(span_fake::set_hz2 == 5000);  // 500 mm/s^2 x 10.0 steps/mm
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast down done -> fast up
     ASSERT(span_fake::moves == 2);
-    ASSERT(span_fake::move_steps == -15950);
+    ASSERT(span_fake::move_steps == 15950);
     ASSERT(span_fake::set_hz == 3000);
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast up done -> final home
     ASSERT(span_fake::starts == 3);
-    ASSERT(span_fake::start_up == -1);
+    ASSERT(!span_fake::start_search_down);  // final home searches up
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // final home done -> store and report
@@ -280,17 +280,27 @@ static int test_format_report(void) {
 
 static int reg_sm14 = add_test("SM14", test_format_report);
 
-/* The first home follows the axis mechanical up sign, not a hard-coded -1:
- * an axis whose up sign is +1 starts HomeA at +1 and HomeB at -1. */
+/* The sequence is uniform on every axis: HomeA searches up, HomeB the
+ * opposite winding (down) with the pre-down away from the top, and the
+ * final home searches up again. A per-axis direction fact would be a wiring
+ * sign; the only direction fact is the DIR-pin polarity, applied at the
+ * stepper boundary. */
 static int test_span_axis_direction(void) {
     reset();
-    span_fake::up_sign = 1;
     ASSERT(span_measure::start(0, 10));
-    ASSERT(span_fake::start_up == 1);
+    ASSERT(!span_fake::start_search_down);  // HomeA up
+    ASSERT(!span_fake::start_cfg.pre_down_along_search);
     span_fake::now_ms = 1000;
     span_measure::poll();  // HomeA -> HomeB
     ASSERT(span_fake::starts == 2);
-    ASSERT(span_fake::start_up == -1);
+    ASSERT(span_fake::start_search_down);  // HomeB down
+    ASSERT(span_fake::start_cfg.pre_down_along_search);
+    span_fake::last_accept = (int32_t)(10 * kPerTurn - span_fake::predown);
+    span_measure::poll();  // -> fast down
+    span_measure::poll();  // -> fast up
+    span_measure::poll();  // -> final home
+    ASSERT(span_fake::starts == 3);
+    ASSERT(!span_fake::start_search_down);  // FinalHome up
     span_measure::cancel();
     reset();
     return 0;
@@ -309,19 +319,18 @@ static int test_span_sequence_recorded_ax2(void) {
     const int32_t recorded_x100 = 2874;          // 28.74 turns, results.txt
     const int32_t excursion = recorded_x100 * per_turn / 100;
 
-    span_fake::up_sign = -1;
     span_fake::predown = per_turn;
     span_fake::backoff = 2 * per_turn;
     ASSERT(span_measure::start(0, 40));
-    ASSERT(span_fake::start_up == -1);           // forward = mechanical up
+    ASSERT(!span_fake::start_search_down);   // HomeA searches up
 
     span_fake::now_ms = 1000;
     span_measure::poll();                         // HomeA -> HomeB
-    ASSERT(span_fake::start_up == 1);
+    ASSERT(span_fake::start_search_down);
 
     /* HomeB pre-downs along the search; the accept is that short of the
-     * full excursion. */
-    span_fake::last_accept = -(excursion - span_fake::predown);
+     * full excursion. The sign of the accept is irrelevant; |·| is used. */
+    span_fake::last_accept = excursion - span_fake::predown;
     span_measure::poll();                         // HomeB -> fast down
     span_measure::poll();                         // fast down -> fast up
     span_measure::poll();                         // fast up -> final home
@@ -356,7 +365,7 @@ static int test_span_home_config(void) {
     span_measure::poll();  /* HomeA -> HomeB */
     homing_core::Config b = span_fake::start_cfg;
     ASSERT(b.pre_down_steps == 3200);
-    ASSERT(b.up_sign == -a.up_sign);
+    ASSERT(b.search_down == !a.search_down);
     ASSERT(b.pre_down_along_search);  /* reverse home: pre-down away from top */
 
     span_fake::last_accept = (int32_t)(10 * kPerTurn);
@@ -391,25 +400,9 @@ static int test_fast_speed_conversion(void) {
 static int reg_fast_speed = add_test("fast move mm/s to Hz",
                                      test_fast_speed_conversion);
 
-/* SM15 — the remaining phase edges: zero up sign, negative/short excursions,
- * a running generator at the fast phases, and a failed fast-up move. */
+/* SM15 — the remaining phase edges: negative/short excursions, a running
+ * generator at the fast phases, and a failed fast-up move. */
 static int test_span_phase_edges(void) {
-    // up_sign 0 falls back to the mechanical up = -1 in HomeA and FinalHome.
-    reset();
-    span_fake::up_sign = 0;
-    ASSERT(span_measure::start(0, 10));
-    ASSERT(span_fake::start_up == -1);
-    span_fake::now_ms = 1000;
-    span_measure::poll();  // HomeA -> HomeB (opposite winding)
-    ASSERT(span_fake::start_up == 1);
-    span_fake::last_accept = 10 * (int32_t)kPerTurn;
-    span_measure::poll();  // HomeB -> fast down
-    span_measure::poll();  // fast down -> fast up
-    span_measure::poll();  // fast up -> final home, fallback up = -1
-    ASSERT(span_fake::start_up == -1);
-    span_measure::poll();  // final home done
-    ASSERT(span_fake::rep_status == 0);
-
     // A running generator holds the phase at fast down and fast up.
     reset();
     ASSERT(reach_home_b() == 0);

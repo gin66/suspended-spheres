@@ -30,15 +30,12 @@ enum class State : uint8_t {
 State s_state = State::Idle;
 uint8_t s_axis = 0xFF;
 uint16_t s_max_turns = 0;
-int8_t s_up_a = -1;
-int8_t s_up_b = 1;
 uint32_t s_started_ms = 0;
 uint32_t s_timeout_ms = 0;
 uint32_t s_turns_x100 = 0;
 int32_t s_accept_steps = 0;
 int32_t s_half_steps = 0;
 int32_t s_pre_down_steps = 0;
-int8_t s_down = -1;
 
 constexpr uint32_t kStepsPerTurn = 200u;
 constexpr uint16_t kMaxTurns = 0xFFFFu;
@@ -95,7 +92,7 @@ void finish(uint8_t status) {
     s_axis = 0xFF;
 }
 
-void start_home(int8_t up_sign, bool reverse) {
+void start_home(bool search_down, bool reverse) {
     const uint32_t per_turn = steps_per_turn(s_axis);
     const int32_t cap = travel_cap(per_turn, s_max_turns);
     const span_measure_bsp::HomingDefaults d =
@@ -104,7 +101,7 @@ void start_home(int8_t up_sign, bool reverse) {
      * test can assert that each span home includes the pre-down/Measure
      * phases. The BSP only maps it to hardware. */
     homing_core::Config cfg;
-    cfg.up_sign = up_sign;
+    cfg.search_down = search_down;
     cfg.speed_hz = d.speed_hz;
     cfg.accel_hz2 = d.accel_hz2;
     cfg.microsteps = d.microsteps;
@@ -169,15 +166,13 @@ bool start(uint8_t axis, uint16_t max_turns) {
 
     s_axis = axis;
     s_max_turns = max_turns;
-    /* First home toward the top (mechanical sign), then the opposite
-     * winding for the full excursion. Hard-coding -1/+1 only worked for the
-     * axes whose up sign is -1. */
-    s_up_a = d.up_sign == 0 ? -1 : d.up_sign;
-    s_up_b = (int8_t)-s_up_a;
+    /* The first home searches toward the top. The second searches down,
+     * the full excursion to the bottom turnaround, then back to the same
+     * top stop. Position increases downward. */
     s_turns_x100 = 0;
     s_accept_steps = 0;
     s_state = State::HomeA;
-    start_home(s_up_a, false);
+    start_home(false, false);
     return s_state != State::Idle;
 }
 
@@ -199,7 +194,7 @@ void poll() {
 
     if (s_state == State::HomeA) {
         s_state = State::HomeB;
-        start_home(s_up_b, true);
+        start_home(true, true);
         return;
     }
 
@@ -233,14 +228,13 @@ void poll() {
         const uint32_t fast_hz =
             fast_speed_hz(d.steps_per_mm_q16, d.fast_speed_mm_s);
         s_pre_down_steps = d.pre_down_steps;
-        s_down = (int8_t)-s_up_b;
         span_measure_bsp::ops().stepper_set_speed(s_axis, fast_hz);
         span_measure_bsp::ops().stepper_set_accel(
             s_axis, fast_accel_hz2(d.steps_per_mm_q16, d.fast_accel_mm_s2));
         /* N is the measured endstop-to-endstop excursion, so N/2 is exactly
-         * the bottom: no mechanical margin is needed. */
-        if (!span_measure_bsp::ops().stepper_move(s_axis,
-                                                  s_down * s_half_steps)) {
+         * the bottom: no mechanical margin is needed. Positive steps lower
+         * the ball from the top to the turnaround. */
+        if (!span_measure_bsp::ops().stepper_move(s_axis, s_half_steps)) {
             finish(1);
             return;
         }
@@ -268,7 +262,7 @@ void poll() {
         /* Continue in the same motor direction as the drop: past the bottom
          * turnaround it raises the load, and the final home then continues
          * forward. */
-        if (!span_measure_bsp::ops().stepper_move(s_axis, s_down * steps_up)) {
+        if (!span_measure_bsp::ops().stepper_move(s_axis, steps_up)) {
             finish(1);
             return;
         }
@@ -281,10 +275,8 @@ void poll() {
 
     if (s_state == State::FastUp) {
         if (span_measure_bsp::ops().stepper_running(s_axis)) return;
-        const span_measure_bsp::HomingDefaults d =
-            span_measure_bsp::ops().homing_defaults(s_axis);
         s_state = State::FinalHome;
-        start_home(d.up_sign == 0 ? -1 : d.up_sign, false);
+        start_home(false, false);
         return;
     }
 

@@ -54,7 +54,6 @@ struct AxisFacts {
                             // panel persisted and pushed as geometry.
                             // 0 = no range: multi-motor runs are refused and
                             // a single-motor manual command runs unbounded.
-    int8_t up_sign;
 };
 
 struct AxisPlan {
@@ -101,7 +100,6 @@ struct HomePlan {
     int32_t max_travel_steps;
     bool set_backoff;
     int32_t backoff_steps;
-    int8_t up_sign;             // 0 keep the default, else +1 or -1
 };
 
 HomePlan plan_home(const mc_home_t& home,
@@ -109,8 +107,8 @@ HomePlan plan_home(const mc_home_t& home,
                    const int32_t steps_per_mm_q16[MC_AXIS_COUNT]);
 
 // Apply the HOME frame's optional overrides to the search configuration. The
-// plan's span/reject kind is handled by the caller; only max-travel, backoff
-// and direction are applied here.
+// plan's span/reject kind is handled by the caller; only max-travel and
+// backoff are applied here.
 void apply_home_plan(const HomePlan& plan, homing_core::Config* config);
 
 // TMC bring-up retry policy. Boot: up to kTmcBootRetries immediate retries,

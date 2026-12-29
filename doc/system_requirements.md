@@ -56,7 +56,8 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MOT-006 | The system shall support S-curve (jerk-limited) motion profiles. | SHOULD |
 | FR-MOT-008 | The system shall hold each ball at rest against gravity without slipping, with a holding-force capability of at least 2× the ball weight (F ≥ 2mg ≈ 1.0 N). Drum torque is a design outcome (T = F × r). | MUST |
 | FR-MOT-009 | The system shall provide exactly one position-reference endstop. Its location (upper or lower) and detection method are design choices; it shall be detected on every homing attempt and shall not false-trigger during commanded motion. | MUST |
-| FR-MOT-010 | The system shall perform an automatic homing sequence on power-up: move to the reference endstop, record the home position, return to a safe offset. Homing shall complete within 60 s; if the stop is not detected within travel + margin, the system shall stop and report a fault. The offset shall keep all balls clear of the stop and of the lower extreme of travel. | MUST |
+| FR-MOT-010 | The system shall perform an automatic homing sequence on power-up: move to the reference endstop, record the home position, return to a safe offset. If the stop is not detected within the travel cap, the system shall stop and report a fault. With no stored turn count that cap is a doubled end-to-end run long enough for a one-way stroke of the 3 m ceiling (NFR-PHYS-002). The offset shall keep all balls clear of the stop and of the lower extreme of travel. | MUST |
+| FR-MOT-019 | Homing should complete within 60 s. That time is a target. A search that is still inside its travel cap is not a fault for taking longer. | SHOULD |
 | FR-MOT-011 | The red stop button shall remove power from the drives. After power removal the balls shall either be held by the drives' de-energised detent torque or descend to the lower limit of travel; no powered action is required. This is an operational stop, not a safety-rated function. | MUST |
 | FR-MOT-012 | During ordinary motion the thread shall remain in tension and shall not go slack, including through control transients. Across the operating envelope the commanded downward acceleration stays below g (ASM-015). | MUST |
 | FR-MOT-015 | A digital/PC stop command shall halt all motion at the next control opportunity, decelerating within the configured limits, and shall retain each ball's position so that no re-homing is required. | MUST |
@@ -135,7 +136,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | NFR-REL-001 | Mean time between failures (MTBF): ≥ 1000 hours. | SHOULD |
 | NFR-REL-002 | The remaining balls shall continue operating if a controller fails (degraded mode). | SHOULD |
 | NFR-REL-003 | Single controller failure shall not affect operation of other controllers. | MUST |
-| NFR-REL-004 | Thread failure (breakage) on one ball shall not cause cascading failures. Continuous detection is not required; a break can be inferred during homing when the step count exceeds the travel limit before the reference is found (see FR-MOT-010). | MUST |
+| NFR-REL-004 | Thread failure (breakage) on one ball shall not cause cascading failures. Continuous detection is not required; a break can be inferred during homing when the step count exceeds the travel of the thread now installed before the reference is found (see FR-MOT-010). A search that stops on a turn count stored for a thread that has since been exchanged is the thread-exchange case (NFR-MAINT-002), not this inference. | MUST |
 | NFR-REL-005 | Power loss recovery: the system shall re-home all balls on power restoration (per FR-MOT-010). | MUST |
 | NFR-REL-006 | On loss of the master or network, each controller shall bring its axes to rest within the configured deceleration limits (or hold if already at rest) and retain its position reference; recovery shall not require re-homing unless the controller was reset. | MUST |
 
@@ -161,9 +162,12 @@ This document states **behaviour and constraints**. Specific design choices — 
 
 ### 4.4 Maintainability
 
+**Use case — thread exchange.** The thread on one motor is replaced. The stored turn count, and the stroke derived from it, were measured on the thread that came off. A longer replacement sits past that count, so a home or a double home still capped by it reaches the cap before the endstop and the new length is never stored. A shorter replacement leaves a stroke longer than the new thread, so show motion would be commanded through the new turnaround. The operator clears that motor's stored turn count. Until a double home measures the replacement, that motor has no range.
+
 | ID | Requirement | Priority |
 |----|-------------|----------|
 | NFR-MAINT-001 | Individual ball/station replacement shall be possible without removing other balls. | SHOULD |
+| NFR-MAINT-002 | Thread exchange. Replacing the thread on one motor retires that motor's stored turn count and the stroke derived from it. The operator shall be able to clear that motor's stored turn count. After the clear, and until a new double home measures the replacement, that motor has no range (FR-MOT-017). A search that reaches its turn-count cap before the endstop shall stop, and the operator interface shall report that the endstop was not reached because of the turn-count limit. | MUST |
 | NFR-MAINT-003 | Diagnostic mode shall allow individual ball testing. | SHOULD |
 | NFR-MAINT-004 | Software update shall be possible in the installed position, without removing boards. A USB (or equivalent bootloader) path shall be available for bring-up. Updates shall have integrity verification and rollback on failure. | MUST |
 | NFR-MAINT-005 | The spare-parts list shall be documented and commercially available. | MUST |
@@ -254,6 +258,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | T-SMOOTH-001 | Run the fastest acceleration/deceleration transitions and observe visually that no jerk or stepping is perceived. | FR-MOT-002, FR-MOT-006, ASM-011 |
 | T-VISUAL-001 | Move a ball in 50 µm increments and observe from the closest viewing distance (0.5 m) whether the displacement is perceptible. | ASM-014, FR-MOT-002 |
 | T-THERMAL-001 | Host tests drive the held-DIAG state machine through classification, deceleration, driver disable and command lockout. The DIAG level cannot be produced on the bench, so this host evidence is the verification. | FR-MOT-016 |
+| T-MAINT-001 | Clear one motor's stored turn count and assert that motor has no range. Feed a double-home result that stopped on the turn-count cap and assert the operator interface reports that the endstop was not reached because of the turn-count limit. | NFR-MAINT-002, FR-MOT-017 |
 | T-MOTION-001 | Host repro of the stroke rule (todo/40, todo/41), in three separate states. A case starts in unhomed, range defined, or animating; it does not have to cross all three. Unhomed replays StallGuard and the endstop from a recorded trace or from synthetic data, and homing still runs. Range defined checks the single-motor bound and the panel refuse. Animating streams arbitrary requests to a double-homed motor and asserts every commanded sample stays inside the measured range, the maximum speed, and the maximum acceleration. The animating case also injects TMC UART error states, including overtemperature, because a bench run does not overheat. Animation, sine and a multi-motor command issue no steps when any motor they would move has no range. A single-motor manual command with no range runs as requested. A take that fits plays in authored millimetres; a larger take is scaled into the stroke. The repro must fail on the code that plays the 2000 mm scale as the stroke (todo/18 incident #2). The repro lives in three files: `tests/test_fly_stroke.cpp` (FS: node-level planner refusals and bounds), `tests/test_panel_stroke.cpp` (PS: the panel load path sends the take extent instead of refusing), `tests/test_e2e_stroke.cpp` (ES: end-to-end over a virtual CAN bus, including TMC overtemperature injection). `tests/test_show_endstop.cpp` (SE1) records that incident against the earlier clamp; it is not this oracle. | FR-MOT-017 |
 
 ---
@@ -268,9 +273,8 @@ This document states **behaviour and constraints**. Specific design choices — 
 
 ---
 
-*Document version: 5.7 — `T-MOTION-001` is three separate host states
-(unhomed, range defined, animating). Unhomed replays StallGuard and the
-endstop from a measurement or from synthetic data. Animating injects TMC
-UART error states, including overtemperature, because the bench does not
-produce that event. No case has to cross all three states.
-`FR-MOT-018` is unchanged.*
+*Document version: 5.9 — `FR-MOT-019` makes the 60 s homing time a target.
+A search inside its travel cap is not a fault for taking longer.
+`FR-MOT-010` no longer limits the search by that clock. With no stored
+turn count the cap is a doubled end-to-end run for a one-way stroke of
+the 3 m ceiling. `NFR-MAINT-002` is unchanged.*

@@ -1457,7 +1457,9 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
   either already at the top (accept only after a confirmed stop) or jammed
   (fault). Do not keep escalating.
 - A thread break or missed home is inferred if the step count exceeds the
-  travel limit before the reference (`NFR-REL-004`).
+  travel of the thread now installed before the reference (`NFR-REL-004`).
+  A turn count stored for a thread that has since been exchanged is the
+  thread-exchange case (`NFR-MAINT-002`), not that inference.
 - The top stop and ball attachment shall be designed for the maximum homing
   force at the run-current cap.
 
@@ -1952,11 +1954,10 @@ false-accepts at 1,368 steps, AX1/AX2 home 2 stop at the bottom, N =
 
 **Timing:** home one axis at a time or four in parallel per board; run boards
 in parallel over CAN. The official sensorless-homing reference uses
-**40 mm/s**; at that speed a 2.0 m worst-case search is 50 s, inside the 60 s
-budget (`FR-MOT-010`) but with limited retry margin. A 2.5 m search would take
-62.5 s and exceed the budget. Use 40–50 mm/s and verify StallGuard
-repeatability; the earlier 0.1 m/s figure is faster but may be too fast for
-reliable StallGuard.
+**40 mm/s**; at that speed a 2.0 m search is 50 s. The 60 s figure
+(`FR-MOT-019`) is a target, not a limit on the search (`FR-MOT-010`). Use
+40–50 mm/s and verify StallGuard repeatability; the earlier 0.1 m/s figure
+is faster but may be too fast for reliable StallGuard.
 
 The official config drops the current to 0.7× run current during homing. This
 firmware instead stays at the run current and adapts the SG threshold, so a

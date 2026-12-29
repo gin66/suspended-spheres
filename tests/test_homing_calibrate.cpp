@@ -26,7 +26,6 @@ using homing_core::StepStop;
 
 static PhaseConfig cfg(int32_t pre_down, int32_t measure) {
     PhaseConfig c;
-    c.up_sign = 1;
     c.speed_hz = 2000;
     c.accel_hz2 = 2000;  // accel_blank_ms = 1020
     c.microsteps = 16;
@@ -68,7 +67,7 @@ static int test_hc1_pre_down_then_measure(void) {
     ASSERT(r.phase == Phase::Measure);
     ASSERT(st.phase == Phase::Measure);
     ASSERT(r.fx.start);
-    ASSERT(r.fx.start_steps == 6000);  // up_sign * measure_steps
+    ASSERT(r.fx.start_steps == -6000);  // measure toward the top
     ASSERT(st.search_cap == 6000);
     ASSERT(r.reset_ring);
     ASSERT(homing_core::phaseBusy(Phase::Measure));
@@ -193,7 +192,7 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     ASSERT(st.sgthrs_cur == 87);       // band 190..240 -> L=180-6=174 -> 87
     ASSERT(r.fx.stop == StepStop::Abort);        // stop the measure move
     ASSERT(r.fx.start);
-    ASSERT(r.fx.start_steps == -2000); // back down the travel at the trip
+    ASSERT(r.fx.start_steps == 2000); // back down the travel at the trip
     ASSERT(st.measure_travel == 2000);
 
     // still backing down -> stays in Adjust
@@ -204,7 +203,7 @@ static int test_hc2_false_trip_adjust_lowers(void) {
     r = homing_core::stepPhase(&st, poll(3000, true, false, false, 0));
     ASSERT(r.phase == Phase::Measure && st.phase == Phase::Measure);
     ASSERT(st.sgthrs_cur == 87);
-    ASSERT(r.fx.start_steps == 6000);
+    ASSERT(r.fx.start_steps == -6000);
     return 0;
 }
 
@@ -221,7 +220,7 @@ static int test_hc3_clean_measure_retracts_then_search(void) {
     PhaseResult r = homing_core::stepPhase(&st, poll(4000, true, false, false, 0));
     ASSERT(r.phase == Phase::Retract && st.phase == Phase::Retract);
     ASSERT(r.fx.start);
-    ASSERT(r.fx.start_steps == -6000);  // -up_sign * measure_steps
+    ASSERT(r.fx.start_steps == 6000);  // retract downward to the measure start
     ASSERT(r.fx.start_fault == FaultReason::RetractStart);
     ASSERT(st.measure_done);
 
@@ -230,7 +229,7 @@ static int test_hc3_clean_measure_retracts_then_search(void) {
     r = homing_core::stepPhase(&st, poll(6000, true, false, false, 0));
     ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
     ASSERT(st.search_cap == 128000);  // not reduced by the Measure
-    ASSERT(r.fx.start_steps == 128000);
+    ASSERT(r.fx.start_steps == -128000);
     ASSERT(st.confirm_steps == 6000);
     ASSERT(st.sgthrs_cur == 90);  // unchanged; the level was safe
 
@@ -241,10 +240,10 @@ static int test_hc3_clean_measure_retracts_then_search(void) {
     ASSERT(st.adjust_count == 1);
     ASSERT(st.sgthrs_cur == 89);
     ASSERT(r.fx.stop == StepStop::Abort);
-    ASSERT(r.fx.start_steps == -1200);  // travelAt(1100) = 1200 steps
+    ASSERT(r.fx.start_steps == 1200);  // travelAt(1100) = 1200 steps, back down
     r = homing_core::stepPhase(&st, poll(8000, true, false, false, 0));
     ASSERT(r.phase == Phase::Search && st.phase == Phase::Search);
-    ASSERT(r.fx.start_steps == 128000);
+    ASSERT(r.fx.start_steps == -128000);
     ASSERT(st.confirm_steps == 6000);
 
     // Past the confirmed prefix the first usable DIAG is the endstop.

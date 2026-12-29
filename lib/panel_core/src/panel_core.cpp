@@ -62,7 +62,7 @@ int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out) {
             return -1;
     }
     for (int i = 0; i < PC_MAX_AXES; ++i) {
-        if (tmp.axis_up_sign[i] > 2)
+        if (tmp.axis_dir_inverted[i] > 1)
             return -1;
     }
     *out = tmp;
@@ -85,29 +85,45 @@ bool pc_play_spans_complete(const uint8_t positions[4],
     return true;
 }
 
+/* v4 direction code (0 = unset, 1 = +, 2 = -) -> polarity
+ * (0 = normal, 1 = inverted).
+ *
+ * The old "+" made positive step counts move toward the top. Positive
+ * counts are downward now, so that stored choice becomes an inverted DIR
+ * pin and the motor still moves the same way. The old "-" already moved
+ * positive counts downward, so the pin stays normal. Code 0 was "use the
+ * compile-time table for this axis index". There is no such table: an
+ * unset axis is normal, and the operator sets Revert on the panel. */
+static uint8_t migrate_v4_direction(uint8_t code) {
+    if (code == 1u) return 1u;
+    return 0u;
+}
+
 int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
                                 pc_config_v2_t *out) {
     if (blob == 0 || out == 0)
         return -1;
     uint32_t magic = 0;
     uint16_t version = 0;
-    if (len != PC_CONFIG_V2_LEGACY_SIZE && len != PC_CONFIG_V3_LEGACY_SIZE)
+    if (len != PC_CONFIG_V2_LEGACY_SIZE && len != PC_CONFIG_V3_LEGACY_SIZE &&
+        len != sizeof(pc_config_v2_t))
         return -1;
     uint32_t crc = 0;
     memcpy(&magic, blob, sizeof(magic));
     memcpy(&version, blob + sizeof(magic), sizeof(version));
-    if (magic != PC_CONFIG_MAGIC || version > 3u)
+    if (magic != PC_CONFIG_MAGIC || version > 4u)
         return -1;
     if ((version == 2u && len != PC_CONFIG_V2_LEGACY_SIZE) ||
-        (version == 3u && len != PC_CONFIG_V3_LEGACY_SIZE))
+        (version == 3u && len != PC_CONFIG_V3_LEGACY_SIZE) ||
+        (version == 4u && len != sizeof(pc_config_v2_t)))
         return -1;
     memcpy(&crc, blob + len - sizeof(crc), sizeof(crc));
     if (pc_crc32(blob, len - sizeof(crc)) != crc)
         return -1;
 
     pc_config_v2_defaults(out);
-    /* Copy the common prefix; a v3 blob carries its drum fields too, so
-     * stop at that legacy crc either way. */
+    /* Copy the common prefix; a v3/v4 blob carries the fields up to its
+     * legacy crc, so stop at that crc either way. */
     memcpy(out, blob, len - sizeof(crc));
     out->version = PC_CONFIG_VERSION;
     if (len == PC_CONFIG_V2_LEGACY_SIZE) {
@@ -116,8 +132,17 @@ int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
         for (int i = 0; i < PC_MAX_POSITIONS; ++i)
             out->drum_override_0p1mm[i] = 0;
     }
-    for (int i = 0; i < PC_MAX_AXES; ++i)
-        out->axis_up_sign[i] = 0;
+    if (version == 4u) {
+        /* A v4 blob stored the direction code; remap it to polarity. */
+        uint8_t code[PC_MAX_AXES];
+        memcpy(code, out->axis_dir_inverted, sizeof(code));
+        for (int i = 0; i < PC_MAX_AXES; ++i)
+            out->axis_dir_inverted[i] = migrate_v4_direction(code[i]);
+    } else {
+        /* v2/v3 carried no direction field. Every axis is normal. */
+        for (int i = 0; i < PC_MAX_AXES; ++i)
+            out->axis_dir_inverted[i] = 0;
+    }
     if (out->grid_cols < 1 || out->grid_cols > PC_GRID_MAX_COLS)
         return -1;
     if (out->grid_rows < 1 || out->grid_rows > PC_GRID_MAX_ROWS)
@@ -131,11 +156,11 @@ int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
     return 0;
 }
 
-uint8_t pc_config_v2_axis_direction(const pc_config_v2_t *cfg, uint8_t axis) {
+uint8_t pc_config_v2_axis_inverted(const pc_config_v2_t *cfg, uint8_t axis) {
     if (cfg == 0 || axis >= PC_MAX_AXES)
         return 0;
-    const uint8_t d = cfg->axis_up_sign[axis];
-    return (d <= 2) ? d : 0;
+    const uint8_t d = cfg->axis_dir_inverted[axis];
+    return (d <= 1) ? d : 0;
 }
 
 int pc_config_v2_find_position(const pc_config_v2_t *cfg,

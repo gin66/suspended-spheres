@@ -183,9 +183,11 @@ revolutions. Homing cannot know which side of the turnaround it starts on, so
 it must allow up to `N` revolutions in one direction before the top stop can
 appear; the search cap and timeout must cover `N` and `N/f`, not the
 single-strand 22-turn value. At the 40 mm Ø baseline (`C` = 125.7 mm) a 2 m
-stroke gives `N` ≈ 32 revolutions, ≈ 51 s at 2000 Hz, close to the 60 s
-homing budget in `FR-MOT-010`. A 50 mm circumference gives `N` = 80 and
-≈ 128 s, so it cannot meet that budget.
+stroke gives `N` ≈ 32 revolutions, ≈ 51 s at 2000 Hz. The 60 s figure
+(`FR-MOT-019`) is a target, not a limit. With no stored turn count the cap
+is the ceiling: `N = 2 × 3 m / C`. On this drum that is 47.7 revolutions,
+≈ 76 s at 2000 Hz. A 50 mm circumference needs 120 revolutions for the same
+3 m, ≈ 192 s, and the cap follows the drum.
 
 | Drum Ø | RPM @ 0.6 m/s | @ 0.8 m/s (3 s) | @ 1.2 m/s (2 s) |
 |--------|---------------|-----------------|-----------------|

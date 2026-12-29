@@ -20,7 +20,6 @@ struct HomingDefaults {
     int32_t steps_per_mm_q16;  /* axis steps/mm, for the mm/s -> Hz path */
     uint16_t microsteps;
     uint32_t settle_ms;
-    int8_t up_sign;   /* mechanical step sign toward the top stop */
 };
 
 struct Ops {

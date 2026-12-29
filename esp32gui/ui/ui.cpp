@@ -211,7 +211,8 @@ lv_obj_t *s_motor_node;
 lv_obj_t *s_motor_flash;
 lv_obj_t *s_motor_board;
 lv_obj_t *s_motor_axis_btn[4];
-lv_obj_t *s_motor_dir_btn[4][2];  /* [axis][0 = dir+, 1 = dir-] */
+lv_obj_t *s_motor_dir_btn[4];  /* [axis]: DIR-pin polarity toggle; the label
+                                * is the confirmed state (NORMAL / REVERT) */
 lv_obj_t *s_motor_pos[4];   /* position from the endstop, mm */
 lv_obj_t *s_motor_span[4];  /* stored end-to-end span, turns */
 lv_obj_t *s_motor_result;
@@ -235,8 +236,8 @@ int s_motor_rows = 0;
 lv_color_t s_motor_axis_bg[4];
 int s_motor_axis_border[4];
 bool s_motor_axis_valid[4];
-lv_color_t s_motor_dir_bg[4][2];
-bool s_motor_dir_valid[4][2] = {};
+lv_color_t s_motor_dir_bg[4];
+bool s_motor_dir_valid[4] = {};
 
 /* Press-and-hold jog.  The press starts one long finite move; release sends
  * STOP, so the move runs while the finger stays down. */
@@ -543,10 +544,12 @@ void on_axis(lv_event_t *e) {
 }
 
 void on_axis_dir(lv_event_t *e) {
-  const int code = (int)(intptr_t)lv_event_get_user_data(e);
-  if (s_actions.motor_action == nullptr || code < 0) return;
-  const int axis = (code / 2);
-  s_actions.motor_action(code % 2 == 0 ? 5 : 6, axis);
+  const int axis = (int)(intptr_t)lv_event_get_user_data(e);
+  if (s_actions.motor_action == nullptr || axis < 0 || axis > 3) return;
+  /* One toggle: tap flips the DIR-pin polarity (Normal <-> Revert).  The
+   * confirmed state comes back in the next snapshot and is shown by the
+   * label and the highlight, so the press feedback never stays sticky. */
+  s_actions.motor_action(5, axis);
 }
 
 void on_motor(lv_event_t *e) {
@@ -2172,9 +2175,9 @@ void build_motor(void) {
   lv_obj_t *next = make_button(head, ">", 36, 36, on_node_next, nullptr);
   lv_obj_set_pos(next, 622, 8);
 
-  /* 128 tall: the DIR row (y=90+22) plus the 13 px content pad ends at
+  /* 128 tall: the polarity row (y=90+22) plus the 13 px content pad ends at
    * 125, and the assign panel below starts at 216 - the old 132/200 pair
-   * left the DIR buttons under the assign panel (todo/19). */
+   * left the polarity buttons under the assign panel (todo/19). */
   lv_obj_t *axis = make_panel(s, 12, 80, 332, 128);
   make_label(axis, lang.hint_motor_colors,
              &lv_font_ss_montserrat_12, C_MUTED);
@@ -2193,16 +2196,15 @@ void build_motor(void) {
     lv_obj_set_pos(s_motor_span[i], 8 + i * 75, 74);
     lv_obj_set_width(s_motor_span[i], 68);
     lv_obj_set_style_text_align(s_motor_span[i], LV_TEXT_ALIGN_CENTER, 0);
-    /* Motor direction for this axis (ALIGN MOTORS): + or - as sent with
-     * every HOME. */
-    s_motor_dir_btn[i][0] = make_button(axis, "DIR +", 32, 22,
-                                        on_axis_dir,
-                                        (void *)(intptr_t)(i << 1));
-    lv_obj_set_pos(s_motor_dir_btn[i][0], 8 + i * 75, 90);
-    s_motor_dir_btn[i][1] = make_button(axis, "DIR -", 32, 22,
-                                        on_axis_dir,
-                                        (void *)(intptr_t)((i << 1) | 1));
-    lv_obj_set_pos(s_motor_dir_btn[i][1], (8 + i * 75) + 34, 90);
+    /* DIR-pin polarity toggle (todo/23): one button per axis whose label is
+     * the confirmed state (NORMAL / REVERT); a tap toggles the polarity the
+     * node drives on the DIR pin.  The label is dynamic state, so it is
+     * created empty and filled by the update pass — it is never recorded as
+     * a table string. */
+    s_motor_dir_btn[i] = make_button(axis, "", 68, 22, on_axis_dir,
+                                     (void *)(intptr_t)i);
+    lv_obj_set_pos(s_motor_dir_btn[i], 8 + i * 75, 90);
+    center_small_button_label(s_motor_dir_btn[i], 68, 22);
   }
 
   
@@ -3969,21 +3971,24 @@ void ui_update(const ui_snapshot_t *snapshot) {
       set_text_color(l, axis_assigned[i] ? C_BG : C_TEXT, 0);
     }
   }
-  /* Motor direction: the configured button is highlighted; an axis with
-   * no stored setting (0 = firmware default) highlights neither. */
-  for (int i = 0; i < 4 && s_motor_dir_btn[i][0] != nullptr; ++i) {
-    const uint8_t dir = s_snap->axis_up_sign[i];
-    for (int k = 0; k < 2; ++k) {
-      const bool active =
-          (dir == 1 && k == 0) || (dir == 2 && k == 1);
-      const lv_color_t bg = active ? C_ACCENT : (i == s_selected_axis
-                                                    ? C_PANEL2 : C_BG);
-      if (!s_motor_dir_valid[i][k] ||
-          !lv_color_eq(s_motor_dir_bg[i][k], bg)) {
-        s_motor_dir_valid[i][k] = true;
-        s_motor_dir_bg[i][k] = bg;
-        set_bg_color(s_motor_dir_btn[i][k], bg, 0);
-      }
+  /* DIR-pin polarity toggle: the label is the confirmed state from the
+   * snapshot (NORMAL / REVERT, in the active language); REVERT is
+   * highlighted so the state is visible at a glance.  The highlight follows
+   * the stored polarity, not the touch, so nothing stays sticky: the press
+   * feedback is the LVGL pressed style and clears on release. */
+  for (int i = 0; i < 4 && s_motor_dir_btn[i] != nullptr; ++i) {
+    const bool inverted = s_snap->axis_dir_inverted[i] != 0;
+    const lv_color_t bg = inverted ? C_ACCENT
+                                   : (i == s_selected_axis ? C_PANEL2 : C_BG);
+    if (!s_motor_dir_valid[i] || !lv_color_eq(s_motor_dir_bg[i], bg)) {
+      s_motor_dir_valid[i] = true;
+      s_motor_dir_bg[i] = bg;
+      set_bg_color(s_motor_dir_btn[i], bg, 0);
+    }
+    lv_obj_t *l = lv_obj_get_child(s_motor_dir_btn[i], 0);
+    if (l != nullptr) {
+      set_text_color(l, inverted ? C_BG : C_TEXT, 0);
+      set_label_text(l, inverted ? lang.dir_revert : lang.dir_normal);
     }
   }
 if (s_motor_canvas != nullptr) {

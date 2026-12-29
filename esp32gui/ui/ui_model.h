@@ -258,17 +258,18 @@ typedef struct {
   bool panel_image_ready;
   char log_text[UI_LOG_BYTES];
 
-  /* Per-axis motor home direction (mc_home_t `direction`): 0 = firmware
-   * default, 1 = + (up_sign +1), 2 = - (up_sign -1). */
-  uint8_t axis_up_sign[4];
+  /* Per-axis DIR-pin polarity: 0 = normal, 1 = inverted.  The MOTOR screen
+   * shows this as a Normal/Revert toggle; an inverted motor is driven with
+   * the DIR pin inverted (FastAccelStepper setDirectionPin polarity). */
+  uint8_t axis_dir_inverted[4];
 } ui_snapshot_t;
 
 typedef struct {
   void (*node_select)(int index);
   void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down,
                                                 * 3 stop, 4 double home,
-                                                * 5 set up_sign +1 (dir+),
-                                                * 6 set up_sign -1 (dir-) */
+                                                * 5 toggle DIR-pin polarity
+                                                *   (Normal <-> Revert) */
   void (*assign_position)(int position, int axis);
   void (*unassign_position)(int position);
   void (*grid_select)(int position);

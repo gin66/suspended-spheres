@@ -355,14 +355,13 @@ static int test_p15_home_span_payloads(void) {
     mc_home_t in = {};
     in.axis_mask = 0x02;
     in.mode = MC_HOME_MODE_SPAN;
-    in.direction = 2;
     in.max_turns = 200;
     in.backoff_mm = 10;
     in.flags = MC_HOME_FLAG_MONITOR_SG;
     ASSERT(mc_pack_home_ex(&in, buf) == 0);
     ASSERT(buf[0] == 0x02);
     ASSERT(buf[1] == MC_HOME_MODE_SPAN);
-    ASSERT(buf[2] == 2);
+    ASSERT(buf[2] == 0);  /* reserved: the old direction code is gone */
     ASSERT(buf[3] == 200 && buf[4] == 0);
     ASSERT(buf[5] == 10 && buf[6] == 0);
     ASSERT(buf[7] == MC_HOME_FLAG_MONITOR_SG);
@@ -371,7 +370,6 @@ static int test_p15_home_span_payloads(void) {
     ASSERT(mc_unpack_home_ex(buf, 8, &out) == 0);
     ASSERT(out.axis_mask == 0x02);
     ASSERT(out.mode == MC_HOME_MODE_SPAN);
-    ASSERT(out.direction == 2);
     ASSERT(out.max_turns == 200);
     ASSERT(out.backoff_mm == 10);
     ASSERT(out.flags == MC_HOME_FLAG_MONITOR_SG);
@@ -383,9 +381,14 @@ static int test_p15_home_span_payloads(void) {
     in.axis_mask = 0x01;
     in.mode = 9;
     ASSERT(mc_pack_home_ex(&in, buf) == -1);
+    /* Byte 2 is reserved: an old panel's direction code in a received frame
+     * is ignored, never applied — polarity comes from PARAM/DIRPOL only. */
     in.mode = MC_HOME_MODE_NORMAL;
-    in.direction = 3;
-    ASSERT(mc_pack_home_ex(&in, buf) == -1);
+    memset(buf, 0, 8);
+    buf[0] = 0x01;
+    buf[2] = 9;
+    ASSERT(mc_unpack_home_ex(buf, 8, &out) == 0);
+    ASSERT(out.axis_mask == 0x01 && out.mode == MC_HOME_MODE_NORMAL);
 
     mc_span_report_t r = {};
     r.axis = 2;
@@ -484,15 +487,15 @@ static int test_p17_position_payload(void) {
     ASSERT(mc_folded_position_0p1mm(MC_POSITION_UNHOMED, T, L, B) ==
            MC_POSITION_BITS_UNHOMED);
 
-    /* Commanded steps → unfolded payout. 106.67 steps/mm; AX0 down = +steps,
-     * AX1 down = -steps. */
+    /* Commanded steps → unfolded payout. 106.67 steps/mm. Top is 0;
+     * downward is positive, so 60 mm down is +6400 steps. A negative
+     * count is above the top and pays out 0. */
     const int32_t q16 = 6986138;
-    ASSERT(mc_position_payout_0p1mm(0, q16, -1) == 0);
-    ASSERT(mc_position_payout_0p1mm(6400, q16, -1) == 600);  /* 60.0 mm */
-    ASSERT(mc_position_payout_0p1mm(-6400, q16, 1) == 600);  /* AX1 down */
-    ASSERT(mc_position_payout_0p1mm(-6400, q16, -1) == 0);   /* above top */
-    ASSERT(mc_position_payout_0p1mm(0, 0, -1) == MC_POSITION_UNHOMED);
-    ASSERT(mc_position_payout_0p1mm(0, q16, 0) == MC_POSITION_UNHOMED);
+    ASSERT(mc_position_payout_0p1mm(0, q16) == 0);
+    ASSERT(mc_position_payout_0p1mm(6400, q16) == 600);   /* 60.0 mm down */
+    ASSERT(mc_position_payout_0p1mm(-6400, q16) == 0);    /* above top */
+    ASSERT(mc_position_payout_0p1mm(0, 0) == MC_POSITION_UNHOMED);
+    ASSERT(mc_position_payout_0p1mm(0, -1) == MC_POSITION_UNHOMED);
 
     /* Position from the endstop: T = 10 mm, L = 1900 mm, B = 20 mm. */
     ASSERT(mc_position_from_endstop_0p1mm(0, T, L, B) == -100);
@@ -594,14 +597,14 @@ static int test_cov_more(void) {
     buf[0]=0xFF; ASSERT(mc_unpack_home(buf, 8, &buf[0]) == -1); buf[0]=1;
     ASSERT(mc_unpack_home(buf, 8, &buf[0]) == 0);
     // mc_pack_home_ex
-    mc_home_t h; memset(&h,0,sizeof(h)); h.axis_mask=1; h.mode=MC_HOME_MODE_NORMAL; h.direction=0;
+    mc_home_t h; memset(&h,0,sizeof(h)); h.axis_mask=1; h.mode=MC_HOME_MODE_NORMAL;
     ASSERT(mc_pack_home_ex(NULL, buf) == -1);
     ASSERT(mc_pack_home_ex(&h, NULL) == -1);
     h.axis_mask=0xFF; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.axis_mask=1;
     h.axis_mask=0; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.axis_mask=1;
     h.mode=99; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.mode=MC_HOME_MODE_NORMAL;
-    h.direction=9; ASSERT(mc_pack_home_ex(&h, buf) == -1); h.direction=0;
     ASSERT(mc_pack_home_ex(&h, buf) == 0);
+    ASSERT(buf[2] == 0);  /* reserved byte always packs as zero */
     mc_home_t hh;
     ASSERT(mc_unpack_home_ex(NULL, 8, &hh) == -1);
     ASSERT(mc_unpack_home_ex(buf, 8, NULL) == -1);
@@ -723,6 +726,36 @@ static int test_cov_rest(void) {
     ASSERT(mc_unpack_param_drum(buf, 8, NULL) == -1);
     buf[0]=0; ASSERT(mc_unpack_param_drum(buf, 8, out_circ) == -1); buf[0]=MC_PARAM_DRUM;
     ASSERT(mc_unpack_param_drum(buf, 8, out_circ) == 0);
+    // param dirpol: the one direction fact, per-axis DIR-pin polarity
+    mc_dirpol_t d; memset(&d,0,sizeof(d));
+    d.inverted[0] = MC_DIR_INVERTED;
+    d.inverted[3] = MC_DIR_INVERTED;
+    d.seq = 77;
+    ASSERT(mc_pack_param_dirpol(NULL, buf) == -1);
+    ASSERT(mc_pack_param_dirpol(&d, NULL) == -1);
+    d.inverted[1] = 2;  /* only 0 = normal, 1 = inverted */
+    ASSERT(mc_pack_param_dirpol(&d, buf) == -1);
+    d.inverted[1] = MC_DIR_NORMAL;
+    ASSERT(mc_pack_param_dirpol(&d, buf) == 0);
+    ASSERT(buf[0] == MC_PARAM_DIRPOL);
+    ASSERT(buf[1] == MC_DIR_INVERTED && buf[2] == MC_DIR_NORMAL);
+    ASSERT(buf[3] == MC_DIR_NORMAL && buf[4] == MC_DIR_INVERTED);
+    ASSERT(buf[5] == 77 && buf[6] == 0 && buf[7] == 0);
+    mc_dirpol_t d_out;
+    ASSERT(mc_unpack_param_dirpol(NULL, 8, &d_out) == -1);
+    ASSERT(mc_unpack_param_dirpol(buf, 7, &d_out) == -1);
+    ASSERT(mc_unpack_param_dirpol(buf, 8, NULL) == -1);
+    buf[0] = 0; ASSERT(mc_unpack_param_dirpol(buf, 8, &d_out) == -1);
+    buf[0] = MC_PARAM_DIRPOL;
+    ASSERT(mc_unpack_param_dirpol(buf, 8, &d_out) == 0);
+    ASSERT(d_out.inverted[0] == MC_DIR_INVERTED &&
+           d_out.inverted[1] == MC_DIR_NORMAL &&
+           d_out.inverted[2] == MC_DIR_NORMAL &&
+           d_out.inverted[3] == MC_DIR_INVERTED);
+    ASSERT(d_out.seq == 77);
+    buf[2] = 9;  /* a value outside {normal, inverted} is refused */
+    ASSERT(mc_unpack_param_dirpol(buf, 8, &d_out) == -1);
+    buf[2] = MC_DIR_NORMAL;
     // version req
     ASSERT(mc_pack_version_req(NULL) == -1);
     ASSERT(mc_pack_version_req(buf) == 0);
@@ -774,7 +807,8 @@ static int test_cov_final(void) {
     memset(buf,0,8); buf[0]=0xFF; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[0]=1;
     buf[0]=0; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[0]=1;
     buf[1]=99; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[1]=MC_HOME_MODE_NORMAL;
-    buf[2]=9; ASSERT(mc_unpack_home_ex(buf,8,&h)==-1); buf[2]=0;
+    // Byte 2 is reserved: an old panel's direction code is ignored, never applied.
+    buf[2]=9; ASSERT(mc_unpack_home_ex(buf,8,&h)==0); buf[2]=0;
     // mc_unpack_param_posmap invalid posmap
     memset(buf,0,8); buf[0]=MC_PARAM_POSMAP; buf[1]=200; buf[2]=200;
     mc_posmap_t m; ASSERT(mc_unpack_param_posmap(buf,8,&m)==-1);
@@ -791,8 +825,8 @@ static int test_cov_final(void) {
     ASSERT(mc_cadence_change(3,10,0,1,NULL,&cur_dt) == -1);
     ASSERT(mc_cadence_change(3,10,0,1,&cur_n,NULL) == -1);
     // mc_move_to_delta_steps invalid
-    ASSERT(mc_move_to_delta_steps(0,0,0,1) == 0);   // q16<=0
-    ASSERT(mc_move_to_delta_steps(0,0,100,0) == 0); // up_sign
+    ASSERT(mc_move_to_delta_steps(0,0,0) == 0);   // q16<=0
+    ASSERT(mc_move_to_delta_steps(0,1000,65536) == 1);  // 1 mm down = +1 step
     // position/geometry pack and unpack null arguments
     mc_position_bits_t pb;
     ASSERT(mc_pack_position_bits(NULL, buf) == -1);
@@ -818,7 +852,7 @@ static int test_cov_final(void) {
     ASSERT(mc_hbp_to_physical_um(2000001, 100, 19000) == 1910000);
     mc_hbp_segment_to_physical(NULL, 100, 19000);
     // payout clamp, folded overflow and a valid accel evaluation
-    ASSERT(mc_position_payout_0p1mm(1000000000, 65536, -1) == 65534);
+    ASSERT(mc_position_payout_0p1mm(1000000000, 65536) == 65534);
     ASSERT(mc_folded_position_0p1mm(40000, 100, 0, 0) ==
            MC_POSITION_BITS_UNHOMED);
     mc_segment_t valid_seg = {0, 0, 0, 0};

@@ -1297,7 +1297,7 @@ At 1.2 m/s, a 1 ms offset is 1.2 mm of position error; at 0.6 m/s it is 0.6 mm. 
 - Step/dir runs autonomously; UART is needed only to set current, microstep and StallGuard threshold, and to read status during homing.
 - A TMC2209 has 4 UART addresses per bus. Use **one UART plus a 4:1 mux** (or a 16:1 mux) to select groups of four; configure and home them sequentially, then park the mux and run.
 - There is no need for four hardware UARTs or SPI. The extra part is a ~$0.50 analogue mux.
-- Timing: configuring 16 drivers takes tens of milliseconds; homing in groups of four stays well inside the 60 s of `FR-MOT-010`. Motion does not use UART.
+- Timing: configuring 16 drivers takes tens of milliseconds; homing in groups of four stays well inside the 60 s target of `FR-MOT-019`. Motion does not use UART.
 - Route all 16 DIAG lines to the MCU (or a 74HC165), even though only the active group is homed at a time.
 
 ### 12.5 Current and thermal

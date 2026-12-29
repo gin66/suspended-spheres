@@ -13,6 +13,7 @@
 #include "can_core.h"
 #include "motion_core.h"
 #include "playback.h"
+#include "stepper_axes.h"
 
 #ifndef SS_FW_VERSION
 #define SS_FW_VERSION "0.1.0"
@@ -61,6 +62,11 @@ volatile uint8_t s_posmap_data[8];
  * and applies, so the ACK path stays short. */
 volatile bool s_drum_pending = false;
 volatile uint8_t s_drum_data[8];
+
+/* DIR-pin polarity: one PARAM/DIRPOL frame. The IRQ copies; tick() unpacks
+ * and applies the per-axis polarity, so the ACK path stays short. */
+volatile bool s_dirpol_pending = false;
+volatile uint8_t s_dirpol_data[8];
 
 volatile bool s_geometry_pending = false;
 volatile uint8_t s_geometry_data[8];
@@ -116,6 +122,11 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                 for (uint8_t i = 0; i < 8; i++)
                     s_drum_data[i] = msg->data[i];
                 s_drum_pending = true;
+                break;
+            case can_core::Action::CopyDirpol:
+                for (uint8_t i = 0; i < 8; i++)
+                    s_dirpol_data[i] = msg->data[i];
+                s_dirpol_pending = true;
                 break;
             case can_core::Action::CopyGeometry:
                 for (uint8_t i = 0; i < 8; i++)
@@ -257,6 +268,21 @@ void apply_drum(void) {
     }
 }
 
+void apply_dirpol(void) {
+    if (!s_dirpol_pending) return;
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; i++) data[i] = s_dirpol_data[i];
+    __dmb();
+    s_dirpol_pending = false;
+
+    mc_dirpol_t d;
+    if (mc_unpack_param_dirpol(data, 8, &d) != 0) return;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+        stepper_axes::setDirPolarity(
+            (uint8_t)i, d.inverted[i] == MC_DIR_INVERTED);
+    }
+}
+
 void apply_geometry(void) {
     bool changed = false;
     if (s_geometry_pending) {
@@ -282,6 +308,7 @@ void apply_geometry(void) {
 void tick() {
     apply_posmap();
     apply_drum();
+    apply_dirpol();
     apply_geometry();
     if (version_pending) {
         int bid = s_node.board_id;

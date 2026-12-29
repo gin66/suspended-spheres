@@ -77,11 +77,10 @@ SIO; no UART peripheral or TMC library is used. See
   reduce current for the upward move, then restore normal current.
 - Our derived procedure starts lower than 0.7 × run current and escalates only
   on an immediate StallGuard trigger; calibrate `SGTHRS` at each current step.
-- At 40 mm/s, a 2.0 m worst-case search takes 50 s; this is inside the 60 s
-  homing budget but leaves little margin for retries. A 2.5 m search would take
-  62.5 s and exceed the budget. Use 40–50 mm/s and verify StallGuard
-  repeatability; the white paper's earlier 0.1 m/s figure is faster but may be
-  too fast for reliable StallGuard.
+- At 40 mm/s, a 2.0 m search takes 50 s. The 60 s figure is a target, not a
+  limit on the search. Use 40–50 mm/s and verify StallGuard repeatability;
+  the white paper's earlier 0.1 m/s figure is faster but may be too fast for
+  reliable StallGuard.
 - `SGTHRS = 80` is an 0.8 A printer value. Do not reuse it at 0.25–0.3 A;
   calibrate from `SG_RESULT` telemetry.
 - GPIO12/Drive3 DIAG is the official Z endstop pin; if Drive3 uses StallGuard,

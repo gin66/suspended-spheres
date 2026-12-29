@@ -187,21 +187,15 @@ static int test_edges_sign_span(void) {
     int16_t steps[4];
     uint16_t ticks = 0;
 
-    /* Wiring truth is validated; the crossing applies the sign. */
-    ASSERT(mc_set_axis_hw_sign(0, -1) == 0);
-    ASSERT(mc_set_axis_hw_sign(1, +1) == 0);
-    ASSERT(mc_set_axis_hw_sign(0, 0) == -1);
-    ASSERT(mc_set_axis_hw_sign(0, +2) == -1);
-    ASSERT(mc_axis_hw_sign(0) == -1 && mc_axis_hw_sign(1) == 1);
-
-    /* Round trip through the signed crossing is the identity with a clean
-     * calibration (10 steps/mm: 1 um = 10 steps in q16). */
+    /* Round trip is the identity with a clean calibration (10 steps/mm:
+     * 1000 um = 10 steps). Micrometres and step counts increase downward. */
     ASSERT(mc_set_axis_steps_per_mm_q16(0, 655360) == 0);
     ASSERT(mc_steps_to_um_axis(0, mc_um_to_steps_axis(0, 1000)) == 1000);
+    ASSERT(mc_um_to_steps_axis(0, 1000) == 10);
 
-    /* The same convention move yields opposite hardware deltas on
-     * oppositely wired axes - the show must move both axes the same way
-     * in the convention, whichever way their direction pin points. */
+    /* The same move yields the same step delta on every axis. A motor
+     * whose wiring runs the other way is a DIR-pin polarity, not a
+     * software sign. */
     mc_core_reset();
     ASSERT(mc_set_axis_steps_per_mm_q16(1, 655360) == 0);
     mc_segment_t down = {mc_um_to_code(100000), mc_speed_encode(-100000),
@@ -210,14 +204,14 @@ static int test_edges_sign_span(void) {
     ASSERT(mc_trajectory_push(1, 0, 0, 20000, &down) == 0);
     ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == 0);
     ASSERT(steps[1] != 0);
-    ASSERT(steps[0] == -steps[1]);
+    ASSERT(steps[0] == steps[1]);
 
     /* Lower endstop: a reference beyond the stored span is held at the
      * span — exactly in step space. The fresh axis seeds at p0 = 0 (inside
      * the band) and the climb at 100 mm/s leaves the band within the
      * window. The 150 µm edge is 1.5 steps at 10 steps/mm: rounding the
      * edge in µm would command step 2 (= 200 µm, past the endstop); the
-     * hold commands the last whole step inside the band (todo/18, SE1). */
+     * hold commands the last whole step inside the band, which is +1. */
     ASSERT(mc_set_axis_span_um(1, 150) == 0);
     mc_core_reset();
     mc_segment_t low = {mc_um_to_code(0), mc_speed_encode(100000), 0, 0};
@@ -243,7 +237,6 @@ static int test_edges_sign_span(void) {
     ASSERT(mc_eval(1, 10000) < 500000);  /* the reference left the band */
 
     /* Restore defaults so later suites see the unchanged convention. */
-    ASSERT(mc_set_axis_hw_sign(0, +1) == 0);
     ASSERT(mc_set_axis_span_um(1, 0) == 0);
     ASSERT(mc_set_axis_floor_um(1, 0) == 0);
     ASSERT(mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16) == 0);

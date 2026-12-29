@@ -500,13 +500,10 @@ int mc_pack_home_ex(const mc_home_t *h, uint8_t buf[8]) {
         return -1;
     if (h->mode != MC_HOME_MODE_NORMAL && h->mode != MC_HOME_MODE_SPAN)
         return -1;
-    if (h->direction > 2)
-        return -1;
     for (int i = 0; i < 8; ++i)
         buf[i] = 0;
     buf[0] = h->axis_mask;
     buf[1] = h->mode;
-    buf[2] = h->direction;
     put_u16le(buf + 3, h->max_turns);
     put_u16le(buf + 5, h->backoff_mm);
     buf[7] = h->flags;
@@ -520,11 +517,10 @@ int mc_unpack_home_ex(const uint8_t buf[8], int len, mc_home_t *h) {
         return -1;
     if (buf[1] != MC_HOME_MODE_NORMAL && buf[1] != MC_HOME_MODE_SPAN)
         return -1;
-    if (buf[2] > 2)
-        return -1;
+    /* Byte 2 is reserved: an old panel's direction code is ignored, the
+     * polarity of an axis comes from PARAM/DIRPOL, never from a HOME. */
     h->axis_mask = buf[0];
     h->mode = buf[1];
-    h->direction = buf[2];
     h->max_turns = get_u16le(buf + 3);
     h->backoff_mm = get_u16le(buf + 5);
     h->flags = buf[7];
@@ -608,6 +604,39 @@ int mc_unpack_param_drum(const uint8_t buf[8], int len,
         v |= (uint64_t)buf[1 + i] << (8 * i);
     for (int i = 0; i < MC_AXES_PER_NODE; ++i)
         circumference_0p1mm[i] = (uint16_t)((v >> (12 * i)) & 0x0FFFu);
+    return 0;
+}
+
+int mc_pack_param_dirpol(const mc_dirpol_t *d, uint8_t buf[8]) {
+    if (d == 0 || buf == 0)
+        return -1;
+    for (int axis = 0; axis < MC_AXES_PER_NODE; ++axis)
+        if (d->inverted[axis] != MC_DIR_NORMAL &&
+            d->inverted[axis] != MC_DIR_INVERTED)
+            return -1;
+    for (int i = 0; i < 8; ++i)
+        buf[i] = 0;
+    buf[0] = MC_PARAM_DIRPOL;
+    for (int axis = 0; axis < MC_AXES_PER_NODE; ++axis)
+        buf[1 + axis] = d->inverted[axis];
+    buf[5] = d->seq;
+    return 0;
+}
+
+int mc_unpack_param_dirpol(const uint8_t buf[8], int len, mc_dirpol_t *d) {
+    if (buf == 0 || d == 0 || len != 8)
+        return -1;
+    if (buf[0] != MC_PARAM_DIRPOL)
+        return -1;
+    mc_dirpol_t tmp;
+    for (int axis = 0; axis < MC_AXES_PER_NODE; ++axis) {
+        const uint8_t v = buf[1 + axis];
+        if (v != MC_DIR_NORMAL && v != MC_DIR_INVERTED)
+            return -1;
+        tmp.inverted[axis] = v;
+    }
+    tmp.seq = buf[5];
+    *d = tmp;
     return 0;
 }
 
@@ -847,13 +876,13 @@ void mc_take_segment_to_physical(mc_segment_t *seg, uint16_t l_min_0p1mm,
 }
 
 uint16_t mc_position_payout_0p1mm(int32_t current_steps,
-                                  int32_t steps_per_mm_q16, int8_t up_sign) {
-    if (steps_per_mm_q16 <= 0 || (up_sign != 1 && up_sign != -1))
+                                  int32_t steps_per_mm_q16) {
+    if (steps_per_mm_q16 <= 0)
         return MC_POSITION_UNHOMED;
-    /* mm = steps · 65536 / q16; 0.1 mm = mm · 10.  The step sign toward the
-     * top is inverted so the payout grows downward. */
-    const int64_t v =
-        -(int64_t)up_sign * (int64_t)current_steps * 65536LL * 10LL;
+    /* mm = steps · 65536 / q16; 0.1 mm = mm · 10.  One coordinate
+     * system: top is 0, downward is positive, and the step counter uses
+     * the same numbers.  A count above the top (negative) pays out 0. */
+    const int64_t v = (int64_t)current_steps * 65536LL * 10LL;
     if (v <= 0)
         return 0;
     const int64_t r = (v + steps_per_mm_q16 / 2) / steps_per_mm_q16;
@@ -1114,13 +1143,9 @@ static int32_t g_steps_per_mm_q16[MC_AXIS_COUNT] = {
     MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16,
     MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16};
 
-/* Per-axis hardware crossing sign (steps_hw = sign * convention steps;
- * the node sets -up_sign from the wiring truth) and the stored playable
- * span in um (0 = unknown).  The convention-to-hardware crossing happens
- * exactly here (mc_um_to_steps_axis / mc_steps_to_um_axis); every other
- * module works in the convention (um, downward positive).  Like the drum
- * calibration, deliberately not cleared by mc_core_reset(). */
-static int8_t g_axis_hw_sign[MC_AXIS_COUNT] = {1, 1, 1, 1};
+/* The stored playable span in um (0 = unknown).  Positions and step
+ * counts are the same numbers: top is 0, downward is positive.  Like the
+ * drum calibration, deliberately not cleared by mc_core_reset(). */
 static int32_t g_axis_span_um[MC_AXIS_COUNT] = {0, 0, 0, 0};
 /* Playable floor in um (default 0).  The node sets the top margin so the
  * clamp band is exactly [top_margin, top_margin + l_axis] in the show's
@@ -1161,24 +1186,24 @@ static int32_t seg_accel_um_s2(const mc_segment_t *s, int64_t tau_us) {
 }
 
 int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
-                               int32_t steps_per_mm_q16, int8_t up_sign) {
+                               int32_t steps_per_mm_q16) {
     return mc_move_to_delta_steps_span(current_steps, target_um,
-                                       steps_per_mm_q16, up_sign, 0);
+                                       steps_per_mm_q16, 0);
 }
 
 int32_t mc_move_to_delta_steps_span(int32_t current_steps, int32_t target_um,
-                                    int32_t steps_per_mm_q16, int8_t up_sign,
+                                    int32_t steps_per_mm_q16,
                                     int32_t span_steps) {
-    if (steps_per_mm_q16 <= 0 || (up_sign != 1 && up_sign != -1))
+    if (steps_per_mm_q16 <= 0)
         return 0;
-    /* Downward from the top is opposite the step sign toward the top. */
+    /* target_um and the step count share one system: top is 0, down is
+     * positive. */
     int64_t mag = mc_um_to_steps_q16(target_um, steps_per_mm_q16);
     /* FR-MOT-017: with a stored range the manual move-to is held at the
      * stroke, in step space so the hold is exact and not re-quantised. */
     if (span_steps > 0 && mag > span_steps)
         mag = span_steps;
-    const int64_t signed_target = -(int64_t)up_sign * mag;
-    return (int32_t)(signed_target - current_steps);
+    return (int32_t)(mag - current_steps);
 }
 
 int mc_transition_speed_accel(int32_t delta_steps, uint32_t duration_ms,
@@ -1755,21 +1780,6 @@ int32_t mc_axis_steps_per_mm_q16(int axis) {
     return g_steps_per_mm_q16[axis];
 }
 
-int mc_set_axis_hw_sign(int axis, int8_t sign) {
-    if (axis < 0 || axis >= MC_AXIS_COUNT)
-        return -1;
-    if (sign != 1 && sign != -1)
-        return -1;
-    g_axis_hw_sign[axis] = sign;
-    return 0;
-}
-
-int8_t mc_axis_hw_sign(int axis) {
-    if (axis < 0 || axis >= MC_AXIS_COUNT)
-        return 1;
-    return g_axis_hw_sign[axis];
-}
-
 int mc_set_axis_span_um(int axis, int32_t um) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return -1;
@@ -1818,15 +1828,13 @@ int32_t mc_stop_decel_steps_s2(int axis) {
 int32_t mc_um_to_steps_axis(int axis, int32_t um) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
-    const int32_t mag = mc_um_to_steps_q16(um, g_steps_per_mm_q16[axis]);
-    return g_axis_hw_sign[axis] == -1 ? -mag : mag;
+    return mc_um_to_steps_q16(um, g_steps_per_mm_q16[axis]);
 }
 
 int32_t mc_steps_to_um_axis(int axis, int32_t steps) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
-    const int32_t s = g_axis_hw_sign[axis] == -1 ? -steps : steps;
-    return (int32_t)round_div((int64_t)s * 1000LL * 65536LL,
+    return (int32_t)round_div((int64_t)steps * 1000LL * 65536LL,
                               (int64_t)g_steps_per_mm_q16[axis]);
 }
 
@@ -1883,27 +1891,18 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
 
         int32_t target = mc_um_to_steps_axis(i, um);
         /* The hold is exact in step space: rounding the edge in µm could
-         * command up to half a step past it.  The span edge floors and the
-         * floor edge ceils — in magnitude, applied with the axis sign — so
-         * a commanded step never leaves the stored range (todo/18, SE1).
-         * The span clamp is applied last: in a sub-step-wide band the
-         * bottom endstop edge wins. */
+         * command up to half a step past it.  Position increases downward,
+         * so the floor edge (closer to the top) ceils and the span edge
+         * floors.  The span clamp is applied last: in a sub-step-wide band
+         * the bottom endstop edge wins. */
         const int32_t q = g_steps_per_mm_q16[i];
         if (g_axis_floor_um[i] > 0 && q > 0) {
             const int32_t m = mc_edge_steps_q16(g_axis_floor_um[i], q, 1);
-            if (g_axis_hw_sign[i] == -1) {
-                if (target > -m) target = -m;
-            } else if (target < m) {
-                target = m;
-            }
+            if (target < m) target = m;
         }
         if (g_axis_span_um[i] > 0 && q > 0) {
             const int32_t m = mc_edge_steps_q16(g_axis_span_um[i], q, 0);
-            if (g_axis_hw_sign[i] == -1) {
-                if (target < -m) target = -m;
-            } else if (target > m) {
-                target = m;
-            }
+            if (target > m) target = m;
         }
         int32_t delta = target - ax->step_pos;
         if (delta > MC_MAX_STEPS_PER_CHUNK || delta < -MC_MAX_STEPS_PER_CHUNK) {

@@ -230,6 +230,14 @@ int32_t settle_blank_steps(uint32_t speed_hz);
 constexpr int32_t kMeasureMarginMm = 5;
 int32_t derive_measure_steps(int32_t pre_down_steps, int32_t q16);
 
+/* No stored turn count: the search may have to cross a doubled stroke that
+ * fills the room. The ceiling is 3 m one-way, so the end-to-end run is
+ * N = 2 × 3 m / C turns and the cap is N × 200 × microsteps. steps/mm is
+ * thread millimetres (one revolution pays out C), so that cap is
+ * steps_for_mm(2 × 3000, q16). 0 asks for this; a positive value is kept. */
+constexpr int32_t kCeilingStrokeMm = 3000;
+int32_t derive_max_travel_steps(int32_t configured_steps, int32_t q16);
+
 // Per-axis measured endstop-to-endstop span, in spool rotations. 0 means the
 // default cap applies. A plain store so the host can test the bounds.
 constexpr uint8_t kMaxAxes = 4;
@@ -251,9 +259,12 @@ struct Config {
     uint32_t speed_hz = 2000;
     uint32_t accel_hz2 = 2000;
     uint16_t microsteps = 16;
-    int32_t  max_travel_steps = 256000;
+    int32_t  max_travel_steps = 0;  // 0 derives the 3 m ceiling cap
     int32_t  backoff_steps = 0;   // 0 derives 60 mm from the calibration
-    int8_t   up_sign = 0;         // 0 = per-axis bench default; else +/-1
+    /* The double-home span measurement's second home searches down toward
+     * the lower stop; every normal home searches toward the top.  A phase
+     * choice, not a wiring fact.  Position increases downward. */
+    bool     search_down = false;
     int32_t crawl_steps = -1;   // slow back-down start: 10 mm in kCrawlMs
     int32_t  pre_down_steps = -1; // -1 derives 50 mm; 0 disables
     /* Pre-down direction: false = away from the search stop (normal home),
@@ -322,11 +333,15 @@ enum class FaultReason : uint8_t {
 constexpr uint32_t kRestoreGiveUpMs = 5000;
 
 struct PhaseConfig {
-    int8_t up_sign = 1;          // +1 / -1 toward the upper stop
+    /* true: the search runs down (the span measurement's reverse home);
+     * false: the normal home searches toward the top.  Wiring direction
+     * lives in the DIR-pin polarity, never as a software sign here.
+     * Position increases downward. */
+    bool search_down = false;
     uint32_t speed_hz = 2000;
     uint32_t accel_hz2 = 2000;
     uint16_t microsteps = 16;
-    int32_t max_travel_steps = 256000;
+    int32_t max_travel_steps = 0;  // 0 until derive_max_travel_steps fills it
     uint32_t timeout_ms = 180000;
     uint32_t settle_ms = kStopDwellMs;  // hold at the stop before restore + backoff
     uint16_t step_ma = 25;       // current escalation step on RaiseCurrent

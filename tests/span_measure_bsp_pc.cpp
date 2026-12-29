@@ -12,7 +12,6 @@ bool running[4] = {false, false, false, false};
 bool faulted = false;
 bool homing_busy = false;
 int32_t last_accept = 0;
-int8_t up_sign = -1;
 uint16_t microsteps = 16;
 uint32_t settle_ms = 1000;
 homing_core::Config start_cfg;
@@ -37,7 +36,7 @@ int span_sets = 0;
 int reports = 0;
 
 uint8_t start_axis = 0xFF;
-int8_t start_up = 0;
+bool start_search_down = false;
 int32_t start_cap = 0;
 uint8_t span_axis = 0xFF;
 uint16_t span_turns = 0;
@@ -82,7 +81,7 @@ void reset() {
     span_sets = 0;
     reports = 0;
     start_axis = 0xFF;
-    start_up = 0;
+    start_search_down = false;
     start_cap = 0;
     span_axis = 0xFF;
     span_turns = 0;
@@ -129,7 +128,7 @@ void op_cancel() { ++span_fake::cancels; }
 bool op_start(uint8_t axis, const homing_core::Config& cfg) {
     ++span_fake::starts;
     span_fake::start_axis = axis;
-    span_fake::start_up = cfg.up_sign;
+    span_fake::start_search_down = cfg.search_down;
     span_fake::start_cap = cfg.max_travel_steps;
     span_fake::start_cfg = cfg;
     return span_fake::start_ok;
@@ -146,7 +145,6 @@ HomingDefaults op_defaults(uint8_t) {
     d.steps_per_mm_q16 = span_fake::steps_per_mm_q16;
     d.microsteps = span_fake::microsteps;
     d.settle_ms = span_fake::settle_ms;
-    d.up_sign = span_fake::up_sign;
     return d;
 }
 bool op_span(uint8_t axis, uint16_t turns) {

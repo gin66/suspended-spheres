@@ -84,12 +84,12 @@ void print_help() {
     Serial.println("  chop <axis> <hex>          raw CHOPCONF, e.g. 0x14020054");
     Serial.println("  pwm <axis> <hex>           raw PWMCONF, e.g. 0xC10D0024");
     Serial.println("  raw <axis> <reg> [value]   register access, hex e.g. 0x6C");
-    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [dir] [backoff_mm] [circ_mm]  homing; true mm, current microsteps");
+    Serial.println("  home <axis> [ma] [hz] [sg] [accel] [settle_ms] [down] [backoff_mm] [circ_mm]  homing; true mm, current microsteps; down 1 = search down");
     Serial.println("  home stop                  cancel homing");
     Serial.println("  home log [clear]           dump the last search SG trace (traveled,sg,thr)");
     Serial.println("  span <axis> <turns>        set the stored span cap (turns)");
     Serial.println("  span run <axis> <turns>    run the down+up double-home and report turns");
-    Serial.println("  cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]  start at upper crest; true mm");
+    Serial.println("  cosine <axis> <amp_mm> <period_ms> <circ_mm> [cycles]  start at upper crest; true mm");
     Serial.println("  cosine stop|status         stop or report local cosine playback (sine alias)");
     Serial.println("  move <axis> <steps> <hz>   finite move (requires enable)");
     Serial.println("  run <axis> <hz> [0|1]      continuous, 1 = forward (requires enable)");
@@ -519,8 +519,7 @@ void command_cosine(const bench_core::CosineArg& a) {
         Serial.println();
         return;
     }
-    if (!sine::start(a.axis, a.amp_mm, a.period_ms, a.circ_mm, a.up_sign,
-                     a.cycles)) {
+    if (!sine::start(a.axis, a.amp_mm, a.period_ms, a.circ_mm, a.cycles)) {
         Serial.println("cosine: rejected");
     }
 }

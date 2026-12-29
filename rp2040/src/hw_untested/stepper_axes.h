@@ -14,6 +14,10 @@ bool isAxisEnabled(uint8_t index);
 bool isRunning(uint8_t index);
 void setSpeed(uint8_t index, uint32_t speed_hz);
 void setAcceleration(uint8_t index, uint32_t accel_steps_s2);
+/* DIR-pin polarity for one axis. The panel stores it and pushes it as
+ * PARAM/DIRPOL. Inverted swaps the DIR pin so a positive step count still
+ * moves the load downward. Software does not carry a per-axis sign. */
+void setDirPolarity(uint8_t index, bool inverted);
 /* Decelerating stop that applies `accel_steps_s2` to this stop. FastAccelStepper
  * only adopts a new acceleration on the next move, so setAcceleration() alone
  * would leave stopMove() on the old ramp. */

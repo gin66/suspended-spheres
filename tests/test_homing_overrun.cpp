@@ -28,7 +28,6 @@ namespace {
 
 PhaseConfig cfg() {
     PhaseConfig c;
-    c.up_sign = 1;
     c.speed_hz = 2000;
     c.accel_hz2 = 2000;
     c.microsteps = 16;
@@ -385,7 +384,7 @@ static int test_ovr_span_final_full_home(void) {
     /* Same geometry as the firmware's beginAxis: measure_steps derived from
      * the pre-down with the axis steps/mm. */
     homing_core::PhaseConfig pc;
-    pc.up_sign = span_cfg.up_sign;
+    pc.search_down = span_cfg.search_down;
     pc.speed_hz = span_cfg.speed_hz;
     pc.accel_hz2 = span_cfg.accel_hz2;
     pc.microsteps = span_cfg.microsteps;
@@ -422,7 +421,6 @@ static int reg_span_final = add_test("span final full home",
 static int test_ovr_can_home_full_home(void) {
     /* A CAN home with the same geometry as the span final home. */
     homing_core::PhaseConfig pc;
-    pc.up_sign = -1;
     pc.speed_hz = 2000;
     pc.accel_hz2 = 3000;
     pc.microsteps = 16;

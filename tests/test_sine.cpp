@@ -16,7 +16,7 @@ void reset() {
 }
 
 bool start_default(void) {
-    return sine::start(0, 10, 2000, 80, -1, 1);
+    return sine::start(0, 10, 2000, 80, 1);
 }
 
 sine::Snapshot snap() {
@@ -44,15 +44,14 @@ static int test_rejections(void) {
     ASSERT(!start_default());  // busy
     sine::stop();
 
-    ASSERT(!sine::start(4, 10, 2000, 80, -1, 1));
-    ASSERT(!sine::start(0, 0, 2000, 80, -1, 1));
-    ASSERT(!sine::start(0, 10, 0, 80, -1, 1));
-    ASSERT(!sine::start(0, 10, 2000, 0, -1, 1));
-    ASSERT(!sine::start(0, 10, 2000, 80, -1, 0));
-    ASSERT(!sine::start(0, 10, 2000, 80, -1, 101));
-    ASSERT(!sine::start(0, 10, 2000, 80, 0, 1));
-    ASSERT(!sine::start(0, 10, 99, 80, -1, 1));
-    ASSERT(!sine::start(0, 10, 60001, 80, -1, 1));
+    ASSERT(!sine::start(4, 10, 2000, 80, 1));
+    ASSERT(!sine::start(0, 0, 2000, 80, 1));
+    ASSERT(!sine::start(0, 10, 0, 80, 1));
+    ASSERT(!sine::start(0, 10, 2000, 0, 1));
+    ASSERT(!sine::start(0, 10, 2000, 80, 0));
+    ASSERT(!sine::start(0, 10, 2000, 80, 101));
+    ASSERT(!sine::start(0, 10, 99, 80, 1));
+    ASSERT(!sine::start(0, 10, 60001, 80, 1));
 
     sine_fake::homing = true;
     ASSERT(!start_default());
@@ -73,23 +72,26 @@ static int test_amplitude_and_peak(void) {
     sine_fake::micro[0] = 0;  // spm = 0
     ASSERT(!start_default());
     sine_fake::micro[0] = 16;
-    ASSERT(!sine::start(0, 10000, 100, 80, -1, 1));  // peak too high
-    ASSERT(!sine::start(0, 1, 60000, 80, -1, 100));  // total overflow
+    ASSERT(!sine::start(0, 10000, 100, 80, 1));  // peak too high
+    ASSERT(!sine::start(0, 1, 60000, 80, 100));  // total overflow
     return 0;
 }
 
 static int test_span_checks(void) {
     reset();
     sine_fake::span = 10;
+    /* A negative position is above the top stop, so the start is refused. */
     sine_fake::pos = -5;
-    ASSERT(!start_default());  // start is above the crest
+    ASSERT(!start_default());  // start is not below the top stop
+    /* One turn of the 16-microstep spool is 1600 steps; a start at the
+     * bottom end leaves no room and is refused. */
     sine_fake::pos = 1600;
     sine_fake::span = 1;
     ASSERT(!start_default());  // start at the stroke end
     sine_fake::span = 10;
     sine_fake::pos = 0;
-    ASSERT(!sine::start(0, 300, 60000, 80, -1, 1));  // amplitude too large
-    ASSERT(sine::start(0, 10, 2000, 80, 1, 1));      // up_sign +1 is valid
+    ASSERT(!sine::start(0, 300, 60000, 80, 1));  // amplitude too large
+    ASSERT(start_default());                     // the default start is valid
     ASSERT(sine::active());
     return 0;
 }
@@ -111,14 +113,14 @@ static int test_success_and_snapshot(void) {
 static int test_last_chunk_rounding(void) {
     reset();
     // amp 79 / period 100 ms -> chunk 644 us, total 100000 us: drop the tail.
-    ASSERT(sine::start(0, 79, 100, 80, -1, 1));
+    ASSERT(sine::start(0, 79, 100, 80, 1));
     const sine::Snapshot s = snap();
     ASSERT(s.chunk_us == 644);
     ASSERT(s.chunk_total == 155);
 
     // Two cycles: the last chunk would overrun the total, so t1 clamps.
     sine::stop();
-    ASSERT(sine::start(0, 79, 100, 80, -1, 2));
+    ASSERT(sine::start(0, 79, 100, 80, 2));
     ASSERT(snap().chunk_total == 311);
     sine::poll();
     ASSERT(sine_fake::chunks == 311);

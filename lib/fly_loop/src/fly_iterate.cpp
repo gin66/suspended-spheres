@@ -98,7 +98,7 @@ void sendPosition(const Runtime& rt, const homing::Controller& homing_ctrl,
         if ((homed & (uint8_t)(1u << i)) != 0) {
             const uint16_t payout = mc_position_payout_0p1mm(
                 bsp.stepper_position(bsp.ctx, i),
-                mc_axis_steps_per_mm_q16(i), homing::upSign(homing_ctrl, i));
+                mc_axis_steps_per_mm_q16(i));
             v = mc_folded_position_0p1mm(payout, g->top_margin_0p1mm,
                                          g->l_axis_0p1mm[i],
                                          g->bottom_margin_0p1mm);
@@ -140,7 +140,6 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
                             ? (int32_t)((uint64_t)turns * 200u *
                                         homing_ctrl.defaults.microsteps)
                             : 0;
-        out[i].up_sign = homing::upSign(homing_ctrl, i);
         out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
         /* FR-MOT-017 range knowledge: the stored double-home span the node
          * measured (spanTurns), or — after a reboot, before the node ever
@@ -153,19 +152,16 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
             out[i].span_steps = (int32_t)mc_um_to_steps_q16(
                 l_axis * 100, in.steps_per_mm_q16);
         }
-        /* One crossing for the whole node: the motion_core show/clamp path
-         * works in the convention (um, down positive), so push the hardware
-         * sign (-up_sign) and the playable band with the facts; mc_step_chunk
-         * then sees the same wiring truth as the planners and holds the
-         * commanded position at the band edge instead of running into an
-         * endstop.
+        /* One coordinate system for the whole node. Micrometres and step
+         * counts both increase downward, so the playable band pushed here
+         * is the band mc_step_chunk holds. The commanded position stays at
+         * the band edge instead of running into an endstop.
          *
          * Band: the panel's persisted geometry carries l_axis (the stored
          * double-home span minus top+bottom safety margins, 0 when no span is
          * stored).  Without geometry, fall back to the node's own measured
          * spanTurns end-to-end minus the bottom margin; without either, no
          * range is stored (FR-MOT-017 refuses the run). */
-        mc_set_axis_hw_sign(i, out[i].up_sign == 1 ? (int8_t)-1 : (int8_t)1);
         /* Coordinates: the node convention is 0 at the homed top-margin
          * position, negative inside the top endstop zone, playable
          * downward.  l_axis (stored double-home span minus both safety
@@ -210,7 +206,7 @@ void seedHomedAxes(const fly_bsp::Ops& bsp, const Runtime& rt,
         if ((homed & (uint8_t)(1u << i)) == 0) continue;
         const uint16_t payout = mc_position_payout_0p1mm(
             bsp.stepper_position(bsp.ctx, i),
-            mc_axis_steps_per_mm_q16(i), homing::upSign(homing_ctrl, i));
+            mc_axis_steps_per_mm_q16(i));
         if (payout == MC_POSITION_UNHOMED) continue;
         int32_t p_um = (int32_t)payout * 100;
         if (g != nullptr) {
@@ -341,16 +337,6 @@ void handleHome(const fly_bsp::Ops& bsp, const Runtime& rt,
 
     homing::Config cfg = homing::defaults(homing_ctrl);
     fly_node::apply_home_plan(fx.home, &cfg);
-    /* A HOME frame with an explicit direction configures the axis wiring
-     * sign on this node, so later position reports and MOVE_TO use it. */
-    if (fx.home.up_sign != 0) {
-        for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
-            if (home.axis_mask & (uint8_t)(1u << i)) {
-                homing::set_axis_up_sign(homing_ctrl, i,
-                                         (int8_t)fx.home.up_sign);
-            }
-        }
-    }
     if (!homing::start(homing_ctrl, bsp, home.axis_mask, &cfg)) {
         // Name the gate that fired (busy / invalid mask / not-ready axis /
         // running axis) instead of a lumped "rejected" line.

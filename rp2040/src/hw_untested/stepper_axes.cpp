@@ -138,6 +138,21 @@ void setAcceleration(uint8_t index, uint32_t accel_steps_s2) {
     }
 }
 
+void setDirPolarity(uint8_t index, bool inverted) {
+    if (index >= board::kDriveCount) {
+        return;
+    }
+    FastAccelStepper* stepper = axes[index];
+    if (stepper == nullptr) {
+        return;
+    }
+    /* The library argument is "DIR high when the position counter
+     * increases". Increasing position is downward. inverted swaps the pin
+     * level so a motor wired the other way still moves down on a positive
+     * count. The library's parameter name is not a weight direction. */
+    stepper->setDirectionPin(board::kDrives[index].dir, !inverted);
+}
+
 void decelerate(uint8_t index, uint32_t accel_steps_s2) {
     FastAccelStepper* stepper = axis(index);
     if (stepper != nullptr) {

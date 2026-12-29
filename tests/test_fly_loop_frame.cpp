@@ -34,7 +34,6 @@ fly_node::AxisFacts steps_facts(int32_t current_steps, bool ready = true) {
     f.homed = true;
     f.steps_per_mm_q16 = MC_STEPS_PER_MM_Q16;
     f.current_steps = current_steps;
-    f.up_sign = 1;
     return f;
 }
 
@@ -195,7 +194,7 @@ static int test_jog_moveto(void) {
     ASSERT(effect_at(fx, 1) == (uint8_t)fly_loop::FrameEffectKind::StopSine);
     ASSERT(fx.plan_count == 1);
     ASSERT(fx.plans[0].axis == 1);
-    ASSERT(fx.plans[0].steps > 0);  /* up */
+    ASSERT(fx.plans[0].steps < 0);  /* up decreases position */
 
     /* Same frame with axis-1 current_steps changed must produce the same
      * jog plan (jog ignores current position), while move-to must differ. */
@@ -236,7 +235,6 @@ static int test_home_normal_config(void) {
     in.home.mode = MC_HOME_MODE_NORMAL;
     in.home.max_turns = 3;
     in.home.backoff_mm = 5;
-    in.home.direction = 2;
     in.microsteps = &microsteps;
     in.steps_per_mm_q16 = &q16;
     const fly_loop::FrameEffects fx = fly_loop::frame_effects(in);
@@ -244,7 +242,6 @@ static int test_home_normal_config(void) {
     ASSERT(fx.home.kind == fly_node::HomeKind::Normal);
     ASSERT(fx.home.set_max_travel);
     ASSERT(fx.home.set_backoff);
-    ASSERT(fx.home.up_sign == -1);
     return 0;
 }
 

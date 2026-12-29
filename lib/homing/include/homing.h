@@ -66,10 +66,6 @@ enum class StartReject : uint8_t {
 // 48-166 with dips to 0. Tune only from a logged `home` SG min/max.
 using Config = homing_core::Config;
 
-/* Step sign toward the upper stop, per drive, measured on the bench:
- * AX0 = -1, AX1 = +1, AX2 = +1.  AX3 follows AX0's wiring until measured. */
-constexpr int8_t kAxisUpSign[fly_bsp::kAxisCount] = {-1, +1, +1, -1};
-
 // One progress/log line per kLogIntervalMs of search.
 constexpr uint32_t kLogIntervalMs = 500;
 
@@ -89,11 +85,6 @@ struct Controller {
     homing_core::SpanStore spans;
     homing_core::PhaseState phase;
 
-    /* Configured step sign toward the upper stop per axis (kAxisUpSign by
-     * default). A HOME frame carrying an explicit direction makes the node
-     * remember it, so later position reports and MOVE_TO use it too. */
-    int8_t axis_up_sign[fly_bsp::kAxisCount];
-    uint8_t up_sign_override = 0;
     uint8_t pending_mask = 0;
     StartReject start_reject = StartReject::None;
     uint8_t start_reject_axis = 0xFF;  // axis that failed the readiness gate
@@ -204,18 +195,10 @@ void invalidate(Controller& c, uint8_t axis_mask);
 State state(const Controller& c);
 uint8_t activeAxis(const Controller& c);
 
-// Steps from accept-zero to where the axis rests once backed off:
-// -up_sign * backoff_steps (negative when up_sign = +1, i.e. the axis
-// backed down from an upper stop).
+// Steps from the accepted stop to where the axis rests once backed off.
+// A top stop backs off downward, so the rest position is +backoff_steps.
+// A bottom stop backs off toward the top, so the rest position is negative.
 int32_t homePositionSteps(const Controller& c);
-
-// Step sign toward the top for this axis (+1/-1), including the per-home
-// override stored on the controller.
-int8_t upSign(const Controller& c, uint8_t axis);
-
-/* Remember a configured step sign toward the top for one axis (+1/-1).
- * Axes never set keep kAxisUpSign. */
-void set_axis_up_sign(Controller& c, uint8_t axis, int8_t sign);
 
 // Commanded position at the last accepted stop, read before the position is
 // zeroed. The double-home measurement uses the second home's value as N: the

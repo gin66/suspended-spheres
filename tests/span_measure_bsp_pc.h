@@ -14,7 +14,6 @@ extern bool running[4];
 extern bool faulted;
 extern bool homing_busy;
 extern int32_t last_accept;
-extern int8_t up_sign;
 extern uint16_t fast_speed_mm_s;
 extern uint16_t fast_accel_mm_s2;
 extern int32_t steps_per_mm_q16;
@@ -39,7 +38,7 @@ extern int span_sets;
 extern int reports;
 
 extern uint8_t start_axis;
-extern int8_t start_up;
+extern bool start_search_down;
 extern int32_t start_cap;
 extern uint8_t span_axis;
 extern uint16_t span_turns;

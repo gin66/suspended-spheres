@@ -292,6 +292,34 @@ void send_drum(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
           circ[1], circ[2], circ[3]);
 }
 
+/* Per-axis DIR-pin polarity (0 = normal, 1 = inverted) in one PARAM/DIRPOL
+ * frame.  The polarity is a per-axis wiring fact stored by the panel.  The
+ * node applies it at the stepper boundary.  Software positions increase
+ * downward on every axis.  Pushed on assign/reconnect and before play,
+ * like POSMAP and DRUM. */
+void send_dirpol(int board_id) {
+  mc_dirpol_t d;
+  for (int i = 0; i < MC_AXES_PER_NODE; ++i)
+    d.inverted[i] = config_store_axis_inverted((uint8_t)i) ? MC_DIR_INVERTED
+                                                           : MC_DIR_NORMAL;
+  d.seq = s_cmd_seq++;
+
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)id;
+  f.len = 8;
+  if (mc_pack_param_dirpol(&d, f.data) != 0) return;
+  if (!can_transport_send_timeout(&f, 5)) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "DIRPOL board %d send failed", board_id);
+    return;
+  }
+  SS_LOGI("commission", "DIRPOL board %d: %u %u %u %u", board_id,
+          d.inverted[0], d.inverted[1], d.inverted[2], d.inverted[3]);
+}
+
 void handle_disc(const ss_can_frame_t *frame) {
   uint8_t uuid[SS_UUID_LEN];
   if (mc_unpack_uuid(frame->data, uuid) != 0) return;
@@ -333,6 +361,7 @@ void handle_disc(const ss_can_frame_t *frame) {
     send_assign(assign_board, uuid);
     send_posmap(assign_board, uuid);
     send_drum(assign_board, uuid);
+    send_dirpol(assign_board);
   } else {
     SS_LOGE("commission", "no free board ID for a discovered node");
   }
@@ -578,6 +607,7 @@ bool commission_send_posmap(int board_id) {
   if (!found) return false;
   send_posmap(board_id, uuid);
   send_drum(board_id, uuid);
+  send_dirpol(board_id);
   return true;
 }
 
@@ -654,6 +684,7 @@ void commission_sync_posmaps(void) {
   for (int i = 0; i < count; ++i) {
     send_posmap(ids[i], uuids[i]);
     send_drum(ids[i], uuids[i]);
+    send_dirpol(ids[i]);
   }
 }
 
@@ -1051,8 +1082,6 @@ bool commission_home(const uint8_t uuid[8], uint8_t axis,
   mc_home_t home = {};
   home.axis_mask = (uint8_t)(1u << axis);
   home.mode = MC_HOME_MODE_NORMAL;
-  /* Configured motor direction (ALIGN MOTORS); 0 = firmware default. */
-  home.direction = config_store_axis_direction(axis);
   home.max_turns = max_turns;
   home.backoff_mm = backoff_mm;
   home.flags = MC_HOME_FLAG_MONITOR_SG;
@@ -1127,7 +1156,6 @@ bool commission_measure_span(const uint8_t uuid[8], uint8_t axis,
   mc_home_t home = {};
   home.axis_mask = (uint8_t)(1u << axis);
   home.mode = MC_HOME_MODE_SPAN;
-  home.direction = 0;
   home.flags = MC_HOME_FLAG_MONITOR_SG;
   home.max_turns = max_turns == 0 ? 200 : max_turns;
 

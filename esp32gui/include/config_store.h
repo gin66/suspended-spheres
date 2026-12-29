@@ -4,7 +4,9 @@
  * The map is keyed by the 6-byte Katapult/Klipper UUID, not the 8-byte QSPI
  * flash id (firmware_release_whitepaper.md §4.3).  Version 3 adds the drum
  * calibration (a global circumference plus a per-position override); a
- * version-2 file is migrated with those fields defaulted.  A version-1 file
+ * version-2 file is migrated with those fields defaulted.  Version 5 stores
+ * the per-axis DIR-pin polarity (0 = normal, 1 = inverted); a version-4 file
+ * carries the old direction code and is remapped on load.  A version-1 file
  * is loaded as "version unknown": the grid and test parameters survive, but
  * no UUID is invented for an old row, and the operator re-assigns positions.
  */
@@ -47,11 +49,12 @@ bool config_store_set_test_params(uint16_t drop_mm, uint16_t speed_mm_s,
                                   uint16_t step_delay_ms, bool serpentine);
 bool config_store_set_brightness(uint8_t percent);
 
-/* Per-axis motor home direction: 0 = firmware default, 1 = + (up_sign
- * +1), 2 = - (up_sign -1). Stored per axis and sent with every HOME for
- * that axis. */
-bool config_store_set_axis_direction(uint8_t axis, uint8_t direction);
-uint8_t config_store_axis_direction(uint8_t axis);
+/* Per-axis DIR-pin polarity: false = normal, true = inverted.  An inverted
+ * motor is driven by FastAccelStepper with setDirectionPin(dir, false); the
+ * panel stores this and pushes it to the node as PARAM/DIRPOL on assign,
+ * reconnect and polarity change. */
+bool config_store_set_axis_inverted(uint8_t axis, bool inverted);
+bool config_store_axis_inverted(uint8_t axis);
 
 /* Drum calibration: circumference in 0.1 mm (0 = firmware default).  The
  * per-position override falls back to the global value. */

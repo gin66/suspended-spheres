@@ -221,7 +221,6 @@ void reset_all(uint32_t now_ms) {
     for (int i = 0; i < MC_AXIS_COUNT; ++i) {
         mc_set_axis_span_um(i, 0);
         mc_set_axis_floor_um(i, 0);
-        mc_set_axis_hw_sign(i, 1);
         mc_set_axis_steps_per_mm_q16(i, MC_STEPS_PER_MM_Q16);
     }
     mc_core_reset();
@@ -269,10 +268,10 @@ mc_segment_t seg_ramp(int32_t p0_um, int32_t d_code, int64_t tseg_us) {
 }
 
 /* Home axis 0 conceptually: the wiring seeds it from the step counter, so
- * park the counter at p_um with the bench wiring sign (-1). */
+ * park the counter at the position p_um maps to under the uniform convention
+ * (top is 0, downward is positive). */
 void seed_axis0(int32_t p_um) {
     s_ctrl.homed_mask = 0x01;
-    s_ctrl.axis_up_sign[0] = -1;
     mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16);
     stub::set_position(0, mc_um_to_steps_axis(0, p_um));
 }

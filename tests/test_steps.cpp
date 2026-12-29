@@ -38,6 +38,7 @@ static int test_s1_steps_per_mm(void) {
  * count across 2 000 mm.  Rounding each chunk on its own drifts further. */
 static int test_s2_no_drift(void) {
     mc_core_reset();
+    mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16);
     mc_segment_t s = speed_segment(0, 30000);   /* 1.2 m/s */
     const int64_t tseg = 1666666;               /* ≈ 1.999999 m */
     ASSERT(mc_trajectory_push(0, 0, 0, tseg, &s) == 0);
@@ -52,23 +53,28 @@ static int test_s2_no_drift(void) {
         ASSERT(mc_step_chunk(steps, &ticks, t + 2000, 2000) == 0);
         ASSERT(ticks == 32000);
         sum += steps[0];
-        control += mc_um_to_steps(2400);   /* independently rounded */
+        control += mc_um_to_steps_axis(0, 2400);   /* independently rounded */
         t += 2000;
     }
     if (t < tseg) {
         int32_t left_us = (int32_t)(tseg - t);
         ASSERT(mc_step_chunk(steps, &ticks, tseg, left_us) == 0);
         sum += steps[0];
-        control += mc_um_to_steps((int32_t)((1200000LL * left_us) / 1000000));
+        control +=
+            mc_um_to_steps_axis(0, (int32_t)((1200000LL * left_us) / 1000000));
     }
 
-    int32_t net = mc_um_to_steps((int32_t)((1200000LL * tseg) / 1000000));
+    /* Downward travel is positive. The accumulator's sum equals the
+     * exact signed net, while the independently rounded control drifts
+     * by more than one step. */
+    int32_t net =
+        mc_um_to_steps_axis(0, (int32_t)((1200000LL * tseg) / 1000000));
     ASSERT(sum == net);
     ASSERT(abs_i32((int32_t)(sum - control)) > 1);
     return 0;
 }
 
-/* S3 — 2 ms chunks at 1.2 m/s and 0.6 m/s are 61 and 31 steps. */
+/* S3 — 2 ms chunks at 1.2 m/s and 0.6 m/s are 61 and 31 steps downward. */
 static int test_s3_chunk_steps(void) {
     int16_t steps[4];
     uint16_t ticks = 0;
@@ -147,31 +153,32 @@ static int test_s6_two_ms_grid(void) {
     ASSERT(mc_step_chunk(b, &ticks, 2000, 2000) == 0);
 
     ASSERT(a[0] == b[0]);
-    ASSERT(a[0] == 31);   /* 0.6 m/s at the first 2 ms boundary */
+    ASSERT(a[0] == 31);   /* 0.6 m/s down at the first 2 ms boundary */
     return 0;
 }
 
 /* S7 — four axes share one tick count; axis 0 reversing does not change
- * the step delta of axes 1–3. */
+ * the step delta of axes 1–3. A negative speed (toward the top) yields
+ * negative steps. A positive speed (down) yields positive steps. */
 static int test_s7_shared_ticks_independent_axes(void) {
     int16_t steps[4];
     uint16_t ticks = 0;
 
     mc_core_reset();
     uint16_t mid = mc_um_to_code(1000000);
-    mc_segment_t down = speed_segment(mid, -30000);
-    mc_segment_t up1 = speed_segment(mid, 30000);
-    mc_segment_t up2 = speed_segment(mid, 15000);
-    mc_segment_t up3 = speed_segment(mid, 10000);
-    ASSERT(mc_trajectory_push(0, 0, 0, 100000, &down) == 0);
-    ASSERT(mc_trajectory_push(1, 0, 0, 100000, &up1) == 0);
-    ASSERT(mc_trajectory_push(2, 0, 0, 100000, &up2) == 0);
-    ASSERT(mc_trajectory_push(3, 0, 0, 100000, &up3) == 0);
+    mc_segment_t rev = speed_segment(mid, -30000);  /* axis 0 runs up */
+    mc_segment_t dn1 = speed_segment(mid, 30000);   /* axes 1–3 run down */
+    mc_segment_t dn2 = speed_segment(mid, 15000);
+    mc_segment_t dn3 = speed_segment(mid, 10000);
+    ASSERT(mc_trajectory_push(0, 0, 0, 100000, &rev) == 0);
+    ASSERT(mc_trajectory_push(1, 0, 0, 100000, &dn1) == 0);
+    ASSERT(mc_trajectory_push(2, 0, 0, 100000, &dn2) == 0);
+    ASSERT(mc_trajectory_push(3, 0, 0, 100000, &dn3) == 0);
 
     ASSERT(mc_step_chunk(steps, &ticks, 2000, 2000) == 0);
     ASSERT(ticks == 32000);
 
-    ASSERT(steps[0] == -61);
+    ASSERT(steps[0] == -61);   /* up: position decreases */
     ASSERT(steps[1] == 61);
     ASSERT(steps[2] == 31);
     ASSERT(steps[3] == 21);   /* 0.4 m/s, plus the p0 rounding phase */
@@ -270,29 +277,29 @@ static int reg_s9 = add_test("S9", test_s9_latched_underrun);
 static int reg_s10 = add_test("S10", test_s10_horizon);
 
 /* S11 — the show start uses the homed coordinate.  From the post-homing
- * backoff, a positive HBP target is reached by moving downward; the sign
- * flips with the per-axis up direction.  The 2 s profile is triangular. */
+ * backoff, a positive target is reached by moving further down.  Top is 0
+ * and downward is positive, on every axis.  The 2 s profile is triangular. */
 static int test_s11_homed_transition(void) {
     const int32_t q = MC_STEPS_PER_MM_Q16;
     const int32_t backoff = 3200;   /* one c30 turn at 16 µstep */
     const int32_t target_um = 508000;
 
-    /* Axis 0: up_sign −1, so after homing the stepper is +backoff and the
-     * load target is at +508 mm × steps/mm. */
-    const int32_t d0 = mc_move_to_delta_steps(+backoff, target_um, q, -1);
-    ASSERT(d0 > 0);
-    ASSERT(abs_i32(d0 - (mc_um_to_steps(target_um) - backoff)) <= 1);
+    /* After homing the top stop the axis rested backoff steps down. */
+    const int32_t d = mc_move_to_delta_steps(backoff, target_um, q);
+    ASSERT(d > 0);
+    ASSERT(abs_i32(d - (mc_um_to_steps(target_um) - backoff)) <= 1);
 
-    /* Axis 1: up_sign +1, mirrored coordinate. */
-    const int32_t d1 = mc_move_to_delta_steps(-backoff, target_um, q, +1);
-    ASSERT(d1 < 0);
-    ASSERT(abs_i32(d1 + (mc_um_to_steps(target_um) - backoff)) <= 1);
+    /* An inverted motor is a DIR-pin polarity. The step delta is the
+     * same on every axis. */
+    const int32_t d1 = mc_move_to_delta_steps(backoff, target_um, q);
+    ASSERT(d1 == d);
 
     uint32_t v = 0, a = 0;
-    ASSERT(mc_transition_speed_accel(d0, 2000, &v, &a) == 0);
-    const uint32_t d = (uint32_t)d0;
-    ASSERT(v == 2u * d / 2u);
-    ASSERT(a == 4u * d / 4u);
+    const int32_t mag = d;
+    ASSERT(mc_transition_speed_accel(mag, 2000, &v, &a) == 0);
+    const uint32_t du = (uint32_t)mag;
+    ASSERT(v == 2u * du / 2u);
+    ASSERT(a == 4u * du / 4u);
     ASSERT(mc_transition_speed_accel(0, 2000, &v, &a) == 0);
     ASSERT(v >= 32 && a >= 32);
     ASSERT(mc_transition_speed_accel(10, 0, &v, &a) != 0);

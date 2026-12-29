@@ -25,10 +25,10 @@ struct Snapshot {
 void begin();
 
 // amp_mm is the peak displacement below the start; the load spans 2*amp_mm.
-// up_sign is the homing up direction (-1 or +1); the sine always moves down
-// from the crest. Returns false when rejected.
+// The sine always moves down from the crest. Top is 0; downward is positive.
+// Returns false when rejected.
 bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
-           int8_t up_sign, uint32_t cycles);
+           uint32_t cycles);
 
 // Stop the waveform and abort the queued chunks at once.
 void stop();

@@ -18,7 +18,6 @@ using homing_core::StepStop;
 
 static PhaseConfig cfg(bool pre_down) {
     PhaseConfig c;
-    c.up_sign = 1;
     c.speed_hz = 2000;
     c.accel_hz2 = 2000;
     c.microsteps = 16;
@@ -43,7 +42,7 @@ static int test_r1_pre_down_then_search(void) {
     ASSERT(r.phase == Phase::PreDown);
     ASSERT(st.phase == Phase::PreDown);
     ASSERT(r.fx.start);
-    ASSERT(r.fx.start_steps == -1000);  // -up_sign * pre_down
+    ASSERT(r.fx.start_steps == 1000);  // pre-down moves down: positive
     ASSERT(r.fx.stop == StepStop::None);
     ASSERT(r.fx.stop == StepStop::None && !r.fx.set_position);
 
@@ -55,7 +54,7 @@ static int test_r1_pre_down_then_search(void) {
     ASSERT(r.phase == Phase::Search);
     ASSERT(st.phase == Phase::Search);
     ASSERT(r.fx.start);
-    ASSERT(r.fx.start_steps == st.search_cap);  // up_sign * cap
+    ASSERT(r.fx.start_steps == -st.search_cap);  // search toward the top
     ASSERT(r.reset_ring);
     ASSERT(st.search_cap == 128000);
 
@@ -65,7 +64,7 @@ static int test_r1_pre_down_then_search(void) {
     ASSERT(r2.phase == Phase::Search);
     ASSERT(st2.phase == Phase::Search);
     ASSERT(r2.fx.start);
-    ASSERT(r2.fx.start_steps == 128000);
+    ASSERT(r2.fx.start_steps == -128000);
     ASSERT(r2.reset_ring);
     return 0;
 }
@@ -146,7 +145,7 @@ static int test_r1_raise_current(void) {
     ASSERT(r2.phase == Phase::Search);
     ASSERT(st.phase == Phase::Search);
     ASSERT(r2.fx.start);
-    ASSERT(r2.fx.start_steps == st.search_cap);
+    ASSERT(r2.fx.start_steps == -st.search_cap);
 
     // not a fault, not accept
     ASSERT(!r2.faulted && !r2.accepted);
@@ -278,7 +277,7 @@ static int test_r1_backoff_after_restore(void) {
     ASSERT(ok.phase == Phase::Backoff);
     ASSERT(st2.phase == Phase::Backoff);
     ASSERT(ok.fx.start);
-    ASSERT(ok.fx.start_steps == -c.backoff_steps);  // -up_sign * backoff
+    ASSERT(ok.fx.start_steps == c.backoff_steps);  // back off downward
     ASSERT(ok.reconfigure);
     return 0;
 }
@@ -305,7 +304,7 @@ static int test_r1_crawl_backdown(void) {
     ASSERT(ok.phase == Phase::Crawl);
     ASSERT(st.phase == Phase::Crawl);
     ASSERT(ok.fx.start);
-    ASSERT(ok.fx.start_steps == -c.crawl_steps);  // -up_sign * crawl
+    ASSERT(ok.fx.start_steps == c.crawl_steps);  // crawl downward
     // Crawl rate: crawl_steps over crawl_ms.
     const uint32_t hz = (uint32_t)(((int64_t)c.crawl_steps * 1000) / c.crawl_ms);
     ASSERT(ok.fx.reconfig_speed_hz == hz);
@@ -325,7 +324,7 @@ static int test_r1_crawl_backdown(void) {
     PhaseResult r4 = homing_core::stepPhase(&st, in4);
     ASSERT(r4.phase == Phase::Backoff);
     ASSERT(r4.fx.start);
-    ASSERT(r4.fx.start_steps == -c.up_sign * (c.backoff_steps - c.crawl_steps));
+    ASSERT(r4.fx.start_steps == (c.backoff_steps - c.crawl_steps));
     ASSERT(r4.fx.reconfig_speed_hz == c.speed_hz);
     ASSERT(r4.fx.reconfig_accel_hz2 == c.accel_hz2);
 
@@ -336,7 +335,56 @@ static int test_r1_crawl_backdown(void) {
     PhaseResult r5 = homing_core::stepPhase(&st, in5);
     ASSERT(r5.phase == Phase::Idle);
     ASSERT(r5.homed);
-    ASSERT(r5.home_steps == -c.up_sign * c.backoff_steps);
+    ASSERT(r5.home_steps == c.backoff_steps);
+    return 0;
+}
+
+// R1.7 — a down search (the span measurement's reverse home) is the same
+// phase machine on the opposite winding: the pre-down (away from the search
+// stop) goes up, the search runs down, and the back-off after the stop goes
+// up again.
+static int test_r1_search_down_mirrors(void) {
+    PhaseState st;
+    PhaseConfig c = cfg(true);
+    c.search_down = true;
+    PhaseResult r = homing_core::startPhase(&st, c, 100, 300);
+    ASSERT(r.phase == Phase::PreDown);
+    ASSERT(r.fx.start_steps == -1000);  // pre-down away from the lower stop
+
+    // pre-down finishes -> the search runs down.
+    PhaseInput in;
+    in.now_ms = 200;
+    in.stepper_stopped = true;
+    r = homing_core::stepPhase(&st, in);
+    ASSERT(r.phase == Phase::Search);
+    ASSERT(r.fx.start_steps == st.search_cap);
+
+    // Accept at the lower stop, settle (settle_ms = 0), restore, back off up.
+    PhaseInput in2;
+    in2.now_ms = 2000;
+    in2.stepper_stopped = false;
+    in2.diag = true;
+    in2.stepper_position = 5000;
+    r = homing_core::stepPhase(&st, in2);
+    ASSERT(r.accepted);
+    ASSERT(r.fx.set_position && r.fx.position == 0);
+    PhaseInput in3;
+    in3.now_ms = 2005;
+    in3.stepper_stopped = true;
+    r = homing_core::stepPhase(&st, in3);
+    ASSERT(r.restore_normal);
+    PhaseResult ok = homing_core::restoreApplied(&st, true, 2006);
+    ASSERT(ok.phase == Phase::Backoff);
+    ASSERT(ok.fx.start_steps == -c.backoff_steps);  // back off toward the top
+
+    // A pre-down along the search runs in the search direction (down).
+    PhaseState st2;
+    PhaseConfig c2 = cfg(true);
+    c2.search_down = true;
+    c2.pre_down_along_search = true;
+    PhaseResult r2 = homing_core::startPhase(&st2, c2, 100, 300);
+    ASSERT(r2.phase == Phase::PreDown);
+    ASSERT(r2.fx.start_steps == 1000);  // pre-down along the downward search
     return 0;
 }
 
@@ -346,6 +394,7 @@ static int reg_r1_3 = add_test("R1 raise current resets restarts", test_r1_raise
 static int reg_r1_4 = add_test("R1 faults no backoff", test_r1_faults_no_backoff);
 static int reg_r1_5 = add_test("R1 backoff after restore", test_r1_backoff_after_restore);
 static int reg_r1_6 = add_test("R1 crawl back-down", test_r1_crawl_backdown);
+static int reg_r1_7 = add_test("R1 search down mirrors", test_r1_search_down_mirrors);
 
 
 // ---- coverage: full phase lifecycle ------------------------------------
@@ -577,7 +626,7 @@ static int test_phase_backoff(void) {
     PhaseResult r4 = homing_core::stepPhase(&st, in4);
     ASSERT(r4.phase == Phase::Idle);
     ASSERT(r4.homed);
-    ASSERT(r4.home_steps == -c.backoff_steps);
+    ASSERT(r4.home_steps == c.backoff_steps);
     ASSERT(st.phase == Phase::Idle);
     return 0;
 }
@@ -860,7 +909,7 @@ static int test_r3_window_and_retract_edges(void) {
     PhaseState spd;
     PhaseResult rp = homing_core::startPhase(&spd, pd, 100, 300);
     ASSERT(rp.phase == Phase::PreDown);
-    ASSERT(rp.fx.start_steps == 1000);
+    ASSERT(rp.fx.start_steps == -1000);
 
     // Elapsed past the blank but travel below settle_steps: window stays shut.
     PhaseConfig slow = cfg(false);

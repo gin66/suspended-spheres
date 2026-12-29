@@ -137,11 +137,11 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
             steps = 1;
         }
         // Homed jogs keep kJogSafetyMarginMm short of an endstop. down is
-        // steps below the top stop: signed_target = -up_sign * magnitude.
-        if (facts[i].homed && facts[i].up_sign != 0) {
+        // the distance below the top stop. Top is 0; downward is positive.
+        if (facts[i].homed) {
             const int64_t m_um = (int64_t)kJogSafetyMarginMm * 1000LL;
             const int32_t margin = (int32_t)mc_um_to_steps_q16(m_um, q);
-            const int32_t down = -facts[i].up_sign * facts[i].current_steps;
+            const int32_t down = facts[i].current_steps;
             if (down < 0) {
                 // Position above the top stop: reference not usable for a
                 // margin, leave this jog unclamped.
@@ -175,8 +175,7 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
             hz = 32u;
         }
         out[n].axis = i;
-        const int8_t sign = facts[i].up_sign == 0 ? 1 : facts[i].up_sign;
-        out[n].steps = (int32_t)((up ? steps : -steps) * sign);
+        out[n].steps = up ? -steps : steps;
         out[n].speed_hz = hz;
         out[n].accel_hz2 = kJogAccelStepsS2;
         ++n;
@@ -211,7 +210,7 @@ uint8_t plan_move_to(uint8_t mask, uint16_t target_mm,
          * supervision.  The hold is the stroke, not a fault. */
         const int32_t delta = mc_move_to_delta_steps_span(
             facts[i].current_steps, (int32_t)target_mm * 1000, q,
-            facts[i].up_sign, facts[i].span_steps);
+            facts[i].span_steps);
         uint32_t speed_hz = 0;
         uint32_t accel_hz2 = 0;
         mc_transition_speed_accel(delta, kMoveToDurationMs, &speed_hz,
@@ -284,11 +283,6 @@ HomePlan plan_home(const mc_home_t& home,
             plan.set_backoff = true;
             plan.backoff_steps = steps;
         }
-    }
-    if (home.direction == 1) {
-        plan.up_sign = 1;
-    } else if (home.direction == 2) {
-        plan.up_sign = -1;
     }
     return plan;
 }
@@ -445,9 +439,6 @@ void apply_home_plan(const HomePlan& plan, homing_core::Config* config) {
     }
     if (plan.set_backoff) {
         config->backoff_steps = plan.backoff_steps;
-    }
-    if (plan.up_sign != 0) {
-        config->up_sign = plan.up_sign;
     }
 }
 

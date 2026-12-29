@@ -143,7 +143,7 @@ static int test_plan_jog_defaults(void) {
         /* 10 mm at 1 step/mm = 10 steps.  20 mm/s at 1 step/mm = 20 Hz, which
          * the 32 Hz minimum jog speed clamps up.  (These were 10000/20000 —
          * the ×1000 µm→mm bug; see FN26.) */
-        ASSERT(plans[k].steps == 10);
+        ASSERT(plans[k].steps == -10);
         ASSERT(plans[k].speed_hz == 32);
         ASSERT(plans[k].accel_hz2 == fly_node::kJogAccelStepsS2);
     }
@@ -168,10 +168,10 @@ static int test_plan_jog_mask_and_ready(void) {
     const uint8_t n = fly_node::plan_jog(false, 0x0D, 5, 10, facts, plans);
     ASSERT(n == 2);
     ASSERT(plans[0].axis == 0);
-    ASSERT(plans[0].steps == -5);
+    ASSERT(plans[0].steps == 5);
     ASSERT(plans[0].speed_hz == 32);  /* 10 Hz clamped to the 32 Hz floor */
     ASSERT(plans[1].axis == 3);
-    ASSERT(plans[1].steps == -5);
+    ASSERT(plans[1].steps == 5);
     return 0;
 }
 
@@ -183,17 +183,17 @@ static int test_plan_jog_default_q_and_clamps(void) {
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
     uint8_t n = fly_node::plan_jog(true, 0x01, 10, 20, facts, plans);
     ASSERT(n == 1);
-    ASSERT(plans[0].steps > 0);
+    ASSERT(plans[0].steps < 0);
 
     facts[0].steps_per_mm_q16 = 1;
     n = fly_node::plan_jog(true, 0x01, 1, 1, facts, plans);
     ASSERT(n == 1);
-    ASSERT(plans[0].steps == 1);
+    ASSERT(plans[0].steps == -1);
     ASSERT(plans[0].speed_hz == 32);
 
-    // up_sign = -1 mirrors UP/DOWN (AX0/AX3 wiring).
+    /* Up decreases position. Down increases it. A reversed motor is a
+     * DIR-pin polarity, not a sign on this step count. */
     facts[0].steps_per_mm_q16 = 65536;
-    facts[0].up_sign = -1;
     n = fly_node::plan_jog(true, 0x01, 5, 10, facts, plans);
     ASSERT(n == 1);
     ASSERT(plans[0].steps == -5);
@@ -216,10 +216,8 @@ static int test_plan_move_to_ok(void) {
     facts[0].homed = true;
     facts[0].steps_per_mm_q16 = 65536;
     facts[0].current_steps = 0;
-    facts[0].up_sign = 1;
     facts[1].homed = false;  /* not homed: skipped */
     facts[1].steps_per_mm_q16 = 65536;
-    facts[1].up_sign = 1;
     /* FR-MOT-017: the mask resolves to all four axes, so every axis needs
      * a range; the range is far above the 100 mm target, so axis 0's plan
      * is the full delta. */
@@ -229,7 +227,7 @@ static int test_plan_move_to_ok(void) {
     const uint8_t n = fly_node::plan_move_to(0, 100, facts, plans);
     ASSERT(n == 1);
     ASSERT(plans[0].axis == 0);
-    ASSERT(plans[0].steps == -100);
+    ASSERT(plans[0].steps == 100);
     ASSERT(plans[0].speed_hz == 100);
     ASSERT(plans[0].accel_hz2 == 100);
     return 0;
@@ -239,7 +237,6 @@ static int test_plan_move_to_skips_unhomed(void) {
     fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
     facts[0].homed = false;
     facts[0].steps_per_mm_q16 = 65536;
-    facts[0].up_sign = 1;
     facts[1].homed = true;  /* masked out */
 
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
@@ -251,12 +248,11 @@ static int test_plan_move_to_default_q(void) {
     fly_node::AxisFacts facts[MC_AXIS_COUNT] = {};
     facts[0].homed = true;
     facts[0].steps_per_mm_q16 = 0;
-    facts[0].up_sign = 1;
 
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
     const uint8_t n = fly_node::plan_move_to(0x01, 50, facts, plans);
     ASSERT(n == 1);
-    ASSERT(plans[0].steps < 0);
+    ASSERT(plans[0].steps > 0);  // down from the top is positive
     return 0;
 }
 
@@ -307,18 +303,13 @@ static int test_plan_home_normal_derives(void) {
     ASSERT(p.set_max_travel);
     ASSERT(p.max_travel_steps == 101 * 200 * 16);
     ASSERT(!p.set_backoff);
-    ASSERT(p.up_sign == 0);
 
-    home.direction = 1;
+    // The frame's direction code is gone: every axis searches up; an
+    // inverted motor is a DIR-pin polarity fact (PARAM/DIRPOL).
     home.backoff_mm = 10;
     p = fly_node::plan_home(home, micro, q16);
-    ASSERT(p.up_sign == 1);
     ASSERT(p.set_backoff);
     ASSERT(p.backoff_steps == 10000);
-
-    home.direction = 2;
-    p = fly_node::plan_home(home, micro, q16);
-    ASSERT(p.up_sign == -1);
     return 0;
 }
 
@@ -549,24 +540,24 @@ static int test_apply_home_plan(void) {
     c.use_span_cap = true;
     c.max_travel_steps = 111;
     c.backoff_steps = 222;
-    c.up_sign = -1;
+    c.search_down = false;
 
     fly_node::HomePlan p = {};
-    p.up_sign = 0;
     fly_node::apply_home_plan(p, &c);
     ASSERT(c.use_span_cap && c.max_travel_steps == 111);
-    ASSERT(c.backoff_steps == 222 && c.up_sign == -1);
+    ASSERT(c.backoff_steps == 222 && !c.search_down);
 
     p.set_max_travel = true;
     p.max_travel_steps = 5000;
     p.set_backoff = true;
     p.backoff_steps = 7;
-    p.up_sign = 1;
     fly_node::apply_home_plan(p, &c);
     ASSERT(!c.use_span_cap);
     ASSERT(c.max_travel_steps == 5000);
     ASSERT(c.backoff_steps == 7);
-    ASSERT(c.up_sign == 1);
+    // The plan never touches the search direction: it is a phase fact of the
+    // home configuration, not a HOME-frame override.
+    ASSERT(!c.search_down);
 
     fly_node::apply_home_plan(p, nullptr);  // null guard
     return 0;
@@ -633,7 +624,7 @@ static int test_plan_jog_default_q16_mm_accuracy(void) {
      * 2,546,000); 20 mm/s → 20 × 25.4648 = 509 Hz (not 509,295). */
     const uint8_t n = fly_node::plan_jog(true, 0x01, 100, 20, facts, plans);
     ASSERT(n == 1);
-    ASSERT(plans[0].steps == 2546);
+    ASSERT(plans[0].steps == -2546);
     ASSERT(plans[0].speed_hz == 509);
     return 0;
 }

@@ -93,7 +93,7 @@ bool config_store_init(void) {
       }
       if (pc_config_v2_migrate_legacy(s_blob, got, &s_cfg) == 0) {
         s_dirty = true;
-        SS_LOGW("cfg", "version 2 migrated; drum calibration defaulted");
+        SS_LOGW("cfg", "legacy config migrated; missing fields defaulted");
         config_store_save();
         return s_mounted;
       }
@@ -153,15 +153,15 @@ bool config_store_set_brightness(uint8_t percent) {
   return true;
 }
 
-bool config_store_set_axis_direction(uint8_t axis, uint8_t direction) {
-  if (axis >= PC_MAX_AXES || direction > 2u) return false;
-  s_cfg.axis_up_sign[axis] = direction;
+bool config_store_set_axis_inverted(uint8_t axis, bool inverted) {
+  if (axis >= PC_MAX_AXES) return false;
+  s_cfg.axis_dir_inverted[axis] = inverted ? 1u : 0u;
   s_dirty = true;
   return true;
 }
 
-uint8_t config_store_axis_direction(uint8_t axis) {
-  return pc_config_v2_axis_direction(&s_cfg, axis);
+bool config_store_axis_inverted(uint8_t axis) {
+  return pc_config_v2_axis_inverted(&s_cfg, axis) != 0;
 }
 
 bool config_store_set_drum_circumference(uint16_t circumference_0p1mm) {

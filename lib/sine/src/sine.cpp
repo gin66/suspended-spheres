@@ -20,7 +20,6 @@ bool s_faulted = false;
 bool s_done = false;
 uint8_t s_fault = 0;
 uint8_t s_axis = 0xFF;
-int8_t s_down_sign = 1;
 int32_t s_start_steps = 0;
 int32_t s_amp_steps = 0;
 int32_t s_last_steps = 0;
@@ -53,9 +52,8 @@ int queue_next() {
     if (t1 > s_total_us) t1 = s_total_us;
     const float angle = 2.0f * kPi * (float)t1 / (float)s_period_us;
     const int32_t target =
-        s_start_steps + s_down_sign *
-                            (int32_t)lroundf((float)s_amp_steps *
-                                             (1.0f - cosf(angle)));
+        s_start_steps + (int32_t)lroundf((float)s_amp_steps *
+                                         (1.0f - cosf(angle)));
     const int32_t delta = target - s_last_steps;
     // chunk_us is sized for 128 peak steps and clamped to <= 2000 us, so the
     // int16 step delta and uint16 tick count cannot overflow here.
@@ -92,14 +90,13 @@ void begin() {
 }
 
 bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
-           int8_t up_sign, uint32_t cycles) {
+           uint32_t cycles) {
     if (s_active) {
         log_line("sine: busy; use sine stop");
         return false;
     }
     if (axis >= kDriverCount || amp_mm == 0 || period_ms == 0 || circ_mm == 0 ||
-        cycles == 0 || cycles > 100 ||
-        (up_sign != 1 && up_sign != -1)) {
+        cycles == 0 || cycles > 100) {
         log_line("sine: bad argument");
         return false;
     }
@@ -148,11 +145,10 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
     if (chunk_us > kMaxChunkUs) chunk_us = kMaxChunkUs;
 
     const int32_t start_steps = sine_bsp::ops().axis_position(axis);
-    const int8_t down_sign = (int8_t)-up_sign;
     /* FR-MOT-017: sine is not the manual exception.  With no stored range
      * the travel cannot be kept inside a stroke, so the run is refused;
      * homing (single or double) or the panel's persisted range must exist
-     * first. */
+     * first.  Top is 0; a legal start is below it and inside the stroke. */
     const uint16_t span = sine_bsp::ops().span_turns(axis);
     if (span == 0) {
         log_line("sine: no stored range; run HOME x2 first");
@@ -161,12 +157,11 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
     {
         const int64_t stroke = (int64_t)span * 100 *
                                (int64_t)sine_bsp::ops().microsteps(axis);
-        const int64_t start_down = (int64_t)down_sign * start_steps;
-        if (start_down < 0 || start_down >= stroke) {
+        if (start_steps < 0 || (int64_t)start_steps >= stroke) {
             log_line("sine: start is not below the top stop");
             return false;
         }
-        const int64_t available = stroke - start_down;
+        const int64_t available = stroke - (int64_t)start_steps;
         if ((int64_t)amp_steps * 2 > available) {
             log_line("sine: amplitude too large at this position");
             return false;
@@ -176,7 +171,6 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
     sine_bsp::ops().set_axis_enabled(axis, true);
 
     s_axis = axis;
-    s_down_sign = down_sign;
     s_start_steps = start_steps;
     s_last_steps = start_steps;
     s_amp_steps = amp_steps;

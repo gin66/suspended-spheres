@@ -117,40 +117,43 @@ static int test_g3_config_migrate(void) {
     return 0;
 }
 
-/* G4 — per-axis motor direction: axis_up_sign round-trips through
- * pack/unpack, a legacy blob migrates with directions defaulted to 0, and
- * the accessor clamps an out-of-range value. */
+/* G4 — per-axis DIR-pin polarity: axis_dir_inverted round-trips through
+ * pack/unpack, a legacy blob migrates with the old wiring polarity, a
+ * version-4 blob's direction codes are remapped, and the accessor clamps
+ * an out-of-range value. */
 static int test_g4_axis_direction(void) {
     pc_config_v2_t cfg, out;
     pc_config_v2_defaults(&cfg);
     cfg.grid_cols = 10;
     cfg.grid_rows = 12;
-    cfg.axis_up_sign[0] = 1;  /* + */
-    cfg.axis_up_sign[1] = 2;  /* - */
-    cfg.axis_up_sign[2] = 0;  /* default */
-    cfg.axis_up_sign[3] = 1;
+    cfg.axis_dir_inverted[0] = 1;  /* inverted */
+    cfg.axis_dir_inverted[1] = 0;  /* normal */
+    cfg.axis_dir_inverted[2] = 1;
+    cfg.axis_dir_inverted[3] = 0;
 
     uint8_t blob[sizeof(pc_config_v2_t)];
     ASSERT(pc_config_v2_pack(&cfg, blob, sizeof(blob)) == 0);
     ASSERT(pc_config_v2_unpack(blob, sizeof(blob), &out) == 0);
-    ASSERT(out.axis_up_sign[0] == 1);
-    ASSERT(out.axis_up_sign[1] == 2);
-    ASSERT(out.axis_up_sign[2] == 0);
-    ASSERT(out.axis_up_sign[3] == 1);
-    ASSERT(pc_config_v2_axis_direction(&out, 0) == 1);
-    ASSERT(pc_config_v2_axis_direction(&out, 1) == 2);
-    ASSERT(pc_config_v2_axis_direction(&out, 2) == 0);
-    ASSERT(pc_config_v2_axis_direction(&out, 9) == 0);  /* out of range */
+    ASSERT(out.axis_dir_inverted[0] == 1);
+    ASSERT(out.axis_dir_inverted[1] == 0);
+    ASSERT(out.axis_dir_inverted[2] == 1);
+    ASSERT(out.axis_dir_inverted[3] == 0);
+    ASSERT(pc_config_v2_axis_inverted(&out, 0) == 1);
+    ASSERT(pc_config_v2_axis_inverted(&out, 1) == 0);
+    ASSERT(pc_config_v2_axis_inverted(&out, 2) == 1);
+    ASSERT(pc_config_v2_axis_inverted(&out, 9) == 0);  /* out of range */
 
-    /* An out-of-range direction is rejected on unpack. */
+    /* The old direction code 2 (anything but 0/1) is rejected on unpack —
+     * a v4 file migrates, it is never accepted in place. */
     pc_config_v2_t bad = cfg;
-    bad.axis_up_sign[0] = 3;
+    bad.axis_dir_inverted[0] = 2;
     uint8_t badblob[sizeof(pc_config_v2_t)];
     ASSERT(pc_config_v2_pack(&bad, badblob, sizeof(badblob)) == 0);
     pc_config_v2_t rejected;
     ASSERT(pc_config_v2_unpack(badblob, sizeof(badblob), &rejected) < 0);
 
-    /* A legacy blob migrates with directions defaulted to 0. */
+    /* A v2/v3 legacy blob carries no polarity field. Every axis migrates
+     * as normal. Axis index does not choose a direction. */
     uint8_t legacy[PC_CONFIG_V2_LEGACY_SIZE];
     const size_t data_len = sizeof(legacy) - 4;
     memcpy(legacy, &cfg, data_len);
@@ -160,8 +163,50 @@ static int test_g4_axis_direction(void) {
     memcpy(legacy + data_len, &crc, sizeof(crc));
     pc_config_v2_t migrated;
     ASSERT(pc_config_v2_migrate_legacy(legacy, sizeof(legacy), &migrated) == 0);
-    for (int i = 0; i < PC_MAX_AXES; ++i)
-        ASSERT(migrated.axis_up_sign[i] == 0);
+    ASSERT(migrated.axis_dir_inverted[0] == 0);
+    ASSERT(migrated.axis_dir_inverted[1] == 0);
+    ASSERT(migrated.axis_dir_inverted[2] == 0);
+    ASSERT(migrated.axis_dir_inverted[3] == 0);
+    return 0;
+}
+
+/* G4b — a version-4 blob stored the old direction code per axis
+ * (0 = unset, 1 = +, 2 = -).  Migration remaps it: + becomes inverted
+ * (that choice made positive counts move toward the top), - and unset
+ * become normal.  Axis index is not consulted. */
+static int test_g4b_v4_direction_migration(void) {
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    cfg.grid_cols = 10;
+    cfg.grid_rows = 12;
+    cfg.axis_dir_inverted[0] = 0;  /* old code: firmware default */
+    cfg.axis_dir_inverted[1] = 1;  /* old code: + */
+    cfg.axis_dir_inverted[2] = 2;  /* old code: - */
+    cfg.axis_dir_inverted[3] = 1;
+
+    uint8_t blob[sizeof(pc_config_v2_t)];
+    ASSERT(pc_config_v2_pack(&cfg, blob, sizeof(blob)) == 0);
+    /* Stamp version 4 and re-crc: this is exactly a stored v4 file. */
+    uint16_t v4 = 4;
+    memcpy(blob + 4, &v4, sizeof(v4));
+    const uint32_t crc = pc_crc32(blob, sizeof(blob) - 4);
+    memcpy(blob + sizeof(blob) - 4, &crc, sizeof(crc));
+
+    pc_config_v2_t out;
+    ASSERT(pc_config_v2_migrate_legacy(blob, sizeof(blob), &out) == 0);
+    ASSERT(out.version == PC_CONFIG_VERSION);
+    ASSERT(out.axis_dir_inverted[0] == 0);  /* unset -> normal */
+    ASSERT(out.axis_dir_inverted[1] == 1);  /* + -> inverted */
+    ASSERT(out.axis_dir_inverted[2] == 0);  /* - -> normal */
+    ASSERT(out.axis_dir_inverted[3] == 1);  /* + -> inverted */
+
+    /* A version beyond the current one is refused, never guessed. */
+    uint16_t v9 = 9;
+    memcpy(blob + 4, &v9, sizeof(v9));
+    const uint32_t crc9 = pc_crc32(blob, sizeof(blob) - 4);
+    memcpy(blob + sizeof(blob) - 4, &crc9, sizeof(crc9));
+    pc_config_v2_t refused;
+    ASSERT(pc_config_v2_migrate_legacy(blob, sizeof(blob), &refused) < 0);
     return 0;
 }
 
@@ -190,4 +235,5 @@ static int reg_g1 = add_test("R6-G1", test_g1_config_v2);
 static int reg_g2 = add_test("R6-G2", test_g2_version_query);
 static int reg_g3 = add_test("R6-G3", test_g3_config_migrate);
 static int reg_g4 = add_test("R6-G4", test_g4_axis_direction);
+static int reg_g4b = add_test("R6-G4b", test_g4b_v4_direction_migration);
 static int reg_g5 = add_test("R6-G5", test_g5_play_spans);

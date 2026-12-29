@@ -238,6 +238,8 @@ const lang_strings_t lang_en = {
     "%lu:%02lu",  /* fmt_time */
     "NORMAL",  /* mode_normal */
     "EXPERT",  /* mode_expert */
+    "NORMAL",  /* dir_normal */
+    "REVERT",  /* dir_revert */
 };
 
 const lang_strings_t lang_it = {
@@ -470,6 +472,8 @@ const lang_strings_t lang_it = {
     "%lu:%02lu",  /* fmt_time */
     "NORMA",  /* mode_normal */
     "ESPERTO",  /* mode_expert */
+    "NORMALE",  /* dir_normal */
+    "INVERTITO",  /* dir_revert */
 };
 
 lang_strings_t lang = {
@@ -702,6 +706,8 @@ lang_strings_t lang = {
     "%lu:%02lu",  /* fmt_time */
     "NORMAL",  /* mode_normal */
     "EXPERT",  /* mode_expert */
+    "NORMAL",  /* dir_normal */
+    "REVERT",  /* dir_revert */
 };
 
 /* lang-07: (English, Italian) pairs in field order.  lang_other() matches a
@@ -941,6 +947,8 @@ static const struct {
     {lang_en.fmt_time, lang_it.fmt_time},
     {lang_en.mode_normal, lang_it.mode_normal},
     {lang_en.mode_expert, lang_it.mode_expert},
+    {lang_en.dir_normal, lang_it.dir_normal},
+    {lang_en.dir_revert, lang_it.dir_revert},
 };
 
 static int lang_eq(const char *a, const char *b) {

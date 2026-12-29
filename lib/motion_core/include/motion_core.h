@@ -288,11 +288,12 @@ int mc_unpack_command(const uint8_t buf[8], int len, mc_command_t *c);
 /* Home frame, type 5, exactly 8 bytes:
  *   [0] axis_mask
  *   [1] mode: 0 = normal home, 1 = double-home span measurement
- *   [2] direction: 0 = firmware default, 1 = +, 2 = - (normal home only)
+ *   [2] reserved 0 (the old direction code is gone: every axis searches up;
+ *       an inverted motor is a DIR-pin polarity fact, PARAM/DIRPOL)
  *   [3..4] max_turns (u16 LE): search cap; 0 = firmware default
  *   [5..6] backoff_mm (u16 LE): distance below the stop; 0 = firmware default
  *   [7]    flags: bit 0 = record the SG_RESULT trace (monitor) during home
- * The legacy four-zero frame is mode 0 / default / no cap.  A node that only
+ * The legacy four-zero frame is mode 0 / no cap.  A node that only
  * implements the original frame ignores the new bytes. */
 #define MC_HOME_MODE_NORMAL 0
 #define MC_HOME_MODE_SPAN   1
@@ -300,7 +301,6 @@ int mc_unpack_command(const uint8_t buf[8], int len, mc_command_t *c);
 typedef struct {
     uint8_t  axis_mask;
     uint8_t  mode;
-    uint8_t  direction;   /* 0 default, 1 +, 2 - */
     uint16_t max_turns;
     uint16_t backoff_mm;
     uint8_t  flags;       /* MC_HOME_FLAG_* */
@@ -361,6 +361,26 @@ int mc_pack_param_drum(const uint16_t circumference_0p1mm[MC_AXES_PER_NODE],
                        uint8_t buf[8]);
 int mc_unpack_param_drum(const uint8_t buf[8], int len,
                          uint16_t circumference_0p1mm[MC_AXES_PER_NODE]);
+
+/* Byte 0 = 3 is DIRPOL: the per-axis DIR-pin polarity, the one place the
+ * motor wiring direction lives:
+ *   [0] 3  [1..4] 0 = normal, 1 = inverted per axis  [5] seq  [6..7] 0
+ * The panel stores the polarity like every other per-axis wiring fact and
+ * pushes it on assign/reconnect and before a play.  The node applies it at
+ * the stepper boundary (FastAccelStepper setDirectionPin pin polarity).
+ * Software has one coordinate system: top is 0, downward is positive.
+ * The master re-sends it whenever the stored polarity changes. */
+#define MC_PARAM_DIRPOL        3
+#define MC_DIR_NORMAL          0
+#define MC_DIR_INVERTED        1
+
+typedef struct {
+    uint8_t inverted[MC_AXES_PER_NODE];
+    uint8_t seq;
+} mc_dirpol_t;
+
+int mc_pack_param_dirpol(const mc_dirpol_t *d, uint8_t buf[8]);
+int mc_unpack_param_dirpol(const uint8_t buf[8], int len, mc_dirpol_t *d);
 
 /* Version query and response, types 12 and 13. The request is eight zeros;
  * the response carries a semantic version and a 32-bit build id,
@@ -508,12 +528,13 @@ void mc_hbp_segment_to_physical(mc_segment_t *seg, uint16_t top_margin_0p1mm,
 void mc_take_segment_to_physical(mc_segment_t *seg, uint16_t l_min_0p1mm,
                                  uint32_t take_max_um);
 
-/* Commanded step position → unfolded top-origin payout in 0.1 mm.  The step
- * sign toward the top is `up_sign`; un-homed is the caller's sentinel and a
- * missing steps/mm or bad sign returns MC_POSITION_UNHOMED. */
+/* Commanded step position → unfolded top-origin payout in 0.1 mm.
+ * Top is 0 and downward is positive, in micrometres and in step counts.
+ * A count above the top pays out 0.  Un-homed is the caller's sentinel;
+ * a missing steps/mm returns MC_POSITION_UNHOMED. */
 #define MC_POSITION_UNHOMED 0xFFFFu
 uint16_t mc_position_payout_0p1mm(int32_t current_steps,
-                                  int32_t steps_per_mm_q16, int8_t up_sign);
+                                  int32_t steps_per_mm_q16);
 
 /* Position from the endstop in 0.1 mm for the doubled drive.  Per-motor
  * geometry: top margin T, usable stroke L, bottom margin B.  The payout runs
@@ -627,19 +648,19 @@ int mc_cadence_change(int n, int dt_ms, int segment_in_flight,
  * made every UP jog be rejected as "already at the top stop".) */
 int64_t mc_um_to_steps_q16(int64_t um, int32_t steps_per_mm_q16);
 
-/* Absolute move from a homed coordinate.  target_um is the HBP position
- * (top = 0, downward positive); up_sign is the step sign toward the top.
- * Returns the signed step delta from the current stepper position. */
+/* Absolute move from a homed coordinate.  target_um and the step count
+ * are the same coordinate: top is 0, downward is positive.  Returns the
+ * signed step delta from the current stepper position. */
 int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
-                               int32_t steps_per_mm_q16, int8_t up_sign);
+                               int32_t steps_per_mm_q16);
 
 /* The same delta with the stroke hold (FR-MOT-017): when span_steps > 0 the
- * target magnitude is held at the stored range before the sign is applied,
- * in step space, so a manual move-to past the stroke is held at the stroke
- * and not faulted.  span_steps <= 0 means "no range": the move runs as
+ * target magnitude is held at the stored range before the conversion, in
+ * step space, so a manual move-to past the stroke is held at the stroke and
+ * not faulted.  span_steps <= 0 means "no range": the move runs as
  * requested under supervision. */
 int32_t mc_move_to_delta_steps_span(int32_t current_steps, int32_t target_um,
-                                    int32_t steps_per_mm_q16, int8_t up_sign,
+                                    int32_t steps_per_mm_q16,
                                     int32_t span_steps);
 
 /* Rest-to-rest transition of `delta_steps` in `duration_ms`.  For a
@@ -816,16 +837,12 @@ int32_t mc_steps_per_mm_q16(void);
 int mc_set_axis_steps_per_mm_q16(int axis, int32_t q16);
 int32_t mc_axis_steps_per_mm_q16(int axis);
 
-/* Per-axis hardware crossing sign: steps_hw = sign * convention steps
- * (default +1; the node sets it to -up_sign from the wiring truth), and the
- * stored playable span in um (0 = unknown).  The convention-to-hardware
- * crossing is applied only inside mc_um_to_steps_axis / mc_steps_to_um_axis;
- * segments, trajectories and chunks stay in the convention (um, downward
- * positive).  A chunk target outside [floor_um, span_um] is held at the
- * band edge (FR-MOT-017): the commanded position stays inside the stored
- * range, the stream keeps running and no MC_FAULT_RANGE is raised. */
-int mc_set_axis_hw_sign(int axis, int8_t sign);
-int8_t mc_axis_hw_sign(int axis);
+/* The stored playable span in um (0 = unknown).  Micrometres and step
+ * counts are the same coordinate: top is 0, downward is positive.
+ * mc_um_to_steps_axis / mc_steps_to_um_axis convert units only.
+ * A chunk target outside [floor_um, span_um] is held at the band edge
+ * (FR-MOT-017): the commanded position stays inside the stored range,
+ * the stream keeps running and no MC_FAULT_RANGE is raised. */
 int mc_set_axis_span_um(int axis, int32_t um);
 int32_t mc_axis_span_um(int axis);
 int mc_set_axis_floor_um(int axis, int32_t um);

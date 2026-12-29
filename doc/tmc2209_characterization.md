@@ -391,7 +391,9 @@ What the motor actually sees:
   depends on, and it is a different measurement from cruise up versus down.
 - **Thread break.** Tension falls from about 10 mNm toward zero.
   `NFR-REL-004` does not require continuous detection; a break is inferred at
-  the next home, and a frozen board has no second way to see it.
+  the next home when the search cap is the travel of the thread now
+  installed, and a frozen board has no second way to see it. A cap stored
+  for a thread that has since been exchanged is `NFR-MAINT-002`.
 - **Pendulum.** `doc/mechanical_analysis.md` §9 gives a ~2 m pendulum a period
   of 2.84 s (0.35 Hz). For a small swing the tension change is second order,
   about `θ²/2` of the static tension: roughly 1.5 %, or 0.15 mNm at this drum

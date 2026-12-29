@@ -163,7 +163,6 @@ void push_home(uint8_t axis_mask) {
     mc_home_t h = {};
     h.axis_mask = axis_mask;
     h.mode = MC_HOME_MODE_NORMAL;
-    h.direction = 0;
     h.max_turns = 100;
     h.backoff_mm = 10;
     uint8_t data[8];
@@ -195,12 +194,11 @@ void reset_all(uint32_t now_ms) {
     sine::stop();
     span_measure::cancel();
     homing::init(s_ctrl, homing::Config{}, s_trace);
-    /* motion_core keeps span/floor/sign across mc_core_reset(); clear them
+    /* motion_core keeps span/floor across mc_core_reset(); clear them
      * explicitly or a previous scenario's geometry leaks into this one. */
     for (int i = 0; i < MC_AXIS_COUNT; ++i) {
         mc_set_axis_span_um(i, 0);
         mc_set_axis_floor_um(i, 0);
-        mc_set_axis_hw_sign(i, 1);
         mc_set_axis_steps_per_mm_q16(i, MC_STEPS_PER_MM_Q16);
     }
     mc_core_reset();
@@ -306,7 +304,6 @@ static fly_node::AxisFacts make_facts(int span_steps, bool homed) {
     f.steps_per_mm_q16 = MC_STEPS_PER_MM_Q16;
     f.current_steps = 0;
     f.span_steps = span_steps;
-    f.up_sign = -1;
     return f;
 }
 
@@ -340,7 +337,7 @@ static int test_fs2_zero_without_range(void) {
     /* A single-motor move-to with no range runs as requested: the plan is
      * the full delta to the target, nothing held back. */
     const int32_t want = mc_move_to_delta_steps(0, 1900000,
-                                                MC_STEPS_PER_MM_Q16, -1);
+                                                MC_STEPS_PER_MM_Q16);
     ASSERT(fly_node::plan_move_to(0x02, 1900, facts, plans) == 1);
     ASSERT(plans[0].axis == 1);
     ASSERT(plans[0].steps == want);
@@ -349,7 +346,7 @@ static int test_fs2_zero_without_range(void) {
      * motor, but it is not the manual exception. */
     reset_all(1000);
     sine_fake::span = 0;
-    ASSERT(!sine::start(0, 100, 1000, 126, -1, 1));
+    ASSERT(!sine::start(0, 100, 1000, 126, 1));
     ASSERT(!sine::active());
     ASSERT(sine_fake::chunks == 0);
     return 0;
@@ -375,16 +372,16 @@ static int test_fs3_range_defined(void) {
 
     /* A single-motor target inside the stroke runs. */
     const int32_t want_in =
-        mc_move_to_delta_steps(0, 500000, q, -1);
+        mc_move_to_delta_steps(0, 500000, q);
     ASSERT(fly_node::plan_move_to(0x01, 500, facts, plans) == 1);
     ASSERT(plans[0].steps == want_in);
 
     /* A single-motor target past the stroke is held at the stroke: the plan
      * stops at the range, it does not fault and it does not run past. */
     const int32_t want_hold =
-        mc_move_to_delta_steps(0, span_um, q, -1);
+        mc_move_to_delta_steps(0, span_um, q);
     const int32_t want_past =
-        mc_move_to_delta_steps(0, 1900000, q, -1);
+        mc_move_to_delta_steps(0, 1900000, q);
     ASSERT(want_hold != want_past);  /* not vacuous */
     ASSERT(fly_node::plan_move_to(0x01, 1900, facts, plans) == 1);
     ASSERT(plans[0].steps == want_hold);

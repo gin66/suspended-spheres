@@ -3,9 +3,8 @@
 
 Per loop:
   1. Enable axis, then home axes 0, 1, 2, 3 (in order)
-  2. Move every axis DOWN by --down-steps steps
-     (steps = -kAxisUpSign[axis] * down_steps, so each axis moves in the
-      direction opposite its kAxisUpSign)
+  2. Move every axis DOWN by --down-steps steps.
+     Positive steps are downward on every axis. Wiring is the DIR pin.
   3. Home axes 0, 1, 2, 3 again
 
 Repeat --loops times (default 5).
@@ -46,7 +45,6 @@ except ImportError as exc:
 import serial
 
 DEFAULT_PORT = "/dev/cu.usbmodem11343101"
-UP_SIGN      = [-1, 1, 1, -1]          # kAxisUpSign
 AXES         = [0, 1, 2, 3]
 ACCEPT_RE    = r"accept\s+.*travel=(-?\d+)"
 OK_STEPS_RE  = r"ok home_steps=(-?\d+)"  # FINAL line — the true completion marker
@@ -265,17 +263,14 @@ def run_cycle(
     print("\n--- Cycle %d — DOWN ---" % cycle_num)
 
     for axis in AXES:
-        up_sign = UP_SIGN[axis]
-        down_direction = -up_sign
-
         # Get current position
         cur_pos = get_position(con, axis)
         if cur_pos is None:
             raise Abort("Cycle %d axis %d: could not read position"
                         % (cycle_num, axis))
 
-        # Move DOWN: steps = -up_sign * down_steps
-        move_steps = down_direction * down_steps  # e.g. up_sign=+1 → −down_steps
+        # Down is a positive step count on every axis.
+        move_steps = down_steps
         target_pos = cur_pos + move_steps
 
         print(

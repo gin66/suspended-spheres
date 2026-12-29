@@ -20,8 +20,8 @@
  * VC2 replays one window's motion frames late (the show_player resend
  * path) and records what the node does with a stale, same-tag segment.
  *
- * VC3 runs one HOME frame with an explicit direction through the bus and
- * requires the node to search with that sign and to remember it.
+ * VC3 runs one HOME frame through the bus and requires the node to home the
+ * masked axes uniformly: the frame no longer carries a direction.
  */
 
 #include "assert.h"
@@ -159,14 +159,13 @@ const fly_loop::Runtime kRuntime = {
 
 /* ---- bus frames ---------------------------------------------------- */
 
-void push_home(uint8_t direction, uint8_t mask) {
+void push_home(uint8_t mask) {
     fly_loop::RawFrame f = {};
     f.id = (uint16_t)mc_id_make(s_board_id, MC_TYPE_HOME);
     f.dlc = 8;
     mc_home_t h = {};
     h.axis_mask = mask;
     h.mode = MC_HOME_MODE_NORMAL;
-    h.direction = direction;
     h.max_turns = 100;
     h.backoff_mm = 10;
     mc_pack_home_ex(&h, f.data);
@@ -226,13 +225,12 @@ void reset_all(uint32_t now_ms) {
     sine::stop();
     span_measure::cancel();
     homing::init(s_ctrl, homing::Config{}, s_trace);
-    /* motion_core keeps span/floor/sign across mc_core_reset() (persistence
+    /* motion_core keeps span/floor across mc_core_reset() (persistence
      * semantics); a host scenario must clear them explicitly or a previous
      * test's geometry leaks into the next one. */
     for (int i = 0; i < MC_AXIS_COUNT; ++i) {
         mc_set_axis_span_um(i, 0);
         mc_set_axis_floor_um(i, 0);
-        mc_set_axis_hw_sign(i, 1);
     }
     /* FR-MOT-017: the show gate refuses the run while an assigned motor has
      * no stored range.  The fake panel carries the commissioned geometry:
@@ -372,25 +370,23 @@ static int test_vc2_resend_stale_tag(void) {
     return 0;
 }
 
-/* VC3 — a HOME frame with an explicit direction: the search runs with that
- * sign and the node remembers it for later position reports. */
-static int test_vc3_home_direction_frame(void) {
+/* VC3 — the HOME frame carries no direction. The node homes the masked
+ * axes the same way. A reversed motor is a DIR-pin polarity, applied at
+ * the stepper. The frame's reserved direction byte is ignored. */
+static int test_vc3_home_frame_uniform(void) {
     reset_all(1000);
     s_board_id = 1;
 
-    /* direction = 2 is "-" -> up_sign -1 on the masked axes. */
-    push_home(2, 0x03);
+    push_home(0x03);  /* axes 0 and 1 */
 
     fly_loop::AppState s;
     s.tmc_ready = fly_loop::kTmcAll;
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
 
     ASSERT(homing::busy(s_ctrl));
-    /* The search ran with the configured sign, not the bench default. */
-    ASSERT(homing::upSign(s_ctrl, 0) == -1);
-    ASSERT(homing::upSign(s_ctrl, 1) == -1);
-    /* An axis the frame did not mask keeps the bench default. */
-    ASSERT(homing::upSign(s_ctrl, 2) == +1);
+    ASSERT(homing::activeAxis(s_ctrl) == 0);  /* the lowest masked axis */
+    /* A normal home searches up on every axis: no per-axis software sign. */
+    ASSERT(!s_ctrl.config.search_down);
     return 0;
 }
 
@@ -403,10 +399,9 @@ static int test_vc3_home_direction_frame(void) {
 static int test_c1_seed_axes_at_show_start(void) {
     reset_all(1000);
     s_board_id = 0;
-    /* Homing has run on axes 0..1 (the homed mask it would set); the
-     * wiring sign is −1, so positive steps read as a positive payout. */
+    /* Homing has run on axes 0..1 (the homed mask it would set). A
+     * position below the top stop is a positive count. */
     s_ctrl.homed_mask = 0x03;
-    for (int i = 0; i < 4; ++i) s_ctrl.axis_up_sign[i] = -1;
 
     mc_posmap_t map = {};
     for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
@@ -421,7 +416,7 @@ static int test_c1_seed_axes_at_show_start(void) {
         mc_set_axis_steps_per_mm_q16((uint8_t)i, MC_STEPS_PER_MM_Q16);
     }
     const uint16_t payout =
-        mc_position_payout_0p1mm(40000, MC_STEPS_PER_MM_Q16, -1);
+        mc_position_payout_0p1mm(40000, MC_STEPS_PER_MM_Q16);
     const int32_t seed_um = (int32_t)payout * 100;
     ASSERT(seed_um > 0 && seed_um <= 2000000);
 
@@ -500,10 +495,11 @@ struct vc_stream_t {
 };
 
 /* Home axis 0 and park its step counter at p_um, so the first sync seeds the
- * axis there (C1).  The conversion is the inverse of seedHomedAxes' payout. */
+ * axis there (C1).  mc_um_to_steps_axis carries the uniform crossing
+ * (downward micrometres are positive counts), the inverse of seedHomedAxes'
+ * payout. */
 static void vc_seed_axis0(int32_t p_um) {
     s_ctrl.homed_mask = 0x01;
-    s_ctrl.axis_up_sign[0] = -1;
     mc_set_axis_steps_per_mm_q16(0, MC_STEPS_PER_MM_Q16);
     stub::set_position(0, mc_um_to_steps_axis(0, p_um));
 }
@@ -717,8 +713,8 @@ static int reg_vc1 = add_test("VC1 golden take over virtual CAN",
                               test_vc1_golden_take_over_bus);
 static int reg_vc2 = add_test("VC2 resend stale same-tag window",
                               test_vc2_resend_stale_tag);
-static int reg_vc3 = add_test("VC3 home direction frame",
-                              test_vc3_home_direction_frame);
+static int reg_vc3 = add_test("VC3 home frame uniform",
+                              test_vc3_home_frame_uniform);
 static int reg_c1 = add_test("C1 seed axes from step counter at show start",
                              test_c1_seed_axes_at_show_start);
 static int reg_vc4 = add_test("VC4 playlist concatenation over virtual CAN",

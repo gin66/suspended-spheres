@@ -275,6 +275,25 @@ int32_t settle_blank_steps(uint32_t speed_hz) {
     return (int32_t)((uint64_t)speed_hz * kSettleBlankMs / 1000u);
 }
 
+int32_t derive_max_travel_steps(int32_t configured_steps, int32_t q16) {
+    if (configured_steps > 0) {
+        return configured_steps;
+    }
+    if (q16 <= 0) {
+        return 0;
+    }
+    /* 2 × L millimetres of thread for a one-way stroke L. */
+    const int64_t steps =
+        ((int64_t)(2 * kCeilingStrokeMm) * q16 + 32768) >> 16;
+    if (steps <= 0) {
+        return 0;
+    }
+    if (steps > 2000000000ll) {
+        return 2000000000;
+    }
+    return (int32_t)steps;
+}
+
 int32_t derive_measure_steps(int32_t pre_down_steps, int32_t q16) {
     if (pre_down_steps <= 0 || q16 <= 0) {
         return 0;
@@ -393,6 +412,13 @@ bool restoreNormal(const fly_bsp::Ops& ops, uint8_t axis, RestoreState* st) {
     return ok;
 }
 
+/* Search direction in the one coordinate system. Position increases
+ * downward: a search toward the lower stop is positive, a search toward
+ * the top is negative. Wiring is the DIR pin, not a sign in this number. */
+static int32_t dirOf(const PhaseConfig& cfg) {
+    return cfg.search_down ? +1 : -1;
+}
+
 PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
                         const fly_bsp::Ops* ops, uint8_t axis) {
     const PhaseConfig& cfg = st->cfg;
@@ -447,7 +473,7 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
     r.fx.start = true;
     // A finite move, not a continuous run: the PIO stops at the travel cap
     // even if the CPU wedges. Detection normally stops it much earlier.
-    r.fx.start_steps = cfg.up_sign * st->search_cap;
+    r.fx.start_steps = dirOf(cfg) * st->search_cap;
     r.fx.start_fault = FaultReason::SearchStart;
     r.reset_ring = true;
     return r;
@@ -492,7 +518,7 @@ PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
     PhaseResult r;
     r.phase = Phase::Measure;
     r.fx.start = true;
-    r.fx.start_steps = cfg.up_sign * st->search_cap;
+    r.fx.start_steps = dirOf(cfg) * st->search_cap;
     r.fx.start_fault = FaultReason::MeasureStart;
     r.reset_ring = true;
     return r;
@@ -519,7 +545,7 @@ PhaseResult startAdjust(PhaseState* st, uint32_t now_ms, bool to_search) {
     r.phase = Phase::Adjust;
     r.fx.stop = StepStop::Abort;
     r.fx.start = true;
-    r.fx.start_steps = -cfg.up_sign * st->measure_travel;
+    r.fx.start_steps = -dirOf(cfg) * st->measure_travel;
     r.fx.start_fault = FaultReason::AdjustBackoff;
     return r;
 }
@@ -534,7 +560,7 @@ PhaseResult startRetract(PhaseState* st, uint32_t now_ms) {
     PhaseResult r;
     r.phase = Phase::Retract;
     r.fx.start = true;
-    r.fx.start_steps = -st->cfg.up_sign * st->cfg.measure_steps;
+    r.fx.start_steps = -dirOf(st->cfg) * st->cfg.measure_steps;
     r.fx.start_fault = FaultReason::RetractStart;
     return r;
 }
@@ -563,9 +589,9 @@ PhaseResult startPhase(PhaseState* st, const PhaseConfig& cfg, uint32_t now_ms,
         st->phase = Phase::PreDown;
         r.phase = Phase::PreDown;
         r.fx.start = true;
-        r.fx.start_steps = (cfg.pre_down_along_search ? cfg.up_sign
-                                                      : -cfg.up_sign) *
-                           cfg.pre_down_steps;
+        r.fx.start_steps =
+            (cfg.pre_down_along_search ? dirOf(cfg) : -dirOf(cfg)) *
+            cfg.pre_down_steps;
         r.fx.start_fault = FaultReason::PreDownStart;
         return r;
     }
@@ -780,7 +806,7 @@ PhaseResult pollRaiseWait(PhaseState* st, const PhaseInput& in) {
     st->phase = Phase::Search;
     r.phase = Phase::Search;
     r.fx.start = true;
-    r.fx.start_steps = cfg.up_sign * st->search_cap;
+    r.fx.start_steps = dirOf(cfg) * st->search_cap;
     r.fx.start_fault = FaultReason::SearchRestart;
     return r;
 }
@@ -826,7 +852,7 @@ PhaseResult pollCrawl(PhaseState* st, const PhaseInput& in) {
         st->cfg.backoff_steps - st->cfg.crawl_steps;
     if (remainder <= 0) {
         // Crawl covered the whole backoff.
-        st->home_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
+        st->home_steps = -dirOf(st->cfg) * st->cfg.backoff_steps;
         st->phase = Phase::Idle;
         r.phase = Phase::Idle;
         r.homed = true;
@@ -836,12 +862,12 @@ PhaseResult pollCrawl(PhaseState* st, const PhaseInput& in) {
     // Remainder at normal speed, ramped via stepper_configure.
     st->phase = Phase::Backoff;
     r.phase = Phase::Backoff;
-    st->home_steps = -st->cfg.up_sign * (int32_t)st->cfg.crawl_steps;
+    st->home_steps = -dirOf(st->cfg) * (int32_t)st->cfg.crawl_steps;
     r.fx.start = true;
     r.fx.reconfig_speed_hz = st->cfg.speed_hz;
     r.fx.reconfig_accel_hz2 = st->cfg.accel_hz2;
     r.fx.start_steps =
-        -st->cfg.up_sign * (int32_t)(remainder);
+        -dirOf(st->cfg) * (int32_t)(remainder);
     r.fx.start_fault = FaultReason::BackoffStart;
     return r;
 }
@@ -852,7 +878,7 @@ PhaseResult pollBackoff(PhaseState* st, const PhaseInput& in) {
     if (!in.stepper_stopped) {
         return r;
     }
-    st->home_steps = -st->cfg.up_sign * st->cfg.backoff_steps;
+    st->home_steps = -dirOf(st->cfg) * st->cfg.backoff_steps;
     st->phase = Phase::Idle;
     r.phase = Phase::Idle;
     r.homed = true;
@@ -1001,7 +1027,7 @@ PhaseResult restoreApplied(PhaseState* st, bool restored_ok, uint32_t now_ms) {
                 r.fx.reconfig_speed_hz = hz;
                 // accel == cruise speed: ~1 s ramp into the crawl.
                 r.fx.reconfig_accel_hz2 = hz;
-                r.fx.start_steps = -st->cfg.up_sign * st->cfg.crawl_steps;
+                r.fx.start_steps = -dirOf(st->cfg) * st->cfg.crawl_steps;
                 r.fx.start_fault = FaultReason::CrawlStart;
             } else {
                 // No crawl configured: single normal-speed backoff.
@@ -1010,7 +1036,7 @@ PhaseResult restoreApplied(PhaseState* st, bool restored_ok, uint32_t now_ms) {
                 r.reconfigure = true; // stepper_configure(speed_hz, accel)
                 r.fx.start = true;
                 r.fx.start_steps =
-                    -st->cfg.up_sign * st->cfg.backoff_steps;
+                    -dirOf(st->cfg) * st->cfg.backoff_steps;
                 r.fx.start_fault = FaultReason::BackoffStart;
             }
             break;

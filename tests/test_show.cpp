@@ -316,12 +316,14 @@ static int test_s5_node_chunks(void) {
     ASSERT(chunks == 2 * (wms / 2));       /* 2 windows x 15 chunks */
     for (int b = 0; b < 4; ++b) {
         /* The sub-step remainder carries across windows, so the total is the
-         * last window's end minus the first window's start. */
+         * last window's end minus the first window's start, in the signed
+         * count space the accumulator uses (downward is negative). */
         const mc_segment_t &first = frames[(size_t)b];
         const mc_segment_t &last = frames[(size_t)((windows - 1) * 4 + b)];
         const int64_t want =
-            (int64_t)mc_um_to_steps(mc_segment_eval_um(&last, wms * 1000)) -
-            (int64_t)mc_um_to_steps(mc_code_to_um(first.p0));
+            (int64_t)mc_um_to_steps_axis(
+                b, mc_segment_eval_um(&last, wms * 1000)) -
+            (int64_t)mc_um_to_steps_axis(b, mc_code_to_um(first.p0));
         ASSERT(total[b] == want);
     }
     return 0;
@@ -487,8 +489,9 @@ static int test_s8_golden_playback(void) {
         ASSERT(show_hbp_segment(&hbp, 0, b, &first) == 0);
         ASSERT(show_hbp_segment(&hbp, hbp.window_count - 1, b, &last) == 0);
         const int64_t want =
-            (int64_t)mc_um_to_steps(mc_segment_eval_um(&last, wms_us)) -
-            (int64_t)mc_um_to_steps(mc_code_to_um(first.p0));
+            (int64_t)mc_um_to_steps_axis(
+                b, mc_segment_eval_um(&last, wms_us)) -
+            (int64_t)mc_um_to_steps_axis(b, mc_code_to_um(first.p0));
         ASSERT(total[b] == want);
     }
 #endif
@@ -750,7 +753,8 @@ static int test_s13_axis_calibration(void) {
     mc_core_reset();
     ASSERT(mc_axis_steps_per_mm_q16(0) == half_drum);
 
-    /* 100 mm/s for 4 ms is 400 µm: 20.4 half-drum steps, 10.2 default. */
+    /* 100 mm/s for 4 ms is 400 µm: 20.4 half-drum steps, 10.2 default;
+     * downward travel is positive steps. */
     mc_segment_t seg;
     seg.p0 = mc_um_to_code(0);
     seg.v0 = mc_speed_encode(100000);

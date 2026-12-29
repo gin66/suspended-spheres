@@ -225,6 +225,15 @@ static int test_hc14_geometry(void) {
 
     ASSERT(homing_core::settle_blank_steps(2000) == 40);
     ASSERT(homing_core::settle_blank_steps(0) == 0);
+
+    /* 1 step/mm: 2 × 3 m of thread is 6000 steps. An explicit cap is kept.
+     * 1668861 is the 40 mm drum at 1/16 (3200 steps / 125.7 mm): the same
+     * 6000 mm of thread is 152789 steps, which is 2 × 3 m / C × 200 × 16. */
+    ASSERT(homing_core::derive_max_travel_steps(0, 65536) == 6000);
+    ASSERT(homing_core::derive_max_travel_steps(-1, 65536) == 6000);
+    ASSERT(homing_core::derive_max_travel_steps(42, 65536) == 42);
+    ASSERT(homing_core::derive_max_travel_steps(0, 0) == 0);
+    ASSERT(homing_core::derive_max_travel_steps(0, 1668861) == 152789);
     return 0;
 }
 

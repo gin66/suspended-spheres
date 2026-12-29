@@ -150,7 +150,7 @@ void make_sine_active() {
     sine_fake::reset();
     /* FR-MOT-017: sine needs a stored range to run. */
     sine_fake::span = 10;
-    sine::start(1, 10, 2000, 80, -1, 1);
+    sine::start(1, 10, 2000, 80, 1);
 }
 
 void make_span_busy() {
@@ -162,13 +162,12 @@ void reset(uint32_t now_ms) {
     stub::reset();
     stub::set_now_ms(now_ms);
     homing::init(s_ctrl, homing::Config{}, s_trace);
-    /* motion_core keeps span/floor/sign across mc_core_reset() (persistence
+    /* motion_core keeps span/floor across mc_core_reset() (persistence
      * semantics); a host scenario must clear them explicitly or a previous
      * test's geometry leaks into the next one. */
     for (int i = 0; i < MC_AXIS_COUNT; ++i) {
         mc_set_axis_span_um(i, 0);
         mc_set_axis_floor_um(i, 0);
-        mc_set_axis_hw_sign(i, 1);
     }
     playback::stop();
     sine::stop();
@@ -480,7 +479,6 @@ void push_home(uint8_t mask) {
     mc_home_t h = {};
     h.axis_mask = mask;
     h.mode = MC_HOME_MODE_NORMAL;
-    h.direction = 0;
     h.max_turns = 100;
     h.backoff_mm = 10;
     mc_pack_home_ex(&h, f.data);

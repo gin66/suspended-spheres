@@ -113,7 +113,7 @@ static void freshSearch(PhaseState* st) {
     *st = PhaseState{};
     st->cfg.speed_hz = 2000; st->cfg.accel_hz2 = 2000; st->cfg.microsteps = 16;
     st->cfg.max_travel_steps = 128000; st->cfg.timeout_ms = 90000;
-    st->cfg.up_sign = 1; st->cfg.sgthrs = 90; st->cfg.use_span_cap = false;
+    st->cfg.sgthrs = 90; st->cfg.use_span_cap = false;
     st->current_ma = 300; st->cfg.run_ma = 300;
 }
 
@@ -173,7 +173,7 @@ static int test_r3_startphase_fault(void) {
     stub::reset(); stub::set_spread_cycle_fail(true);
     PhaseState st;
     homing_core::PhaseConfig c; c.pre_down_steps = 0; c.sgthrs = 90;
-    c.speed_hz=2000; c.accel_hz2=2000; c.max_travel_steps=1000; c.up_sign=1; c.run_ma=300;
+    c.speed_hz=2000; c.accel_hz2=2000; c.max_travel_steps=1000; c.run_ma=300;
     auto r = homing_core::startPhase(&st, c, 0, 300, &OPS, 0);
     ASSERT(r.faulted && r.fault == FaultReason::Mode);
     return 0;

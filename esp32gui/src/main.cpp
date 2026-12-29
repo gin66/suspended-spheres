@@ -208,16 +208,20 @@ void action_motor(int action, int axis) {
     case 4:
       commission_measure_span(node.uuid, (uint8_t)axis, 200);
       return;
-    case 5: /* DIR+: up_sign +1 for this axis, stored and used by HOME. */
-    case 6: /* DIR-: up_sign -1 for this axis, stored and used by HOME. */
+    case 5: /* Toggle this axis's DIR-pin polarity (Normal <-> Revert). */
     {
       if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
-      const bool ok = config_store_set_axis_direction(
-          (uint8_t)axis, action == 5 ? 1 : 2);
+      const bool cur = config_store_axis_inverted((uint8_t)axis);
+      const bool ok = config_store_set_axis_inverted((uint8_t)axis, !cur);
       if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
-      SS_LOGI("motor", "axis %d direction set to %+d (stored=%d)", axis,
-              action == 5 ? 1 : -1, ok);
-      if (ok) schedule_config_save();
+      SS_LOGI("motor", "axis %d DIR polarity -> %s (stored=%d)", axis,
+              !cur ? "revert" : "normal", ok);
+      if (ok) {
+        schedule_config_save();
+        /* The polarity is a per-axis wiring fact every board applies; push
+         * the new DIRPOL before the axis is homed or moved again. */
+        commission_sync_posmaps();
+      }
       s_ui_refresh_now = true;
       return;
     }
@@ -934,7 +938,7 @@ void build_snapshot(ui_snapshot_t *snap) {
                 status_text != nullptr ? status_text : "idle");
   for (int a = 0; a < SS_AXES_PER_BOARD &&
               a < PC_MAX_AXES; ++a) {
-    snap->axis_up_sign[a] = cfg->axis_up_sign[a];
+    snap->axis_dir_inverted[a] = cfg->axis_dir_inverted[a];
   }
   snap->grid_cols = cfg->grid_cols;
   snap->grid_rows = cfg->grid_rows;

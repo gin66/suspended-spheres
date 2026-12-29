@@ -147,8 +147,8 @@ struct HomeArg {
     uint32_t accel_hz2;
     bool set_settle;
     uint32_t settle_ms;
-    bool set_sign;
-    int8_t up_sign;
+    bool set_search_down;   // home direction: a phase fact, not a wiring sign
+    bool search_down;
     bool set_geometry;
     int32_t backoff_steps;
     int32_t pre_down_steps;
@@ -174,8 +174,6 @@ struct CosineArg {
     uint32_t amp_mm;
     uint32_t period_ms;
     uint32_t circ_mm;
-    bool set_sign;
-    int8_t up_sign;
     bool set_cycles;
     uint32_t cycles;
 };

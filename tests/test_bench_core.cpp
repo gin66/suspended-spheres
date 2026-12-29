@@ -255,8 +255,11 @@ static int test_bc11_home(void) {
     ASSERT(r.ok && r.command.body.home.set_settle);
     ASSERT(bad("home 0 300 2000 90 5000 1000 2"));
     ASSERT(bad("home 0 300 2000 90 5000 1000 x"));
-    r = p("home 0 300 2000 90 5000 1000 -1");
-    ASSERT(r.ok && r.command.body.home.set_sign);
+    r = p("home 0 300 2000 90 5000 1000 0");
+    ASSERT(r.ok && r.command.body.home.set_search_down);
+    ASSERT(!r.command.body.home.search_down);
+    r = p("home 0 300 2000 90 5000 1000 1");
+    ASSERT(r.ok && r.command.body.home.search_down);
     ASSERT(bad("home 0 300 2000 90 5000 1000 1 1001 80"));
     ASSERT(bad("home 0 300 2000 90 5000 1000 1 60 0"));
     ASSERT(bad("home 0 300 2000 90 5000 1000 1 60 x"));
@@ -296,13 +299,11 @@ static int test_bc12_accel_cosine(void) {
     ASSERT(bad("cosine 0 1 x 1"));
     ASSERT(bad("cosine 0 1 1 x"));
     r = p("cosine 0 5 1000 80");
-    ASSERT(r.ok && !r.command.body.cosine.set_sign &&
+    ASSERT(r.ok && !r.command.body.cosine.set_cycles &&
            r.command.body.cosine.cycles == 1);
     ASSERT(bad("cosine 0 5 1000 80 x"));
-    r = p("cosine 0 5 1000 80 -1");
-    ASSERT(r.ok && r.command.body.cosine.set_sign);
-    ASSERT(bad("cosine 0 5 1000 80 -1 x"));
-    r = p("cosine 0 5 1000 80 -1 2");
+    ASSERT(bad("cosine 0 5 1000 80 -1"));
+    r = p("cosine 0 5 1000 80 2");
     ASSERT(r.ok && r.command.body.cosine.set_cycles &&
            r.command.body.cosine.cycles == 2);
     return 0;
@@ -523,7 +524,7 @@ static int test_bc17_home_config(void) {
     base.sgthrs = 33;
     base.accel_hz2 = 444;
     base.settle_ms = 555;
-    base.up_sign = -1;
+    base.search_down = true;
     base.backoff_steps = 1;
     base.pre_down_steps = 2;
     base.settle_steps = 3;
@@ -531,7 +532,7 @@ static int test_bc17_home_config(void) {
     bench_core::HomeArg a = {};
     homing_core::Config c = bench_core::home_config(a, base);
     ASSERT(c.start_ma == 111 && c.speed_hz == 222 && c.sgthrs == 33);
-    ASSERT(c.accel_hz2 == 444 && c.settle_ms == 555 && c.up_sign == -1);
+    ASSERT(c.accel_hz2 == 444 && c.settle_ms == 555 && c.search_down == true);
     ASSERT(c.backoff_steps == 1 && c.pre_down_steps == 2 && c.settle_steps == 3);
 
     a.set_start_ma = true; a.start_ma = 300;
@@ -539,14 +540,15 @@ static int test_bc17_home_config(void) {
     a.set_sgthrs = true; a.sgthrs = 90;
     a.set_accel = true; a.accel_hz2 = 2000;
     a.set_settle = true; a.settle_ms = 10000;
-    a.set_sign = true; a.up_sign = 1;
+    a.set_search_down = true; a.search_down = false;
     a.set_geometry = true;
     a.backoff_steps = 10;
     a.pre_down_steps = 20;
     a.settle_steps = 30;
     c = bench_core::home_config(a, base);
     ASSERT(c.start_ma == 300 && c.speed_hz == 2000 && c.sgthrs == 90);
-    ASSERT(c.accel_hz2 == 2000 && c.settle_ms == 10000 && c.up_sign == 1);
+    ASSERT(c.accel_hz2 == 2000 && c.settle_ms == 10000 &&
+           c.search_down == false);
     ASSERT(c.backoff_steps == 10 && c.pre_down_steps == 20 && c.settle_steps == 30);
     ASSERT(c.max_travel_steps == base.max_travel_steps);
     a.set_cap = true;

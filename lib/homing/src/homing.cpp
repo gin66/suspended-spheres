@@ -285,8 +285,6 @@ bool beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
     }
 
     c.axis = axis;
-    c.config.up_sign = (c.up_sign_override != 0) ? c.up_sign_override
-                                                 : kAxisUpSign[axis];
     c.homed_mask &= (uint8_t)~(1u << axis);
     c.reason = "";
     c.log_total = 0;
@@ -302,12 +300,23 @@ bool beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
     // inside homing_core::startPhase over the BSP, ordered + faulting.
     const int32_t q16 = stepsPerMmQ16(c, axis);
     homing_core::PhaseConfig pc;
-    pc.up_sign = c.config.up_sign;
+    pc.search_down = c.config.search_down;
     pc.speed_hz = c.config.speed_hz;
     pc.accel_hz2 = c.config.accel_hz2;
     pc.microsteps = c.config.microsteps;
-    pc.max_travel_steps = c.config.max_travel_steps;
+    pc.max_travel_steps = homing_core::derive_max_travel_steps(
+        c.config.max_travel_steps, q16);
     pc.timeout_ms = c.config.timeout_ms;
+    /* The 60 s homing figure is a target. A derived ceiling cap has to be
+     * reachable, so the timeout grows with the cap and is never shortened. */
+    if (c.config.max_travel_steps <= 0 && pc.max_travel_steps > 0 &&
+        pc.speed_hz > 0) {
+        const uint64_t need =
+            (uint64_t)pc.max_travel_steps * 1000ull / pc.speed_hz + 10000ull;
+        if (need > pc.timeout_ms && need <= 0xffffffffull) {
+            pc.timeout_ms = (uint32_t)need;
+        }
+    }
     pc.settle_ms = c.config.settle_ms;
     pc.step_ma = c.config.step_ma;
     pc.run_ma = c.phase.restore.run_ma;
@@ -441,13 +450,10 @@ void serviceSearchSg(Controller& c, const fly_bsp::Ops& bsp,
 
 void init(Controller& c, const Config& defaults,
           homing_trace::Entry* log_storage) {
-    for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i)
-        c.axis_up_sign[i] = kAxisUpSign[i];
     c.defaults = defaults;
     c.config = defaults;
     c.spans = homing_core::SpanStore{};
     c.phase = homing_core::PhaseState{};
-    c.up_sign_override = 0;
     c.pending_mask = 0;
     c.axis = 0xFF;
     c.homed_mask = 0;
@@ -522,7 +528,6 @@ bool start(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis_mask,
     }
 
     c.config = override_config != nullptr ? *override_config : c.defaults;
-    c.up_sign_override = c.config.up_sign;
     c.pending_mask = axis_mask;
     c.reason = "";
     c.phase.phase = homing_core::Phase::Idle;
@@ -690,7 +695,7 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
         (now_ms >= c.phase.start_ms) ? (uint32_t)(now_ms - c.phase.start_ms)
                                      : 0;
     in.stepper_position =
-        (int32_t)c.config.up_sign *
+        (c.config.search_down ? +1 : -1) *
         homing_core::travelAt(elapsed_ms, c.config.speed_hz,
                               c.config.accel_hz2, c.phase.search_cap);
     in.ops = &bsp;
@@ -712,7 +717,7 @@ void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms) {
 
     // Accept bookkeeping: the core already stored the commanded position.
     if (r.accepted) {
-        c.detect_travel = (int32_t)c.config.up_sign * in.stepper_position;
+        c.detect_travel = (c.config.search_down ? +1 : -1) * in.stepper_position;
         c.detected = true;
         c.detect_ms = now_ms;
     }
@@ -793,20 +798,6 @@ int32_t lastAcceptPositionSteps(const Controller& c) {
 
 int32_t homePositionSteps(const Controller& c) { return c.phase.home_steps; }
 
-int8_t upSign(const Controller& c, uint8_t axis) {
-    /* Mechanical wiring, not the last search direction: a span's reverse home
-     * must not flip every later position report. The per-home override only
-     * changes the search direction inside start(). */
-    if (axis >= fly_bsp::kAxisCount) return -1;
-    const int8_t sign = c.axis_up_sign[axis];
-    return (sign == 1 || sign == -1) ? sign : kAxisUpSign[axis];
-}
-
-void set_axis_up_sign(Controller& c, uint8_t axis, int8_t sign) {
-    if (axis >= fly_bsp::kAxisCount || (sign != 1 && sign != -1)) return;
-    c.axis_up_sign[axis] = sign;
-}
-
 uint32_t format_state(const Controller& c, char* out, uint32_t cap) {
     const char* state_str = "idle";
     switch (state(c)) {
@@ -846,7 +837,9 @@ uint32_t format_state(const Controller& c, char* out, uint32_t cap) {
                               (unsigned)c.phase.current_ma,
                               (unsigned)c.config.speed_hz,
                               (unsigned)c.config.sgthrs,
-                              (long)c.config.max_travel_steps,
+                              (long)(c.phase.search_cap > 0
+                                         ? c.phase.search_cap
+                                         : c.phase.cfg.max_travel_steps),
                               (long)c.phase.home_steps, sgbuf, minbuf, maxbuf,
                               (unsigned)c.sg_reads, (unsigned)c.sg_fails,
                               reasonbuf);

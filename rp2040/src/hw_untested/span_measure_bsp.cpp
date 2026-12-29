@@ -58,7 +58,6 @@ HomingDefaults op_homing_defaults(uint8_t axis) {
     d.steps_per_mm_q16 = mc_axis_steps_per_mm_q16(axis);
     d.microsteps = tmc2209::microsteps(axis);
     d.settle_ms = span_measure::kSettleMs;
-    d.up_sign = homing::upSign(homing_ctrl, axis);
     return d;
 }
 bool op_set_span(uint8_t axis, uint16_t turns) {

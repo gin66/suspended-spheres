@@ -201,6 +201,9 @@ ui_snapshot_t make_snapshot() {
   s.assigned_boards = 4;
   s.online_boards = 4;
   s.discovered_steppers = 16;
+  /* MOTOR screen polarity toggle: axis 0 renders the REVERT (inverted)
+   * state so both toggle states appear in the layout-audit PNGs. */
+  s.axis_dir_inverted[0] = 1;
   s.assigned_positions = 12;
   s.unassigned_positions = 108;
   s.unassigned_steppers = 4;

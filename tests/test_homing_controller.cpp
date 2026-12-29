@@ -86,7 +86,7 @@ static int test_hc_ctrl1_queue_starts_lowest_axis(void) {
     ASSERT(homing::activeAxis(s_ctrl) == 0);
     /* The pre-down of axis 0 is the first move. */
     ASSERT(stub::stepper_start_calls(0) == 1);
-    /* -up_sign * pre_down: axis 0 is wired to raise on negative steps. */
+    /* Pre-down goes down: positive steps. */
     ASSERT(stub::last_start_steps(0) == 200);
     ASSERT(stub::stepper_start_calls(2) == 0);
     return 0;
@@ -190,14 +190,13 @@ static int test_hc_ctrl4_predown_then_measure(void) {
     stub::set_stopped(0, true);
     stub::advance_ms(200);
     homing::poll(s_ctrl, stub::ops(), stub::now_ms());
-    /* The Measure is the pre-down less a 5 mm clearance at this steps/mm, and
-     * it runs up (up_sign * measure_steps) while the pre-down ran down. */
+    /* The Measure is the pre-down less a 5 mm clearance at this steps/mm.
+     * It runs toward the top while the pre-down ran down. */
     ASSERT(s_ctrl.phase.phase == homing_core::Phase::Measure);
     const int32_t margin =
         homing_core::steps_for_mm(homing_core::kMeasureMarginMm, 1668861);
     ASSERT(s_ctrl.phase.cfg.measure_steps == 200 - margin);
-    /* up_sign is -1 on this wiring (measured): the Measure runs up. */
-    ASSERT(homing::upSign(s_ctrl, 0) == -1);
+    /* Toward the top: negative steps. */
     ASSERT(stub::last_start_steps(0) == -(200 - margin));
     return 0;
 }
@@ -273,19 +272,6 @@ static int test_hc_ctrl8_span_store(void) {
     ASSERT(homing::setSpanTurns(s_ctrl, 1, 176));
     ASSERT(homing::spanTurns(s_ctrl, 1) == 176);
     ASSERT(!homing::setSpanTurns(s_ctrl, 4, 10));
-    return 0;
-}
-
-// 9. upSign is the mechanical wiring, not the direction of the last search.
-static int test_hc_ctrl9_up_sign_is_wiring(void) {
-    reset();
-    stub::set_driver_ready(0, true);
-    Config c = bench_config();
-    c.up_sign = 1;  /* a per-home override must not change the report */
-    ASSERT(homing::start(s_ctrl, stub::ops(), 0x01u, &c));
-    ASSERT(homing::upSign(s_ctrl, 0) == -1);
-    ASSERT(homing::upSign(s_ctrl, 1) == 1);
-    ASSERT(homing::upSign(s_ctrl, 9) == -1);
     return 0;
 }
 
@@ -481,7 +467,7 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
     c.max_travel_steps = 100000;
     c.backoff_steps = 50;
     c.use_span_cap = false;
-    ASSERT(homing::start(s_ctrl, stub::ops(), 0x04u, &c));  // axis 2, up_sign +1
+    ASSERT(homing::start(s_ctrl, stub::ops(), 0x04u, &c));  // axis 2
 
     std::vector<int32_t> travels;
     ASSERT(load_travels("tests/fixtures/homing/repeatability/ax2_run01.csv",
@@ -498,7 +484,8 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
         homing::poll(s_ctrl, stub::ops(), stub::now_ms());
     }
 
-    ASSERT(homing::lastAcceptPositionSteps(s_ctrl) == collapse);
+    /* The search moved toward the top, so the accept position is negative. */
+    ASSERT(homing::lastAcceptPositionSteps(s_ctrl) == -collapse);
     ASSERT(stub::stepper_stop_now_calls(2) == 1);
     // Position is read once per periodic log line (500 ms), not every poll:
     // the accept still uses commanded travel, but `pos=` is printed.
@@ -511,7 +498,7 @@ static int test_hc_ctrl16_accept_order_and_backoff(void) {
             i_set = (int32_t)i;
         if (e.call == stub::StepCall::Resume && i_resume < 0)
             i_resume = (int32_t)i;
-        if (e.call == stub::StepCall::Start && e.value == -50)
+        if (e.call == stub::StepCall::Start && e.value == 50)
             i_start = (int32_t)i;
     }
     ASSERT(i_abort >= 0);
@@ -654,7 +641,6 @@ static int reg5 = add_test("HC5", test_hc_ctrl5_restore_state_from_driver);
 static int reg6 = add_test("HC6", test_hc_ctrl6_cancel_and_abort);
 static int reg7 = add_test("HC7", test_hc_ctrl7_invalidate_mask);
 static int reg8 = add_test("HC8", test_hc_ctrl8_span_store);
-static int reg9 = add_test("HC9", test_hc_ctrl9_up_sign_is_wiring);
 static int reg10 = add_test("HC10", test_hc_ctrl10_format_state);
 static int reg11 = add_test("HC11", test_hc_ctrl11_trace_rows);
 static int reg12 = add_test("HC12", test_hc_ctrl12_log_room_gates_lines);

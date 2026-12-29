@@ -460,7 +460,7 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
             h.set_sgthrs = false;
             h.set_accel = false;
             h.set_settle = false;
-            h.set_sign = false;
+            h.set_search_down = false;
             h.set_geometry = false;
             h.set_cap = false;
             if (argc < 2) {
@@ -521,12 +521,12 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
                 h.settle_ms = value;
             }
             if (argc >= 8) {
-                int32_t dir = 0;
-                if (!i32_tok(argv[7], &dir) || (dir != 1 && dir != -1)) {
-                    return fail("bad dir (1 or -1)");
+                uint32_t sd = 0;
+                if (!u32_max(argv[7], 1, &sd)) {
+                    return fail("bad search_down (0 or 1)");
                 }
-                h.set_sign = true;
-                h.up_sign = (int8_t)dir;
+                h.set_search_down = true;
+                h.search_down = (sd != 0);
             }
             if (argc >= 10) {
                 if (!home_geometry(h.axis, microsteps[h.axis], argv[8], argv[9], &h)) {
@@ -557,7 +557,6 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
         case Cmd::Cosine: {
             CosineArg& s = c.body.cosine;
             s.sub = CosineArg::Sub::Status;
-            s.set_sign = false;
             s.set_cycles = false;
             if (argc < 2) {
                 break;
@@ -575,22 +574,14 @@ ParseResult parse(const char* line, const uint16_t microsteps[kAxisCount]) {
                 !u32_tok(argv[2], &s.amp_mm) ||
                 !u32_tok(argv[3], &s.period_ms) ||
                 !u32_tok(argv[4], &s.circ_mm)) {
-                return fail("usage: cosine <axis> <amp_mm> <period_ms> <circ_mm> [up_sign] [cycles]");
+                return fail("usage: cosine <axis> <amp_mm> <period_ms> <circ_mm> [cycles]");
             }
-            int32_t sign = -1;
             if (argc >= 6) {
-                if (!i32_tok(argv[5], &sign)) {
-                    return fail("bad up_sign");
-                }
-                s.set_sign = true;
-            }
-            if (argc >= 7) {
-                if (!u32_tok(argv[6], &s.cycles)) {
+                if (!u32_tok(argv[5], &s.cycles)) {
                     return fail("bad cycles");
                 }
                 s.set_cycles = true;
             }
-            s.up_sign = (int8_t)sign;
             s.cycles = s.set_cycles ? s.cycles : 1;
             break;
         }
@@ -712,7 +703,7 @@ homing_core::Config home_config(const HomeArg& arg,
     if (arg.set_sgthrs) c.sgthrs = arg.sgthrs;
     if (arg.set_accel) c.accel_hz2 = arg.accel_hz2;
     if (arg.set_settle) c.settle_ms = arg.settle_ms;
-    if (arg.set_sign) c.up_sign = arg.up_sign;
+    if (arg.set_search_down) c.search_down = arg.search_down;
     if (arg.set_geometry) {
         c.backoff_steps = arg.backoff_steps;
         c.pre_down_steps = arg.pre_down_steps;
