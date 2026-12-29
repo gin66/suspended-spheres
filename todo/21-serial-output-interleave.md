@@ -1,6 +1,8 @@
 # Serial output interleaves / loses newline framing
 
-Status: open (found 26 Dec during todo/15 HW test)
+Status: open (found 26 Dec during todo/15 HW test; tmc_serial line fix
+host-verified 29 Dec — TM22/23/24 pin the framing contract; awaiting HW
+re-test with `status` beside a CAN-stats burst)
 Group: bench-console (bench console interpreter)
 
 ## Observed (Fly v0.1.97, bench console)

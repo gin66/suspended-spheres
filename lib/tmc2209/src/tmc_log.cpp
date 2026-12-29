@@ -1,5 +1,7 @@
 #include "tmc_log.h"
 
+#include <string.h>
+
 namespace tmc2209 {
 
 namespace {
@@ -14,9 +16,28 @@ void set_log_sink(LogSink sink) {
     s_sink = sink;
 }
 
+void Log::append_char(char c) {
+    // Overflow budget: content stops at kLogBufSize - marker - 2 so the
+    // marker, the framing '\n' and the flush NUL always fit; flush may then
+    // write buf_[len_].
+    constexpr size_t kContentMax = kLogBufSize - (sizeof(kLogOverflowMarker) - 1) - 2;
+    if (!overflow_ && len_ >= kContentMax) {
+        overflow_ = true;
+        memcpy(buf_ + len_, kLogOverflowMarker, sizeof(kLogOverflowMarker) - 1);
+        len_ += sizeof(kLogOverflowMarker) - 1;
+    }
+    if (overflow_) {
+        // Keep the line framing, drop the content: a cut line must still
+        // end with '\n' so the next writer starts on a fresh stream line.
+        if (c == '\n' && len_ + 1 < kLogBufSize) buf_[len_++] = '\n';
+        return;
+    }
+    buf_[len_++] = c;
+}
+
 void Log::append(const char* s) {
-    while (*s != '\0' && len_ + 1 < sizeof(buf_)) {
-        buf_[len_++] = *s++;
+    while (*s != '\0') {
+        append_char(*s++);
     }
 }
 
@@ -34,8 +55,7 @@ void Log::append_unsigned(uint32_t v, int base) {
         }
     }
     while (n > 0) {
-        if (len_ + 1 >= sizeof(buf_)) break;
-        buf_[len_++] = tmp[--n];
+        append_char(tmp[--n]);
     }
     (void)hex;
 }
@@ -44,6 +64,7 @@ void Log::flush() {
     buf_[len_] = '\0';
     if (s_sink != nullptr && len_ > 0) s_sink(buf_);
     len_ = 0;
+    overflow_ = false;
 }
 
 void Log::print(const char* s) { append(s); }

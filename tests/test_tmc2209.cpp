@@ -10,6 +10,8 @@
 #include "tmc_regs.h"
 #include "uart_sim.h"
 
+#include <string.h>
+
 namespace {
 
 uart_sim::Sim g_sim;
@@ -709,6 +711,84 @@ static int test_tmc21_diag_path_check(void) {
     return 0;
 }
 
+// todo/21 (bench 29 Dec, v0.1.107): every `status` axis line arrived cut at
+// exactly 191 chars — the tmc_serial line buffer is 192 bytes, so the tail
+// and the newline of any longer line were dropped silently and the next
+// writer continued on the same stream line. These tests pin the production
+// line contract: one complete framed line per printDriver call, and a visible
+// marker when a line outgrows the buffer.
+
+static char g_cap[1024];
+static size_t g_cap_len = 0;
+
+static void cap_sink(const char* text) {
+    const size_t n = strlen(text);
+    if (g_cap_len + n < sizeof(g_cap)) {
+        memcpy(g_cap + g_cap_len, text, n);
+        g_cap_len += n;
+        g_cap[g_cap_len] = '\0';
+    }
+}
+
+static void bind_capture() {
+    bind_responder();
+    g_cap_len = 0;
+    g_cap[0] = '\0';
+    tmc2209::set_log_sink(cap_sink);
+}
+
+static int test_printdriver_line_complete(void) {
+    bind_capture();
+    ASSERT(tmc2209::begin() == 0x0F);
+    // Bench state 29 Dec: standstill (TSTEP overflow) with every diagnostic
+    // bit set — the longest line printDriver can emit.
+    g_sim.tmc_set_reg(0, tmc_regs::kDrvStatus, 0xC01F00CFu);
+    g_sim.tmc_set_reg(0, 0x12, 0x0FFFFF);
+    g_sim.tmc_set_reg(0, tmc_regs::kSgResult, 0);
+    tmc2209::refresh(0);
+    g_cap_len = 0;
+    g_cap[0] = '\0';
+    tmc2209::printDriver(0);
+    ASSERT(g_cap_len > 0);
+    ASSERT(g_cap[g_cap_len - 1] == '\n');               // one complete line
+    ASSERT(strstr(g_cap, "tstep=1048575") != nullptr);  // tail not cut
+    ASSERT(strstr(g_cap, "diag=") != nullptr);          // line end reached
+    unbind();
+    return 0;
+}
+
+static int test_printdriver_two_calls_two_lines(void) {
+    bind_capture();
+    ASSERT(tmc2209::begin() == 0x0F);
+    g_sim.tmc_set_reg(0, tmc_regs::kDrvStatus, 0xC01F00CFu);
+    g_sim.tmc_set_reg(0, 0x12, 0x0FFFFF);
+    tmc2209::refresh(0);
+    g_cap_len = 0;
+    g_cap[0] = '\0';
+    tmc2209::printDriver(0);
+    tmc2209::printDriver(0);
+    int lines = 0;
+    for (size_t i = 0; i < g_cap_len; ++i) {
+        if (g_cap[i] == '\n') ++lines;
+    }
+    ASSERT(lines == 2);  // each call emits exactly one framed line
+    unbind();
+    return 0;
+}
+
+static int test_log_overflow_marked_and_framed(void) {
+    bind_capture();
+    for (int i = 0; i < 50; ++i) {
+        tmc2209::tmc_serial.print("0123456789");  // 500 chars, over any buffer
+    }
+    tmc2209::tmc_serial.println();
+    ASSERT(g_cap_len > 0);
+    ASSERT(g_cap[g_cap_len - 1] == '\n');           // framing preserved
+    ASSERT(strstr(g_cap, "truncated") != nullptr);  // the cut is visible
+    unbind();
+    return 0;
+}
+
 static int reg_tm8 = add_test("TM8", test_bench_tools);
 static int reg_tm9 = add_test("TM9", test_begin_silent);
 static int reg_tm10 = add_test("TM10", test_error_paths);
@@ -722,3 +802,6 @@ static int reg_tm17 = add_test("TM17", test_currents_best_effort);
 static int reg_tm19 = add_test("TM19 stoplow", test_stoplow_reason);
 static int reg_tm20 = add_test("TM20 supply lost mask", test_supply_lost_mask);
 static int reg_tm21 = add_test("TM21 DIAG path check", test_tmc21_diag_path_check);
+static int reg_tm22 = add_test("TM22 status line framing", test_printdriver_line_complete);
+static int reg_tm23 = add_test("TM23 status line pair framing", test_printdriver_two_calls_two_lines);
+static int reg_tm24 = add_test("TM24 log overflow marker", test_log_overflow_marked_and_framed);
