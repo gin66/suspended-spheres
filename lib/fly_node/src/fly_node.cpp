@@ -15,6 +15,21 @@ int32_t steps_per_mm_or_default(int32_t q16) {
     return q16 <= 0 ? MC_STEPS_PER_MM_Q16 : q16;
 }
 
+/* FR-MOT-017: a command that moves more than one motor is refused when any
+ * motor it would move has no stored range (span_steps == 0).  The one
+ * exception is a manual command to a single motor, which runs as requested
+ * under supervision.  Returns 0 when the masked command must be refused. */
+bool multi_motor_range_ok(uint8_t mask, const AxisFacts facts[MC_AXIS_COUNT]) {
+    if ((mask & (uint8_t)(mask - 1)) == 0) {
+        return true;  // a single motor: the manual exception
+    }
+    for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
+        if ((mask & (uint8_t)(1u << i)) == 0) continue;
+        if (facts[i].span_steps <= 0) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 Incoming classify(const FrameInput& in) {
@@ -97,6 +112,9 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
     if (mask == 0) {
         mask = MC_AXIS_MASK_ALL;
     }
+    if (!multi_motor_range_ok(mask, facts)) {
+        return 0;  // FR-MOT-017: multi-motor run, a motor has no range
+    }
     if (distance_mm == 0) {
         distance_mm = kDefaultJogMm;
     }
@@ -175,6 +193,9 @@ uint8_t plan_move_to(uint8_t mask, uint16_t target_mm,
     if (mask == 0) {
         mask = MC_AXIS_MASK_ALL;
     }
+    if (!multi_motor_range_ok(mask, facts)) {
+        return 0;  // FR-MOT-017: multi-motor run, a motor has no range
+    }
 
     uint8_t n = 0;
     for (uint8_t i = 0; i < MC_AXIS_COUNT; ++i) {
@@ -185,9 +206,12 @@ uint8_t plan_move_to(uint8_t mask, uint16_t target_mm,
             continue;
         }
         const int32_t q = steps_per_mm_or_default(facts[i].steps_per_mm_q16);
-        const int32_t delta = mc_move_to_delta_steps(
+        /* FR-MOT-017: with a stored range the manual move-to is held at the
+         * motor's stroke; without one it runs as requested under
+         * supervision.  The hold is the stroke, not a fault. */
+        const int32_t delta = mc_move_to_delta_steps_span(
             facts[i].current_steps, (int32_t)target_mm * 1000, q,
-            facts[i].up_sign);
+            facts[i].up_sign, facts[i].span_steps);
         uint32_t speed_hz = 0;
         uint32_t accel_hz2 = 0;
         mc_transition_speed_accel(delta, kMoveToDurationMs, &speed_hz,

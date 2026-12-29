@@ -131,8 +131,15 @@ Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
         d.board_id = -1;
     }
 
-    if (type == MC_TYPE_PARAM || type == MC_TYPE_MISS ||
-        type == MC_TYPE_SPAN_REPORT) {
+    if (type == MC_TYPE_PARAM) {
+        /* PARAM/TAKE is the one PARAM the node loop applies: the frame queue
+         * carries it to fly_loop, which feeds the playback mapping
+         * (FR-MOT-017, todo/41).  Every other PARAM is applied in the CAN
+         * path and stays out of the queue. */
+        d.queue = dlc >= 8 && data != nullptr &&
+                  data[0] == MC_PARAM_TAKE &&
+                  (field == MC_BOARD_ALL || field == state.board_id);
+    } else if (type == MC_TYPE_MISS || type == MC_TYPE_SPAN_REPORT) {
         d.queue = false;
     } else if (type == MC_TYPE_MOTION) {
         d.queue = owns_motion_field(state, field);

@@ -18,7 +18,6 @@ constexpr uint8_t kDriverCount = 4;
 bool s_active = false;
 bool s_faulted = false;
 bool s_done = false;
-bool s_span_unset = false;
 uint8_t s_fault = 0;
 uint8_t s_axis = 0xFF;
 int8_t s_down_sign = 1;
@@ -80,7 +79,6 @@ void begin() {
     s_active = false;
     s_faulted = false;
     s_done = false;
-    s_span_unset = false;
     s_fault = 0;
     s_axis = 0xFF;
     s_chunk_index = 0;
@@ -151,9 +149,16 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
 
     const int32_t start_steps = sine_bsp::ops().axis_position(axis);
     const int8_t down_sign = (int8_t)-up_sign;
+    /* FR-MOT-017: sine is not the manual exception.  With no stored range
+     * the travel cannot be kept inside a stroke, so the run is refused;
+     * homing (single or double) or the panel's persisted range must exist
+     * first. */
     const uint16_t span = sine_bsp::ops().span_turns(axis);
-    s_span_unset = span == 0;
-    if (span > 0) {
+    if (span == 0) {
+        log_line("sine: no stored range; run HOME x2 first");
+        return false;
+    }
+    {
         const int64_t stroke = (int64_t)span * 100 *
                                (int64_t)sine_bsp::ops().microsteps(axis);
         const int64_t start_down = (int64_t)down_sign * start_steps;
@@ -194,7 +199,6 @@ bool start(uint8_t axis, uint32_t amp_mm, uint32_t period_ms, uint32_t circ_mm,
     s_fault = 0;
     s_done = false;
     s_active = true;
-    if (s_span_unset) log_line("sine: span unset; no travel check");
     log_line("sine: started");
     return true;
 }

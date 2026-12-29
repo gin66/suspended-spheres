@@ -7,9 +7,11 @@ namespace playback {
 
 /* Global geometry; the panel's PARAM/GEOMETRY updates these.  The defaults
  * are the identity mapping (scale 1, no offset) until the panel's
- * PARAM/GEOMETRY arrives on assign or after a span. */
+ * PARAM/GEOMETRY arrives on assign or after a span.  The take extent is the
+ * panel's PARAM/TAKE for the loaded show; 0 means "not reported". */
 static uint16_t s_top_0p1mm = 0;
 static uint16_t s_l_min_0p1mm = 20000;
+static uint32_t s_take_max_um = 0;
 
 namespace {
 
@@ -77,6 +79,12 @@ void begin() {
     s_depth = 0;
     s_seq = 0;
     reset_miss();
+    /* The power-on defaults: the panel re-sends geometry and the take extent
+     * after a reboot (RAM-only, whitepaper §4.5), so a fresh engine never
+     * maps through a previous boot's values. */
+    s_top_0p1mm = 0;
+    s_l_min_0p1mm = 20000;
+    s_take_max_um = 0;
 }
 
 void stop() {
@@ -103,6 +111,15 @@ void set_geometry(uint16_t top_margin_0p1mm, uint16_t l_min_0p1mm) {
     s_l_min_0p1mm = l_min_0p1mm;
 }
 
+void set_take_extent(uint32_t take_max_um) {
+    s_take_max_um = take_max_um;
+}
+
+bool motor_assigned(uint8_t motor) {
+    return motor < MC_AXES_PER_NODE &&
+           s_position[motor] != MC_POS_UNASSIGNED;
+}
+
 void set_posmap(const mc_posmap_t& map) {
     show_node_set_posmap(&s_node, &map);
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_position[i] = map.position[i];
@@ -125,10 +142,17 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
         }
     }
     s_rx[motor] |= (uint8_t)(1u << (tag & 7));
-    /* HBP stays as authored; the fly maps the segment into the physical
-     * 0..L_min from the usable top (T + HBP * L_min / 2000 mm). */
+    /* HBP stays as authored; the take extent decides the mapping into the
+     * physical stroke (FR-MOT-017, todo/41): a take that fits L_min plays
+     * its authored millimetres, a larger one is scaled down, speeds
+     * included.  Without a reported extent the legacy nominal-2000 mm
+     * mapping applies. */
     mc_segment_t mapped = seg;
-    mc_hbp_segment_to_physical(&mapped, s_top_0p1mm, s_l_min_0p1mm);
+    if (s_take_max_um > 0) {
+        mc_take_segment_to_physical(&mapped, s_l_min_0p1mm, s_take_max_um);
+    } else {
+        mc_hbp_segment_to_physical(&mapped, s_top_0p1mm, s_l_min_0p1mm);
+    }
     if (show_node_motion_motor(&s_node, motor, tag, &mapped,
                                playback_bsp::ops().now_us()) != 0) {
         fail();

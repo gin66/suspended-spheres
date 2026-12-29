@@ -238,22 +238,15 @@ bool load_file(const char *path, const char *name, char *error,
     }
   }
 
-  /* The machine span is the homed coordinate range.  A pattern authored for
-   * the full 2 m wire range must be rejected, not played into the endstop. */
-  const uint16_t span_mm = span_store_span_mm();
-  const uint16_t margin_mm = span_store_margin_mm();
-  if (span_mm >= 100 && span_mm <= 4000) {
-    if (show_hbp_fits_span(&hbp, (int32_t)margin_mm * 1000,
-                           (int32_t)span_mm * 1000) != 1) {
-      int32_t lo_um = 0, hi_um = 0;
-      show_hbp_position_range(&hbp, &lo_um, &hi_um);
-      heap_caps_free(buf);
-      std::snprintf(error, error_cap,
-                    "pattern %ld..%ld mm outside span %u..%u mm",
-                    (long)(lo_um / 1000), (long)(hi_um / 1000),
-                    (unsigned)margin_mm, (unsigned)(margin_mm + span_mm));
-      return false;
-    }
+  /* todo/41 (FR-MOT-017): a too-large take is no longer refused.  The fly
+   * owns the scale: the panel computes the take's true extent
+   * (show_hbp_position_range) and reports it as PARAM/TAKE to every board.
+   * A take that fits L_min then plays its authored millimetres; a larger
+   * take is scaled down, speeds included, so its maximum lands on the
+   * stroke.  The HBP file stays as authored. */
+  int32_t lo_um = 0, hi_um = 0;
+  if (show_hbp_position_range(&hbp, &lo_um, &hi_um) == 0 && hi_um > 0) {
+    commission_send_take_extent_all((uint32_t)hi_um);
   }
 
   release_buffer();

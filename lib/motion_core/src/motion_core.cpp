@@ -773,6 +773,32 @@ int mc_unpack_geometry(const uint8_t buf[8], int len, mc_geometry_t *g) {
     return 0;
 }
 
+int mc_pack_param_take(uint32_t take_max_um, uint8_t seq, uint8_t buf[8]) {
+    if (buf == 0)
+        return -1;
+    buf[0] = MC_PARAM_TAKE;
+    buf[1] = (uint8_t)(take_max_um & 0xFFu);
+    buf[2] = (uint8_t)((take_max_um >> 8) & 0xFFu);
+    buf[3] = (uint8_t)((take_max_um >> 16) & 0xFFu);
+    buf[4] = (uint8_t)((take_max_um >> 24) & 0xFFu);
+    buf[5] = seq;
+    buf[6] = 0;
+    buf[7] = 0;
+    return 0;
+}
+
+int mc_unpack_param_take(const uint8_t buf[8], int len, uint32_t *take_max_um,
+                         uint8_t *seq) {
+    if (buf == 0 || take_max_um == 0 || seq == 0 || len != 8 ||
+        buf[0] != MC_PARAM_TAKE) {
+        return -1;
+    }
+    *take_max_um = (uint32_t)buf[1] | ((uint32_t)buf[2] << 8) |
+                   ((uint32_t)buf[3] << 16) | ((uint32_t)buf[4] << 24);
+    *seq = buf[5];
+    return 0;
+}
+
 int32_t mc_hbp_to_physical_um(int32_t hbp_um, uint16_t top_margin_0p1mm,
                                uint16_t l_min_0p1mm) {
     if (hbp_um < 0)
@@ -794,6 +820,27 @@ void mc_hbp_segment_to_physical(mc_segment_t *seg, uint16_t top_margin_0p1mm,
     /* The segment time is unchanged; the scale applies to p, v, a and j. */
     const int64_t s_num = l_min_0p1mm;
     const int64_t s_den = 20000;  /* 2000 mm in 0.1 mm units */
+    seg->v0 = (int16_t)((int64_t)seg->v0 * s_num / s_den);
+    seg->a0 = (int16_t)((int64_t)seg->a0 * s_num / s_den);
+    seg->j = (int16_t)((int64_t)seg->j * s_num / s_den);
+}
+
+void mc_take_segment_to_physical(mc_segment_t *seg, uint16_t l_min_0p1mm,
+                                 uint32_t take_max_um) {
+    if (seg == 0)
+        return;
+    const int64_t l_um = (int64_t)l_min_0p1mm * 100;
+    /* A take that fits the stroke plays its authored millimetres (FR-MOT-017). */
+    if ((int64_t)take_max_um <= l_um)
+        return;
+    /* A larger take is scaled down, speeds included, so its maximum lands
+     * on L_min.  One scale serves the whole take; the window length is
+     * unchanged, so a and j scale with p and v. */
+    const int64_t s_num = l_um;
+    const int64_t s_den = (int64_t)take_max_um;
+    const int32_t p_um = mc_code_to_um(seg->p0);
+    seg->p0 = (uint16_t)mc_um_to_code(
+        (int32_t)((int64_t)p_um * s_num / s_den));
     seg->v0 = (int16_t)((int64_t)seg->v0 * s_num / s_den);
     seg->a0 = (int16_t)((int64_t)seg->a0 * s_num / s_den);
     seg->j = (int16_t)((int64_t)seg->j * s_num / s_den);
@@ -1115,10 +1162,21 @@ static int32_t seg_accel_um_s2(const mc_segment_t *s, int64_t tau_us) {
 
 int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
                                int32_t steps_per_mm_q16, int8_t up_sign) {
+    return mc_move_to_delta_steps_span(current_steps, target_um,
+                                       steps_per_mm_q16, up_sign, 0);
+}
+
+int32_t mc_move_to_delta_steps_span(int32_t current_steps, int32_t target_um,
+                                    int32_t steps_per_mm_q16, int8_t up_sign,
+                                    int32_t span_steps) {
     if (steps_per_mm_q16 <= 0 || (up_sign != 1 && up_sign != -1))
         return 0;
     /* Downward from the top is opposite the step sign toward the top. */
-    const int64_t mag = mc_um_to_steps_q16(target_um, steps_per_mm_q16);
+    int64_t mag = mc_um_to_steps_q16(target_um, steps_per_mm_q16);
+    /* FR-MOT-017: with a stored range the manual move-to is held at the
+     * stroke, in step space so the hold is exact and not re-quantised. */
+    if (span_steps > 0 && mag > span_steps)
+        mag = span_steps;
     const int64_t signed_target = -(int64_t)up_sign * mag;
     return (int32_t)(signed_target - current_steps);
 }
@@ -1793,12 +1851,14 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
         }
 
         int32_t um = mc_eval(i, t_us);
-        if (um < g_axis_floor_um[i] ||
-            (g_axis_span_um[i] > 0 && um > g_axis_span_um[i])) {
-            ax->state = MC_AXIS_HOLD;
-            ax->fault |= MC_FAULT_RANGE;
-            return -1;
-        }
+        /* FR-MOT-017: the band holds.  A streamed request past the stored
+         * range is not a fault: the commanded target is held at the band
+         * edge, the stream keeps running and the motor reduces the
+         * difference like every other tracking error. */
+        if (um < g_axis_floor_um[i])
+            um = g_axis_floor_um[i];
+        if (g_axis_span_um[i] > 0 && um > g_axis_span_um[i])
+            um = g_axis_span_um[i];
 
         int32_t target = mc_um_to_steps_axis(i, um);
         int32_t delta = target - ax->step_pos;

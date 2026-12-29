@@ -477,6 +477,19 @@ typedef struct {
 int mc_pack_geometry(const mc_geometry_t *g, uint8_t buf[8]);
 int mc_unpack_geometry(const uint8_t buf[8], int len, mc_geometry_t *g);
 
+/* Take extent, master → node, PARAM sub-command 8:
+ *   [0] 8  [1..4] take max in µm (u32 LE)  [5] seq  [6..7] 0
+ * The panel reports the largest position the loaded take reaches, in
+ * authored wire-scale micrometres (show_hbp_position_range).  The node maps
+ * the HBP with it (FR-MOT-017): a take that fits L_min plays its authored
+ * millimetres; a larger take is scaled down, speeds included, so its maximum
+ * lands on L_min.  0 means "not reported"; the node then keeps the legacy
+ * nominal-2000 mm mapping. */
+#define MC_PARAM_TAKE 8
+int mc_pack_param_take(uint32_t take_max_um, uint8_t seq, uint8_t buf[8]);
+int mc_unpack_param_take(const uint8_t buf[8], int len, uint32_t *take_max_um,
+                         uint8_t *seq);
+
 /* HBP value (µm; 0 = 0 mm, 2,000,000 = the 2000 mm wire full scale) mapped
  * into the physical position from the endstop: T + HBP · L_min / 2000 mm. */
 int32_t mc_hbp_to_physical_um(int32_t hbp_um, uint16_t top_margin_0p1mm,
@@ -486,6 +499,14 @@ int32_t mc_hbp_to_physical_um(int32_t hbp_um, uint16_t top_margin_0p1mm,
  * p0/v0/a0/j are scaled by L_min / 2000 mm. */
 void mc_hbp_segment_to_physical(mc_segment_t *seg, uint16_t top_margin_0p1mm,
                                 uint16_t l_min_0p1mm);
+
+/* Map a type-0 segment through the reported take extent (FR-MOT-017,
+ * todo/41): a take whose maximum is within L_min plays its authored
+ * millimetres unchanged; a larger take is scaled down — p0/v0/a0/j with the
+ * window length untouched — so its maximum lands on L_min.  One scale serves
+ * the whole take. */
+void mc_take_segment_to_physical(mc_segment_t *seg, uint16_t l_min_0p1mm,
+                                 uint32_t take_max_um);
 
 /* Commanded step position → unfolded top-origin payout in 0.1 mm.  The step
  * sign toward the top is `up_sign`; un-homed is the caller's sentinel and a
@@ -611,6 +632,15 @@ int64_t mc_um_to_steps_q16(int64_t um, int32_t steps_per_mm_q16);
  * Returns the signed step delta from the current stepper position. */
 int32_t mc_move_to_delta_steps(int32_t current_steps, int32_t target_um,
                                int32_t steps_per_mm_q16, int8_t up_sign);
+
+/* The same delta with the stroke hold (FR-MOT-017): when span_steps > 0 the
+ * target magnitude is held at the stored range before the sign is applied,
+ * in step space, so a manual move-to past the stroke is held at the stroke
+ * and not faulted.  span_steps <= 0 means "no range": the move runs as
+ * requested under supervision. */
+int32_t mc_move_to_delta_steps_span(int32_t current_steps, int32_t target_um,
+                                    int32_t steps_per_mm_q16, int8_t up_sign,
+                                    int32_t span_steps);
 
 /* Rest-to-rest transition of `delta_steps` in `duration_ms`.  For a
  * triangular profile the peak speed is 2·d/T and acceleration 4·d/T².
@@ -791,7 +821,9 @@ int32_t mc_axis_steps_per_mm_q16(int axis);
  * stored playable span in um (0 = unknown).  The convention-to-hardware
  * crossing is applied only inside mc_um_to_steps_axis / mc_steps_to_um_axis;
  * segments, trajectories and chunks stay in the convention (um, downward
- * positive).  A chunk target outside [0, span_um] faults MC_FAULT_RANGE. */
+ * positive).  A chunk target outside [floor_um, span_um] is held at the
+ * band edge (FR-MOT-017): the commanded position stays inside the stored
+ * range, the stream keeps running and no MC_FAULT_RANGE is raised. */
 int mc_set_axis_hw_sign(int axis, int8_t sign);
 int8_t mc_axis_hw_sign(int axis);
 int mc_set_axis_span_um(int axis, int32_t um);

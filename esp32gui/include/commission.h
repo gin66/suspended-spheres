@@ -185,6 +185,15 @@ void commission_sync_posmaps(void);
 bool commission_send_geometry(int board_id);
 void commission_send_geometry_all(void);
 
+/* Send the loaded take's extent (PARAM/TAKE: the largest authored position
+ * the take reaches, wire-scale µm) to one board or every assigned board.
+ * The node maps the HBP with it (FR-MOT-017, todo/41): a take that fits
+ * L_min plays its authored millimetres; a larger take is scaled down, speeds
+ * included, so its maximum lands on the stroke.  Call on load — the panel
+ * does not refuse a too-large take any more. */
+bool commission_send_take_extent(int board_id, uint32_t take_max_um);
+void commission_send_take_extent_all(uint32_t take_max_um);
+
 /* Panel-orchestrated HOME ALL: the panel sends one axis at a time to every
  * assigned board (mode 0 normal, 1 double-home span). The node never homes a
  * mask by itself. Call commission_home_all_poll() from the main loop. */

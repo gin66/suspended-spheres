@@ -515,6 +515,20 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   - sub `6`: `[1..2] T`, `[3..4] L_min`, `[5..6] B`, all 0.1 mm;
   - sub `7`: four 15-bit `L_i` in the same 64-bit struct as the position.
 
+  **Take extent** (master → node, PARAM sub-command 8; sent when the panel
+  loads a show):
+
+  - sub `8`: `[0] 8`, `[1..4]` the take maximum in µm (u32 LE), `[5] seq`,
+    `[6..7] 0`.
+
+  The value is the largest authored position the loaded take reaches
+  (`show_hbp_position_range`), on the 0–2000 mm wire scale. The fly maps the
+  HBP with it: a take that fits in `L_min` plays its authored millimetres; a
+  larger take is scaled down — position, speed, acceleration and jerk with
+  the window length unchanged, one scale for the whole take — so its maximum
+  lands on `L_min`. Without a reported extent the fly keeps the legacy
+  nominal-2000 mm mapping until the panel loads a show.
+
   The **mechanical endstop is the precise common origin**; thread lengths
   differ per motor. Homing has no range and no valid stroke. A single home
   sets the zero. A double home measures the range. `T` is the unusable top

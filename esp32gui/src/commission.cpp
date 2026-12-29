@@ -764,6 +764,35 @@ void commission_send_geometry_all(void) {
   }
 }
 
+/* PARAM/TAKE sequence: one increment per send, so a node can tell a resend
+ * of the same extent from a new one. */
+static uint8_t s_take_seq = 0;
+
+bool commission_send_take_extent(int board_id, uint32_t take_max_um) {
+  if (board_id < 0 || board_id >= SS_MAX_BOARDS) return false;
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return false;
+  uint8_t data[8];
+  if (mc_pack_param_take(take_max_um, s_take_seq, data) != 0) return false;
+  ++s_take_seq;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  f.id = (uint32_t)id;
+  std::memcpy(f.data, data, 8);
+  return can_transport_send(&f);
+}
+
+void commission_send_take_extent_all(uint32_t take_max_um) {
+  for (int i = 0; i < SS_MAX_BOARDS; ++i) {
+    int bid;
+    portENTER_CRITICAL(&s_lock);
+    bid = s_nodes[i].used ? s_nodes[i].board_id : -1;
+    portEXIT_CRITICAL(&s_lock);
+    if (bid >= 0) commission_send_take_extent(bid, take_max_um);
+  }
+}
+
 void commission_on_frame(const ss_can_frame_t *frame, void *ctx) {
   (void)ctx;
   if (frame == nullptr) return;

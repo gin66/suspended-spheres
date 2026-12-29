@@ -23,9 +23,22 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg);
 void set_posmap(const mc_posmap_t& map);
 
 // Global geometry from the panel (PARAM/GEOMETRY).  The HBP values stay as
-// authored; the node maps each segment into T + HBP * L_min / 2000 mm before
-// buffering it.
+// authored; the mapping of each segment into physical millimetres is decided
+// by the reported take extent (FR-MOT-017, todo/41): a take that fits L_min
+// plays its authored millimetres, a larger take is scaled down, speeds
+// included, so its maximum lands on L_min.  Without a reported extent the
+// legacy nominal-2000 mm mapping (T + HBP * L_min / 2000 mm) applies.
 void set_geometry(uint16_t top_margin_0p1mm, uint16_t l_min_0p1mm);
+
+// The take's true extent from the panel (PARAM/TAKE): the largest authored
+// position the loaded take reaches, in wire-scale micrometres.  0 clears it
+// (no extent reported).  begin() clears it, like the geometry.
+void set_take_extent(uint32_t take_max_um);
+
+// True when the node's position map assigns this motor to the board.  The
+// node loop reads it for the FR-MOT-017 show gate: a run is refused when any
+// motor it would move has no stored range.
+bool motor_assigned(uint8_t motor);
 
 // Called from the main loop: emits at most a few 2 ms chunks when due.
 void poll();

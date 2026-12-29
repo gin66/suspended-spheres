@@ -127,6 +127,8 @@ bool anyAxisRunning(const fly_bsp::Ops& bsp) {
 void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
                fly_node::AxisFacts* out) {
     const uint8_t homed = homing::homedMask(homing_ctrl);
+    const mc_geometry_t *g =
+        rt.geometry != nullptr ? rt.geometry(rt.ctx) : nullptr;
     for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
         AxisInput in;
         if (rt.axis_input != nullptr) rt.axis_input(rt.ctx, i, &in);
@@ -140,30 +142,37 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
                             : 0;
         out[i].up_sign = homing::upSign(homing_ctrl, i);
         out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
+        /* FR-MOT-017 range knowledge: the stored double-home span the node
+         * measured (spanTurns), or — after a reboot, before the node ever
+         * measures again — the range the panel persisted and pushed as
+         * geometry (todo/36).  The planners and the show gate read the same
+         * "has a range" fact the band push below uses. */
+        const int32_t l_axis =
+            g != nullptr ? (int32_t)g->l_axis_0p1mm[i] : 0;
+        if (out[i].span_steps == 0 && l_axis > 0 && in.steps_per_mm_q16 > 0) {
+            out[i].span_steps = (int32_t)mc_um_to_steps_q16(
+                l_axis * 100, in.steps_per_mm_q16);
+        }
         /* One crossing for the whole node: the motion_core show/clamp path
          * works in the convention (um, down positive), so push the hardware
          * sign (-up_sign) and the playable band with the facts; mc_step_chunk
-         * then sees the same wiring truth as the planners and faults
-         * MC_FAULT_RANGE instead of running into an endstop.
+         * then sees the same wiring truth as the planners and holds the
+         * commanded position at the band edge instead of running into an
+         * endstop.
          *
          * Band: the panel's persisted geometry carries l_axis (the stored
          * double-home span minus top+bottom safety margins, 0 when no span is
-         * stored).  In the show's from-endstop coordinates the playable band
-         * is [top_margin, top_margin + l_axis].  Without geometry, fall back
-         * to the node's own measured spanTurns end-to-end minus the bottom
-         * margin; without either, no upper clamp (legacy um<0 backstop). */
+         * stored).  Without geometry, fall back to the node's own measured
+         * spanTurns end-to-end minus the bottom margin; without either, no
+         * range is stored (FR-MOT-017 refuses the run). */
         mc_set_axis_hw_sign(i, out[i].up_sign == 1 ? (int8_t)-1 : (int8_t)1);
         /* Coordinates: the node convention is 0 at the homed top-margin
          * position, negative inside the top endstop zone, playable
          * downward.  l_axis (stored double-home span minus both safety
          * margins) is therefore the whole playable band: [0, l_axis].  The
          * top margin belongs to the panel's wire-scale mapping, not to the
-         * node floor; adding it here would double-count and fault a legal
+         * node floor; adding it here would double-count and hold a legal
          * show at the first window. */
-        const mc_geometry_t *g =
-            rt.geometry != nullptr ? rt.geometry(rt.ctx) : nullptr;
-        const int32_t l_axis =
-            g != nullptr ? (int32_t)g->l_axis_0p1mm[i] : 0;
         if (l_axis > 0) {
             mc_set_axis_floor_um(i, 0);
             mc_set_axis_span_um(i, l_axis * 100);
@@ -468,11 +477,37 @@ void handleHomeFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
     handleHome(bsp, rt, homing_ctrl, state, fx, home);
 }
 
+/* FR-MOT-017: the node refuses the run when a motor the show would move has
+ * no stored range.  "Would move" is the board's position map: every motor
+ * assigned to it.  The range is the span motion_core holds for the axis —
+ * the double-home measurement or the range the panel persisted and pushed
+ * as geometry — refreshed by the axisFacts push at the top of iterate(). */
+bool showRangesKnown() {
+    for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
+        if (!playback::motor_assigned(i)) continue;
+        if (mc_axis_span_um(i) == 0) return false;
+    }
+    return true;
+}
+
 void handleFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
                  homing::Controller& homing_ctrl, AppState& state,
                  const RawFrame& f) {
     const int board = boardId(rt);
     const int field = mc_id_field(f.id);
+
+    /* PARAM/TAKE: the panel reports the loaded take's extent so the node can
+     * map it (FR-MOT-017, todo/41).  In production can_core lets this one
+     * PARAM through to the frame queue; every other PARAM is applied in the
+     * CAN path. */
+    if (mc_id_type(f.id) == MC_TYPE_PARAM) {
+        uint32_t take_max_um = 0;
+        uint8_t seq = 0;
+        if (mc_unpack_param_take(f.data, f.dlc, &take_max_um, &seq) == 0) {
+            playback::set_take_extent(take_max_um);
+        }
+        return;
+    }
 
     fly_node::FrameInput in = {};
     in.id = f.id;
@@ -486,6 +521,9 @@ void handleFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
         case fly_node::Incoming::Ignore:
             return;
         case fly_node::Incoming::Motion: {
+            /* The refusal drops the motion frames too: the pending ring must
+             * not fill with a run that will never activate. */
+            if (!showRangesKnown()) return;
             mc_segment_t seg;
             if (mc_unpack_frame(f.data, f.dlc, 0, &seg) != 0) return;
             const int window = mc_id_window(f.id);
@@ -493,6 +531,7 @@ void handleFrame(const fly_bsp::Ops& bsp, const Runtime& rt,
             return;
         }
         case fly_node::Incoming::Sync: {
+            if (!showRangesKnown()) return;  // FR-MOT-017: refuse the run
             mc_sync_t sync;
             if (mc_unpack_sync(f.data, &sync) != 0) return;
             seedHomedAxes(bsp, rt, homing_ctrl);  /* D5: step-counter seed */
@@ -532,6 +571,17 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     const bool thermal_lock = state.loop_state.thermal.latched;
     if (rt.set_motion_lock != nullptr) {
         rt.set_motion_lock(rt.ctx, thermal_lock);
+    }
+
+    // 0. Push the wiring sign and the playable band into motion_core before
+    //    any frame is applied.  A show is SYNC plus motion frames and never
+    //    sends a jog/move-to command, so a per-frame push would leave the
+    //    show path clamped by nothing at all (todo/18 incident #2).  The
+    //    show gate (FR-MOT-017) reads the same push: every motion producer
+    //    is covered, and the gate sees this iteration's geometry.
+    {
+        fly_node::AxisFacts pushed[MC_AXIS_COUNT];
+        axisFacts(rt, homing_ctrl, pushed);
     }
 
     // 1. CAN: tick, then decode and apply every frame the adapter pulls.
@@ -588,17 +638,6 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     facts.diag_latch_mask =
         rt.take_diag_events != nullptr ? rt.take_diag_events(rt.ctx) : 0;
     facts.board_id = id;
-    /* Push the wiring sign and the playable band into motion_core on every
-     * loop iteration, before the playback poll runs.  A show is SYNC plus
-     * motion frames and never sends a jog/move-to command, so a per-frame
-     * push would leave the show path clamped by nothing at all (todo/18
-     * incident #2).  Per-iteration, every motion producer is covered. */
-#if 1
-    {
-        fly_node::AxisFacts pushed[MC_AXIS_COUNT];
-        axisFacts(rt, homing_ctrl, pushed);  /* bisect: setters no-op */
-    }
-#endif
     facts.current_state = state.node_state;
     facts.homing_faulted = homing::faulted(homing_ctrl);
     facts.playback_fault_flags = playback::fault_flags();
