@@ -1,6 +1,6 @@
 # 40 — Stroke comes from the range
 
-Status: open. Replaces `todo/40-unknown-band-refuses-motion.md`.
+Status: open (host-verified, quality PASS 29 Dec on 25630da; awaiting HW re-test). Replaces `todo/40-unknown-band-refuses-motion.md`.
 
 ## Rule
 

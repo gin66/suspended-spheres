@@ -1,6 +1,6 @@
 # 41 — Scale a too-large take, then track it
 
-Status: open. Depends on todo/40. Replaces `todo/41-virtual-can-asserts-the-band.md`.
+Status: open (host-verified, quality PASS 29 Dec on 25630da; awaiting HW re-test). Depends on todo/40. Replaces `todo/41-virtual-can-asserts-the-band.md`.
 
 ## Rule
 
