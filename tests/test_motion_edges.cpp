@@ -251,6 +251,40 @@ static int test_edges_sign_span(void) {
     return 0;
 }
 
+/* E-TKE — the take-extent mapping (FR-MOT-017, todo/41): a take that fits
+ * L_min plays unchanged, the equality boundary included; a larger take is
+ * scaled down by L_min/take_max — p0, v0, a0 and j with one scale for the
+ * whole segment, so the speeds scale with the position.  The acceptance is
+ * "scaled down, speeds included": the v0/a0/j assertions are the catch a
+ * p0-only scale-down would otherwise slip through (todo/41 quality finding). */
+static int test_edges_take_scale(void) {
+    mc_take_segment_to_physical(NULL, 14500, 2900000);  /* null: no crash */
+
+    /* A fitting take plays its authored millimetres; the boundary is the
+     * equality take_max == L_min. */
+    const mc_segment_t authored = {mc_um_to_code(1200000), 8880, 100, -200};
+    mc_segment_t fit = authored;
+    mc_take_segment_to_physical(&fit, 14500, 1450000);  /* take == L_min */
+    ASSERT(fit.p0 == authored.p0 && fit.v0 == authored.v0 &&
+           fit.a0 == authored.a0 && fit.j == authored.j);
+    fit = authored;
+    mc_take_segment_to_physical(&fit, 14500, 1000000);  /* take < L_min */
+    ASSERT(fit.p0 == authored.p0 && fit.v0 == authored.v0 &&
+           fit.a0 == authored.a0 && fit.j == authored.j);
+
+    /* Larger take: L_min = 1450 mm, take max = 2900 mm — the scale is
+     * exactly 1/2.  p0 scales in µm and re-encodes; the raw v0/a0/j codes
+     * scale by the same factor (v0 8880 decodes to 355.2 mm/s, scaled to
+     * 4440 = 177.6 mm/s). */
+    mc_segment_t big = authored;
+    mc_take_segment_to_physical(&big, 14500, 2900000);
+    ASSERT(big.p0 == mc_um_to_code(600000));
+    ASSERT(big.v0 == 4440);
+    ASSERT(big.a0 == 50);
+    ASSERT(big.j == -100);
+    return 0;
+}
+
 static int reg_edges1 = add_test("E-GID", test_edges_identifiers);
 static int reg_edges2 = add_test("E-POS", test_edges_posmap_duplicate);
 static int reg_edges3 = add_test("E-CMD", test_edges_command);
@@ -263,3 +297,4 @@ static int reg_edges9 = add_test("E-JON", test_edges_trajectory_join);
 static int reg_edges10 = add_test("E-IDV", test_edges_id_valid_paths);
 static int reg_edges11 = add_test("E-CAD", test_edges_cadence);
 static int reg_edges12 = add_test("E-SGN", test_edges_sign_span);
+static int reg_edges13 = add_test("E-TKE", test_edges_take_scale);

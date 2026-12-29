@@ -277,21 +277,31 @@ void seed_axis0(int32_t p_um) {
     stub::set_position(0, mc_um_to_steps_axis(0, p_um));
 }
 
-/* Drive one synthetic take over the bus at the panel's cadence and sample
- * mc_eval(0, t) every 2 ms. Returns the last sample and the maximum. */
+/* The sampled outcome of one synthetic take (see es_run_take). */
 struct es_result_t {
     int64_t last_t = 0;
     int32_t last_p = 0;
     int32_t max_p = 0;
+    int32_t max_v = 0;
     bool faulted = false;
     int samples = 0;
 };
 
+/* Drive one synthetic take over the bus at the panel's cadence and sample
+ * mc_eval(0, t) every 2 ms. Returns the last sample, the maximum position
+ * and the maximum commanded speed (µm/s, Δ of the cumulative steps the
+ * steppers were told to take, between consecutive 2 ms samples).  The
+ * commanded steps, not the mc_eval reference, are the speed probe: the
+ * reference briefly reports the next window's p0 from its sync until the
+ * window time (mc_eval clamps a negative tau to 0), which is a reference
+ * artifact, not motion. */
 void es_run_take(int64_t t0, int64_t win_us, const mc_segment_t* segs,
                  int n_windows, es_result_t* out) {
     constexpr int64_t kFeedAheadUs = 5000000;
     out->max_p = INT32_MIN;
     int next_frame = 0, next_sync = 0;
+    int32_t prev_pc = 0;
+    bool have_pc = false;
     const int64_t t_end = t0 + (int64_t)n_windows * win_us + 20000;
     for (int64_t t = t0 - kFeedAheadUs - 100000; t <= t_end; t += 2000) {
         playback_fake::now_us = t;
@@ -315,6 +325,16 @@ void es_run_take(int64_t t0, int64_t win_us, const mc_segment_t* segs,
             out->last_p = p;
             ++out->samples;
             if (p > out->max_p) out->max_p = p;
+            /* The commanded position: cumulative steps the steppers were
+             * told to take, in convention µm. */
+            const int32_t pc =
+                mc_steps_to_um_axis(0, playback_fake::total_steps[0]);
+            if (have_pc) {
+                const int32_t v = (pc - prev_pc) * 1000 / 2;
+                if (v > out->max_v) out->max_v = v;
+            }
+            prev_pc = pc;
+            have_pc = true;
         }
     }
 }
@@ -414,6 +434,7 @@ static int test_es3_larger_take_scales_to_stroke(void) {
     constexpr int kDCode = 350;
     constexpr int kN = 165;           /* 165 * 350 = 57750 codes */
     constexpr int32_t kSpanUm = 1450000;
+    constexpr int64_t kWinUs = 30000;
 
     reset_all(1000);
     s_geometry_valid = true;
@@ -426,7 +447,7 @@ static int test_es3_larger_take_scales_to_stroke(void) {
     static mc_segment_t segs[kN];
     const int32_t d_um = mc_code_to_um(kDCode);
     for (int k = 0; k < kN; ++k)
-        segs[k] = seg_ramp((int32_t)((int64_t)k * d_um), kDCode, 30000);
+        segs[k] = seg_ramp((int32_t)((int64_t)k * d_um), kDCode, kWinUs);
     /* The panel reports the take's true extent (show_hbp_position_range). */
     const int32_t take_max_um = mc_code_to_um((uint16_t)(kN * kDCode));
     ASSERT(take_max_um > kSpanUm + 100000);  /* not vacuous */
@@ -443,6 +464,19 @@ static int test_es3_larger_take_scales_to_stroke(void) {
     ASSERT(r.last_p > kSpanUm - 500 && r.last_p < kSpanUm + 500);
     /* Smaller than the authored travel. */
     ASSERT(r.last_p < take_max_um - 100000);
+    /* Speeds included: the same scale that shrinks p shrinks v.  The
+     * authored cadence is d_um per 30 ms window (~356.0 mm/s); scaled by
+     * L_min/take_max the commanded stream runs near 292.9 mm/s (the
+     * 2 ms sampling adds one step of quantisation, ≈ ±5 mm/s).  The
+     * playback accept path never clamps v0 — mc_trajectory_push checks
+     * the position range and the accel floor only — so a tree that
+     * scales p0 but drops the v0/a0/j scale would run the authored
+     * cadence here (todo/41 quality finding; E-TKE catches it at the
+     * unit level, this is the end-to-end confirmation). */
+    const int64_t v_authored = (int64_t)d_um * 1000000 / kWinUs;
+    const int64_t v_scaled = v_authored * kSpanUm / take_max_um;
+    ASSERT(r.max_v > (int32_t)(v_scaled - 20000));   /* the scaled cadence ran */
+    ASSERT(r.max_v < (int32_t)(v_authored - 20000)); /* not the authored one */
     return 0;
 }
 

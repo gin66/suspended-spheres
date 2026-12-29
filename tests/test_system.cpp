@@ -170,7 +170,7 @@ std::vector<uint8_t> load_golden(void) {
  * and exact step totals. */
 static int test_sys1_virtual_can(void) {
     std::vector<uint8_t> file = load_golden();
-    if (file.empty()) return 0;   /* fixture not configured: skip */
+    ASSERT(!file.empty());  /* the golden fixture ships with the tree */
 
     const int boards = 30;
     for (int b = 0; b < boards; ++b) {
