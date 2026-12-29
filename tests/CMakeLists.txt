@@ -360,6 +360,13 @@ add_executable(motion_core_tests
     test_workflow.cpp
     test_net_core.cpp
     test_lang.cpp
+    # The todo/40-41 stroke tier runs last: FS/PS are hermetic, but ES4
+    # brings the production tmc2209 up on the UART simulator, and TM0's
+    # cold-start check must run before any begin(). Registration order is
+    # link order, so this placement is load-bearing.
+    test_fly_stroke.cpp
+    test_panel_stroke.cpp
+    test_e2e_stroke.cpp
     abi_c.c
 )
 

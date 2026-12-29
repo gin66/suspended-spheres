@@ -12,6 +12,8 @@ int enable_calls = 0;
 int timed_calls = 0;
 int timed_rc = 0;
 int16_t last_steps = 0;
+int32_t total_steps[4] = {0, 0, 0, 0};
+uint8_t last_axis = 0;
 uint16_t last_ticks = 0;
 bool send_ok = true;
 int send_calls = 0;
@@ -26,6 +28,8 @@ void reset() {
     timed_calls = 0;
     timed_rc = 0;
     last_steps = 0;
+    for (int i = 0; i < 4; ++i) total_steps[i] = 0;
+    last_axis = 0;
     last_ticks = 0;
     send_ok = true;
     send_calls = 0;
@@ -48,7 +52,8 @@ int op_timed_chunk(uint8_t axis, int16_t steps, uint16_t ticks) {
     ++playback_fake::timed_calls;
     playback_fake::last_steps = steps;
     playback_fake::last_ticks = ticks;
-    (void)axis;
+    playback_fake::last_axis = axis;
+    if (axis < 4) playback_fake::total_steps[axis] += steps;
     return playback_fake::timed_rc;
 }
 int op_motor_for_field(int field) {
