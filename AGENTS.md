@@ -260,3 +260,6 @@ Read `data.componentPageInfo.list[].stockCount` and `.componentLibraryType` (`ba
 - keep an append only notes.md file about your progress/notes/LL/state
 - test first, then fix any issues/new features
 - tests must always test production code
+- do not shoot yourself by calculating everything in um, while mm precision is sufficient for visual
+    effect during movement !
+- do not use references in code/comments/doc to todo/-items, which may be dropped/moved/closed.
