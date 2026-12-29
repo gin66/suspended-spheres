@@ -24,10 +24,10 @@ were never lost, they were never carried to the enforcing layer.
 2. The fly-present message must carry the measured/stored range (span /
    endstop-referenced range per axis) so the panel can verify the node is
    carrying the stored truth, not the nominal 2000 mm.
-3. Node: treat geometry as unknown until a geometry frame has arrived after
-   boot; refuse playback (or hold) instead of playing on the nominal
-   defaults.  The per-iteration fact push (v0.1.107) already clamps once the
-   panel's truth arrives.
+3. Node: treat the range as unknown until a geometry frame has arrived after
+   boot; refuse playback instead of playing on the 2000 mm authoring scale.
+   The panel refuse when any motor has no range, and scale-down of a
+   too-large take, are todo/40 and todo/41.
 4. Host tests: a panel-side test for the push-on-fly-present triggers,
    and a node-side test that playback is refused before the first geometry
    frame after a reset (pattern: `tests/test_show_endstop.cpp` SE1).

@@ -34,8 +34,10 @@ motor UP/DOWN."
    screen.  Keep the layout inside the existing panels; the host harness
    layout audit must stay clean.
 3. Safety: refuse all-motors motion while any axis is homing, in fault, or
-   `wait driver`; no motion on an unknown band (FR-MOT-017/FR-MOT-018).
-   STOP must remain available for the all-motors action at all times.
+   `wait driver`; no motion when any motor has no stored range
+   (FR-MOT-017/FR-MOT-018). All-motors is not the single-motor exception.
+   With a range, the fly keeps each motor inside its stroke. STOP must
+   remain available for the all-motors action at all times.
 4. Tests: a host test that the all-motors action reaches every axis of the
    selected board and that release stops all of them; a node-side/panel
    test that the all-motors jog is refused when a stored span is missing.

@@ -88,8 +88,12 @@ windows climbing the wire scale toward ~1900 mm.
   the previous code.
 - Node facts (hw_sign, span, floor) are pushed into `motion_core` every
   `iterate()`, before playback polling — not per command frame.
-- Unknown span refuses motion; the nominal stroke is never trusted as a
-  fallback.
+- Animation and any multi-motor command refuse to run when a motor has
+  no range. A manual command to one motor runs as requested when the
+  range is unknown, and stays inside the stroke when the range is known.
+  The 2000 mm authoring scale is never a stroke. A take that fits the
+  stored range plays as authored; a larger take is scaled down to the
+  stroke (`FR-MOT-017`, todo/40, todo/41).
 - The Fly is stateless: the panel is the only persistent memory and must
   keep the node updated (geometry, posmap, span) on node boot/reconnect
   and before play (todo/36).

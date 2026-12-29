@@ -9,18 +9,16 @@ should be visible - e.g. in animation screen."
 ## Problem
 
 HBP animations are authored on the 2000 mm wire scale (code 0 = 0 mm,
-code 65535 = 2000 mm; `doc/motion_streaming_whitepaper.md` §wire), but the
-physical stroke they play over is the panel's common animation stroke
-`L_min`: `physical = T + HBP · L_min / 2000 mm` (whitepaper §geometry).
-On the bench the real usable stroke is ~1.4–1.5 m, and system-wide the
-actual range is the minimum usable stroke of all steppers. The 2000 mm
-figure is an authoring scale only, never a physical band (FR-MOT-017,
-todo/40).
+code 65535 = 2000 mm). The stroke they can play is `L_min`, the shortest
+stored range. A take that fits plays as authored millimetres. A take larger
+than `L_min` is scaled down to it (whitepaper §geometry, `FR-MOT-017`,
+todo/41). On the bench the real usable stroke is ~1.4–1.5 m. The 2000 mm
+figure is an authoring scale, never a stroke (todo/40).
 
-Nothing on the panel shows the operator that effective range: the SHOW
-screen lists the animations but never the stroke an animation actually maps
-to, so a "2 m" animation silently plays at the bench's smaller scale — or,
-before todo/40, ran past the endstop on the mismatch (todo/18).
+Nothing on the panel shows the operator that stroke: the SHOW screen lists
+the animations but never the range they are limited to, so a "2 m"
+animation is either scaled down or, as on 28 Dec, was played as 2 m and
+hit the endstop (todo/18).
 
 ## Work
 
@@ -33,17 +31,14 @@ before todo/40, ran past the endstop on the mismatch (todo/18).
    (`span_store_usable_0p1mm`) over all commissioned axes with a measured
    span; the operator cap (the existing `span L_min` config) may only sit
    below that minimum, never above. HBP files stay authored on the 2000 mm
-   wire scale; the mapping scales position and speed/acceleration
-   proportionally (existing `mc_hbp_segment_to_physical`). The node's
-   per-axis clamp stays the mismatch safety net (todo/40). Land: the
-   esp32gui span_store/commission derivation, the whitepaper §geometry
-   constraint (`L_i >= L_min + B`) validated on push, and host tests. The
-   displayed value must always equal the pushed value.
+   wire scale. A take that fits `L_min` plays as authored; a larger take
+   is scaled down to `L_min`, speeds included (todo/41). The displayed
+   value must always equal the pushed value.
 3. Payload honesty: an axis without a measured span must be pushed as
    unknown (0), never as the nominal `L_min` — `commission.cpp:722`
-   currently falls back to `l_min_0p1mm`, which is the "nominal stroke as
-   a fallback band" FR-MOT-017 forbids. May move to todo/36 if the owner
-   prefers; the node side of the refusal is todo/40.
+   currently falls back to `l_min_0p1mm`, which would publish the 2000 mm
+   authoring scale as a range. `FR-MOT-017` forbids that. May move to
+   todo/36 if the owner prefers; the node side of the refusal is todo/40.
 
 ## Acceptance
 

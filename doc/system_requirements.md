@@ -60,7 +60,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MOT-011 | The red stop button shall remove power from the drives. After power removal the balls shall either be held by the drives' de-energised detent torque or descend to the lower limit of travel; no powered action is required. This is an operational stop, not a safety-rated function. | MUST |
 | FR-MOT-012 | During ordinary motion the thread shall remain in tension and shall not go slack, including through control transients. Across the operating envelope the commanded downward acceleration stays below g (ASM-015). | MUST |
 | FR-MOT-015 | A digital/PC stop command shall halt all motion at the next control opportunity, decelerating within the configured limits, and shall retain each ball's position so that no re-homing is required. | MUST |
-| FR-MOT-017 | Every motion path, including animation playback, shall be clamped by the node to the axis's stored playable band (the persisted double-home span minus the safety margins). When the band of an assigned axis is unknown, playback shall be refused; the nominal stroke shall never be used as a fallback band. Commanding an axis into its endstop zone shall fault the axis, not move it. | MUST |
+| FR-MOT-017 | Homing uses no range and no valid stroke. A single home sets the zero point; with a stored range, that zero is the valid stroke. A double home measures the range, and that range is the valid stroke. Animation, sine and any command that moves more than one motor stay inside the stroke, and they are refused when any motor they would move has no range. The one exception is a manual command to a single motor (jog or move-to): with no range it runs as requested and a person supervises it; with a range it stays inside that motor's stroke. When every motor in a show has a range, the animation is playable: a take that fits the stroke plays as authored, and a take larger than the stroke is scaled down to the stroke. A motor whose range was measured by a double home accepts any streamed animation request, including an arbitrary one, and the commanded motion stays inside that range and inside the configured maximum speed and maximum acceleration (ASM-015). While an animation plays, each motor reduces its position and speed difference from the animation with a time constant of about 4 s. That time is not a deadline: if the animation ends or changes sooner, the new difference is reduced the same way. The 2000 mm authoring scale is never a stroke. | MUST |
 | FR-MOT-018 | The node shall be stateless: it carries no persistent memory. The show controller is the only persistent store and shall keep every node updated — position map, geometry and span facts — on node (re)boot/reconnect and before playback, so a node that rebooted never runs on defaults while a stored truth exists. | MUST |
 | FR-MOT-016 | A driver fault held for 1 s (DIAG asserted while not homing) shall decelerate every axis to a confirmed standstill, then disable the motor drivers to remove the heat, reject all further motion and animation until power is cycled, and report the fault to the show controller. Drivers shall not be disabled while an axis is still moving. This is an operational stop, not a safety-rated function. | MUST |
 
@@ -254,7 +254,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | T-SMOOTH-001 | Run the fastest acceleration/deceleration transitions and observe visually that no jerk or stepping is perceived. | FR-MOT-002, FR-MOT-006, ASM-011 |
 | T-VISUAL-001 | Move a ball in 50 µm increments and observe from the closest viewing distance (0.5 m) whether the displacement is perceptible. | ASM-014, FR-MOT-002 |
 | T-THERMAL-001 | Host tests drive the held-DIAG state machine through classification, deceleration, driver disable and command lockout. The DIAG level cannot be produced on the bench, so this host evidence is the verification. | FR-MOT-016 |
-| T-MOTION-001 | The host suite drives the production show path (sync plus motion frames, no jog/move-to) and asserts the commanded travel stays inside the stored band; the test must fail against the pre-fix code (todo/18 incident #2). See `tests/test_show_endstop.cpp` (SE1). | FR-MOT-017 |
+| T-MOTION-001 | Host repro of the stroke rule (todo/40, todo/41), in three separate states. A case starts in unhomed, range defined, or animating; it does not have to cross all three. Unhomed replays StallGuard and the endstop from a recorded trace or from synthetic data, and homing still runs. Range defined checks the single-motor bound and the panel refuse. Animating streams arbitrary requests to a double-homed motor and asserts every commanded sample stays inside the measured range, the maximum speed, and the maximum acceleration. The animating case also injects TMC UART error states, including overtemperature, because a bench run does not overheat. Animation, sine and a multi-motor command issue no steps when any motor they would move has no range. A single-motor manual command with no range runs as requested. A take that fits plays in authored millimetres; a larger take is scaled into the stroke. The repro must fail on the code that plays the 2000 mm scale as the stroke (todo/18 incident #2). `tests/test_show_endstop.cpp` (SE1) records that incident against the earlier clamp; it is not this oracle. | FR-MOT-017 |
 
 ---
 
@@ -268,6 +268,9 @@ This document states **behaviour and constraints**. Specific design choices — 
 
 ---
 
-*Document version: 5.3 — `FR-MOT-017` (node-side band clamp on every motion
-path; unknown band refuses play) and `FR-MOT-018` (stateless node; the panel
-keeps it updated) plus `T-MOTION-001` (SE1 host repro, todo/18) added.*
+*Document version: 5.7 — `T-MOTION-001` is three separate host states
+(unhomed, range defined, animating). Unhomed replays StallGuard and the
+endstop from a measurement or from synthetic data. Animating injects TMC
+UART error states, including overtemperature, because the bench does not
+produce that event. No case has to cross all three states.
+`FR-MOT-018` is unchanged.*

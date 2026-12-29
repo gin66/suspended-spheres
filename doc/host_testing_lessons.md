@@ -184,6 +184,13 @@ that the model is wrong.
 - If a double states a library property, the property must be cited to the
   library source or a bench measurement in the same commit. “The comment
   says so” is not a citation.
+- A fault the bench run does not produce is injected on the host into the
+  state where it happens. Overtemperature reported over the TMC UART
+  during animation is the example: the bench does not overheat, so the
+  animating case injects that UART status. StallGuard and the endstop are
+  a recorded trace or a synthetic trace, replayed in the unhomed case.
+  The cases start in unhomed, range defined, or animating. A test does
+  not have to cross all three.
 
 ### 4.2 Test rules
 

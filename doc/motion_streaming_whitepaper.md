@@ -336,15 +336,15 @@ Positive position, speed, and acceleration are upward. The node converts
 LSBs, then evaluates with the integer Horner form in §4.7.
 
 **Start reference.** `p0` is absolute in the homed coordinate system:
-0 at the top stop, downward positive. When a node accepts a show segment it
-resets its step accumulator to `p0`. The physical axis must therefore already
-be at the first frame's position when a show starts. Homing establishes the
-coordinate; the master then sends one `MOVE_TO` per active axis to the HBP's
-first `p0` and waits 2.2 s for the node's 2 s transition before the first
-window. A show is refused if any assigned axis lacks a fresh home reference,
-or if the HBP's sampled position range lies outside
-`[margin, margin + span]`. `CYCLE` remains restricted to a take that ends
-where it starts, so the next iteration needs no re-reference.
+0 at the usable top, downward positive. Homing establishes the zero and
+uses no range. The show controller refuses to start when any motor it
+would run has no range. When the range is known, playback starts at once.
+Each motor reduces the difference between its position and speed and the
+animation's position and speed with a time constant of about 4 s. Four
+seconds is not a deadline: if the animation ends or changes sooner, the
+difference is the new one and the motor reduces that. `CYCLE` remains
+restricted to a take that ends where it starts, so the next iteration needs
+no re-reference.
 
 A lost frame is still a bounded gap: the next message carries an absolute
 `p0`, not a delta from the previous sample. The master chooses `p0`, `v0`,
@@ -363,12 +363,14 @@ requirement (quantization ±15.3 µm). The microstep count is still TBD: a
 evaluation supplies the positions between the 2 ms chunks; the TMC2209
 MicroPlyer can smooth the steps once the input microstep count is chosen.
 
-**Range check:** the coordinate is exactly the usable **0–2000 mm** travel.
-The home position and safe offset must lie inside it. Homing may search
-outside this coordinate using the local step counter; the 16-bit wire
-coordinate is for normal playback only. There is no spare range in the field,
-so normal motion must not exceed 2000 mm; a longer mechanical travel would
-need a re-based coordinate or a coarser LSB.
+**Range check:** the wire coordinate covers **0–2000 mm**. A sample outside
+that field is a bad frame and is rejected. The mechanical stroke is the
+stored range, which may be shorter: a take that fits the stroke plays as
+authored, and a take that exceeds the stroke is scaled down to it (§4.5
+geometry). Homing may search outside this coordinate using the local step
+counter. There is no spare range in the field, so a sample must not exceed
+2000 mm; a longer authored travel would need a re-based coordinate or a
+coarser LSB.
 
 **Changing `Δt` at runtime:** the node uses the new interval for the next
 segment. The master must not change `Δt` while a segment is in flight. Because
@@ -514,19 +516,30 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   - sub `7`: four 15-bit `L_i` in the same 64-bit struct as the position.
 
   The **mechanical endstop is the precise common origin**; thread lengths
-  differ per motor. `T` is the unusable top (default 10 mm), `B` the unusable
-  bottom (default 20 mm), `L_min` the common animation stroke (configured or
-  the smallest double-home result), and `L_i` the motor's own usable stroke
-  (`turns × C / 2 − T − B`). The animation maps its `0…max` (e.g. `0…2047`) to
-  `0…L_min`; every motor must satisfy `L_i >= L_min + B`.
+  differ per motor. Homing has no range and no valid stroke. A single home
+  sets the zero. A double home measures the range. `T` is the unusable top
+  (default 10 mm), `B` the unusable bottom (default 20 mm). `L_i` is that
+  motor's usable stroke (`turns × C / 2 − T − B`), and `L_min` is the
+  shortest stored `L_i` among the motors the show will run. The valid
+  stroke is the zero plus the stored range.
 
-  The **HBP stays as authored**; the fly maps each type-0 segment:
+  The **HBP stays as authored**, in millimetres on the 0–2000 mm scale.
+  When the take fits in `L_min`, the fly plays those millimetres. When the
+  take is larger than `L_min`, the fly scales the take, speeds included,
+  so that it fits `L_min`. A motor whose range was measured by a double
+  home accepts any streamed request after that, including an arbitrary
+  one. The commanded motion stays inside that motor's range and inside
+  the configured maximum speed and maximum acceleration. Animation, sine
+  and any command that moves
+  more than one motor stay inside the stroke, and they are refused when
+  any motor they would move has no range. The one exception is a manual
+  command to a single motor (jog or move-to): with no range it runs as
+  requested and a person supervises it; with a range it stays inside that
+  motor's stroke. A later panel change marks that unbounded single-motor
+  move as unsafe by color. The panel refuses an animation or a multi-motor
+  run when any motor it would move has no range.
 
-  ```
-  physical = T + HBP · L_min / 2000 mm
-  ```
-
-  and folds its own payout at the bottom, sending the folded physical:
+  The fly folds its own payout at the bottom, sending the folded physical:
 
   ```
   folded = triangle(payout mod 2·(T+L_i+B))   0 … T+L_i+B
