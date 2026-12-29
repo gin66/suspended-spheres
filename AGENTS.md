@@ -263,3 +263,5 @@ Read `data.componentPageInfo.list[].stockCount` and `.componentLibraryType` (`ba
 - do not shoot yourself by calculating everything in um, while mm precision is sufficient for visual
     effect during movement !
 - do not use references in code/comments/doc to todo/-items, which may be dropped/moved/closed.
+- open todo-items are in todo/. If they are verified on HW (!), then git mv to done/
+
