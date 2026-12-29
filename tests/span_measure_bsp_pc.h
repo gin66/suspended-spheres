@@ -6,6 +6,11 @@
 
 namespace span_fake {
 
+// Route span_measure_bsp::ops() to the simulated mechanical world
+// (tests/span_world) instead of the scripted fake below. The scripted fake
+// stays the default; the world mode serves the HOME x2 double-home test.
+extern bool world_mode;
+
 extern uint32_t now_ms;
 extern uint16_t micro[4];
 extern bool ready[4];

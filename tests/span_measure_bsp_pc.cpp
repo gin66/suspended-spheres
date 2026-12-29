@@ -1,8 +1,11 @@
 #include "span_measure_bsp_pc.h"
 
 #include "span_measure_bsp.h"
+#include "span_world.h"
 
 namespace span_fake {
+
+bool world_mode = false;
 
 uint32_t now_ms = 0;
 uint16_t micro[4] = {16, 16, 16, 16};
@@ -164,6 +167,7 @@ void op_report(uint8_t axis, uint8_t status, uint16_t turns, int32_t accept) {
 }  // namespace
 
 const Ops& ops() {
+    if (span_fake::world_mode) return span_world::span_ops();
     static const Ops s_ops = {
         op_now,       op_micro,   op_ready,  op_valid,  op_running,
         op_stop,      op_move,    op_set_speed, op_set_accel,

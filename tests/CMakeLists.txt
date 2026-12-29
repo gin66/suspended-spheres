@@ -335,6 +335,9 @@ add_executable(motion_core_tests
     status_led_bsp_pc.cpp
     test_span_measure.cpp
     span_measure_bsp_pc.cpp
+    test_endstop_place.cpp
+    test_span_home_x2.cpp
+    span_world.cpp
     test_sine.cpp
     sine_bsp_pc.cpp
     test_playback_module.cpp
