@@ -148,6 +148,8 @@ void make_playback_active() {
 
 void make_sine_active() {
     sine_fake::reset();
+    /* FR-MOT-017: sine needs a stored range to run. */
+    sine_fake::span = 10;
     sine::start(1, 10, 2000, 80, -1, 1);
 }
 

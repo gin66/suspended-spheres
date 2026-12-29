@@ -10,6 +10,9 @@ namespace {
 void reset() {
     sine::stop();  // module back to idle
     sine_fake::reset();
+    /* FR-MOT-017: sine refuses without a stored range, so the default
+     * bench state carries one (10 turns); S4 sets its own spans. */
+    sine_fake::span = 10;
 }
 
 bool start_default(void) {

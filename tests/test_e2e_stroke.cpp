@@ -404,13 +404,15 @@ static int test_es2_fitting_take_authored_mm(void) {
 
 /* ------------------------------------------------------------------ */
 /* ES3 — range defined, the take is larger: one scale-down (speeds
- * included) puts the take's max on the stroke. The take spans ~1904 mm
- * on a 1450 mm stroke.                                                */
+ * included) puts the take's max on the stroke. The take spans ~1762 mm
+ * on a 1450 mm stroke.  The window cadence keeps the scaled window
+ * speed (1.45 m / (kN * 30 ms) = 292.9 mm/s) inside the transition
+ * policy maximum, the regime a real take is authored in.            */
 /* ------------------------------------------------------------------ */
 
 static int test_es3_larger_take_scales_to_stroke(void) {
-    constexpr int kDCode = 400;
-    constexpr int kN = 156;           /* 156 * 400 = 62400 codes */
+    constexpr int kDCode = 350;
+    constexpr int kN = 165;           /* 165 * 350 = 57750 codes */
     constexpr int32_t kSpanUm = 1450000;
 
     reset_all(1000);

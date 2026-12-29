@@ -99,10 +99,14 @@ bool send_can(void *, int id, const uint8_t *data, uint8_t dlc) {
     }
     return true;
 }
-const mc_geometry_t *geometry(void *) {
-    static mc_geometry_t g = {};
-    return &g;
-}
+/* The panel's persisted geometry.  FR-MOT-017: the show gate refuses a run
+ * while any assigned motor has no stored range, so a show scenario must
+ * carry one.  reset_all fills the commissioned stroke (nominal 2 m on all
+ * four axes); the margins stay 0 so seedHomedAxes' fold is the identity
+ * inside the stroke, which the tests' seed arithmetic assumes. */
+mc_geometry_t s_geometry;
+
+const mc_geometry_t *geometry(void *) { return &s_geometry; }
 void poll_console(void *) {}
 bool take_reinit(void *) { return s_reinit_request; }
 void axis_input(void *, uint8_t axis, fly_loop::AxisInput *out) {
@@ -230,6 +234,12 @@ void reset_all(uint32_t now_ms) {
         mc_set_axis_floor_um(i, 0);
         mc_set_axis_hw_sign(i, 1);
     }
+    /* FR-MOT-017: the show gate refuses the run while an assigned motor has
+     * no stored range.  The fake panel carries the commissioned geometry:
+     * the nominal 2 m stroke on every axis. */
+    s_geometry = {};
+    for (int i = 0; i < MC_AXIS_COUNT; ++i)
+        s_geometry.l_axis_0p1mm[i] = 20000;
     s_frame_count = 0;
     s_frame_at = 0;
     s_diag_mask = 0;
@@ -267,7 +277,7 @@ std::vector<uint8_t> load_golden(void) {
  * stepper BSP without a playback fault. */
 static int test_vc1_golden_take_over_bus(void) {
     std::vector<uint8_t> file = load_golden();
-    if (file.empty()) return 0;  /* fixture not configured: skip */
+    ASSERT(!file.empty());  /* the golden fixture ships with the tree */
 
     show_hbp_t hbp;
     char err[64];

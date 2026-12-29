@@ -1830,6 +1830,27 @@ int32_t mc_steps_to_um_axis(int axis, int32_t steps) {
                               (int64_t)g_steps_per_mm_q16[axis]);
 }
 
+/* Exact band-edge step count for a µm position at calibration q — the
+ * floor/ceil counterpart of the q16 conversion, for the FR-MOT-017 band
+ * hold in mc_step_chunk.  The production core carries no 64-bit or float
+ * arithmetic, and um·q16 needs 46 bits, so both factors are split: um into
+ * whole mm plus the remaining µm, q into whole steps/mm plus its Q16
+ * fraction.  Every intermediate product then stays within int32 over the
+ * full type range (um ≤ 2.5e6 µm, q ≤ 2e7). */
+static int32_t mc_edge_steps_q16(int32_t um, int32_t q, int ceil_result) {
+    const int32_t s_mm = um / 1000;
+    const int32_t s_um = um % 1000;
+    const int32_t q_mm = q / 65536;
+    const int32_t q_um = q % 65536;
+    const int32_t p = s_mm * q_um;
+    const int32_t g = s_um * q_mm;
+    /* um·q = 65 536 000·(s_mm·q_mm + p/65536 + g/1000) + rem */
+    const int32_t rem = 1000 * (p % 65536) + 65536 * (g % 1000)
+                      + s_um * q_um;
+    return s_mm * q_mm + p / 65536 + g / 1000
+         + (rem + (ceil_result ? 65536000 - 1 : 0)) / 65536000;
+}
+
 int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
                   int32_t chunk_us) {
     if (steps == 0 || ticks == 0 || chunk_us <= 0)
@@ -1861,6 +1882,29 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
             um = g_axis_span_um[i];
 
         int32_t target = mc_um_to_steps_axis(i, um);
+        /* The hold is exact in step space: rounding the edge in µm could
+         * command up to half a step past it.  The span edge floors and the
+         * floor edge ceils — in magnitude, applied with the axis sign — so
+         * a commanded step never leaves the stored range (todo/18, SE1).
+         * The span clamp is applied last: in a sub-step-wide band the
+         * bottom endstop edge wins. */
+        const int32_t q = g_steps_per_mm_q16[i];
+        if (g_axis_floor_um[i] > 0 && q > 0) {
+            const int32_t m = mc_edge_steps_q16(g_axis_floor_um[i], q, 1);
+            if (g_axis_hw_sign[i] == -1) {
+                if (target > -m) target = -m;
+            } else if (target < m) {
+                target = m;
+            }
+        }
+        if (g_axis_span_um[i] > 0 && q > 0) {
+            const int32_t m = mc_edge_steps_q16(g_axis_span_um[i], q, 0);
+            if (g_axis_hw_sign[i] == -1) {
+                if (target < -m) target = -m;
+            } else if (target > m) {
+                target = m;
+            }
+        }
         int32_t delta = target - ax->step_pos;
         if (delta > MC_MAX_STEPS_PER_CHUNK || delta < -MC_MAX_STEPS_PER_CHUNK) {
             ax->state = MC_AXIS_HOLD;

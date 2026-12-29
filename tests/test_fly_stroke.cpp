@@ -328,16 +328,21 @@ static int test_fs2_zero_without_range(void) {
     ASSERT(fly_node::plan_move_to(0x03, 500, facts, plans) == 0);
     ASSERT(fly_node::plan_move_to(MC_AXIS_MASK_ALL, 500, facts, plans) == 0);
 
-    /* The exception: a single-motor jog with no range runs as requested
-     * (the existing unclamped path). */
-    ASSERT(fly_node::plan_jog(true, 0x01, 10, 20, facts, plans) == 1);
+    /* The exception: a single-motor jog with no range runs as requested —
+     * the full distance, nothing held back (the existing unclamped path).
+     * Down: the axis sits at the top stop and the endstop-margin logic of
+     * the existing planner does not plan an up-jog from there. */
+    ASSERT(fly_node::plan_jog(false, 0x02, 10, 20, facts, plans) == 1);
+    ASSERT(plans[0].axis == 1);
+    ASSERT(plans[0].steps ==
+           mc_um_to_steps_q16(10000, MC_STEPS_PER_MM_Q16));
 
     /* A single-motor move-to with no range runs as requested: the plan is
      * the full delta to the target, nothing held back. */
     const int32_t want = mc_move_to_delta_steps(0, 1900000,
                                                 MC_STEPS_PER_MM_Q16, -1);
-    ASSERT(fly_node::plan_move_to(0x01, 1900, facts, plans) == 1);
-    ASSERT(plans[0].axis == 0);
+    ASSERT(fly_node::plan_move_to(0x02, 1900, facts, plans) == 1);
+    ASSERT(plans[0].axis == 1);
     ASSERT(plans[0].steps == want);
 
     /* Sine is refused when the motor has no stored range: it moves one
@@ -425,10 +430,13 @@ static int test_fs3_range_defined(void) {
     ASSERT(mc_set_axis_span_um(0, 0) == 0);
     ASSERT(mc_set_axis_floor_um(0, 500000) == 0);
     ASSERT(mc_axis_seed(0, 500000) == 0);
+    /* A 4 s window: at 100 mm/s the climb stays on the wire scale
+     * (500 mm -> 100 mm) while dipping below the 500 mm floor. */
+    const int64_t tseg_rise = 4000000;
     mc_segment_t rise = {};
     rise.p0 = mc_um_to_code(500000);
     rise.v0 = mc_speed_encode(-100000);  /* convention-up: below the floor */
-    ASSERT(mc_trajectory_push(0, 0, t0, tseg, &rise) == 0);
+    ASSERT(mc_trajectory_push(0, 0, t0, tseg_rise, &rise) == 0);
     for (int64_t t = t0; t <= t0 + 4000000; t += 2000) {
         ASSERT(mc_step_chunk(steps, &ticks, t, 2000) == 0);
         ASSERT((mc_axis_fault_flags(0) & MC_FAULT_RANGE) == 0);

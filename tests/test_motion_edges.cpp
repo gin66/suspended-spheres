@@ -91,12 +91,23 @@ static int test_edges_trajectory_range(void) {
     uint16_t ticks = 0;
 
     /* Starts at 0, dips negative mid-window, returns to 0 at the end: the
-     * endpoints pass the push range check but the sample is out of range. */
+     * endpoints pass the push range check but the sample is out of range.
+     * FR-MOT-017: the band holds at its edge instead of faulting — the
+     * commanded target clamps at the floor and the chunk path stays
+     * healthy; mc_eval still reports the unclamped reference. */
     mc_core_reset();
+    mc_set_axis_span_um(0, 0);
+    mc_set_axis_floor_um(0, 0);
     mc_segment_t dip = {0, mc_speed_encode(-1000), 2, 0};
     ASSERT(mc_trajectory_push(0, 0, 0, 1000000, &dip) == 0);
-    ASSERT(mc_step_chunk(steps, &ticks, 500000, 1000) == -1);
-    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_RANGE) != 0);
+    int32_t cum = 0;
+    for (int64_t t = 0; t <= 1000000; t += 1000) {
+        ASSERT(mc_step_chunk(steps, &ticks, t, 1000) == 0);
+        cum += steps[0];
+    }
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_RANGE) == 0);
+    ASSERT(mc_eval(0, 500000) < 0);  /* the reference really dipped */
+    ASSERT(cum == 0);                /* held at the floor, no step below */
     return 0;
 }
 
@@ -201,24 +212,35 @@ static int test_edges_sign_span(void) {
     ASSERT(steps[1] != 0);
     ASSERT(steps[0] == -steps[1]);
 
-    /* Lower endstop: a target beyond the stored span faults MC_FAULT_RANGE
-     * instead of running the axis into the endstop. */
-    ASSERT(mc_set_axis_span_um(1, 100) == 0);
+    /* Lower endstop: a reference beyond the stored span is held at the
+     * span — exactly in step space. The fresh axis seeds at p0 = 0 (inside
+     * the band) and the climb at 100 mm/s leaves the band within the
+     * window. The 150 µm edge is 1.5 steps at 10 steps/mm: rounding the
+     * edge in µm would command step 2 (= 200 µm, past the endstop); the
+     * hold commands the last whole step inside the band (todo/18, SE1). */
+    ASSERT(mc_set_axis_span_um(1, 150) == 0);
     mc_core_reset();
-    mc_segment_t low = {mc_um_to_code(1000), 0, 0, 0};
+    mc_segment_t low = {mc_um_to_code(0), mc_speed_encode(100000), 0, 0};
     ASSERT(mc_trajectory_push(1, 0, 0, 20000, &low) == 0);
-    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == -1);
-    ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) != 0);
+    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == 0);
+    ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) == 0);
+    ASSERT(steps[1] == 1);
+    ASSERT(mc_eval(1, 10000) > 150);  /* the reference left the band */
 
-    /* Playable floor: the node sets the top margin; a target inside the
-     * endstop margin band faults instead of entering it. */
+    /* Playable floor: the node sets the top margin; the band holds at the
+     * margin edge instead of faulting. The axis sits at the floor and the
+     * segment climbs past it: the reference leaves the band, the command
+     * holds at the floor. */
     ASSERT(mc_set_axis_span_um(1, 0) == 0);
     ASSERT(mc_set_axis_floor_um(1, 500000) == 0);
     mc_core_reset();
-    mc_segment_t hi = {mc_um_to_code(100000), 0, 0, 0};
+    ASSERT(mc_axis_seed(1, 500000) == 0);
+    mc_segment_t hi = {mc_um_to_code(500000), mc_speed_encode(-100000), 0, 0};
     ASSERT(mc_trajectory_push(1, 0, 0, 20000, &hi) == 0);
-    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == -1);
-    ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) != 0);
+    ASSERT(mc_step_chunk(steps, &ticks, 10000, 1000) == 0);
+    ASSERT((mc_axis_fault_flags(1) & MC_FAULT_RANGE) == 0);
+    ASSERT(steps[1] == 0);               /* held at the floor */
+    ASSERT(mc_eval(1, 10000) < 500000);  /* the reference left the band */
 
     /* Restore defaults so later suites see the unchanged convention. */
     ASSERT(mc_set_axis_hw_sign(0, +1) == 0);

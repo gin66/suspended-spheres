@@ -129,6 +129,10 @@ static int test_plan_jog_defaults(void) {
     for (int i = 0; i < MC_AXIS_COUNT; ++i) {
         facts[i].driver_ready = true;
         facts[i].steps_per_mm_q16 = 65536;  /* 1 step/mm */
+        /* FR-MOT-017: a multi-motor jog needs a range on every masked
+         * motor; the axes below are unhomed, so the range only gates the
+         * refusal and never clamps. */
+        facts[i].span_steps = 100000;
     }
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
     const uint8_t n =
@@ -156,6 +160,9 @@ static int test_plan_jog_mask_and_ready(void) {
     facts[2].steps_per_mm_q16 = 65536;
     facts[3].driver_ready = true;
     facts[3].steps_per_mm_q16 = 65536;
+    /* FR-MOT-017: every masked motor needs a range (the refusal is about
+     * the range, not the driver readiness this test exercises). */
+    for (int i = 0; i < MC_AXIS_COUNT; ++i) facts[i].span_steps = 100000;
 
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
     const uint8_t n = fly_node::plan_jog(false, 0x0D, 5, 10, facts, plans);
@@ -213,6 +220,10 @@ static int test_plan_move_to_ok(void) {
     facts[1].homed = false;  /* not homed: skipped */
     facts[1].steps_per_mm_q16 = 65536;
     facts[1].up_sign = 1;
+    /* FR-MOT-017: the mask resolves to all four axes, so every axis needs
+     * a range; the range is far above the 100 mm target, so axis 0's plan
+     * is the full delta. */
+    for (int i = 0; i < MC_AXIS_COUNT; ++i) facts[i].span_steps = 100000;
 
     fly_node::AxisPlan plans[MC_AXIS_COUNT];
     const uint8_t n = fly_node::plan_move_to(0, 100, facts, plans);

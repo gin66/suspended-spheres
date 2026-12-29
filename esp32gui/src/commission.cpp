@@ -764,8 +764,8 @@ void commission_send_geometry_all(void) {
   }
 }
 
-/* PARAM/TAKE sequence: one increment per send, so a node can tell a resend
- * of the same extent from a new one. */
+/* PARAM/TAKE (MC_PARAM_TAKE) sequence: one increment per send, so a node
+ * can tell a resend of the same extent from a new one. */
 static uint8_t s_take_seq = 0;
 
 bool commission_send_take_extent(int board_id, uint32_t take_max_um) {
