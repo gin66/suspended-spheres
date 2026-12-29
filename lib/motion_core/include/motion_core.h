@@ -382,6 +382,17 @@ typedef struct {
 int mc_pack_param_dirpol(const mc_dirpol_t *d, uint8_t buf[8]);
 int mc_unpack_param_dirpol(const uint8_t buf[8], int len, mc_dirpol_t *d);
 
+/* Byte 0 = 4 is SPAN_CLEAR: retire one axis's RAM span count — the
+ * double-home measurement a thread exchange took off (NFR-MAINT-002):
+ *   [0] 4  [1] axis 0…3  [2..7] reserved 0
+ * The panel sends it after deleting that axis's stored count, then pushes
+ * the no-range geometry behind it.  The node stops capping a home at the
+ * retired count and holds the axis at no range until a new double home
+ * (FR-MOT-017); it never picks a new search cap by itself. */
+#define MC_PARAM_SPAN_CLEAR    4
+int mc_pack_span_clear(uint8_t axis, uint8_t buf[8]);
+int mc_unpack_span_clear(const uint8_t buf[8], int len, uint8_t *axis);
+
 /* Version query and response, types 12 and 13. The request is eight zeros;
  * the response carries a semantic version and a 32-bit build id,
  * little-endian:

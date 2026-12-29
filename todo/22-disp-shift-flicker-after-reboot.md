@@ -1,6 +1,8 @@
 # ESP32 display: shift + flicker after power cycle
 
-Status: open (report 27 Dec; HW repro pending)
+Status: open (report 27 Dec; bench observation 29 Dec: during the v0.1.110
+flash one of the panel reboots came up with a distorted GUI, the others
+normal; count of bad states before recovery not captured; full repro pending)
 
 Group: esp32-disp (ESP32 display / UI init)
 
@@ -10,6 +12,10 @@ Group: esp32-disp (ESP32 display / UI init)
 - Touch works, but the display never recovers.
 - If fine, the display is actually two/three times messed up before it recovers to healthy state.
 - There must be an initialization issue.
+- 29 Dec bench (during the v0.1.110 flash): one of several panel reboots
+  came up with a distorted GUI; the other reboots were normal. Not
+  captured whether it passed through bad states first or recovered by
+  itself.
 
 ## Hypotheses
 

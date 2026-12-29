@@ -269,7 +269,9 @@ typedef struct {
   void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down,
                                                 * 3 stop, 4 double home,
                                                 * 5 toggle DIR-pin polarity
-                                                *   (Normal <-> Revert) */
+                                                *   (Normal <-> Revert)
+                                                * 6 clear the axis turn
+                                                *   count (thread exchange) */
   void (*assign_position)(int position, int axis);
   void (*unassign_position)(int position);
   void (*grid_select)(int position);

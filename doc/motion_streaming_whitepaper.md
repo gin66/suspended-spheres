@@ -510,7 +510,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   1 Hz.
 
   **Geometry** (master → node, PARAM sub-commands 6 and 7; sent on assign,
-  after a span and after `press "span L_min top bottom"`):
+  after a span, after a span clear and after `press "span L_min top bottom"`):
 
   - sub `6`: `[1..2] T`, `[3..4] L_min`, `[5..6] B`, all 0.1 mm;
   - sub `7`: four 15-bit `L_i` in the same 64-bit struct as the position.
@@ -528,6 +528,19 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   the window length unchanged, one scale for the whole take — so its maximum
   lands on `L_min`. Without a reported extent the fly keeps the legacy
   nominal-2000 mm mapping until the panel loads a show.
+
+  **Span clear** (master → node, PARAM sub-command 4; sent when the panel
+  clears one axis's turn count — the thread-exchange clear,
+  `NFR-MAINT-002`):
+
+  - sub `4`: `[0] 4`, `[1]` axis 0–3, `[2..7]` reserved, 0.
+
+  It retires that axis's RAM span count: the node stops capping a home at
+  the retired count and holds the axis at no range until a new double home
+  (`FR-MOT-017`). The node never picks a new search cap by itself; an
+  unmeasured axis homes with the firmware default. The panel pushes the
+  no-range geometry behind this frame: `L_i` is 0 when no span is stored,
+  and the global span setting is the authoring scale, never a stroke.
 
   The **mechanical endstop is the precise common origin**; thread lengths
   differ per motor. Homing has no range and no valid stroke. A single home

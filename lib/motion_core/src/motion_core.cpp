@@ -640,6 +640,27 @@ int mc_unpack_param_dirpol(const uint8_t buf[8], int len, mc_dirpol_t *d) {
     return 0;
 }
 
+int mc_pack_span_clear(uint8_t axis, uint8_t buf[8]) {
+    if (axis >= MC_AXES_PER_NODE || buf == 0)
+        return -1;
+    for (int i = 0; i < 8; ++i) buf[i] = 0;
+    buf[0] = MC_PARAM_SPAN_CLEAR;
+    buf[1] = axis;
+    return 0;
+}
+
+int mc_unpack_span_clear(const uint8_t buf[8], int len, uint8_t *axis) {
+    if (buf == 0 || axis == 0 || len != 8)
+        return -1;
+    if (buf[0] != MC_PARAM_SPAN_CLEAR || buf[1] >= MC_AXES_PER_NODE)
+        return -1;
+    for (int i = 2; i < 8; ++i)
+        if (buf[i] != 0)
+            return -1;
+    *axis = buf[1];
+    return 0;
+}
+
 int mc_pack_version_req(uint8_t buf[8]) {
     if (buf == 0)
         return -1;

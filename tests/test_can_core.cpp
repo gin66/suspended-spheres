@@ -332,6 +332,34 @@ static int test_classify_all_branches(void) {
     return 0;
 }
 
+/* CC14 — PARAM/SPAN_CLEAR (thread exchange, NFR-MAINT-002): retire one
+ * axis's RAM span count.  Applied on the CAN path like DIRPOL, never
+ * queued to the main loop. */
+static int test_classify_span_clear(void) {
+    uint8_t data[8] = {};
+    data[0] = MC_PARAM_SPAN_CLEAR;
+    data[1] = 2;
+    const can_core::State s5 = state_with(5);
+    const int p5 = mc_id_make(5, MC_TYPE_PARAM);
+    const int p6 = mc_id_make(6, MC_TYPE_PARAM);
+    const int p_all = mc_id_make(MC_BOARD_ALL, MC_TYPE_PARAM);
+    can_core::Decision d =
+        can_core::classify((uint16_t)p5, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::CopySpanClear);
+    ASSERT(!d.queue);
+    d = can_core::classify((uint16_t)p_all, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::CopySpanClear);
+    /* Addressed to another board. */
+    d = can_core::classify((uint16_t)p6, 8, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::None);
+    /* Short frame and null payload. */
+    d = can_core::classify((uint16_t)p5, 7, data, s5, nullptr);
+    ASSERT(d.action == can_core::Action::None);
+    d = can_core::classify((uint16_t)p5, 8, nullptr, s5, nullptr);
+    ASSERT(d.action == can_core::Action::None);
+    return 0;
+}
+
 static int reg_cc1 = add_test("CC1", test_owns_motion_field);
 static int reg_cc2 = add_test("CC2", test_posmap_fields);
 static int reg_cc2b = add_test("CC2b", test_identity_policy);
@@ -346,3 +374,4 @@ static int reg_cc10 = add_test("CC10", test_classify_param);
 static int reg_cc11 = add_test("CC11", test_classify_reidentify);
 static int reg_cc12 = add_test("CC12", test_classify_prefilter);
 static int reg_cc13 = add_test("CC13", test_classify_all_branches);
+static int reg_cc14 = add_test("CC14", test_classify_span_clear);

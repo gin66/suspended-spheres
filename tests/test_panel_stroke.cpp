@@ -33,6 +33,10 @@
 #define COMMISSION_CPP "esp32gui/src/commission.cpp"
 #endif
 
+#ifndef MAIN_CPP
+#define MAIN_CPP "esp32gui/src/main.cpp"
+#endif
+
 static std::string read_file(const char* path) {
     std::ifstream f(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(f)),
@@ -109,6 +113,32 @@ static int test_ps3_manual_path_ungated(void) {
     return 0;
 }
 
+/* PS4 — thread exchange (NFR-MAINT-002): the MOTOR-screen clear removes one
+ * axis's stored turn count, retires the node's RAM count and re-pushes the
+ * geometry.  The geometry push must never substitute the global span for a
+ * missing stored span — that would turn the clear into a 2000 mm stroke
+ * (FR-MOT-017).  Red against a tree that deletes the panel number and then
+ * pushes the global span as this axis's stroke. */
+static int test_ps4_clear_span_pushes_no_range(void) {
+    const std::string comm = read_file(COMMISSION_CPP);
+    ASSERT(!comm.empty());
+    /* The per-axis range decision is the host-tested panel_core function,
+     * and the l_axis field carries its result — no l_min fallback. */
+    ASSERT(has(comm, "pc_axis_range_0p1mm"));
+    ASSERT(!has(comm, ": g.l_min_0p1mm"));
+    /* The clear frame is sent to the node. */
+    ASSERT(has(comm, "commission_clear_span"));
+    ASSERT(has(comm, "mc_pack_span_clear"));
+    /* The MOTOR-screen action clears the stored count, retires the node
+     * count and re-pushes the geometry. */
+    const std::string main_cpp = read_file(MAIN_CPP);
+    ASSERT(!main_cpp.empty());
+    ASSERT(has(main_cpp, "case 6:"));
+    ASSERT(has(main_cpp, "span_store_set(node.board_id, (uint8_t)axis, 0)"));
+    ASSERT(has(main_cpp, "commission_clear_span(node.board_id"));
+    return 0;
+}
+
 static int reg_ps1 = add_test(
     "PS1 panel refuses a show when a motor has no stored range",
     test_ps1_panel_refuses_without_range);
@@ -118,3 +148,6 @@ static int reg_ps2 = add_test(
 static int reg_ps3 = add_test(
     "PS3 the span gate is show-path only; manual commands are ungated",
     test_ps3_manual_path_ungated);
+static int reg_ps4 = add_test(
+    "PS4 clearing a turn count pushes no range, never the global span",
+    test_ps4_clear_span_pushes_no_range);

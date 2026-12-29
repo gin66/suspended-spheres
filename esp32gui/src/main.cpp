@@ -225,6 +225,20 @@ void action_motor(int action, int axis) {
       s_ui_refresh_now = true;
       return;
     }
+    case 6: {
+      /* Clear this axis's stored turn count (thread exchange,
+       * NFR-MAINT-002): the measurement belongs to the thread that came
+       * off.  The clear persists, retires the node's RAM count and pushes
+       * the no-range geometry — until a new double home the motor has no
+       * range (FR-MOT-017) and multi-motor runs are refused. */
+      span_store_set(node.board_id, (uint8_t)axis, 0);
+      commission_clear_span(node.board_id, (uint8_t)axis);
+      commission_send_geometry(node.board_id);
+      SS_LOGI("motor", "axis %d turn count cleared (board %d)", axis,
+              node.board_id);
+      s_ui_refresh_now = true;
+      return;
+    }
     default:
       commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_STOP, 0, 0);
       return;

@@ -237,3 +237,22 @@ static int reg_g3 = add_test("R6-G3", test_g3_config_migrate);
 static int reg_g4 = add_test("R6-G4", test_g4_axis_direction);
 static int reg_g4b = add_test("R6-G4b", test_g4b_v4_direction_migration);
 static int reg_g5 = add_test("R6-G5", test_g5_play_spans);
+
+/* G6 — the geometry push carries 0 = "no range" for an axis with no stored
+ * span.  The global span setting is the authoring scale and is never a
+ * stroke: a tree that deletes the panel's stored count and then pushes the
+ * global span as this axis's stroke fails here (FR-MOT-017; NFR-MAINT-002
+ * thread exchange). */
+static int test_g6_axis_range(void) {
+    /* No stored span -> no range, never a global fallback. */
+    ASSERT(pc_axis_range_0p1mm(0, 1257, 100, 200) == 0);
+    /* Unknown circumference -> no range. */
+    ASSERT(pc_axis_range_0p1mm(3684, 0, 100, 200) == 0);
+    /* Stored span: 36.84 turns * 125.7 mm / 2 = 2315.3 mm one-way, minus
+     * the 10 mm top and 20 mm bottom margins. */
+    ASSERT(pc_axis_range_0p1mm(3684, 1257, 100, 200) == 23153 - 300);
+    /* A stored span too short for the margins -> no range. */
+    ASSERT(pc_axis_range_0p1mm(20, 1257, 100, 200) == 0);
+    return 0;
+}
+static int reg_g6 = add_test("R6-G6", test_g6_axis_range);

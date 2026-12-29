@@ -1,6 +1,8 @@
 # ESP32 display: direction toggles DIR+/DIR-, current state hidden, sticky
 
-Status: open (report 27 Dec; HW repro pending)
+Status: open (report 27 Dec; HW observation 29 Dec on v0.1.110: toggling
+Normal/Revert reverses that axis's direction for manual UP/DOWN motion —
+operator reports it works; awaiting operator confirmation to close)
 
 Group: esp32-disp (ESP32 display / UI)
 

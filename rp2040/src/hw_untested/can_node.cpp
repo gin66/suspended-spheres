@@ -11,6 +11,8 @@
 
 #include "board_pins.h"
 #include "can_core.h"
+#include "homing.h"
+#include "homing_ctrl.h"
 #include "motion_core.h"
 #include "playback.h"
 #include "stepper_axes.h"
@@ -67,6 +69,11 @@ volatile uint8_t s_drum_data[8];
  * and applies the per-axis polarity, so the ACK path stays short. */
 volatile bool s_dirpol_pending = false;
 volatile uint8_t s_dirpol_data[8];
+
+/* Span clear (thread exchange): one PARAM/SPAN_CLEAR frame. The IRQ copies;
+ * tick() retires the axis's RAM span count, so the ACK path stays short. */
+volatile bool s_spanclear_pending = false;
+volatile uint8_t s_spanclear_data[8];
 
 volatile bool s_geometry_pending = false;
 volatile uint8_t s_geometry_data[8];
@@ -127,6 +134,11 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                 for (uint8_t i = 0; i < 8; i++)
                     s_dirpol_data[i] = msg->data[i];
                 s_dirpol_pending = true;
+                break;
+            case can_core::Action::CopySpanClear:
+                for (uint8_t i = 0; i < 8; i++)
+                    s_spanclear_data[i] = msg->data[i];
+                s_spanclear_pending = true;
                 break;
             case can_core::Action::CopyGeometry:
                 for (uint8_t i = 0; i < 8; i++)
@@ -283,6 +295,22 @@ void apply_dirpol(void) {
     }
 }
 
+/* Thread exchange (NFR-MAINT-002): retire one axis's RAM span count.  The
+ * node stops capping a home at the retired count and holds the axis at no
+ * range until a new double home (FR-MOT-017); the panel pushes the no-range
+ * geometry behind this frame.  No new search cap is chosen here. */
+void apply_spanclear(void) {
+    if (!s_spanclear_pending) return;
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; i++) data[i] = s_spanclear_data[i];
+    __dmb();
+    s_spanclear_pending = false;
+
+    uint8_t axis = 0;
+    if (mc_unpack_span_clear(data, 8, &axis) != 0) return;
+    homing::setSpanTurns(homing_ctrl, axis, 0);
+}
+
 void apply_geometry(void) {
     bool changed = false;
     if (s_geometry_pending) {
@@ -309,6 +337,7 @@ void tick() {
     apply_posmap();
     apply_drum();
     apply_dirpol();
+    apply_spanclear();
     apply_geometry();
     if (version_pending) {
         int bid = s_node.board_id;

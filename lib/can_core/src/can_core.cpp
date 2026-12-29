@@ -121,6 +121,10 @@ Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
                (field == MC_BOARD_ALL || field == state.board_id)) {
         d.action = Action::CopyDirpol;
     } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               data[0] == MC_PARAM_SPAN_CLEAR &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopySpanClear;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
                data[0] == MC_PARAM_GEOMETRY &&
                (field == MC_BOARD_ALL || field == state.board_id)) {
         d.action = Action::CopyGeometry;

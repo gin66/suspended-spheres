@@ -2210,22 +2210,31 @@ void build_motor(void) {
   
 lv_obj_t *jog = make_panel(s, 356, 80, 344, 128);
 make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
-  lv_obj_t *home = make_button(jog, lang.home, 60, 46, on_motor, (void *)0);
-  lv_obj_set_pos(home, 8, 42);
-  lv_obj_t *span = make_button(jog, lang.home_x2, 76, 46, on_motor, (void *)4);
-  lv_obj_set_pos(span, 72, 42);
-  lv_obj_t *fwd = make_button(jog, lang.fwd, 56, 46, nullptr, nullptr);
-  lv_obj_set_pos(fwd, 152, 42);
-  lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_PRESSED, (void *)1);
-  lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_RELEASED, (void *)1);
-  lv_obj_add_event_cb(fwd, on_jog, LV_EVENT_PRESS_LOST, (void *)1);
-  lv_obj_t *back = make_button(jog, lang.back, 60, 46, nullptr, nullptr);
-  lv_obj_set_pos(back, 212, 42);
-  lv_obj_add_event_cb(back, on_jog, LV_EVENT_PRESSED, (void *)2);
-  lv_obj_add_event_cb(back, on_jog, LV_EVENT_RELEASED, (void *)2);
-  lv_obj_add_event_cb(back, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
-  lv_obj_t *stop = make_button(jog, lang.stop, 56, 46, on_motor, (void *)3);
-  lv_obj_set_pos(stop, 276, 42);
+  /* Two rows of three buttons.  Row 1 carries the span-count clear next to
+   * the home commands: CLEAR retires the selected axis's stored turn count
+   * (thread exchange, NFR-MAINT-002) — the node then holds the axis at no
+   * range until a new double home.  Row 2 is weight-direction motion: UP
+   * and DOWN name the direction the sphere actually moves, not an
+   * arbitrary forward/back. */
+  lv_obj_t *clear_span =
+      make_button(jog, lang.clear_span, 100, 46, on_motor, (void *)6);
+  lv_obj_set_pos(clear_span, 8, 26);
+  lv_obj_t *home = make_button(jog, lang.home, 100, 46, on_motor, (void *)0);
+  lv_obj_set_pos(home, 122, 26);
+  lv_obj_t *span = make_button(jog, lang.home_x2, 100, 46, on_motor, (void *)4);
+  lv_obj_set_pos(span, 236, 26);
+  lv_obj_t *up = make_button(jog, lang.up, 100, 46, nullptr, nullptr);
+  lv_obj_set_pos(up, 8, 78);
+  lv_obj_add_event_cb(up, on_jog, LV_EVENT_PRESSED, (void *)1);
+  lv_obj_add_event_cb(up, on_jog, LV_EVENT_RELEASED, (void *)1);
+  lv_obj_add_event_cb(up, on_jog, LV_EVENT_PRESS_LOST, (void *)1);
+  lv_obj_t *down = make_button(jog, lang.down, 100, 46, nullptr, nullptr);
+  lv_obj_set_pos(down, 122, 78);
+  lv_obj_add_event_cb(down, on_jog, LV_EVENT_PRESSED, (void *)2);
+  lv_obj_add_event_cb(down, on_jog, LV_EVENT_RELEASED, (void *)2);
+  lv_obj_add_event_cb(down, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
+  lv_obj_t *stop = make_button(jog, lang.stop, 100, 46, on_motor, (void *)3);
+  lv_obj_set_pos(stop, 236, 78);
 
   lv_obj_t *assign = make_panel(s, 12, 216, 688, 236);
   make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);

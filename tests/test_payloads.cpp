@@ -756,6 +756,26 @@ static int test_cov_rest(void) {
     buf[2] = 9;  /* a value outside {normal, inverted} is refused */
     ASSERT(mc_unpack_param_dirpol(buf, 8, &d_out) == -1);
     buf[2] = MC_DIR_NORMAL;
+    // param span_clear: retire one axis's RAM span count (thread exchange)
+    uint8_t sc_axis = 9;
+    ASSERT(mc_pack_span_clear(4, buf) == -1);  /* only axis 0..3 */
+    ASSERT(mc_pack_span_clear(2, NULL) == -1);
+    ASSERT(mc_pack_span_clear(2, buf) == 0);
+    ASSERT(buf[0] == MC_PARAM_SPAN_CLEAR && buf[1] == 2);
+    for (int i = 2; i < 8; ++i) ASSERT(buf[i] == 0);
+    ASSERT(mc_unpack_span_clear(NULL, 8, &sc_axis) == -1);
+    ASSERT(mc_unpack_span_clear(buf, 7, &sc_axis) == -1);
+    ASSERT(mc_unpack_span_clear(buf, 8, NULL) == -1);
+    buf[0] = 0;
+    ASSERT(mc_unpack_span_clear(buf, 8, &sc_axis) == -1);
+    buf[0] = MC_PARAM_SPAN_CLEAR;
+    ASSERT(mc_unpack_span_clear(buf, 8, &sc_axis) == 0);
+    ASSERT(sc_axis == 2);
+    buf[1] = 4;
+    ASSERT(mc_unpack_span_clear(buf, 8, &sc_axis) == -1);  /* axis outside 0..3 */
+    buf[1] = 2; buf[5] = 1;
+    ASSERT(mc_unpack_span_clear(buf, 8, &sc_axis) == -1);  /* reserved byte set */
+    buf[5] = 0;
     // version req
     ASSERT(mc_pack_version_req(NULL) == -1);
     ASSERT(mc_pack_version_req(buf) == 0);

@@ -1,0 +1,20 @@
+$ version
+version 0.1.107 build 1798483124 dirty 0
+can rx=152 tx=2216 err=2 drop=0
+can rx=152 tx=2219 err=2 drop=0
+
+$ status
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080000 otpw=0 ot=0 s2g=0 ola=0 olb=0 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=104857can rx=152 tx=2222 err=2 drop=0
+can rx=153 tx=2225 err=2 drop=0
+
+$ pos
+pos 0 = 0
+pos 1 = 0
+pos 2 = 0
+pos 3 = 0
+can rx=153 tx=2228 err=2 drop=0
+can rx=153 tx=2231 err=2 drop=0
+
+$ diag
+diag=0000 lvl=0000 irq=0000
+can rx=153 tx=2234 err=2 drop=0

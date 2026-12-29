@@ -80,8 +80,9 @@ typedef struct {
     const char *home_x2;
     const char *home_all;
     const char *home_all_x2;
-    const char *fwd;
-    const char *back;
+    const char *clear_span;
+    const char *up;
+    const char *down;
     const char *assign;
     const char *unassign;
     const char *assign_to_grid_position;

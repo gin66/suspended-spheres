@@ -749,8 +749,15 @@ bool commission_send_geometry(int board_id) {
       circ = config_store_drum_circumference((uint8_t)pos[a]);
     }
     if (circ < 200 || circ > 4000) circ = 1257;
-    const int32_t l = span_store_usable_0p1mm(span_store_get(board_id, (uint8_t)a), circ);
-    g.l_axis_0p1mm[a] = l > 0 ? (uint16_t)l : g.l_min_0p1mm;
+    /* No stored span (or a span too short for the margins) pushes 0 = "no
+     * range": the node refuses the multi-motor run until a new double home
+     * (FR-MOT-017).  The global span is the authoring scale and is never a
+     * stroke — substituting it here would turn a thread-exchange clear into
+     * a 2000 mm stroke. */
+    const int32_t l = pc_axis_range_0p1mm(
+        span_store_get(board_id, (uint8_t)a), circ,
+        g.top_margin_0p1mm, g.bottom_margin_0p1mm);
+    g.l_axis_0p1mm[a] = (uint16_t)l;
   }
   const int id = mc_id_make(board_id, kTypeParam);
   if (id < 0) return false;
@@ -793,6 +800,31 @@ void commission_send_geometry_all(void) {
     portEXIT_CRITICAL(&s_lock);
     if (bid >= 0) commission_send_geometry(bid);
   }
+}
+
+/* Retire one axis's RAM span count on the node (PARAM/SPAN_CLEAR): the
+ * thread exchange deleted the stored measurement, so the node must stop
+ * capping a home at the retired count.  The caller pushes the no-range
+ * geometry behind this frame; the node holds the axis at no range until a
+ * new double home (FR-MOT-017, NFR-MAINT-002). */
+bool commission_clear_span(int board_id, uint8_t axis) {
+  if (board_id < 0 || board_id >= SS_MAX_BOARDS || axis >= 4) return false;
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return false;
+  uint8_t data[8];
+  if (mc_pack_span_clear(axis, data) != 0) return false;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  f.id = (uint32_t)id;
+  std::memcpy(f.data, data, 8);
+  if (!can_transport_send(&f)) {
+    SS_LOGW("commission", "SPAN_CLEAR board %d axis %u send failed",
+            board_id, axis);
+    return false;
+  }
+  SS_LOGI("commission", "SPAN_CLEAR board %d axis %u", board_id, axis);
+  return true;
 }
 
 /* PARAM/TAKE (MC_PARAM_TAKE) sequence: one increment per send, so a node

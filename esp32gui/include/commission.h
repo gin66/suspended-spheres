@@ -185,6 +185,11 @@ void commission_sync_posmaps(void);
 bool commission_send_geometry(int board_id);
 void commission_send_geometry_all(void);
 
+/* Retire one axis's RAM span count on the node (PARAM/SPAN_CLEAR): the
+ * thread exchange deleted the stored measurement.  The caller pushes the
+ * no-range geometry behind this frame (FR-MOT-017, NFR-MAINT-002). */
+bool commission_clear_span(int board_id, uint8_t axis);
+
 /* Send the loaded take's extent (PARAM/TAKE: the largest authored position
  * the take reaches, wire-scale µm) to one board or every assigned board.
  * The node maps the HBP with it (FR-MOT-017, todo/41): a take that fits

@@ -69,8 +69,9 @@ const lang_strings_t lang_en = {
     "HOME x2",  /* home_x2 */
     "HOME ALL",  /* home_all */
     "HOME ALL x2",  /* home_all_x2 */
-    "FWD",  /* fwd */
-    "BACK",  /* back */
+    "CLEAR",  /* clear_span */
+    "UP",  /* up */
+    "DOWN",  /* down */
     "ASSIGN",  /* assign */
     "UNASSIGN",  /* unassign */
     "ASSIGN TO GRID POSITION",  /* assign_to_grid_position */
@@ -303,8 +304,9 @@ const lang_strings_t lang_it = {
     "HOME x2",  /* home_x2 */
     "HOME TUTTI",  /* home_all */
     "HOME TUTTI x2",  /* home_all_x2 */
-    "AVANTI",  /* fwd */
-    "INDIETRO",  /* back */
+    "AZZERA",  /* clear_span */
+    "SU",  /* up */
+    "GIÙ",  /* down */
     "ASSEGNA",  /* assign */
     "RIMUOVI",  /* unassign */
     "ASSEGNA A POSIZIONE GRIGLIA",  /* assign_to_grid_position */
@@ -537,8 +539,9 @@ lang_strings_t lang = {
     "HOME x2",  /* home_x2 */
     "HOME ALL",  /* home_all */
     "HOME ALL x2",  /* home_all_x2 */
-    "FWD",  /* fwd */
-    "BACK",  /* back */
+    "CLEAR",  /* clear_span */
+    "UP",  /* up */
+    "DOWN",  /* down */
     "ASSIGN",  /* assign */
     "UNASSIGN",  /* unassign */
     "ASSIGN TO GRID POSITION",  /* assign_to_grid_position */
@@ -778,8 +781,9 @@ static const struct {
     {lang_en.home_x2, lang_it.home_x2},
     {lang_en.home_all, lang_it.home_all},
     {lang_en.home_all_x2, lang_it.home_all_x2},
-    {lang_en.fwd, lang_it.fwd},
-    {lang_en.back, lang_it.back},
+    {lang_en.clear_span, lang_it.clear_span},
+    {lang_en.up, lang_it.up},
+    {lang_en.down, lang_it.down},
     {lang_en.assign, lang_it.assign},
     {lang_en.unassign, lang_it.unassign},
     {lang_en.assign_to_grid_position, lang_it.assign_to_grid_position},

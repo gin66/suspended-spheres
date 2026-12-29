@@ -1,6 +1,10 @@
 # 47 — Button to clear one motor's stored turn count
 
-Status: open.
+Status: open (host-verified 29 Dec — PARAM/SPAN_CLEAR (motion_core/can_core/
+fly node), no-range geometry push (`pc_axis_range_0p1mm`, resolves the
+geometry-push fallback), panel CLEAR button on the ALIGN MOTORS screen;
+host suite 677 green, rp2040 + panel compile, screen audit clean in both
+languages; awaiting HW test).
 
 ## Use case
 
@@ -21,6 +25,10 @@ thread. Until that measurement, the motor has no range (`FR-MOT-017`).
 1. Panel: a button on the selected motor clears that board/axis turn count
    in the span store and persists the clear. It clears that axis only.
    The global span length and the other axes stay.
+   Implemented 29 Dec as a CLEAR button in the JOG/HOME panel, which became
+   two rows of three: CLEAR / HOME / HOME x2 above UP / DOWN / STOP.  The
+   button acts on the selected axis; the jog buttons are labelled UP/DOWN
+   (the weight direction), not FWD/BACK.
 2. The clear has to arrive at the node. The node keeps its own turn count
    in RAM and uses it as the serial-home search cap. A panel-only delete
    leaves that cap in place until the node reboots.

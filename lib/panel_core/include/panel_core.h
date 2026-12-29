@@ -114,6 +114,16 @@ bool pc_drum_circumference_valid(uint16_t circumference_0p1mm);
 bool pc_play_spans_complete(const uint8_t positions[4],
                             const uint16_t spans_x100[4]);
 
+/* The per-axis range (0.1 mm) the geometry push carries for one axis: the
+ * usable stroke from that axis's stored double-home span, or 0 = "no
+ * range" (FR-MOT-017).  The global span setting is the authoring scale and
+ * is never a stroke: an axis with no stored span, an unknown circumference
+ * or a span too short for the margins pushes 0, never the global span.
+ * Margins are 0.1 mm, like the circumference and the result. */
+int32_t pc_axis_range_0p1mm(uint16_t turns_x100, uint16_t circ_0p1mm,
+                            uint16_t top_margin_0p1mm,
+                            uint16_t bottom_margin_0p1mm);
+
 void pc_config_v2_defaults(pc_config_v2_t *cfg);
 int  pc_config_v2_find_position(const pc_config_v2_t *cfg,
                                 const uint8_t uuid[PC_UUID_LEN], uint8_t axis);

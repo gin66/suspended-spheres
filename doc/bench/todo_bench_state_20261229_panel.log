@@ -1,0 +1,15 @@
+$ status
+[748.144][I][bench] lv_task 49 ms flush 1/34 ms
+nodes=1 image=149220 bytes can=on
+  board=0 uuid=937403907fcb online=1 version=-- build=0 dirty=0
+  config board=0 uuid=937403907fcb build=1796432877 result=build 1796432877
+[749.169][I][bench] lv_task 63 ms flush 1/50 ms
+[749.805][I][can] st=1 tec=0 rec=0 arb=0 bus=5 rx=2242 tx=154 err=5 txfail=0 txq=0 rxq=0
+[750.168][I][bench] lv_task 53 ms flush 1/40 ms
+
+$ query
+[750.421][I][commission] VERSION query sent to 1 boards
+version query sent
+[751.193][I][bench] lv_task 65 ms flush 1/51 ms
+[751.854][I][can] st=1 tec=0 rec=0 arb=0 bus=5 rx=2249 tx=155 err=5 txfail=0 txq=0 rxq=0
+[752.193][I][bench] lv_task 61 ms flush 1/47 ms

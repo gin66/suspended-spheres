@@ -18,6 +18,7 @@ enum class Action : uint8_t {
     CopyPosmap,       // PARAM/POSMAP for this board: copy the payload
     CopyDrum,         // PARAM/DRUM for this board: copy the payload
     CopyDirpol,       // PARAM/DIRPOL for this board: copy the payload
+    CopySpanClear,    // PARAM/SPAN_CLEAR for this board: copy the payload
     CopyGeometry,     // PARAM/GEOMETRY (T/L_min/B): copy the payload
     CopyGeometryL,    // PARAM/GEOMETRY_L (four 15-bit L_i): copy the payload
     Reidentify,       // COMMAND/REIDENTIFY: drop the RAM id and stop the axes
