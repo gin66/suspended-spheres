@@ -1063,6 +1063,18 @@ void commission_select(int index) {
   s_selected = index;
 }
 
+/* Clear the panel's disengaged record for axes the node re-energises: a
+ * HOME, HOME x2, jog or move-to brings the driver back, so the MOTOR screen
+ * must stop showing the axis as free to turn by hand. */
+static void commission_clear_disengaged(int node_index, uint8_t axis_mask) {
+  if (node_index < 0) return;
+  portENTER_CRITICAL(&s_lock);
+  if (node_index < s_count) {
+    s_nodes[node_index].disengaged_mask &= (uint8_t)~axis_mask;
+  }
+  portEXIT_CRITICAL(&s_lock);
+}
+
 bool commission_test_motor(const uint8_t uuid[8], uint8_t axis,
                            ss_motor_action_t action, uint16_t distance_mm,
                            uint16_t speed_mm_s) {
@@ -1102,6 +1114,9 @@ bool commission_test_motor(const uint8_t uuid[8], uint8_t axis,
             : action == SS_MOTOR_DOWN ? "DOWN"
                                       : "STOP",
             node.board_id, (unsigned)axis);
+  } else if (action == SS_MOTOR_UP || action == SS_MOTOR_DOWN) {
+    /* The jog auto-enables the driver: the axis is energised again. */
+    commission_clear_disengaged(idx, (uint8_t)(1u << axis));
   }
   return ok;
 }
@@ -1140,6 +1155,8 @@ bool commission_home(const uint8_t uuid[8], uint8_t axis,
     SS_LOGI("commission", "HOME board %d axis %u turns %u backoff %u mm",
             node.board_id, (unsigned)axis, (unsigned)max_turns,
             (unsigned)backoff_mm);
+    /* HOME re-energises the driver and re-references the axis. */
+    commission_clear_disengaged(idx, (uint8_t)(1u << axis));
   }
   return ok;
 }
@@ -1176,6 +1193,7 @@ bool commission_move_to(const uint8_t uuid[8], uint8_t axis,
   } else {
     SS_LOGI("commission", "MOVE_TO board %d axis %u target %u mm",
             node.board_id, (unsigned)axis, (unsigned)target_mm);
+    commission_clear_disengaged(idx, (uint8_t)(1u << axis));
   }
   return ok;
 }
@@ -1207,6 +1225,8 @@ bool commission_measure_span(const uint8_t uuid[8], uint8_t axis,
   } else {
     SS_LOGI("commission", "SPAN board %d axis %u cap %u", node.board_id,
             (unsigned)axis, (unsigned)home.max_turns);
+    /* HOME x2 re-energises the driver and re-measures the axis. */
+    commission_clear_disengaged(idx, (uint8_t)(1u << axis));
   }
   return ok;
 }
@@ -1227,7 +1247,10 @@ bool commission_take_span_report(int *board_id, uint8_t *axis,
   return any;
 }
 
-bool commission_motor_power(bool enable, int board_id) {
+/* MOTORS ON/OFF for one axis mask of one board field.  board_id < 0
+ * broadcasts to every board (MC_BOARD_ALL). */
+static bool commission_motor_power_mask(bool enable, int board_id,
+                                        uint8_t axis_mask) {
   const int field = board_id < 0 ? MC_BOARD_ALL : board_id;
   ss_can_frame_t f;
   std::memset(&f, 0, sizeof(f));
@@ -1235,17 +1258,62 @@ bool commission_motor_power(bool enable, int board_id) {
   f.len = 8;
   mc_command_t cmd = {};
   cmd.action = enable ? MC_CMD_MOTOR_ENABLE : MC_CMD_MOTOR_DISABLE;
-  cmd.axis_mask = MC_AXIS_MASK_ALL;
+  cmd.axis_mask = axis_mask;
   cmd.seq = s_cmd_seq++;
   if (mc_pack_command(&cmd, f.data) != 0) return false;
   const bool ok = can_transport_send(&f);
   if (ok) {
-    SS_LOGI("commission", "MOTORS %s field %d", enable ? "ON" : "OFF",
-            field);
+    SS_LOGI("commission", "MOTORS %s field %d mask 0x%02X",
+            enable ? "ON" : "OFF", field, (unsigned)axis_mask);
   } else {
     s_stats.tx_errors++;
   }
   return ok;
+}
+
+bool commission_motor_power(bool enable, int board_id) {
+  const bool ok =
+      commission_motor_power_mask(enable, board_id, MC_AXIS_MASK_ALL);
+  if (ok && enable) {
+    /* Re-energising re-tightens every axis of the board(s): drop their
+     * disengaged records so the MOTOR screen stops showing OFF. */
+    portENTER_CRITICAL(&s_lock);
+    for (int i = 0; i < s_count; ++i) {
+      if (!s_nodes[i].used) continue;
+      if (board_id < 0 || s_nodes[i].board_id == board_id) {
+        s_nodes[i].disengaged_mask = 0;
+      }
+    }
+    portEXIT_CRITICAL(&s_lock);
+  }
+  return ok;
+}
+
+bool commission_disengage_axis(const uint8_t uuid[SS_UUID_LEN], uint8_t axis) {
+  if (uuid == nullptr || axis >= SS_AXES_PER_BOARD) return false;
+  const int idx = commission_find_node(uuid);
+  if (idx < 0) return false;
+  ss_node_t node;
+  if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
+
+  /* Single-axis MOTOR_DISABLE: the node cancels homing, span, playback and
+   * sine and de-energises exactly the masked axis; the board's other axes
+   * stay energised. */
+  const bool ok = commission_motor_power_mask(false, node.board_id,
+                                              (uint8_t)(1u << axis));
+  if (!ok) {
+    SS_LOGW("commission", "DISENGAGE board %d axis %u send failed",
+            node.board_id, (unsigned)axis);
+    return false;
+  }
+  portENTER_CRITICAL(&s_lock);
+  if (idx < s_count) {
+    s_nodes[idx].disengaged_mask |= (uint8_t)(1u << axis);
+  }
+  portEXIT_CRITICAL(&s_lock);
+  SS_LOGI("commission", "DISENGAGE board %d axis %u", node.board_id,
+          (unsigned)axis);
+  return true;
 }
 
 bool commission_stop_all(void) {

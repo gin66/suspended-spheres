@@ -239,6 +239,23 @@ void action_motor(int action, int axis) {
       s_ui_refresh_now = true;
       return;
     }
+    case 7: {
+      /* DISENGAGE: free the axis for hand alignment.  STOP first so a jog
+       * or home in flight decelerates before the driver loses torque, then
+       * de-energise the selected axis only (the board's other axes stay
+       * energised), then retire the stored zero exactly as CLEAR (case 6)
+       * does: turning the sphere by hand invalidates the stored turn count,
+       * so the axis has no range until a new HOME / HOME x2 (FR-MOT-017)
+       * and multi-motor runs stay refused until then. */
+      commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_STOP, 0, 0);
+      commission_disengage_axis(node.uuid, (uint8_t)axis);
+      span_store_set(node.board_id, (uint8_t)axis, 0);
+      commission_clear_span(node.board_id, (uint8_t)axis);
+      commission_send_geometry(node.board_id);
+      SS_LOGI("motor", "axis %d disengaged (board %d)", axis, node.board_id);
+      s_ui_refresh_now = true;
+      return;
+    }
     default:
       commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_STOP, 0, 0);
       return;
@@ -869,6 +886,7 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->homed_mask = n.homed_mask;
     u->axis_failed = n.axis_failed;
     u->axis_active = n.axis_active;
+    u->disengaged_mask = n.disengaged_mask;
     u->axis_assigned = 0;
     if (n.board_id >= 0) {
       uint8_t pos[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
@@ -1326,6 +1344,8 @@ void loop() {
       action_motor(2, ui_selected_axis());
     } else if (std::strcmp(s_press_name, "stop") == 0) {
       action_motor(3, ui_selected_axis());
+    } else if (std::strcmp(s_press_name, "disengage") == 0) {
+      action_motor(7, ui_selected_axis());
     } else if (std::strcmp(s_press_name, "play") == 0) {
       action_animation_load();
     } else {

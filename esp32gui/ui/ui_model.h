@@ -78,6 +78,10 @@ typedef struct {
   uint8_t axis_assigned; /* bits 0…3: grid position assigned to this axis */
   uint8_t axis_failed;   /* bits 0…3: last HOME ALL failed */
   uint8_t axis_active;   /* 0xFF none, else 0…3 homing now */
+  /* Bits 0…3: the panel commanded DISENGAGE for this axis (driver
+   * de-energised, stored zero retired); cleared when the axis is
+   * re-energised (HOME, HOME x2, jog, move-to, board PWR ON). */
+  uint8_t disengaged_mask;
   bool version_seen;
   char sw_version[24];
   uint8_t version_flags;   /* bit 0 dirty */
@@ -271,7 +275,10 @@ typedef struct {
                                                 * 5 toggle DIR-pin polarity
                                                 *   (Normal <-> Revert)
                                                 * 6 clear the axis turn
-                                                *   count (thread exchange) */
+                                                *   count (thread exchange)
+                                                * 7 disengage the axis
+                                                *   (de-energise + retire
+                                                *   the stored zero) */
   void (*assign_position)(int position, int axis);
   void (*unassign_position)(int position);
   void (*grid_select)(int position);

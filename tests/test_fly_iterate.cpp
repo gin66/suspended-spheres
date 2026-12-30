@@ -553,6 +553,10 @@ static int test_ft2_stop_frame(void) {
 }
 
 // FT3: MOTOR_DISABLE disables the mask (through the BSP) without homing.
+// The mask is honoured per axis: a single-axis disable (the ALIGN MOTORS
+// DISENGAGE command) frees exactly that axis for hand-turning while the
+// other axes of the board stay energised — no enable call may touch an
+// axis outside the mask.
 static int test_ft3_motor_disable(void) {
     reset(1000);
     s_board_id = 1;
@@ -564,6 +568,10 @@ static int test_ft3_motor_disable(void) {
 
     ASSERT(stub::stepper_enable_calls(1) == 1);
     ASSERT(stub::stepper_last_enable(1) == false);
+    for (uint8_t axis = 0; axis < fly_bsp::kAxisCount; ++axis) {
+        if (axis == 1) continue;
+        ASSERT(stub::stepper_enable_calls(axis) == 0);
+    }
     ASSERT(!homing::busy(s_ctrl));
     return 0;
 }

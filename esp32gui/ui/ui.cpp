@@ -2207,34 +2207,43 @@ void build_motor(void) {
     center_small_button_label(s_motor_dir_btn[i], 68, 22);
   }
 
-  
-lv_obj_t *jog = make_panel(s, 356, 80, 344, 128);
-make_label(jog, lang.jog_home, &lv_font_ss_montserrat_14, C_MUTED);
-  /* Two rows of three buttons.  Row 1 carries the span-count clear next to
-   * the home commands: CLEAR retires the selected axis's stored turn count
-   * (thread exchange, NFR-MAINT-002) — the node then holds the axis at no
-   * range until a new double home.  Row 2 is weight-direction motion: UP
-   * and DOWN name the direction the sphere actually moves, not an
-   * arbitrary forward/back. */
+  /* The jog panel carries no title: the buttons say what they do, and the
+   * freed vertical space lets the three button rows sit fully inside the
+   * border (the panel keeps its 344x128 geometry at (356, 80), aligned
+   * with the axis panel and 8 px above the assign panel at y=216).
+   * pad_all 6 puts every child 7 px from the panel edge.  Row 1 carries
+   * the span-count clear next to the home commands: CLEAR retires the
+   * selected axis's stored turn count (thread exchange, NFR-MAINT-002) —
+   * the node then holds the axis at no range until a new double home.
+   * Row 2 is weight-direction motion: UP and DOWN name the direction the
+   * sphere actually moves, not an arbitrary forward/back.  Row 3 is
+   * DISENGAGE: it de-energises the selected axis so the sphere can be
+   * turned by hand while aligning the grid, and retires the stored zero
+   * behind it — a hand-turned axis has no range until a new HOME / HOME x2. */
+  lv_obj_t *jog = make_panel(s, 356, 80, 344, 128);
+  lv_obj_set_style_pad_all(jog, 6, 0);
   lv_obj_t *clear_span =
-      make_button(jog, lang.clear_span, 100, 46, on_motor, (void *)6);
-  lv_obj_set_pos(clear_span, 8, 26);
-  lv_obj_t *home = make_button(jog, lang.home, 100, 46, on_motor, (void *)0);
-  lv_obj_set_pos(home, 122, 26);
-  lv_obj_t *span = make_button(jog, lang.home_x2, 100, 46, on_motor, (void *)4);
-  lv_obj_set_pos(span, 236, 26);
-  lv_obj_t *up = make_button(jog, lang.up, 100, 46, nullptr, nullptr);
-  lv_obj_set_pos(up, 8, 78);
+      make_button(jog, lang.clear_span, 100, 34, on_motor, (void *)6);
+  lv_obj_set_pos(clear_span, 0, 0);
+  lv_obj_t *home = make_button(jog, lang.home, 100, 34, on_motor, (void *)0);
+  lv_obj_set_pos(home, 115, 0);
+  lv_obj_t *span = make_button(jog, lang.home_x2, 100, 34, on_motor, (void *)4);
+  lv_obj_set_pos(span, 230, 0);
+  lv_obj_t *up = make_button(jog, lang.up, 100, 34, nullptr, nullptr);
+  lv_obj_set_pos(up, 0, 40);
   lv_obj_add_event_cb(up, on_jog, LV_EVENT_PRESSED, (void *)1);
   lv_obj_add_event_cb(up, on_jog, LV_EVENT_RELEASED, (void *)1);
   lv_obj_add_event_cb(up, on_jog, LV_EVENT_PRESS_LOST, (void *)1);
-  lv_obj_t *down = make_button(jog, lang.down, 100, 46, nullptr, nullptr);
-  lv_obj_set_pos(down, 122, 78);
+  lv_obj_t *down = make_button(jog, lang.down, 100, 34, nullptr, nullptr);
+  lv_obj_set_pos(down, 115, 40);
   lv_obj_add_event_cb(down, on_jog, LV_EVENT_PRESSED, (void *)2);
   lv_obj_add_event_cb(down, on_jog, LV_EVENT_RELEASED, (void *)2);
   lv_obj_add_event_cb(down, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
-  lv_obj_t *stop = make_button(jog, lang.stop, 100, 46, on_motor, (void *)3);
-  lv_obj_set_pos(stop, 236, 78);
+  lv_obj_t *stop = make_button(jog, lang.stop, 100, 34, on_motor, (void *)3);
+  lv_obj_set_pos(stop, 230, 40);
+  lv_obj_t *disengage =
+      make_button(jog, lang.disengage, 330, 34, on_motor, (void *)7);
+  lv_obj_set_pos(disengage, 0, 80);
 
   lv_obj_t *assign = make_panel(s, 12, 216, 688, 236);
   make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);
@@ -3856,10 +3865,17 @@ void ui_update(const ui_snapshot_t *snapshot) {
     }
     set_label_text(s_motor_pos[i], pos);
     char span_txt[16];
+    /* A disengaged axis is de-energised — the operator turns the sphere by
+     * hand — and its stored zero is retired, so the line says OFF instead
+     * of a turn count until a new HOME / HOME x2 re-references the axis. */
+    const bool disengaged =
+        sel != nullptr && (sel->disengaged_mask & (uint8_t)(1u << i)) != 0;
     const uint16_t turns = (sel != nullptr)
                                ? sel->axis_span_turns_x100[i]
                                : 0;
-    if (turns != 0) {
+    if (disengaged) {
+      std::snprintf(span_txt, sizeof(span_txt), "%s", lang.off);
+    } else if (turns != 0) {
       std::snprintf(span_txt, sizeof(span_txt), "%u.%02u tr",
                     (unsigned)(turns / 100u), (unsigned)(turns % 100u));
     } else {
@@ -3867,7 +3883,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
     }
     set_label_text(s_motor_span[i], span_txt);
     set_text_color(s_motor_span[i],
-                                turns != 0 ? C_OK : C_MUTED, 0);
+                   disengaged ? C_ERR : (turns != 0 ? C_OK : C_MUTED), 0);
   }
   if (sel != nullptr) {
     char flash[24];

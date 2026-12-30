@@ -109,6 +109,37 @@ LANG_TEST(test_lang_language_field) {
     return 0;
 }
 
+LANG_TEST(test_lang_disengage) {
+    /* The ALIGN MOTORS DISENGAGE button label exists in both languages and
+     * resolves as a table pair, so the visible-only switch re-applies it. */
+    ASSERT(strcmp(lang_en.disengage, "DISENGAGE") == 0);
+    ASSERT(strcmp(lang_it.disengage, "DISATTIVA") == 0);
+    ASSERT(strcmp(lang.disengage, "DISENGAGE") == 0);
+    const int idx = lang_pair_index("DISENGAGE");
+    ASSERT(idx >= 0);
+    ASSERT(strcmp(lang_pair_text(idx, LANG_EN), "DISENGAGE") == 0);
+    ASSERT(strcmp(lang_pair_text(idx, LANG_IT), "DISATTIVA") == 0);
+    lang_set(LANG_IT);
+    ASSERT(strcmp(lang.disengage, "DISATTIVA") == 0);
+    lang_set(LANG_EN);
+    ASSERT(strcmp(lang.disengage, "DISENGAGE") == 0);
+    return 0;
+}
+
+LANG_TEST(test_lang_pair_table_covers_every_field) {
+    /* lang_pairs must carry exactly one (en, it) entry per struct field: a
+     * field added to lang_strings_t without its pair leaves the
+     * visible-only switch unable to re-apply labels built from it, and a
+     * pair without a field is dead text.  The positional en/it tables keep
+     * their field order (the trailing name comments are the guard); this
+     * count is the mechanical check that no table grew out of step. */
+    int count = 0;
+    while (lang_pair_text(count, LANG_EN) != nullptr) ++count;
+    const size_t fields = sizeof(lang_strings_t) / sizeof(lang.system);
+    ASSERT((size_t)count == fields);
+    return 0;
+}
+
 LANG_TEST(test_lang_other) {
     /* lang-07: the visible-only switch matches a label's text against the
      * table and re-applies the other language's string. */

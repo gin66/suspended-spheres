@@ -117,7 +117,7 @@ typedef struct {
     const char *key;
     const char *pwr_on;
     const char *pwr_off;
-    const char *jog_home;
+    const char *disengage;
     const char *presets;
     const char *grid_size;
     const char *columns;

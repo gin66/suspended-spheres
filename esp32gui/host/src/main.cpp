@@ -125,6 +125,14 @@ void add_node(ui_snapshot_t *s, int index, uint8_t tag, int board, bool online,
     n->span_status = 0;
     n->span_turns_x100 = 3684;
   }
+  /* Stored per-axis turn counts (the span store) so the MOTOR screen shows
+   * a turn count next to the disengaged axis.  The selected node (board 1)
+   * renders axis 1 as DISENGAGE — stored zero retired — so the OFF
+   * indicator appears in the layout-audit PNGs, like the polarity toggle
+   * above. */
+  n->axis_span_turns_x100[0] = 3684;
+  n->axis_span_turns_x100[2] = 1250;
+  n->disengaged_mask = (board == 1) ? 0x02 : 0;
   n->position_seen = true;
   n->axis_pos_valid = 0x0F;
   n->axis_pos_0p1mm[0] = 620;    /*  62.0 mm */

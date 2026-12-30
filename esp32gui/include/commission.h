@@ -67,6 +67,11 @@ typedef struct {
    * mask; the panel sends one axis at a time. */
   uint8_t axis_failed;  /* bits 0…3: last HOME ALL attempt failed */
   uint8_t axis_active;  /* 0xFF none, else the axis being homed */
+  /* Bits 0…3: the panel sent DISENGAGE for this axis (driver de-energised,
+   * stored zero retired).  A re-energising command — HOME, HOME x2, jog,
+   * move-to or board PWR ON — clears the bit, so the MOTOR screen stops
+   * showing the axis as free to turn by hand. */
+  uint8_t disengaged_mask;
   bool version_seen;
   char sw_version[24];
   uint8_t version_flags;   /* bit 0 dirty */
@@ -189,6 +194,17 @@ void commission_send_geometry_all(void);
  * thread exchange deleted the stored measurement.  The caller pushes the
  * no-range geometry behind this frame (FR-MOT-017, NFR-MAINT-002). */
 bool commission_clear_span(int board_id, uint8_t axis);
+
+/* De-energise one axis's motor (single-axis MOTOR_DISABLE, TMC2209 hold
+ * current off) so the sphere can be turned by hand while aligning the grid;
+ * the other axes of the board stay energised.  The axis is recorded as
+ * disengaged until a re-energising command (HOME, HOME x2, jog, move-to,
+ * board PWR ON) clears the record.  The caller retires the stored zero
+ * behind the frame (span store, SPAN_CLEAR, no-range geometry): a
+ * hand-turned axis has no range until a new HOME / HOME x2 (FR-MOT-017).
+ * Returns false when the board is unknown, unassigned, or the transport
+ * rejected the frame — the record is only set on a sent frame. */
+bool commission_disengage_axis(const uint8_t uuid[SS_UUID_LEN], uint8_t axis);
 
 /* Send the loaded take's extent (PARAM/TAKE: the largest authored position
  * the take reaches, wire-scale µm) to one board or every assigned board.

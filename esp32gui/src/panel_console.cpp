@@ -196,7 +196,7 @@ void execute(char *line) {
     /* Pass the whole remainder so `press play sine_30s.hbp` works. */
     char *name = strtok(nullptr, "");
     if (name == nullptr) {
-      Serial.println("press grid|motor|setup|show|config|assign|unassign|home|span|up|down|stop|play [file]");
+      Serial.println("press grid|motor|setup|show|config|assign|unassign|home|span|up|down|stop|disengage|play [file]");
     } else {
       bench_ui_press(name);
     }

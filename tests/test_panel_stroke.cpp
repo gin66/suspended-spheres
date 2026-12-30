@@ -139,6 +139,45 @@ static int test_ps4_clear_span_pushes_no_range(void) {
     return 0;
 }
 
+/* PS5 — DISENGAGE: de-energise the selected axis so the operator can turn
+ * the sphere by hand while aligning the grid, and retire the stored zero
+ * behind it.  The hand-turned axis must end up with no range until a new
+ * HOME / HOME x2 (FR-MOT-017): the same no-range chain as the CLEAR action.
+ * Red against a tree that disables the motor but keeps the stored turn
+ * count (the node would keep capping a home at a stale measurement), or
+ * that disables every axis of the board instead of the selected one. */
+static int test_ps5_disengage_clears_zero(void) {
+    const std::string main_cpp = read_file(MAIN_CPP);
+    ASSERT(!main_cpp.empty());
+    const std::string comm = read_file(COMMISSION_CPP);
+    ASSERT(!comm.empty());
+    /* The MOTOR-screen action stops the axis first (a jog or home in
+     * flight decelerates before the driver loses torque), de-energises the
+     * selected axis only, then clears the stored turn count, retires the
+     * node's RAM count and re-pushes the geometry. */
+    const size_t begin = main_cpp.find("case 7:");
+    ASSERT(begin != std::string::npos);
+    const size_t end = main_cpp.find("default:", begin);
+    ASSERT(end != std::string::npos && end > begin);
+    const std::string body = main_cpp.substr(begin, end - begin);
+    ASSERT(has(body, "commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_STOP"));
+    ASSERT(has(body, "commission_disengage_axis(node.uuid"));
+    ASSERT(has(body, "span_store_set(node.board_id, (uint8_t)axis, 0)"));
+    ASSERT(has(body, "commission_clear_span(node.board_id"));
+    ASSERT(has(body, "commission_send_geometry(node.board_id)"));
+    /* The disengage frame is a single-axis MOTOR_DISABLE: the fly's
+     * DisableAxes effect frees exactly the masked axis (host-proven in
+     * test_fly_iterate.cpp FT3); the board's other axes stay energised. */
+    ASSERT(has(comm, "commission_disengage_axis"));
+    ASSERT(has(comm, "MC_CMD_MOTOR_DISABLE"));
+    ASSERT(has(comm, "cmd.axis_mask = (uint8_t)(1u << axis)"));
+    /* The panel's disengaged record is set on a sent frame and cleared
+     * when the axis is re-energised (HOME, HOME x2, jog, move-to, PWR ON). */
+    ASSERT(has(comm, "disengaged_mask"));
+    ASSERT(has(comm, "commission_clear_disengaged"));
+    return 0;
+}
+
 static int reg_ps1 = add_test(
     "PS1 panel refuses a show when a motor has no stored range",
     test_ps1_panel_refuses_without_range);
@@ -151,3 +190,6 @@ static int reg_ps3 = add_test(
 static int reg_ps4 = add_test(
     "PS4 clearing a turn count pushes no range, never the global span",
     test_ps4_clear_span_pushes_no_range);
+static int reg_ps5 = add_test(
+    "PS5 disengage de-energises one axis and clears its stored zero",
+    test_ps5_disengage_clears_zero);

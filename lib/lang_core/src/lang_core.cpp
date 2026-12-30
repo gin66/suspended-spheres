@@ -106,7 +106,7 @@ const lang_strings_t lang_en = {
     "KEY",  /* key */
     "PWR ON",  /* pwr_on */
     "PWR OFF",  /* pwr_off */
-    "JOG / HOME",  /* jog_home */
+    "DISENGAGE",  /* disengage */
     "PRESETS",  /* presets */
     "GRID SIZE",  /* grid_size */
     "columns",  /* columns */
@@ -341,7 +341,7 @@ const lang_strings_t lang_it = {
     "TASTIERA",  /* key */
     "PWR ON",  /* pwr_on */
     "PWR OFF",  /* pwr_off */
-    "JOG / HOME",  /* jog_home */
+    "DISATTIVA",  /* disengage */
     "PREDEFINITI",  /* presets */
     "DIMENSIONE GRIGLIA",  /* grid_size */
     "colonne",  /* columns */
@@ -478,240 +478,11 @@ const lang_strings_t lang_it = {
     "INVERTITO",  /* dir_revert */
 };
 
-lang_strings_t lang = {
-    "SYSTEM",  /* system */
-    "SERVICE",  /* service */
-    "BUILD",  /* build */
-    "LOG",  /* log */
-    "FIRMWARE",  /* firmware_title */
-    "CAN SCOPE",  /* can_scope */
-    "NETWORK",  /* network */
-    "GRID",  /* grid */
-    "GRID & LAYOUT",  /* grid_layout */
-    "BOARDS",  /* boards_title */
-    "ALIGN MOTORS",  /* align_motors */
-    "AXIS HOME",  /* axis_home */
-    "TEST & CONFIG",  /* test_config */
-    "SUSPENDED SPHERES",  /* suspended_spheres */
-    "DISPLAY",  /* display */
-    "RUNTIME",  /* runtime */
-    "NOW PLAYING",  /* now_playing */
-    "NO ANIMATION",  /* no_animation */
-    "PLAYLIST",  /* playlist */
-    "LIBRARY",  /* library */
-    "PLAY",  /* play */
-    "PAUSE",  /* pause */
-    "STOP",  /* stop */
-    "LOADING",  /* status_loading */
-    "IMMEDIATE STOP",  /* immediate_stop */
-    "IDLE",  /* status_idle */
-    "PLAYING",  /* status_playing */
-    "PAUSED",  /* paused */
-    "TEST RUN",  /* test_run */
-    "SAFE HOLD",  /* safe_hold */
-    "FAULT",  /* status_fault */
-    "LOAD SELECTED",  /* load_selected */
-    "REFRESH",  /* refresh */
-    "COMMISSIONING TEST RUN",  /* commissioning_test_run */
-    "COMMISSIONING TEST",  /* commissioning_test */
-    "Playlist empty. Add from Library.",  /* playlist_empty */
-    "All animations are in the playlist.",  /* playlist_all_added */
-    "No animations found. Insert an SD card with .hbp files.",  /* library_none */
-    "No boards discovered yet.",  /* boards_none */
-    "Discover boards on the Nodes screen first.",  /* boards_discover_first */
-    "no CAN frames yet",  /* can_no_frames */
-    "HOME REQUIRED",  /* home_required */
-    "UPDATING PANEL",  /* updating_panel */
-    "UPDATE COMPLETE",  /* update_complete */
-    "UPDATE FAILED",  /* update_failed */
-    "preparing",  /* preparing */
-    "see the log",  /* see_the_log */
-    "DISMISS",  /* dismiss */
-    "Do not remove power. The screen may go blank while the image is written.",  /* hint_no_power_off */
-    "A motor is not homed.",  /* motor_not_homed */
-    "Rebooting into the new image.",  /* rebooting_image */
-    "Board %d axis %u is not homed.\nHome it in ALIGN MOTORS.",  /* fmt_board_not_homed */
-    "DONE",  /* done */
-    "CANCEL",  /* cancel */
-    "SHOW",  /* show */
-    "HIDE",  /* hide */
-    "HOME",  /* home */
-    "HOME x2",  /* home_x2 */
-    "HOME ALL",  /* home_all */
-    "HOME ALL x2",  /* home_all_x2 */
-    "CLEAR",  /* clear_span */
-    "UP",  /* up */
-    "DOWN",  /* down */
-    "ASSIGN",  /* assign */
-    "UNASSIGN",  /* unassign */
-    "ASSIGN TO GRID POSITION",  /* assign_to_grid_position */
-    "POSITION",  /* position */
-    "QUERY ALL",  /* query_all */
-    "UPGRADE ALL OUTDATED",  /* upgrade_all_outdated */
-    "UPGRADE SELECTED",  /* upgrade_selected */
-    "CHECK",  /* check */
-    "INSTALL",  /* install */
-    "FROM SD",  /* from_sd */
-    "CLEAR",  /* clear */
-    "SAVE TO SPIFFS",  /* save_to_spiffs */
-    "RESET DEFAULTS",  /* reset_defaults */
-    "CLEAR MAPPING",  /* clear_mapping */
-    "RUN TEST",  /* run_test */
-    "STOP TEST",  /* stop_test */
-    "SERPENTINE ON",  /* serpentine_on */
-    "SERPENTINE OFF",  /* serpentine_off */
-    "SCAN",  /* scan */
-    "SCANNING",  /* scanning */
-    "CONNECT",  /* connect */
-    "CONNECTING",  /* connecting */
-    "CONNECTED",  /* wifi_connected */
-    "OFF",  /* off */
-    "LANGUAGE",  /* language */
-    "AP",  /* ap */
-    "SRV",  /* srv */
-    "FORGET",  /* forget */
-    "ADMIN",  /* admin */
-    "NEW KEY",  /* new_key */
-    "SET KEY",  /* set_key */
-    "KEY",  /* key */
-    "PWR ON",  /* pwr_on */
-    "PWR OFF",  /* pwr_off */
-    "JOG / HOME",  /* jog_home */
-    "PRESETS",  /* presets */
-    "GRID SIZE",  /* grid_size */
-    "columns",  /* columns */
-    "rows",  /* rows */
-    "drop mm",  /* drop_mm */
-    "speed mm/s",  /* speed_mm_s */
-    "gap ms",  /* gap_ms */
-    "drum circ. mm",  /* drum_circ_mm */
-    "default",  /* default_value */
-    "read-only; row 0 = back, column 0 = left",  /* hint_grid_readonly */
-    "green = assigned; ring = selected",  /* hint_motor_colors */
-    "saved to SPIFFS",  /* hint_saved_spiffs */
-    "Boards, then grid, then motors, then test.  Tap BUILD again to return.",  /* hint_build_flow */
-    "grid, boards, motors and test",  /* hint_build */
-    "firmware, diagnostics and system",  /* hint_service */
-    "build, runtime and display",  /* hint_settings */
-    "Node images, GitHub release and fleet upgrade.",  /* hint_upgrade */
-    "Live traffic by identifier.",  /* hint_can */
-    "Boot, CAN and commissioning events.",  /* hint_log */
-    "Build, display timeout and panel update.",  /* hint_display */
-    "Set columns and rows; inspect every position.",  /* hint_grid_size */
-    "Discover boards, IDs and health.",  /* hint_boards */
-    "Jog an axis and assign it to a position.",  /* hint_motor */
-    "All boards; four per-axis home flags.",  /* hint_axis_home */
-    "Drop, speed, gap; save or clear the map.",  /* hint_test_config */
-    "OFF at reset; CONNECT retries; AP uploads.",  /* hint_wifi_mode */
-    "No selection uses the stored pair.",  /* hint_wifi_no_selection */
-    "Connecting... retrying automatically.",  /* hint_connecting */
-    "Connected.",  /* msg_connected */
-    "WiFi is off. Nothing starts until you choose a mode.",  /* hint_wifi_off */
-    "The first touch only wakes the display; it is consumed and does not press the control underneath.",  /* hint_wake_touch */
-    "A running test or firmware queue keeps the screen on.",  /* hint_screen_on */
-    "Scan left to join; scan right to open the browser.",  /* hint_scan */
-    "CONNECT for downloads; AP for browser upload.",  /* hint_connect_ap */
-    "WiFi off. Connect for downloads or start AP to upload.",  /* hint_wifi_off_2 */
-    "AP mode uploads through the browser.",  /* hint_ap_upload */
-    "Firmware",  /* key_firmware */
-    "Boot",  /* key_boot */
-    "Uptime",  /* key_uptime */
-    "Capacity",  /* key_capacity */
-    "Last update",  /* key_last_update */
-    "WiFi",  /* key_wifi */
-    "IP",  /* key_ip */
-    "Boards",  /* key_boards */
-    "Positions",  /* key_positions */
-    "Node image",  /* key_node_image */
-    "SD",  /* key_sd */
-    "Backlight off after",  /* key_backlight_off_after */
-    "Rotation",  /* key_rotation */
-    "WiFi password",  /* key_wifi_password */
-    "Admin password",  /* key_admin_password */
-    "AP password",  /* key_ap_password */
-    "Enter password",  /* key_enter_password */
-    "SELECTED",  /* selected */
-    "PASSWORD",  /* password */
-    "NETWORKS",  /* networks */
-    "MODE",  /* mode */
-    "SERVICE / UPLOAD",  /* service_upload */
-    "JOIN WIFI",  /* join_wifi */
-    "AP UPLOAD",  /* ap_upload */
-    "OPEN BROWSER",  /* open_browser */
-    "online",  /* online */
-    "offline",  /* offline */
-    "running",  /* state_running */
-    "stopped",  /* state_stopped */
-    "STOPPED",  /* status_stopped */
-    "BUS OK",  /* bus_ok */
-    "BUS OFF",  /* bus_off */
-    "BUS --",  /* bus_dash */
-    "CAN OFF",  /* can_off */
-    "ok",  /* ok */
-    "invalid",  /* invalid */
-    "saved",  /* saved */
-    "UNSAVED CHANGES",  /* unsaved_changes */
-    "not compiled",  /* not_compiled */
-    "not queried",  /* not_queried */
-    "connect to check",  /* connect_to_check */
-    "no card",  /* no_card */
-    "no image on SD",  /* no_image_on_sd */
-    "ready to load",  /* ready_to_load */
-    "idle",  /* state_idle */
-    "loading",  /* state_loading */
-    "queued",  /* queued */
-    "outdated",  /* outdated */
-    "not queued",  /* not_queued */
-    "no version",  /* no_version */
-    "homing",  /* state_homing */
-    "primed",  /* state_primed */
-    "playing",  /* state_playing */
-    "holding",  /* state_holding */
-    "fault",  /* state_fault */
-    "wait driver",  /* wait_driver */
-    "unassigned",  /* unassigned */
-    "no board",  /* no_board */
-    "no board selected",  /* no_board_selected */
-    "board unassigned",  /* board_unassigned */
-    "board %d",  /* fmt_board_d */
-    "no health frame",  /* no_health_frame */
-    "health stale",  /* health_stale */
-    "no image selected",  /* no_image_selected */
-    "thermal --",  /* thermal_none */
-    "max %dC all boards",  /* fmt_max_dc_all_boards */
-    "%lu s",  /* fmt_seconds */
-    "%lu KB",  /* fmt_kb */
-    "%lu positions",  /* fmt_positions */
-    "%lu/%lu online",  /* fmt_online */
-    "%lu/%lu assigned",  /* fmt_assigned */
-    "%d in playlist",  /* fmt_playlist_count */
-    "%d available  %d skipped",  /* fmt_available_skipped */
-    "%d files  %s",  /* fmt_files */
-    "%d boards",  /* fmt_board_count */
-    "%d x %d, %lu assigned, %lu free",  /* fmt_grid_summary */
-    "%d pos",  /* fmt_pos_short */
-    "%d fly / %d panel / %lu GB",  /* fmt_storage */
-    "%lu discovered, %lu online, %lu assigned",  /* fmt_fleet_summary */
-    "CAN %s  |  %lu/%lu boards  |  %lu/%lu positions  |  %s",  /* fmt_can_status */
-    "CAN %s %s  |  %lu/%lu boards  |  %lu/%lu positions",  /* fmt_can_status_2 */
-    "boot #%lu  last watchpoint %u  %s",  /* fmt_boot_info */
-    "fw %s  %s %s  boot %lu  %lus",  /* fmt_fw_info */
-    "WiFi %s  %s  |  panel %s",  /* fmt_wifi_panel */
-    "Fly image --",  /* fmt_fly_image_none */
-    "Fly image %s  build %lu  %s",  /* fmt_fly_image */
-    "%s: axis %u/4  (power %s)",  /* fmt_axis_power */
-    "idle  power all boards",  /* fmt_idle_power_all */
-    "idle  power board %d (tap tile = all)",  /* fmt_idle_power_board */
-    "normal",  /* level_normal */
-    "double",  /* level_double */
-    "all",  /* scope_all */
-    "board",  /* scope_board */
-    "%lu:%02lu",  /* fmt_time */
-    "NORMAL",  /* mode_normal */
-    "EXPERT",  /* mode_expert */
-    "NORMAL",  /* dir_normal */
-    "REVERT",  /* dir_revert */
-};
+/* The running language starts as English.  The global is a copy of
+ * lang_en by construction: there is no second positional English table
+ * to drift out of alignment with lang_en.  lang_set() copies a language
+ * table into it. */
+lang_strings_t lang = lang_en;
 
 /* lang-07: (English, Italian) pairs in field order.  lang_other() matches a
  * label's text against these to find the string of the other language; the
@@ -818,7 +589,7 @@ static const struct {
     {lang_en.key, lang_it.key},
     {lang_en.pwr_on, lang_it.pwr_on},
     {lang_en.pwr_off, lang_it.pwr_off},
-    {lang_en.jog_home, lang_it.jog_home},
+    {lang_en.disengage, lang_it.disengage},
     {lang_en.presets, lang_it.presets},
     {lang_en.grid_size, lang_it.grid_size},
     {lang_en.columns, lang_it.columns},

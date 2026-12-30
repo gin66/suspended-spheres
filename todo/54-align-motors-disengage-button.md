@@ -1,8 +1,15 @@
 # 54 — ALIGN MOTORS needs a DISENGAGE button
 
-Status: open. Requested by the operator. DISENGAGE must also clear the
-stored HOME position of the axis, because turning the motor by hand
-invalidates the stored zero.
+Status: host-verified 2026-12-30 — implemented: the DISENGAGE button
+(action 7) de-energises the selected axis alone (MC_CMD_MOTOR_DISABLE with a
+single-axis mask — the fly's DisableAxes effect already honoured it, FT3 now
+pins that) and retires the stored zero behind it (span store 0 + SPAN_CLEAR
++ no-range geometry, exactly the CLEAR chain), so the axis has no range
+until a new HOME / HOME x2 (FR-MOT-017). The axis row shows OFF (red) while
+disengaged; a re-energising command (HOME, HOME x2, jog, move-to, board
+PWR ON) clears the record. Host tests (PS5 wiring, FT3 single-axis, lang
+key), PNG harness + layout audit clean in both languages, ./tests/run.sh
+green, esp32can_bench build clean. Awaiting HW check on the panel.
 
 Group: esp32gui-ui (ALIGN MOTORS / commissioning screen)
 
