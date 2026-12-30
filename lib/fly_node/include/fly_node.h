@@ -49,8 +49,9 @@ struct AxisFacts {
     bool homed;
     int32_t steps_per_mm_q16;
     int32_t current_steps;  // raw stepper position, rebased at the top stop
-    int32_t span_steps = 0; // the stored range in steps: the double-home
-                            // measurement the node holds, or the range the
+    int32_t span_steps = 0; // the stored ONE-WAY range in steps: the
+                            // double-home measurement the node holds (the
+                            // stored round trip halved), or the range the
                             // panel persisted and pushed as geometry.
                             // 0 = no range: multi-motor runs are refused and
                             // a single-motor manual command runs unbounded.

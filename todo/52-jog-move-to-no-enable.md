@@ -1,8 +1,10 @@
 # 52 — UP/DOWN jog and move-to never enable the driver output
 
-Status: open (found 30 Dec 2026 on the HW re-test of todo/40; root cause
-confirmed by the operator: enabling AX1 over the bench console made the jog
-move).
+Status: fixed on host (30 Dec 2026) — red host repros FR8/FT7 failed
+against the current code, the fix lands the enable on the Jog/MoveTo
+frame effect, the full suite is green (697 tests). Awaiting the bench
+re-test on v0.1.113 (fresh node boot, no HOME, no MOTOR_ENABLE: a
+single-axis jog moves; an unready driver is never enabled).
 
 Group: motion-safety (FR-MOT-017 single-motor exception)
 

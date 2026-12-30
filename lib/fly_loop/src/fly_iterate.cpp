@@ -136,21 +136,33 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
         out[i].steps_per_mm_q16 = in.steps_per_mm_q16;
         out[i].current_steps = in.current_steps;
         const uint16_t turns = homing::spanTurns(homing_ctrl, i);
-        out[i].span_steps = turns > 0
-                            ? (int32_t)((uint64_t)turns * 200u *
-                                        homing_ctrl.defaults.microsteps)
-                            : 0;
         out[i].homed = (homed & (uint8_t)(1u << i)) != 0;
         /* FR-MOT-017 range knowledge: the stored double-home span the node
          * measured (spanTurns), or — after a reboot, before the node ever
          * measures again — the range the panel persisted and pushed as
          * geometry (todo/36).  The planners and the show gate read the same
          * "has a range" fact the band push below uses. */
+        /* The span is the ONE-WAY stroke. The node's own
+         * double-home measurement is the round trip (top -> bottom
+         * turnaround -> top; the homing cap uses (turns + 1) x 200 x
+         * microsteps), so its one-way stroke is half of it — the same
+         * halving the sine path does. The panel's pushed l_axis is already
+         * one-way (the stored span minus both safety margins, 0.1 mm
+         * precision) and is the accurate one, so it wins over the node's
+         * whole-turn rounded measurement. span_steps == 0 stays "no range":
+         * the planners and the show gate read it as such. */
         const int32_t l_axis =
             g != nullptr ? (int32_t)g->l_axis_0p1mm[i] : 0;
-        if (out[i].span_steps == 0 && l_axis > 0 && in.steps_per_mm_q16 > 0) {
+        if (l_axis > 0 && in.steps_per_mm_q16 > 0) {
             out[i].span_steps = (int32_t)mc_um_to_steps_q16(
                 l_axis * 100, in.steps_per_mm_q16);
+        } else if (turns > 0) {
+            /* Round trip in steps = turns x 200 x microsteps; the one-way
+             * stroke is half of it (200 is even, so this is exact). */
+            out[i].span_steps = (int32_t)((uint64_t)turns * 100u *
+                                          homing_ctrl.defaults.microsteps);
+        } else {
+            out[i].span_steps = 0;
         }
         /* One coordinate system for the whole node. Micrometres and step
          * counts both increase downward, so the playable band pushed here
@@ -160,8 +172,8 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
          * Band: the panel's persisted geometry carries l_axis (the stored
          * double-home span minus top+bottom safety margins, 0 when no span is
          * stored).  Without geometry, fall back to the node's own measured
-         * spanTurns end-to-end minus the bottom margin; without either, no
-         * range is stored (FR-MOT-017 refuses the run). */
+         * spanTurns halved to the one-way stroke, minus the bottom margin;
+         * without either, no range is stored (FR-MOT-017 refuses the run). */
         /* Coordinates: the node convention is 0 at the homed top-margin
          * position, negative inside the top endstop zone, playable
          * downward.  l_axis (stored double-home span minus both safety

@@ -658,7 +658,11 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   turns × 100 (u16 LE), `[4..7]` commanded position at the second accept in
   steps (i32 LE), i.e. the full excursion `N`.
   The node sends it after a double-home measurement. The one-way stroke is
-  `turns × C / 2`; the physical thread run is `turns × C`.
+  `turns × C / 2`; the physical thread run is `turns × C`. The stored turn
+  count is the round trip; every node-side consumer reads it as the one-way
+  stroke — the jog down clamp, the move-to hold and the playable band halve
+  the node's own measurement, and the panel's pushed `l_axis` (already
+  one-way, margins included) wins over it.
 - **E-stop**: the hardwired power removal remains the safety function
   (`FR-MOT-011`). A CAN stop is operational only.
 
@@ -2112,6 +2116,12 @@ One iteration, in order:
   enable the axes.
 - `MOTOR_DISABLE` cancels homing, span, playback, and sine, then disables
   the mask. `MOTOR_ENABLE` does not cancel.
+- A jog or move-to stops playback and sine, plans the move, and enables
+  exactly the axes it plans to move before starting them: `begin()`
+  disables every output at boot, and HOME and sine auto-enable, so a manual
+  command auto-enables its own axes too — otherwise the state machine runs
+  and the counter counts while the ball hangs. The enable never fires for
+  an unready driver, and a frame with no plan enables nothing.
 - A HOME frame stops playback and sine, then starts span or homing.
   `HOMING` is set only when that start is accepted. A rejected home leaves
   the previous state.

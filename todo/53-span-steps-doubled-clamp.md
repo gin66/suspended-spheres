@@ -1,8 +1,13 @@
 # 53 — Node span_steps holds the round trip: the jog clamp allows twice the stroke
 
-Status: open (found 30 Dec 2026 on the HW re-test of todo/40-41; AX0 bench
-observation, mechanism code-evidenced; operator confirmation of the console
-sequence pending; host repro pending).
+Status: fixed on host (30 Dec 2026) — red host repro FS4 failed against
+the current code with the doubled band (3141592 µm against a 1570796 µm
+one-way stroke from a real in-session double home over the simulated
+world); `axisFacts` now reads the stored span as the one-way stroke
+(the panel's pushed `l_axis` wins, else the node's measurement halved),
+the full suite is green (697 tests). Awaiting the bench re-test on
+v0.1.113 (AX0 in-session HOME x2, then a 2000 mm DOWN jog held at the
+stroke, no command past the bottom turnaround).
 
 Group: geometry / stroke rule (FR-MOT-017)
 

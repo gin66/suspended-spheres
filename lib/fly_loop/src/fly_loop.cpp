@@ -226,6 +226,28 @@ uint8_t resolved_mask(uint8_t mask) {
     return mask == 0 ? (uint8_t)MC_AXIS_MASK_ALL : mask;
 }
 
+/* The axes a jog/move-to plan actually moves. begin() disables every output
+ * at boot and HOME/sine auto-enable, so a manual command auto-enables its own
+ * axes too: without this the state machine runs and the counter
+ * counts while the ball hangs. Only the planned axes are enabled — a zero
+ * mask would enable every axis — and an empty plan enables nothing. The
+ * driver-ready interlock is applied where the effect runs, as for
+ * MOTOR_ENABLE. */
+uint8_t planned_mask(const FrameEffects& fx) {
+    uint8_t mask = 0;
+    for (uint8_t k = 0; k < fx.plan_count; ++k) {
+        mask |= (uint8_t)(1u << fx.plans[k].axis);
+    }
+    return mask;
+}
+
+void add_plan_enable(FrameEffects& fx) {
+    const uint8_t mask = planned_mask(fx);
+    if (mask != 0) {
+        add_frame_effect(fx, FrameEffectKind::EnableAxes, mask);
+    }
+}
+
 }  // namespace
 
 FrameEffects frame_effects(const FrameFacts& facts) {
@@ -283,6 +305,7 @@ FrameEffects frame_effects(const FrameFacts& facts) {
                                            facts.axis_facts ? facts.axis_facts
                                                              : empty_facts,
                                            fx.plans);
+        add_plan_enable(fx);
         return fx;
     }
     case FrameKind::MoveTo: {
@@ -292,6 +315,7 @@ FrameEffects frame_effects(const FrameFacts& facts) {
                                                facts.axis_facts ? facts.axis_facts
                                                                  : empty_facts,
                                                fx.plans);
+        add_plan_enable(fx);
         fx.node_state_set = true;
         fx.node_state = MC_STATUS_HOLDING;
         return fx;
