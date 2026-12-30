@@ -1,8 +1,8 @@
 # 46 — Uniform stepper direction: DIR-pin polarity instead of a per-motor `up_sign` flag
 
-Status: open. Reported 29 Dec by the operator. The direction management is
-messed up: the app-level `up_sign` flag pollutes the code base (~312
-occurrences), plus a second `axis_up_sign` on the panel side.
+Status: resolved — uniform direction landed via the per-axis DIR-pin
+polarity change; no `up_sign`/`axis_up_sign` occurrences remain in
+production code (lib/, rp2040/, esp32gui/, tests/). Operator confirms fixed.
 
 ## Rule (operator, 29 Dec 2026)
 

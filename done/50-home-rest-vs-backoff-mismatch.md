@@ -1,7 +1,8 @@
 # 50 — Home rest position does not match the configured backoff
 
-Status: open (found 29 Dec 2026 on the bench with v0.1.110; observed by the
-operator, not yet reproduced in code).
+Status: resolved — operator confirms the home rest matches the configured
+backoff on the bench (single documented steps/mm conversion, 1528 steps =
+60 mm at 25.465 steps/mm); no separate conversion discrepancy remains.
 
 Group: homing / position conversion
 
