@@ -48,6 +48,33 @@ uint32_t s_alert_arb_lost = 0;
 uint32_t s_alert_tx_failed = 0;
 uint32_t s_alert_rx_full = 0;
 
+/* Default 1 Mbit/s timing (ESP32-S3 default macro: 8 TQ, 75 % SP). */
+uint32_t s_tseg1 = 5;
+uint32_t s_tseg2 = 2;
+uint32_t s_sjw = 1;
+bool s_triple = false;
+bool s_timing_valid = true;
+uint32_t s_timing_quanta_hz = 8000000;
+uint32_t s_timing_brp = 10;
+
+bool build_timing(uint32_t tseg1, uint32_t tseg2, uint32_t sjw, bool triple,
+                  uint32_t *quanta_hz, uint32_t *brp) {
+  if (tseg1 < 1 || tseg1 > 16 || tseg2 < 1 || tseg2 > 8 || sjw < 1 ||
+      sjw > 4 || sjw > tseg2)
+    return false;
+  const uint32_t total = 1u + tseg1 + tseg2;
+  if (total < 2 || total > 25) return false;
+  /* 1 Mbit/s: one bit is `total` quanta, so the quantum is total MHz.
+   * APB is 80 MHz here; keep the divider integral and the BRP even. */
+  const uint32_t q = total * 1000000u;
+  if (q == 0 || 80000000u % q != 0) return false;
+  const uint32_t b = 80000000u / q;
+  if (b < 2 || b > 16384 || (b & 1u) != 0) return false;
+  *quanta_hz = q;
+  *brp = b;
+  return true;
+}
+
 const char *ecc_seg_name(unsigned seg) {
   switch (seg) {
     case 3: return "SOF";
@@ -284,7 +311,16 @@ bool can_transport_start(uint32_t bitrate, ss_can_rx_fn cb, void *ctx) {
   g.alerts_enabled = TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_ERROR |
                      TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_ARB_LOST |
                      TWAI_ALERT_TX_FAILED;
-  const twai_timing_config_t t = TWAI_TIMING_CONFIG_1MBITS();
+  twai_timing_config_t t = TWAI_TIMING_CONFIG_1MBITS();
+  if (s_timing_valid) {
+    t.prop_seg = 0;
+    t.tseg_1 = s_tseg1;
+    t.tseg_2 = s_tseg2;
+    t.sjw = s_sjw;
+    t.triple_sampling = s_triple;
+    t.quanta_resolution_hz = s_timing_quanta_hz;
+    t.brp = 0;
+  }
   const twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 
   if (twai_driver_install(&g, &t, &f) != ESP_OK) {
@@ -395,8 +431,12 @@ bool can_transport_start(uint32_t bitrate, ss_can_rx_fn cb, void *ctx) {
     }
   }
 
-  SS_LOGI("can", "TWAI started at 1 Mbit/s (TX=%d RX=%d)",
-          SS_CAN_TX_GPIO, SS_CAN_RX_GPIO);
+  SS_LOGI("can",
+          "TWAI started at 1 Mbit/s (TX=%d RX=%d) timing=%lu/%lu sjw=%lu triple=%d quanta=%lu brp=%lu",
+          SS_CAN_TX_GPIO, SS_CAN_RX_GPIO, (unsigned long)s_tseg1,
+          (unsigned long)s_tseg2, (unsigned long)s_sjw,
+          (int)(s_triple ? 1 : 0), (unsigned long)s_timing_quanta_hz,
+          (unsigned long)s_timing_brp);
   return true;
 }
 
@@ -465,5 +505,38 @@ void can_transport_get_stats(ss_can_stats_t *out) {
 }
 
 bool can_transport_is_mock(void) { return false; }
+
+bool can_transport_set_timing(uint32_t tseg1, uint32_t tseg2, uint32_t sjw,
+                              bool triple) {
+  uint32_t q = 0, b = 0;
+  if (!build_timing(tseg1, tseg2, sjw, triple, &q, &b)) return false;
+  const bool running = s_running;
+  ss_can_rx_fn cb = s_cb;
+  void *ctx = s_ctx;
+  if (running) {
+    can_transport_stop();
+    /* can_transport_stop leaves s_cb/s_ctx in place, but a failed restart
+     * must still leave the controller running with the new timing. */
+  }
+  s_tseg1 = tseg1;
+  s_tseg2 = tseg2;
+  s_sjw = sjw;
+  s_triple = triple;
+  s_timing_quanta_hz = q;
+  s_timing_brp = b;
+  s_timing_valid = true;
+  if (running) return can_transport_start(1000000u, cb, ctx);
+  return true;
+}
+
+void can_transport_get_timing(ss_twai_timing_t *out) {
+  if (out == nullptr) return;
+  out->tseg1 = s_tseg1;
+  out->tseg2 = s_tseg2;
+  out->sjw = s_sjw;
+  out->quanta_hz = s_timing_quanta_hz;
+  out->brp = s_timing_brp;
+  out->triple = s_triple;
+}
 
 #endif /* !SS_CAN_MOCK */

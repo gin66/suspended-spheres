@@ -16,6 +16,7 @@
 #include "motion_core.h"
 #include "net_manager.h"
 #include "panel_ota.h"
+#include "show_player.h"
 #include "upgrade_manager.h"
 
 #ifdef SS_BENCH_CONSOLE
@@ -102,6 +103,7 @@ void print_help(void) {
   Serial.println("  image                       embedded Fly image size");
   Serial.println("  can                         USB_SEL/CAN state and counters");
   Serial.println("  canstop                     stop TWAI and route USB_SEL to USB");
+  Serial.println("  cantiming [tseg1 tseg2 sjw triple]  show/set 1 Mbit TWAI timing");
   Serial.println("  press <name>                simulate a UI press and time it");
 }
 
@@ -201,6 +203,49 @@ void execute(char *line) {
   } else if (strcmp(cmd, "canstop") == 0) {
     can_transport_stop();
     Serial.println("CAN stopped");
+  } else if (strcmp(cmd, "cantiming") == 0) {
+    char *a1 = strtok(nullptr, " ");
+    ss_twai_timing_t cur;
+    can_transport_get_timing(&cur);
+    if (a1 == nullptr) {
+      Serial.printf("twai timing tseg1=%lu tseg2=%lu sjw=%lu triple=%d quanta=%lu brp=%lu sp=%lu%%\n",
+                    (unsigned long)cur.tseg1, (unsigned long)cur.tseg2,
+                    (unsigned long)cur.sjw, cur.triple ? 1 : 0,
+                    (unsigned long)cur.quanta_hz, (unsigned long)cur.brp,
+                    (unsigned long)(((1u + cur.tseg1) * 100u) /
+                                    (1u + cur.tseg1 + cur.tseg2)));
+    } else {
+      char *a2 = strtok(nullptr, " ");
+      char *a3 = strtok(nullptr, " ");
+      char *a4 = strtok(nullptr, " ");
+      if (a2 == nullptr || a3 == nullptr || a4 == nullptr) {
+        Serial.println("usage: cantiming [tseg1 tseg2 sjw triple]");
+      } else {
+        ss_show_status_t sh;
+        show_player_snapshot(&sh);
+        if (sh.state != SS_SHOW_IDLE) {
+          Serial.println("cantiming refused: stop the show first");
+        } else {
+          const uint32_t t1 = (uint32_t)atoi(a1);
+          const uint32_t t2 = (uint32_t)atoi(a2);
+          const uint32_t sj = (uint32_t)atoi(a3);
+          const bool tr = atoi(a4) != 0;
+          if (!can_transport_set_timing(t1, t2, sj, tr)) {
+            Serial.printf("cantiming refused: invalid timing %lu/%lu sjw=%lu\n",
+                          (unsigned long)t1, (unsigned long)t2,
+                          (unsigned long)sj);
+          } else {
+            can_transport_get_timing(&cur);
+            Serial.printf("cantiming set tseg1=%lu tseg2=%lu sjw=%lu triple=%d quanta=%lu brp=%lu sp=%lu%%\n",
+                          (unsigned long)cur.tseg1, (unsigned long)cur.tseg2,
+                          (unsigned long)cur.sjw, cur.triple ? 1 : 0,
+                          (unsigned long)cur.quanta_hz, (unsigned long)cur.brp,
+                          (unsigned long)(((1u + cur.tseg1) * 100u) /
+                                          (1u + cur.tseg1 + cur.tseg2)));
+          }
+        }
+      }
+    }
   } else if (strcmp(cmd, "upgrade") == 0) {
     char *args = strtok(nullptr, " ");
     if (args != nullptr && strcmp(args, "all") == 0) {

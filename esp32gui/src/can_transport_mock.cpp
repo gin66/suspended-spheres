@@ -55,6 +55,21 @@ void can_transport_get_stats(ss_can_stats_t *out) {
 
 bool can_transport_is_mock(void) { return true; }
 
+bool can_transport_set_timing(uint32_t tseg1, uint32_t tseg2, uint32_t sjw,
+                              bool triple) {
+  (void)tseg1;
+  (void)tseg2;
+  (void)sjw;
+  (void)triple;
+  return false;
+}
+
+void can_transport_get_timing(ss_twai_timing_t *out) {
+  if (out != nullptr) {
+    std::memset(out, 0, sizeof(*out));
+  }
+}
+
 void can_transport_mock_inject(const ss_can_frame_t *frame) {
   if (!s_stats.running || frame == nullptr || s_cb == nullptr) {
     s_stats.rx_dropped++;

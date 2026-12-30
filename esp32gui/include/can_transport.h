@@ -63,6 +63,23 @@ void can_transport_flush_tx(void);
 void can_transport_get_stats(ss_can_stats_t *out);
 bool can_transport_is_mock(void);
 
+/* Bench-only TWAI bit-timing sweep: tseg1/tseg2/sjw in time quanta,
+ * prop_seg is 0, and the prescaler is chosen so 1+seg1+seg2 quanta give
+ * exactly 1 Mbit/s (SPAN TQ 8/10/20...). Restarts the controller when it is
+ * running. Not available on the mock transport. */
+typedef struct {
+  uint32_t tseg1;
+  uint32_t tseg2;
+  uint32_t sjw;
+  uint32_t quanta_hz;
+  uint32_t brp;
+  bool triple;
+} ss_twai_timing_t;
+
+bool can_transport_set_timing(uint32_t tseg1, uint32_t tseg2, uint32_t sjw,
+                              bool triple);
+void can_transport_get_timing(ss_twai_timing_t *out);
+
 #ifdef SS_CAN_MOCK
 /* Test/mock feed. A frame is delivered synchronously to the registered RX
  * callback. `online` gates send() so the UI can show a dead bus. */
