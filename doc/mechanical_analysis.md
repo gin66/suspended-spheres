@@ -178,6 +178,61 @@ load travel per turn                     = C
 `L` is the traversed thread length; the physical thread adds the winding
 margin on top of it.
 
+**Thread path, wrap and the usable stroke.** The doubled thread path, from
+the top stop downward (operator description, bench 2026-12-30):
+
+```
+top endstop
+   |  safety margin
+   v
+pos = 0 (the homed rest, the zero)
+   ...  usable stroke  ...
+pos = max
+   |  half a coil turn of wrap
+   v
+bottom turnaround (soft; not a reference)
+   |  half a coil turn of wrap
+   v
+back toward the top stop: the mirrored region, its safety margin,
+the top endstop again
+```
+
+- `pos = 0` is the homed rest below the top stop; the safety margin between
+  stop and rest keeps the ball off the stop. The mirrored bottom region is
+  similar to, but not exactly the same as, the top-side regions.
+- At the bottom the thread changes direction: it traverses one full coil
+  turn around the spool at the turnaround. Inside that wrap the relation
+  between spool turns and travelled distance is nonlinear — a turn of the
+  spool inside the wrap does not pay out `C`.
+- The turnaround is soft. Only the top endstop is a StallGuard reference;
+  the bottom is not a homing edge.
+
+The endstop-to-endstop run `N` therefore includes one full coil turn of
+wrap: half of the run pays out into the wrap and half winds back out of it.
+The usable stroke ends where the wrap begins:
+
+```
+usable stroke = (N - 1) x C / 2        (approximate; the wrap is nonlinear)
+```
+
+`L = N x C / 2` measures to the bottom turnaround and includes the wrap, so
+`L` overstates the usable stroke by about half a coil turn. The wrap's
+nonlinearity makes the correction approximate; an exact usable stroke needs
+a calibration per thread, not a constant.
+
+Bench observation (2026-12-30, AX0): the double home reported `N = 25.28`
+turns; the operator's usable stroke is `(25.28 - 1) / 2 = 12.14` turns.
+
+Open, to reconcile before any stroke formula changes:
+
+- the exact top safety margin — the homing backoff rest distance versus the
+  panel `top_margin` (default 10 mm) — and the bottom margin (default
+  20 mm), against the wrap correction;
+- whether a physical bottom stop exists below the wrap; this document and
+  the whitepaper treat the turnaround as the lowest feature;
+- the panel stroke `l_axis = L - top_margin - bottom_margin` measures to
+  the turnaround minus margins, not to the usable stroke.
+
 The endstop-to-endstop run therefore measures twice the thread length in
 revolutions. Homing cannot know which side of the turnaround it starts on, so
 it must allow up to `N` revolutions in one direction before the top stop can
