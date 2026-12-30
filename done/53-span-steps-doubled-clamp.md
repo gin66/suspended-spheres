@@ -1,13 +1,11 @@
 # 53 — Node span_steps holds the round trip: the jog clamp allows twice the stroke
 
-Status: fixed on host (30 Dec 2026) — red host repro FS4 failed against
-the current code with the doubled band (3141592 µm against a 1570796 µm
-one-way stroke from a real in-session double home over the simulated
-world); `axisFacts` now reads the stored span as the one-way stroke
-(the panel's pushed `l_axis` wins, else the node's measurement halved),
-the full suite is green (697 tests). Awaiting the bench re-test on
-v0.1.113 (AX0 in-session HOME x2, then a 2000 mm DOWN jog held at the
-stroke, no command past the bottom turnaround).
+Status: resolved (30 Dec 2026) — HW-confirmed on v0.1.113. AX0 in-session
+HOME x2 measured 25.28 turns (panel stored, status 0); the 2000 mm DOWN
+hold was commanded 39441 steps instead of 50929 — clamped at the pushed
+l_axis (≈1553.9 mm − 5 mm margin) — and UP/DOWN/UP all halted inside the
+stroke: no bottom-turnaround press, no top-endstop slam. See the
+close-out below.
 
 Group: geometry / stroke rule (FR-MOT-017)
 
@@ -79,3 +77,29 @@ Group: geometry / stroke rule (FR-MOT-017)
 - Bench console 30 Dec: `command: UP mask=0x02 steps=-50930 hz=509` (AX1,
   todo/52) and the AX0 down/up endstop sequence (pending operator
   confirmation in the fly console log).
+## Close-out (30 Dec 2026)
+
+- Host, test-first: red repro FS4 (a real in-session double home over the
+  simulated world; the node loop read the band as 3141592 µm = 2x the
+  one-way 1570796 µm, and the bench AX0 values with pushed l_axis) failed
+  against the current code (commit 1ff5029, verified red standalone).
+  The fix reads span_steps as the one-way stroke — pushed l_axis wins,
+  else the node's measurement halved (commit 7ac2dfa, tagged v0.1.113);
+  697 tests green.
+- HW on v0.1.113 (fly build 1798627866 dirty 0): AX0 in-session HOME x2
+  measured 25.28 turns, status 0; the panel stored the report ("25.28
+  turns stored" — the old runaway 24.80 replaced). The 2000 mm DOWN hold
+  was commanded `steps=39441` instead of the full 50929: clamped at the
+  pushed l_axis (≈1553.9 mm − 5 mm margin), not the doubled room (the old
+  code allowed all 50929). UP/DOWN/UP all halted inside the stroke — no
+  bottom-turnaround press, no top-endstop slam; the final counter (pos 0
+  = 127) and the clamp arithmetic agree. Operator: "UP is halting before
+  endstop => ok. DOWN is halting before bottom => ok. UP again is
+  halting before endstop => ok."
+- Acceptance met: a DOWN jog of any requested length stops inside the
+  measured one-way stroke; with pushed geometry the clamp uses l_axis
+  (the halved-measurement path is host FS4); the host repro is red
+  against the tree before the fix.
+- Bench observation, not a defect of this fix: the panel warns
+  `L=1558.8 mm < L_min+B=2020.0 mm` — the bench show scale asks for more
+  span than the stroke; a configuration note for the show setup.
