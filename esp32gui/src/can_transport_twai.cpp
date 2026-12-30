@@ -17,7 +17,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include <soc/twai_struct.h>
 
+#include <cstdio>
 #include <cstring>
 
 #include "app_log.h"
@@ -34,6 +36,53 @@ QueueHandle_t s_rx_queue = nullptr;
 QueueHandle_t s_tx_queue = nullptr;
 volatile bool s_running = false;
 uint32_t s_last_recovery_ms = 0;
+
+/* TWAI error-code capture (ECC, SJA1000 layout): the driver exposes only a
+ * total bus_error_count, so the reason (bit/form/stuff/other, TX/RX, bus
+ * segment) is read from the controller register on each BUS_ERROR alert. */
+uint32_t s_ecc_samples = 0;
+uint32_t s_ecc_type[4] = {0, 0, 0, 0};
+uint32_t s_ecc_dir[2] = {0, 0};
+uint32_t s_ecc_seg[32] = {0};
+uint32_t s_alert_arb_lost = 0;
+uint32_t s_alert_tx_failed = 0;
+uint32_t s_alert_rx_full = 0;
+
+const char *ecc_seg_name(unsigned seg) {
+  switch (seg) {
+    case 3: return "SOF";
+    case 8: return "CRC_SEQ";
+    case 10: return "DATA";
+    case 11: return "DLC";
+    case 17: return "ACT_FLAG";
+    case 18: return "INTER";
+    case 19: return "SUPERPOS";
+    case 24: return "CRC_DELIM";
+    case 25: return "ACK_SLOT";
+    case 26: return "EOF";
+    case 27: return "ACK_DELIM";
+    case 28: return "OVRLD_FLAG";
+    default: return nullptr;
+  }
+}
+
+void capture_twai_ecc(void) {
+  const uint32_t ecc = TWAI.error_code_capture_reg.val;
+  const unsigned type = (ecc >> 6) & 3u;
+  const unsigned dir = (ecc >> 5) & 1u;
+  const unsigned seg = ecc & 0x1Fu;
+  s_ecc_type[type]++;
+  s_ecc_dir[dir]++;
+  if (seg < 32u) s_ecc_seg[seg]++;
+  s_ecc_samples++;
+}
+
+void handle_twai_alerts(uint32_t alerts) {
+  if (alerts & TWAI_ALERT_BUS_ERROR) capture_twai_ecc();
+  if (alerts & TWAI_ALERT_ARB_LOST) s_alert_arb_lost++;
+  if (alerts & TWAI_ALERT_TX_FAILED) s_alert_tx_failed++;
+  if (alerts & TWAI_ALERT_RX_QUEUE_FULL) s_alert_rx_full++;
+}
 
 /* Static storage: repeated Start/Stop must not allocate from the already small,
  * fragmented internal heap. Everything lives in .bss. */
@@ -72,8 +121,12 @@ static void can_rx_task(void *) {
       vTaskDelay(pdMS_TO_TICKS(20));
       continue;
     }
+    uint32_t alerts = 0;
+    if (twai_read_alerts(&alerts, 0) == ESP_OK && alerts != 0) {
+      handle_twai_alerts(alerts);
+    }
     twai_message_t msg;
-    if (twai_receive(&msg, pdMS_TO_TICKS(50)) == ESP_OK) {
+    if (twai_receive(&msg, pdMS_TO_TICKS(2)) == ESP_OK) {
       if (!msg.extd && !msg.rtr && msg.identifier <= 0x7FFu) {
         ss_can_frame_t f;
         std::memset(&f, 0, sizeof(f));
@@ -160,9 +213,32 @@ static void can_rx_worker_task(void *) {
                 (unsigned long)info.msgs_to_tx,
                 (unsigned long)info.msgs_to_rx);
       }
-      uint32_t alerts = 0;
-      if (twai_read_alerts(&alerts, 0) == ESP_OK && alerts != 0) {
-        SS_LOGW("can", "alerts=0x%lx", (unsigned long)alerts);
+      if (s_ecc_samples > 0 || s_alert_arb_lost || s_alert_tx_failed ||
+          s_alert_rx_full) {
+        char segs[160];
+        int off = 0;
+        segs[0] = '\0';
+        for (unsigned i = 0; i < 32u && off < (int)sizeof(segs) - 24; ++i) {
+          if (s_ecc_seg[i] == 0) continue;
+          const char *name = ecc_seg_name(i);
+          if (name != nullptr)
+            off += std::snprintf(segs + off, sizeof(segs) - (size_t)off,
+                                 " %s=%lu", name,
+                                 (unsigned long)s_ecc_seg[i]);
+          else
+            off += std::snprintf(segs + off, sizeof(segs) - (size_t)off,
+                                 " seg%u=%lu", i,
+                                 (unsigned long)s_ecc_seg[i]);
+        }
+        SS_LOGW("can",
+                "twai_ecc n=%lu bit=%lu form=%lu stuff=%lu other=%lu tx=%lu rx=%lu arb=%lu txfail=%lu rxfull=%lu%s",
+                (unsigned long)s_ecc_samples,
+                (unsigned long)s_ecc_type[0], (unsigned long)s_ecc_type[1],
+                (unsigned long)s_ecc_type[2], (unsigned long)s_ecc_type[3],
+                (unsigned long)s_ecc_dir[0], (unsigned long)s_ecc_dir[1],
+                (unsigned long)s_alert_arb_lost,
+                (unsigned long)s_alert_tx_failed,
+                (unsigned long)s_alert_rx_full, segs);
       }
     }
     if (xQueueReceive(s_rx_queue, &f, pdMS_TO_TICKS(50)) == pdPASS) {
@@ -185,6 +261,13 @@ bool can_transport_start(uint32_t bitrate, ss_can_rx_fn cb, void *ctx) {
   s_ctx = ctx;
   std::memset(&s_stats, 0, sizeof(s_stats));
   s_stats.mock = false;
+  s_ecc_samples = 0;
+  std::memset(s_ecc_type, 0, sizeof(s_ecc_type));
+  std::memset(s_ecc_dir, 0, sizeof(s_ecc_dir));
+  std::memset(s_ecc_seg, 0, sizeof(s_ecc_seg));
+  s_alert_arb_lost = 0;
+  s_alert_tx_failed = 0;
+  s_alert_rx_full = 0;
 
   /* IO5 high routes GPIO 19/20 to the TJA1051. */
   if (board_ws7_set_usb_mode(false) != ESP_OK) {
