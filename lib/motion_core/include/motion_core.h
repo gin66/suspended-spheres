@@ -3,6 +3,17 @@
 
 #include <stdint.h>
 
+#if defined(ARDUINO_ARCH_RP2040)
+#include <pico.h>
+/* Functions called from the can2040 PIO IRQ must not fetch from the XIP
+ * flash: core 0 traffic stalls flash fetches, and a 4-word PIO RX FIFO at
+ * 1 Mbit/s overflows in ~40 us (symptom: can2040 RXSTALL / NOTIFY_ERROR,
+ * dropped frames and panel ACK errors under show load). */
+#define MC_RAM_FUNC(name) __not_in_flash_func(name)
+#else
+#define MC_RAM_FUNC(name) name
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

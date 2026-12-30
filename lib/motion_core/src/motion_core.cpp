@@ -62,7 +62,7 @@ int mc_raw_to_motor_field(int raw) {
     return (raw < MC_MOTOR_FIELD_SKIP) ? raw : raw + 1;
 }
 
-int mc_motor_field_valid(int field) {
+int MC_RAM_FUNC(mc_motor_field_valid)(int field) {
     return (field >= 0 && field <= MC_MOTOR_FIELD_MAX &&
             field != MC_MOTOR_FIELD_SKIP) ? 1 : 0;
 }
@@ -110,7 +110,7 @@ int mc_id_make(int field, int type) {
     }
 }
 
-int mc_id_valid(int id) {
+int MC_RAM_FUNC(mc_id_valid)(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return 0;
     if (id & MC_MOTION_BIT) {
@@ -143,7 +143,7 @@ int mc_id_valid(int id) {
     }
 }
 
-int mc_id_field(int id) {
+int MC_RAM_FUNC(mc_id_field)(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return -1;
     if (id & MC_MOTION_BIT)
@@ -151,7 +151,7 @@ int mc_id_field(int id) {
     return (id >> 1) & 0x1F;
 }
 
-int mc_id_type(int id) {
+int MC_RAM_FUNC(mc_id_type)(int id) {
     if (id < 0 || id > MC_ID_MAX)
         return -1;
     if (id & MC_MOTION_BIT)
@@ -1026,8 +1026,9 @@ void mc_pack_ask(uint8_t buf[8]) {
         buf[i] = 0;
 }
 
-int mc_assign_board(int *board_id, int field, const uint8_t payload[8],
-                    const uint8_t own_uuid[MC_UUID_LEN]) {
+int MC_RAM_FUNC(mc_assign_board)(int *board_id, int field,
+                                 const uint8_t payload[8],
+                                 const uint8_t own_uuid[MC_UUID_LEN]) {
     if (board_id == 0 || payload == 0 || own_uuid == 0)
         return -1;
     if (field < 0 || field >= MC_BOARD_COUNT)

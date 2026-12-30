@@ -2,16 +2,25 @@
 
 namespace can_core {
 
+namespace {
+/* Keep the IRQ classify path free of libgcc division calls (they live in
+ * flash). Inputs are small bytes: uuid byte <= 255, board id <= 29. */
+uint32_t mod10_ram(uint32_t v) {
+    while (v >= 10u) v -= 10u;
+    return v;
+}
+}  // namespace
+
 int assigned_board_id(const State& state) { return state.board_id; }
 
-int motor_for_field(const State& state, int field) {
+int MC_RAM_FUNC(motor_for_field)(const State& state, int field) {
     for (uint8_t i = 0; i < MC_AXES_PER_NODE; ++i) {
         if (state.position_field[i] == field) return (int)i;
     }
     return -1;
 }
 
-bool owns_motion_field(const State& state, int field) {
+bool MC_RAM_FUNC(owns_motion_field)(const State& state, int field) {
     return motor_for_field(state, field) >= 0;
 }
 
@@ -79,8 +88,9 @@ bool due(uint32_t now_us, uint32_t at_us) {
     return (int32_t)(now_us - at_us) >= 0;
 }
 
-Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
-                  const State& state, const uint8_t* own_uuid) {
+Decision MC_RAM_FUNC(classify)(uint16_t id, uint8_t dlc,
+                              const uint8_t data[8], const State& state,
+                              const uint8_t* own_uuid) {
     Decision d;
     d.action = Action::None;
     d.queue = true;
@@ -96,7 +106,7 @@ Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
 
     if (type == MC_TYPE_ASK && state.board_id < 0) {
         d.action = Action::RequestDisc;
-        d.stagger_ms = own_uuid != nullptr ? (uint32_t)(own_uuid[0] % 10u) : 0u;
+        d.stagger_ms = own_uuid != nullptr ? mod10_ram(own_uuid[0]) : 0u;
     } else if (type == MC_TYPE_ASSIGN) {
         int assigned = state.board_id;
         if (own_uuid != nullptr &&
@@ -107,7 +117,7 @@ Decision classify(uint16_t id, uint8_t dlc, const uint8_t data[8],
     } else if (type == MC_TYPE_VERSION_REQ && state.board_id >= 0 &&
                (field == MC_BOARD_ALL || field == state.board_id)) {
         d.action = Action::ScheduleVersion;
-        d.stagger_ms = (uint32_t)state.board_id % 10u;
+        d.stagger_ms = mod10_ram((uint32_t)state.board_id);
     } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
                data[0] == MC_PARAM_POSMAP &&
                (field == MC_BOARD_ALL || field == state.board_id)) {

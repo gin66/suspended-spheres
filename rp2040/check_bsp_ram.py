@@ -21,7 +21,13 @@ REQUIRED = ["tmc_wire::read_reply", "tmc_wire::send",
             "rp_wait16", "rp_drive", "rp_read", "rp_now16",
             "rp_irq_save", "rp_irq_restore",
             "rp_gpio_irq_events", "rp_gpio_irq_ack", "rp_diag_pin",
-            "diag_latch::poll"]
+            "diag_latch::poll",
+            # can2040 RX IRQ path: core0 stalls XIP fetches; the PIO RX FIFO
+            # overflows in ~40 us if any of these runs from flash.
+            "can_node::(anonymous namespace)::on_can(",
+            "can_core::classify(", "can_core::owns_motion_field(",
+            "can_core::motor_for_field(",
+            "mc_id_valid", "mc_id_type", "mc_id_field", "mc_assign_board"]
 INLINE_OK = ["wait_start", "sample_at", "wait_until_cycles16", "cycles_now16"]
 
 
@@ -52,7 +58,10 @@ def sections_by_name(objdump, elf):
         parts = line.split()
         if len(parts) >= 5 and parts[2] in ("F", "O"):
             # addr flags section size name
-            rows.append((parts[3], " ".join(parts[4:])))
+            name = " ".join(parts[4:])
+            if name.endswith("_veneer") or name.endswith("_veneer()"):
+                continue  # linker long-call stub placed in flash for flash callers
+            rows.append((parts[3], name))
     return rows
 
 
