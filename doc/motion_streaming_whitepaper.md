@@ -1717,24 +1717,39 @@ about 7.7 s after play.  The rp2040 `playback::set_posmap()` call from
 **Panel double-home.** A HOME frame with mode 1 runs the same measurement on
 one axis: home to the top (position zeroed), home again from the opposite
 winding direction, and read the commanded position at the second accept
-before it is zeroed. Because the first home zeroed the stop, that position
-plus the reverse home's pre-down is one full excursion, i.e. `N`. The first
-home starts in the axis mechanical `up_sign` direction
-(toward the top) and the second uses the opposite winding; the old hard-coded
-`-1/+1` pair only matched axes wired with `up_sign = -1` and produced a
-near-zero span on the others. The reverse home pre-downs along its search
-direction (away from the top), so its accept travel is `N − pre_down`; the
-node adds the pre-down back to recover `N`. It then drops fast by `N/2` to
-the bottom and stands still, rises fast to `N/2 − pre_down`, and runs one
-final full band-calibrated home from there. The measured excursion locates
-the bottom exactly, so the fast moves need no mechanical margin.
-pre-down, Measure, retract, then the forward Search. The final Search
-direction is forward; the pre-down/retract are the normal calibration moves,
-not a second reverse home. That leaves the axis at
-the normal post-home backoff with a well-defined reference, not at the bottom,
-and only then stores `N` and sends the type-1 span report. The fast moves use
-0.3 m/s and 0.5 m/s² converted with the axis steps/mm; the larger spool has
-the larger load torque, so these stay conservative.
+before it is zeroed. The first home starts in the axis mechanical `up_sign`
+direction (toward the top) and the second uses the opposite winding; the old
+hard-coded `-1/+1` pair only matched axes wired with `up_sign = -1` and
+produced a near-zero span on the others. The reverse home's search starts at
+the first home's backoff rest and pre-downs `pre_down` along its search
+direction (away from the top), so its accept travel is `N − backoff −
+pre_down`; the node adds both distances back to recover the full excursion
+`N`. An accept larger than the configured travel cap is not a measurement —
+the search itself is capped — and the sequence fails there instead of storing
+a plausible-looking span.
+
+It then runs the two fast moves and one final home. After the reverse home
+the axis rests backoff below the top **in the wind-up wrap**: the thread is
+rewound, so rotating in the winding direction raises the load and the
+opposite direction pays it out. The fast drop must pay out — from backoff
+down to the bottom at `N/2`, i.e. `N/2 − backoff` steps — and the bottom
+turnaround flips the wrap, so the fast rise continues in the same motor
+direction, now winding up, to `pre_down` below the top: `N/2 − pre_down`
+steps. The direction of each fast move is therefore derived from the wrap the
+sequence deterministically leaves the axis in, not from "position increases
+downward": the hard-coded positive pair was only the payout direction in the
+unwound wrap and, after the reverse home, wound the thread up and drove the
+ball into the top endstop at full speed (bench 2026-12-29). StallGuard
+cannot bound these moves — a stall at fast speed leaves `SG_RESULT` high, so
+no sensed stop exists for them — so the bound is arithmetic: each fast move
+is at most `N/2` steps, from the measured stroke. The final home is a normal
+band-calibrated home: pre-down, Measure, retract, then the forward Search
+toward the top in the normal (unwound) wrap; the pre-down/retract are the
+normal calibration moves, not a second reverse home. That leaves the axis at
+the normal post-home backoff with a well-defined reference, not at the
+bottom, and only then stores `N` and sends the type-1 span report. The fast
+moves use 0.3 m/s and 0.5 m/s² converted with the axis steps/mm; the larger
+spool has the larger load torque, so these stay conservative.
 panel stores the reported turns in NVS (`ssspan` key `n`, per board and axis)
 and passes `ceil(N)` back in the `max_turns` field of every later HOME, so a
 normal home keeps the cap that covers the full excursion. The Motor screen

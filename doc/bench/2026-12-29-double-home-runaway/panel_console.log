@@ -1,0 +1,766 @@
+[533.666][I][bench] lv_task 57 ms flush 1/47 ms
+[533.837][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1606 tx=124 err=0 txfail=0 txq=0 rxq=0
+[534.206][I][bench] lv_task 91 ms flush 2/73 ms
+[534.665][I][bench] lv_task 46 ms flush 1/36 ms
+[535.207][I][bench] lv_task 83 ms flush 2/64 ms
+[535.690][I][bench] lv_task 62 ms flush 1/52 ms
+[535.885][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1612 tx=125 err=0 txfail=0 txq=0 rxq=0
+[536.232][I][bench] lv_task 98 ms flush 2/84 ms
+[536.690][I][bench] lv_task 51 ms flush 1/41 ms
+[537.230][I][bench] lv_task 85 ms flush 2/71 ms
+[537.715][I][bench] lv_task 65 ms flush 1/55 ms
+[537.886][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1618 tx=125 err=0 txfail=0 txq=0 rxq=0
+[538.255][I][bench] lv_task 99 ms flush 2/81 ms
+[538.714][I][bench] lv_task 54 ms flush 1/44 ms
+[539.255][I][bench] lv_task 89 ms flush 2/69 ms
+[539.739][I][bench] lv_task 67 ms flush 1/58 ms
+[539.886][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1624 tx=125 err=0 txfail=0 txq=0 rxq=0
+[540.280][I][bench] lv_task 104 ms flush 2/84 ms
+[540.738][I][bench] lv_task 56 ms flush 1/46 ms
+[541.280][I][bench] lv_task 93 ms flush 2/75 ms
+[541.738][I][bench] lv_task 47 ms flush 1/37 ms
+[541.886][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1630 tx=126 err=0 txfail=0 txq=0 rxq=0
+[542.278][I][bench] lv_task 81 ms flush 2/63 ms
+[542.763][I][bench] lv_task 61 ms flush 1/52 ms
+[543.303][I][bench] lv_task 97 ms flush 2/81 ms
+[543.762][I][bench] lv_task 48 ms flush 1/37 ms
+[543.887][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1636 tx=126 err=0 txfail=0 txq=0 rxq=0
+[544.305][I][bench] lv_task 86 ms flush 2/68 ms
+[544.787][I][bench] lv_task 63 ms flush 1/53 ms
+[545.330][I][bench] lv_task 100 ms flush 2/80 ms
+[545.786][I][bench] lv_task 52 ms flush 1/41 ms
+[545.936][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1642 tx=127 err=0 txfail=0 txq=0 rxq=0
+[546.328][I][bench] lv_task 88 ms flush 2/74 ms
+[546.811][I][bench] lv_task 66 ms flush 1/57 ms
+[547.353][I][bench] lv_task 104 ms flush 2/84 ms
+[547.811][I][bench] lv_task 57 ms flush 1/47 ms
+[547.937][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1648 tx=127 err=0 txfail=0 txq=0 rxq=0
+[548.351][I][bench] lv_task 91 ms flush 2/72 ms
+[548.810][I][bench] lv_task 46 ms flush 1/36 ms
+[549.352][I][bench] lv_task 83 ms flush 2/66 ms
+[549.835][I][bench] lv_task 62 ms flush 1/52 ms
+[549.986][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1654 tx=128 err=0 txfail=0 txq=0 rxq=0
+[550.377][I][bench] lv_task 98 ms flush 2/84 ms
+[550.835][I][bench] lv_task 51 ms flush 1/41 ms
+[551.375][I][bench] lv_task 85 ms flush 2/68 ms
+[551.860][I][bench] lv_task 65 ms flush 1/55 ms
+[552.035][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1661 tx=128 err=0 txfail=0 txq=0 rxq=0
+[552.400][I][bench] lv_task 99 ms flush 2/81 ms
+[552.859][I][bench] lv_task 54 ms flush 1/43 ms
+[553.400][I][bench] lv_task 89 ms flush 2/74 ms
+[553.884][I][bench] lv_task 67 ms flush 1/58 ms
+[554.036][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1667 tx=128 err=0 txfail=0 txq=0 rxq=0
+[554.425][I][bench] lv_task 104 ms flush 2/82 ms
+[554.883][I][bench] lv_task 56 ms flush 1/46 ms
+[555.425][I][bench] lv_task 93 ms flush 2/75 ms
+[555.883][I][bench] lv_task 47 ms flush 1/37 ms
+[556.085][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1673 tx=129 err=0 txfail=0 txq=0 rxq=0
+[556.423][I][bench] lv_task 82 ms flush 2/70 ms
+[556.908][I][bench] lv_task 61 ms flush 1/52 ms
+[557.448][I][bench] lv_task 97 ms flush 2/83 ms
+[557.907][I][bench] lv_task 48 ms flush 1/38 ms
+[558.134][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1679 tx=129 err=0 txfail=0 txq=0 rxq=0
+[558.450][I][bench] lv_task 86 ms flush 2/68 ms
+[558.932][I][bench] lv_task 64 ms flush 1/54 ms
+[559.475][I][bench] lv_task 102 ms flush 2/83 ms
+[559.931][I][bench] lv_task 52 ms flush 1/42 ms
+[560.136][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1685 tx=130 err=0 txfail=0 txq=0 rxq=0
+[560.473][I][bench] lv_task 89 ms flush 2/71 ms
+[560.956][I][bench] lv_task 67 ms flush 1/58 ms
+[561.498][I][bench] lv_task 105 ms flush 2/85 ms
+[561.956][I][bench] lv_task 57 ms flush 1/47 ms
+[562.185][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1691 tx=130 err=0 txfail=0 txq=0 rxq=0
+[562.497][I][bench] lv_task 91 ms flush 2/72 ms
+[562.955][I][bench] lv_task 46 ms flush 1/36 ms
+[563.497][I][bench] lv_task 83 ms flush 2/70 ms
+[563.980][I][bench] lv_task 62 ms flush 1/52 ms
+[564.234][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1697 tx=130 err=0 txfail=0 txq=0 rxq=0
+[564.522][I][bench] lv_task 98 ms flush 2/78 ms
+[564.980][I][bench] lv_task 51 ms flush 1/41 ms
+[565.520][I][bench] lv_task 85 ms flush 2/68 ms
+[566.005][I][bench] lv_task 65 ms flush 1/55 ms
+[566.234][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1704 tx=131 err=0 txfail=0 txq=0 rxq=0
+[566.545][I][bench] lv_task 99 ms flush 2/86 ms
+[567.004][I][bench] lv_task 54 ms flush 1/44 ms
+[567.545][I][bench] lv_task 89 ms flush 2/74 ms
+[568.029][I][bench] lv_task 67 ms flush 1/58 ms
+[568.235][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1710 tx=131 err=0 txfail=0 txq=0 rxq=0
+[568.570][I][bench] lv_task 104 ms flush 2/84 ms
+[569.028][I][bench] lv_task 56 ms flush 1/46 ms
+[569.570][I][bench] lv_task 93 ms flush 2/75 ms
+[570.028][I][bench] lv_task 47 ms flush 1/37 ms
+[570.235][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1716 tx=132 err=0 txfail=0 txq=0 rxq=0
+[570.568][I][bench] lv_task 82 ms flush 2/64 ms
+[571.053][I][bench] lv_task 61 ms flush 1/52 ms
+[571.593][I][bench] lv_task 97 ms flush 2/76 ms
+[572.052][I][bench] lv_task 48 ms flush 1/38 ms
+[572.235][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1722 tx=132 err=0 txfail=0 txq=0 rxq=0
+[572.595][I][bench] lv_task 86 ms flush 2/70 ms
+[573.105][I][bench] lv_task 91 ms flush 2/77 ms
+[573.564][I][bench] lv_task 46 ms flush 1/36 ms
+[574.130][I][bench] lv_task 100 ms flush 2/87 ms
+[574.235][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1728 tx=132 err=0 txfail=0 txq=0 rxq=0
+[574.589][I][bench] lv_task 61 ms flush 1/50 ms
+[575.129][I][bench] lv_task 95 ms flush 2/81 ms
+[575.588][I][bench] lv_task 49 ms flush 1/39 ms
+[576.128][I][bench] lv_task 83 ms flush 2/71 ms
+[576.235][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1733 tx=133 err=0 txfail=0 txq=0 rxq=0
+[576.613][I][bench] lv_task 64 ms flush 1/54 ms
+[577.153][I][bench] lv_task 99 ms flush 2/85 ms
+[577.613][I][bench] lv_task 54 ms flush 1/43 ms
+[578.153][I][bench] lv_task 87 ms flush 2/70 ms
+[578.235][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1740 tx=133 err=0 txfail=0 txq=0 rxq=0
+[578.638][I][bench] lv_task 68 ms flush 1/59 ms
+[579.177][I][bench] lv_task 103 ms flush 2/84 ms
+[579.637][I][bench] lv_task 58 ms flush 1/47 ms
+[580.179][I][bench] lv_task 94 ms flush 2/76 ms
+[580.284][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1746 tx=134 err=0 txfail=0 txq=0 rxq=0
+[580.636][I][bench] lv_task 46 ms flush 1/36 ms
+[581.176][I][bench] lv_task 81 ms flush 2/63 ms
+[581.661][I][bench] lv_task 60 ms flush 1/51 ms
+[582.201][I][bench] lv_task 95 ms flush 2/75 ms
+[582.285][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1752 tx=134 err=0 txfail=0 txq=0 rxq=0
+[582.661][I][bench] lv_task 51 ms flush 1/41 ms
+[583.201][I][bench] lv_task 85 ms flush 2/71 ms
+[583.686][I][bench] lv_task 64 ms flush 1/55 ms
+[584.226][I][bench] lv_task 99 ms flush 2/80 ms
+[584.285][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1758 tx=134 err=0 txfail=0 txq=0 rxq=0
+[584.685][I][bench] lv_task 53 ms flush 1/43 ms
+[585.226][I][bench] lv_task 89 ms flush 2/72 ms
+[585.710][I][bench] lv_task 68 ms flush 1/58 ms
+[586.225][I][bench] lv_task 78 ms flush 2/63 ms
+[586.285][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1764 tx=135 err=0 txfail=0 txq=0 rxq=0
+[586.710][I][bench] lv_task 56 ms flush 1/47 ms
+[587.250][I][bench] lv_task 92 ms flush 2/79 ms
+[587.735][I][bench] lv_task 67 ms flush 1/57 ms
+[588.275][I][bench] lv_task 106 ms flush 2/88 ms
+[588.285][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1770 tx=135 err=0 txfail=0 txq=0 rxq=0
+[588.734][I][bench] lv_task 61 ms flush 1/51 ms
+[589.274][I][bench] lv_task 95 ms flush 2/75 ms
+[589.733][I][bench] lv_task 49 ms flush 1/39 ms
+[590.274][I][bench] lv_task 83 ms flush 2/70 ms
+[590.286][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1776 tx=136 err=0 txfail=0 txq=0 rxq=0
+[590.758][I][bench] lv_task 64 ms flush 1/54 ms
+[591.298][I][bench] lv_task 99 ms flush 2/79 ms
+[591.758][I][bench] lv_task 54 ms flush 1/43 ms
+[592.297][I][bench] lv_task 87 ms flush 2/70 ms
+[592.333][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1782 tx=136 err=0 txfail=0 txq=0 rxq=0
+[592.783][I][bench] lv_task 68 ms flush 1/58 ms
+[593.299][I][bench] lv_task 80 ms flush 2/65 ms
+[593.782][I][bench] lv_task 58 ms flush 1/48 ms
+[594.324][I][bench] lv_task 94 ms flush 2/74 ms
+[594.334][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1788 tx=136 err=0 txfail=0 txq=0 rxq=0
+[594.781][I][bench] lv_task 46 ms flush 1/36 ms
+[595.321][I][bench] lv_task 81 ms flush 2/63 ms
+[595.806][I][bench] lv_task 61 ms flush 1/52 ms
+[596.335][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1794 tx=137 err=0 txfail=0 txq=0 rxq=0
+[596.347][I][bench] lv_task 97 ms flush 2/82 ms
+[596.806][I][bench] lv_task 52 ms flush 1/42 ms
+[597.345][I][bench] lv_task 85 ms flush 2/71 ms
+[597.831][I][bench] lv_task 66 ms flush 1/57 ms
+[598.336][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1800 tx=137 err=0 txfail=0 txq=0 rxq=0
+[598.371][I][bench] lv_task 103 ms flush 2/82 ms
+[598.830][I][bench] lv_task 55 ms flush 1/46 ms
+[599.371][I][bench] lv_task 91 ms flush 2/73 ms
+[599.830][I][bench] lv_task 45 ms flush 1/35 ms
+[600.384][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1806 tx=137 err=0 txfail=0 txq=0 rxq=0
+[600.396][I][bench] lv_task 106 ms flush 2/87 ms
+[600.855][I][bench] lv_task 58 ms flush 1/48 ms
+[601.395][I][bench] lv_task 92 ms flush 2/75 ms
+[601.854][I][bench] lv_task 48 ms flush 1/38 ms
+[602.385][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1812 tx=138 err=0 txfail=0 txq=0 rxq=0
+[602.394][I][bench] lv_task 82 ms flush 2/65 ms
+[602.879][I][bench] lv_task 63 ms flush 1/53 ms
+[603.419][I][bench] lv_task 97 ms flush 2/82 ms
+[603.878][I][bench] lv_task 47 ms flush 1/37 ms
+[604.385][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1818 tx=138 err=0 txfail=0 txq=0 rxq=0
+[604.419][I][bench] lv_task 86 ms flush 2/68 ms
+[604.903][I][bench] lv_task 66 ms flush 1/55 ms
+[605.443][I][bench] lv_task 100 ms flush 2/81 ms
+[605.903][I][bench] lv_task 55 ms flush 1/45 ms
+[606.385][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1824 tx=139 err=0 txfail=0 txq=0 rxq=0
+[606.442][I][bench] lv_task 88 ms flush 2/74 ms
+[606.928][I][bench] lv_task 67 ms flush 1/58 ms
+[607.157][I][bench] lv_task 43 ms flush 1/35 ms
+[607.208][I][bench] lv_task 46 ms flush 1/39 ms
+[607.259][I][bench] lv_task 45 ms flush 1/38 ms
+[607.345][I][bench] lv_task 81 ms flush 3/58 ms
+[607.388][I][bench] lv_task 37 ms flush 1/32 ms
+[607.541][I][bench] lv_task 148 ms flush 3/130 ms
+[607.591][I][bench] lv_task 45 ms flush 1/40 ms
+[607.953][I][bench] lv_task 55 ms flush 1/47 ms
+[608.385][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1830 tx=139 err=0 txfail=0 txq=0 rxq=0
+[608.493][I][bench] lv_task 91 ms flush 2/71 ms
+[608.952][I][bench] lv_task 44 ms flush 1/34 ms
+[609.002][I][bench] lv_task 45 ms flush 1/37 ms
+[609.054][I][bench] lv_task 47 ms flush 1/40 ms
+[609.062][I][commission] SPAN board 0 axis 0 cap 200
+[609.104][I][bench] lv_task 45 ms flush 1/37 ms
+[609.182][I][bench] lv_task 36 ms flush 1/30 ms
+[609.233][I][bench] lv_task 46 ms flush 1/40 ms
+[609.283][I][bench] lv_task 45 ms flush 1/40 ms
+[609.518][I][bench] lv_task 106 ms flush 2/88 ms
+[609.977][I][bench] lv_task 60 ms flush 1/49 ms
+[610.434][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1836 tx=140 err=0 txfail=0 txq=0 rxq=0
+[610.520][I][bench] lv_task 97 ms flush 2/79 ms
+[610.976][I][bench] lv_task 47 ms flush 1/37 ms
+[611.517][I][bench] lv_task 84 ms flush 2/65 ms
+[612.001][I][bench] lv_task 62 ms flush 1/53 ms
+[612.434][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1842 tx=141 err=0 txfail=0 txq=0 rxq=0
+[612.541][I][bench] lv_task 97 ms flush 2/78 ms
+[613.001][I][bench] lv_task 53 ms flush 1/43 ms
+[613.541][I][bench] lv_task 87 ms flush 2/72 ms
+[614.026][I][bench] lv_task 66 ms flush 1/57 ms
+[614.438][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1848 tx=141 err=0 txfail=0 txq=0 rxq=0
+[614.566][I][bench] lv_task 102 ms flush 2/82 ms
+[615.025][I][bench] lv_task 56 ms flush 1/46 ms
+[615.566][I][bench] lv_task 91 ms flush 2/73 ms
+[616.025][I][bench] lv_task 46 ms flush 1/35 ms
+[616.484][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1854 tx=142 err=0 txfail=0 txq=0 rxq=0
+[616.565][I][bench] lv_task 79 ms flush 2/66 ms
+[617.050][I][bench] lv_task 59 ms flush 1/49 ms
+[617.590][I][bench] lv_task 88 ms flush 2/74 ms
+[618.049][I][bench] lv_task 48 ms flush 1/38 ms
+[618.485][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1860 tx=142 err=0 txfail=0 txq=0 rxq=0
+[618.589][I][bench] lv_task 82 ms flush 2/64 ms
+[619.103][I][bench] lv_task 91 ms flush 2/71 ms
+[619.561][I][bench] lv_task 45 ms flush 1/34 ms
+[620.128][I][bench] lv_task 106 ms flush 2/88 ms
+[620.485][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1867 tx=142 err=0 txfail=0 txq=0 rxq=0
+[620.586][I][bench] lv_task 59 ms flush 1/48 ms
+[621.126][I][bench] lv_task 93 ms flush 2/74 ms
+[621.585][I][bench] lv_task 47 ms flush 1/37 ms
+[622.127][I][bench] lv_task 84 ms flush 2/66 ms
+[622.485][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1872 tx=143 err=0 txfail=0 txq=0 rxq=1
+[622.610][I][bench] lv_task 63 ms flush 1/53 ms
+[623.152][I][bench] lv_task 99 ms flush 2/85 ms
+[623.610][I][bench] lv_task 53 ms flush 1/42 ms
+[624.150][I][bench] lv_task 88 ms flush 2/69 ms
+[624.487][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1879 tx=143 err=0 txfail=0 txq=0 rxq=0
+[624.635][I][bench] lv_task 67 ms flush 1/57 ms
+[625.175][I][bench] lv_task 103 ms flush 2/84 ms
+[625.634][I][bench] lv_task 57 ms flush 1/47 ms
+[626.175][I][bench] lv_task 92 ms flush 2/78 ms
+[626.536][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1885 tx=144 err=0 txfail=0 txq=0 rxq=0
+[626.633][I][bench] lv_task 46 ms flush 1/36 ms
+[627.175][I][bench] lv_task 84 ms flush 2/72 ms
+[627.658][I][bench] lv_task 62 ms flush 1/52 ms
+[628.200][I][bench] lv_task 98 ms flush 2/79 ms
+[628.585][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1891 tx=144 err=0 txfail=0 txq=0 rxq=0
+[628.658][I][bench] lv_task 52 ms flush 1/42 ms
+[629.198][I][bench] lv_task 86 ms flush 2/69 ms
+[629.683][I][bench] lv_task 66 ms flush 1/57 ms
+[630.223][I][bench] lv_task 102 ms flush 2/81 ms
+[630.586][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1897 tx=144 err=0 txfail=0 txq=0 rxq=0
+[630.682][I][bench] lv_task 56 ms flush 1/46 ms
+[631.225][I][bench] lv_task 93 ms flush 2/75 ms
+[631.681][I][bench] lv_task 43 ms flush 1/34 ms
+[632.250][I][bench] lv_task 108 ms flush 2/90 ms
+[632.635][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1903 tx=145 err=0 txfail=0 txq=0 rxq=0
+[632.706][I][bench] lv_task 58 ms flush 1/48 ms
+[633.248][I][bench] lv_task 95 ms flush 2/82 ms
+[633.706][I][bench] lv_task 49 ms flush 1/39 ms
+[634.247][I][bench] lv_task 83 ms flush 2/65 ms
+[634.635][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1909 tx=145 err=0 txfail=0 txq=0 rxq=0
+[634.731][I][bench] lv_task 63 ms flush 1/54 ms
+[635.271][I][bench] lv_task 99 ms flush 2/79 ms
+[635.730][I][bench] lv_task 52 ms flush 1/42 ms
+[636.272][I][bench] lv_task 89 ms flush 2/75 ms
+[636.638][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1915 tx=146 err=0 txfail=0 txq=0 rxq=0
+[636.755][I][bench] lv_task 68 ms flush 1/58 ms
+[637.270][I][bench] lv_task 78 ms flush 2/64 ms
+[637.755][I][bench] lv_task 56 ms flush 1/47 ms
+[638.295][I][bench] lv_task 92 ms flush 2/72 ms
+[638.686][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1921 tx=146 err=0 txfail=0 txq=0 rxq=0
+[638.754][I][bench] lv_task 46 ms flush 1/36 ms
+[639.320][I][bench] lv_task 103 ms flush 2/83 ms
+[639.779][I][bench] lv_task 62 ms flush 1/52 ms
+[640.320][I][bench] lv_task 95 ms flush 2/76 ms
+[640.735][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1927 tx=146 err=0 txfail=0 txq=0 rxq=0
+[640.778][I][bench] lv_task 48 ms flush 1/38 ms
+[641.320][I][bench] lv_task 84 ms flush 2/67 ms
+[641.803][I][bench] lv_task 62 ms flush 1/53 ms
+[642.345][I][bench] lv_task 99 ms flush 2/80 ms
+[642.736][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1933 tx=147 err=0 txfail=0 txq=0 rxq=0
+[642.803][I][bench] lv_task 52 ms flush 1/42 ms
+[643.343][I][bench] lv_task 86 ms flush 2/72 ms
+[643.828][I][bench] lv_task 66 ms flush 1/57 ms
+[644.368][I][bench] lv_task 102 ms flush 2/82 ms
+[644.785][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1939 tx=147 err=0 txfail=0 txq=0 rxq=0
+[644.827][I][bench] lv_task 56 ms flush 1/46 ms
+[645.370][I][bench] lv_task 93 ms flush 2/75 ms
+[645.826][I][bench] lv_task 44 ms flush 1/34 ms
+[646.367][I][bench] lv_task 80 ms flush 2/67 ms
+[646.787][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1945 tx=148 err=0 txfail=0 txq=0 rxq=0
+[646.851][I][bench] lv_task 58 ms flush 1/48 ms
+[647.393][I][bench] lv_task 93 ms flush 2/75 ms
+[647.851][I][bench] lv_task 48 ms flush 1/38 ms
+[648.391][I][bench] lv_task 82 ms flush 2/65 ms
+[648.835][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1951 tx=148 err=0 txfail=0 txq=0 rxq=0
+[648.876][I][bench] lv_task 61 ms flush 1/52 ms
+[649.416][I][bench] lv_task 94 ms flush 2/76 ms
+[649.875][I][bench] lv_task 48 ms flush 1/39 ms
+[650.417][I][bench] lv_task 85 ms flush 2/73 ms
+[650.836][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1957 tx=148 err=0 txfail=0 txq=0 rxq=0
+[650.900][I][bench] lv_task 58 ms flush 1/48 ms
+[651.442][I][bench] lv_task 101 ms flush 2/82 ms
+[651.900][I][bench] lv_task 53 ms flush 1/43 ms
+[652.440][I][bench] lv_task 88 ms flush 2/71 ms
+[652.838][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1963 tx=149 err=0 txfail=0 txq=0 rxq=0
+[652.925][I][bench] lv_task 68 ms flush 1/59 ms
+[653.440][I][bench] lv_task 79 ms flush 2/64 ms
+[653.924][I][bench] lv_task 58 ms flush 1/48 ms
+[654.465][I][bench] lv_task 92 ms flush 2/74 ms
+[654.887][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1969 tx=149 err=0 txfail=0 txq=0 rxq=0
+[654.923][I][bench] lv_task 46 ms flush 1/36 ms
+[655.465][I][bench] lv_task 84 ms flush 2/66 ms
+[655.948][I][bench] lv_task 61 ms flush 1/52 ms
+[656.490][I][bench] lv_task 98 ms flush 2/84 ms
+[656.936][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1975 tx=150 err=0 txfail=0 txq=0 rxq=0
+[656.948][I][bench] lv_task 52 ms flush 1/42 ms
+[657.488][I][bench] lv_task 86 ms flush 2/72 ms
+[657.973][I][bench] lv_task 66 ms flush 1/57 ms
+[658.514][I][bench] lv_task 102 ms flush 2/82 ms
+[658.938][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1981 tx=150 err=0 txfail=0 txq=0 rxq=0
+[658.972][I][bench] lv_task 56 ms flush 1/46 ms
+[659.516][I][bench] lv_task 94 ms flush 2/76 ms
+[659.971][I][bench] lv_task 44 ms flush 1/34 ms
+[660.540][I][bench] lv_task 108 ms flush 2/89 ms
+[660.985][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1988 tx=151 err=0 txfail=0 txq=0 rxq=0
+[660.996][I][bench] lv_task 58 ms flush 1/48 ms
+[661.538][I][bench] lv_task 94 ms flush 2/75 ms
+[661.996][I][bench] lv_task 50 ms flush 1/40 ms
+[662.536][I][bench] lv_task 83 ms flush 2/67 ms
+[663.021][I][bench] lv_task 62 ms flush 1/53 ms
+[663.034][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=1994 tx=151 err=0 txfail=0 txq=0 rxq=0
+[663.561][I][bench] lv_task 98 ms flush 2/82 ms
+[664.020][I][bench] lv_task 52 ms flush 1/41 ms
+[664.562][I][bench] lv_task 88 ms flush 2/69 ms
+[665.036][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2000 tx=151 err=0 txfail=0 txq=0 rxq=0
+[665.045][I][bench] lv_task 67 ms flush 1/56 ms
+[665.587][I][bench] lv_task 103 ms flush 2/84 ms
+[666.045][I][bench] lv_task 55 ms flush 1/45 ms
+[666.585][I][bench] lv_task 90 ms flush 2/76 ms
+[667.044][I][bench] lv_task 44 ms flush 1/35 ms
+[667.084][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2006 tx=152 err=0 txfail=0 txq=0 rxq=0
+[667.585][I][bench] lv_task 80 ms flush 2/67 ms
+[668.096][I][bench] lv_task 86 ms flush 2/68 ms
+[668.581][I][bench] lv_task 66 ms flush 1/57 ms
+[669.121][I][bench] lv_task 101 ms flush 2/81 ms
+[669.133][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2012 tx=152 err=0 txfail=0 txq=0 rxq=0
+[669.581][I][bench] lv_task 57 ms flush 1/47 ms
+[670.121][I][bench] lv_task 90 ms flush 2/72 ms
+[670.580][I][bench] lv_task 46 ms flush 1/36 ms
+[671.121][I][bench] lv_task 81 ms flush 2/62 ms
+[671.134][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2018 tx=153 err=0 txfail=0 txq=0 rxq=0
+[671.605][I][bench] lv_task 61 ms flush 1/51 ms
+[672.146][I][bench] lv_task 95 ms flush 2/76 ms
+[672.605][I][bench] lv_task 49 ms flush 1/40 ms
+[673.144][I][bench] lv_task 82 ms flush 2/70 ms
+[673.183][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2024 tx=153 err=0 txfail=0 txq=0 rxq=0
+[673.630][I][bench] lv_task 63 ms flush 1/54 ms
+[674.170][I][bench] lv_task 97 ms flush 2/82 ms
+[674.629][I][bench] lv_task 53 ms flush 1/42 ms
+[675.169][I][bench] lv_task 87 ms flush 2/73 ms
+[675.232][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2030 tx=153 err=0 txfail=0 txq=0 rxq=0
+[675.654][I][bench] lv_task 66 ms flush 1/57 ms
+[676.168][I][bench] lv_task 77 ms flush 2/61 ms
+[676.653][I][bench] lv_task 55 ms flush 1/46 ms
+[677.193][I][bench] lv_task 90 ms flush 2/77 ms
+[677.233][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2036 tx=154 err=0 txfail=0 txq=0 rxq=0
+[677.653][I][bench] lv_task 46 ms flush 1/36 ms
+[678.218][I][bench] lv_task 105 ms flush 2/87 ms
+[678.678][I][bench] lv_task 60 ms flush 1/50 ms
+[679.218][I][bench] lv_task 96 ms flush 2/76 ms
+[679.233][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2043 tx=154 err=0 txfail=0 txq=0 rxq=0
+[679.677][I][bench] lv_task 50 ms flush 1/40 ms
+[680.219][I][bench] lv_task 86 ms flush 2/69 ms
+[680.702][I][bench] lv_task 65 ms flush 1/55 ms
+[681.233][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2049 tx=155 err=0 txfail=0 txq=0 rxq=0
+[681.245][I][bench] lv_task 102 ms flush 2/83 ms
+[681.701][I][bench] lv_task 54 ms flush 1/44 ms
+[682.242][I][bench] lv_task 90 ms flush 2/71 ms
+[682.701][I][bench] lv_task 44 ms flush 1/34 ms
+[683.233][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2055 tx=155 err=0 txfail=0 txq=0 rxq=0
+[683.241][I][bench] lv_task 79 ms flush 2/66 ms
+[683.726][I][bench] lv_task 58 ms flush 1/48 ms
+[684.266][I][bench] lv_task 92 ms flush 2/73 ms
+[684.725][I][bench] lv_task 46 ms flush 1/37 ms
+[685.266][I][bench] lv_task 82 ms flush 2/63 ms
+[685.282][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2061 tx=155 err=0 txfail=0 txq=0 rxq=0
+[685.750][I][bench] lv_task 62 ms flush 1/52 ms
+[686.291][I][bench] lv_task 97 ms flush 2/83 ms
+[686.750][I][bench] lv_task 51 ms flush 1/41 ms
+[687.283][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2067 tx=156 err=0 txfail=0 txq=0 rxq=0
+[687.290][I][bench] lv_task 85 ms flush 2/72 ms
+[687.775][I][bench] lv_task 65 ms flush 1/55 ms
+[688.315][I][bench] lv_task 99 ms flush 2/78 ms
+[688.813][I][bench] lv_task 92 ms flush 2/78 ms
+[689.284][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2073 tx=156 err=0 txfail=0 txq=0 rxq=0
+[689.314][I][bench] lv_task 88 ms flush 2/69 ms
+[689.838][I][bench] lv_task 106 ms flush 2/93 ms
+[690.339][I][bench] lv_task 101 ms flush 2/86 ms
+[690.837][I][bench] lv_task 94 ms flush 2/81 ms
+[691.332][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2079 tx=157 err=0 txfail=0 txq=0 rxq=0
+[691.390][I][bench] lv_task 141 ms flush 3/118 ms
+[691.798][I][bench] lv_task 45 ms flush 1/34 ms
+[692.415][I][bench] lv_task 157 ms flush 3/134 ms
+[692.823][I][bench] lv_task 58 ms flush 1/49 ms
+[693.333][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2085 tx=157 err=0 txfail=0 txq=0 rxq=0
+[693.413][I][bench] lv_task 143 ms flush 3/126 ms
+[693.822][I][bench] lv_task 47 ms flush 1/36 ms
+[694.438][I][bench] lv_task 158 ms flush 3/135 ms
+[694.847][I][bench] lv_task 62 ms flush 1/52 ms
+[695.382][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2091 tx=157 err=0 txfail=0 txq=0 rxq=0
+[695.439][I][bench] lv_task 146 ms flush 3/123 ms
+[695.846][I][bench] lv_task 47 ms flush 1/38 ms
+[696.436][I][bench] lv_task 132 ms flush 3/116 ms
+[696.871][I][bench] lv_task 60 ms flush 1/50 ms
+[697.383][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2097 tx=158 err=0 txfail=0 txq=0 rxq=0
+[697.464][I][bench] lv_task 148 ms flush 3/128 ms
+[697.871][I][bench] lv_task 51 ms flush 1/41 ms
+[698.487][I][bench] lv_task 160 ms flush 3/137 ms
+[698.896][I][bench] lv_task 63 ms flush 1/54 ms
+[699.383][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2103 tx=158 err=0 txfail=0 txq=0 rxq=0
+[699.486][I][bench] lv_task 149 ms flush 3/125 ms
+[699.895][I][bench] lv_task 52 ms flush 1/43 ms
+[700.436][I][bench] lv_task 88 ms flush 2/71 ms
+[700.920][I][bench] lv_task 68 ms flush 1/58 ms
+[701.432][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2109 tx=159 err=0 txfail=0 txq=0 rxq=0
+[701.462][I][bench] lv_task 105 ms flush 2/86 ms
+[701.920][I][bench] lv_task 56 ms flush 1/47 ms
+[702.460][I][bench] lv_task 92 ms flush 2/73 ms
+[702.945][I][bench] lv_task 67 ms flush 1/57 ms
+[703.434][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2115 tx=159 err=0 txfail=0 txq=0 rxq=0
+[703.460][I][bench] lv_task 81 ms flush 2/68 ms
+[703.944][I][bench] lv_task 61 ms flush 1/52 ms
+[704.484][I][bench] lv_task 95 ms flush 2/74 ms
+[704.943][I][bench] lv_task 49 ms flush 1/40 ms
+[705.483][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=2121 tx=159 err=0 txfail=0 txq=0 rxq=0
+[705.484][I][bench] lv_task 84 ms flush 2/67 ms
+[705.968][I][bench] lv_task 64 ms flush 1/54 ms
+[706.509][I][bench] lv_task 100 ms flush 2/85 ms
+[706.968][I][bench] lv_task 54 ms flush 1/43 ms
+[707.484][I][can] st=1 tec=15 rec=0 arb=0 bus=2 rx=2127 tx=160 err=2 txfail=0 txq=0 rxq=0
+[707.484][W][can] alerts=0x200
+[707.508][I][bench] lv_task 88 ms flush 2/74 ms
+[707.993][I][bench] lv_task 68 ms flush 1/58 ms
+[708.532][I][bench] lv_task 103 ms flush 2/84 ms
+[708.992][I][bench] lv_task 58 ms flush 1/47 ms
+[709.486][I][can] st=1 tec=15 rec=0 arb=0 bus=2 rx=2134 tx=160 err=2 txfail=0 txq=0 rxq=0
+[709.534][I][bench] lv_task 94 ms flush 2/76 ms
+[709.991][I][bench] lv_task 46 ms flush 1/36 ms
+[710.531][I][bench] lv_task 82 ms flush 2/64 ms
+[711.016][I][bench] lv_task 61 ms flush 1/52 ms
+[711.486][I][can] st=1 tec=14 rec=0 arb=0 bus=2 rx=2140 tx=161 err=2 txfail=0 txq=0 rxq=0
+[711.556][I][bench] lv_task 96 ms flush 2/77 ms
+[712.016][I][bench] lv_task 52 ms flush 1/42 ms
+[712.556][I][bench] lv_task 86 ms flush 2/67 ms
+[713.041][I][bench] lv_task 66 ms flush 1/56 ms
+[713.534][I][can] st=1 tec=14 rec=0 arb=0 bus=2 rx=2146 tx=161 err=2 txfail=0 txq=0 rxq=0
+[713.580][I][bench] lv_task 101 ms flush 2/87 ms
+[714.040][I][bench] lv_task 55 ms flush 1/45 ms
+[714.581][I][bench] lv_task 91 ms flush 2/73 ms
+[715.040][I][bench] lv_task 45 ms flush 1/35 ms
+[715.536][I][can] st=1 tec=14 rec=0 arb=0 bus=2 rx=2152 tx=161 err=2 txfail=0 txq=0 rxq=0
+[715.606][I][bench] lv_task 106 ms flush 2/87 ms
+[716.095][I][bench] lv_task 89 ms flush 2/76 ms
+[716.577][I][bench] lv_task 67 ms flush 1/57 ms
+[717.120][I][bench] lv_task 104 ms flush 2/90 ms
+[717.576][I][bench] lv_task 54 ms flush 1/44 ms
+[717.584][I][can] st=1 tec=13 rec=0 arb=0 bus=2 rx=2158 tx=162 err=2 txfail=0 txq=0 rxq=0
+[718.117][I][bench] lv_task 90 ms flush 2/71 ms
+[718.576][I][bench] lv_task 44 ms flush 1/34 ms
+[719.143][I][bench] lv_task 107 ms flush 2/88 ms
+[719.585][I][can] st=1 tec=13 rec=0 arb=0 bus=2 rx=2164 tx=162 err=2 txfail=0 txq=0 rxq=0
+[719.601][I][bench] lv_task 59 ms flush 1/48 ms
+[720.141][I][bench] lv_task 93 ms flush 2/75 ms
+[720.600][I][bench] lv_task 47 ms flush 1/37 ms
+[721.142][I][bench] lv_task 84 ms flush 2/66 ms
+[721.625][I][bench] lv_task 58 ms flush 1/48 ms
+[721.634][I][can] st=1 tec=12 rec=0 arb=0 bus=2 rx=2170 tx=163 err=2 txfail=0 txq=0 rxq=0
+[722.167][I][bench] lv_task 99 ms flush 2/80 ms
+[722.625][I][bench] lv_task 53 ms flush 1/42 ms
+[723.165][I][bench] lv_task 88 ms flush 2/74 ms
+[723.635][I][can] st=1 tec=12 rec=0 arb=0 bus=2 rx=2176 tx=163 err=2 txfail=0 txq=0 rxq=0
+[723.650][I][bench] lv_task 67 ms flush 1/57 ms
+[724.190][I][bench] lv_task 103 ms flush 2/84 ms
+[724.649][I][bench] lv_task 57 ms flush 1/47 ms
+[725.190][I][bench] lv_task 92 ms flush 2/72 ms
+[725.637][I][can] st=1 tec=12 rec=0 arb=0 bus=2 rx=2182 tx=163 err=2 txfail=0 txq=0 rxq=0
+[725.648][I][bench] lv_task 46 ms flush 1/36 ms
+[726.190][I][bench] lv_task 84 ms flush 2/72 ms
+[726.673][I][bench] lv_task 62 ms flush 1/52 ms
+[727.215][I][bench] lv_task 98 ms flush 2/84 ms
+[727.673][I][bench] lv_task 52 ms flush 1/42 ms
+[727.686][I][can] st=1 tec=11 rec=0 arb=0 bus=2 rx=2188 tx=164 err=2 txfail=0 txq=0 rxq=0
+[728.213][I][bench] lv_task 86 ms flush 2/69 ms
+[728.698][I][bench] lv_task 66 ms flush 1/57 ms
+[729.239][I][bench] lv_task 103 ms flush 2/82 ms
+[729.686][I][can] st=1 tec=11 rec=0 arb=0 bus=2 rx=2194 tx=164 err=2 txfail=0 txq=0 rxq=0
+[729.697][I][bench] lv_task 56 ms flush 1/46 ms
+[730.240][I][bench] lv_task 93 ms flush 2/75 ms
+[730.696][I][bench] lv_task 44 ms flush 1/34 ms
+[731.266][I][bench] lv_task 108 ms flush 2/90 ms
+[731.721][I][bench] lv_task 58 ms flush 1/49 ms
+[731.733][I][can] st=1 tec=10 rec=0 arb=0 bus=2 rx=2200 tx=165 err=2 txfail=0 txq=0 rxq=0
+[732.263][I][bench] lv_task 95 ms flush 2/76 ms
+[732.721][I][bench] lv_task 49 ms flush 1/39 ms
+[733.262][I][bench] lv_task 84 ms flush 2/71 ms
+[733.733][I][can] st=1 tec=10 rec=0 arb=0 bus=2 rx=2206 tx=165 err=2 txfail=0 txq=0 rxq=0
+[733.746][I][bench] lv_task 62 ms flush 1/53 ms
+[734.286][I][bench] lv_task 98 ms flush 2/78 ms
+[734.745][I][bench] lv_task 52 ms flush 1/42 ms
+[735.287][I][bench] lv_task 88 ms flush 2/71 ms
+[735.735][I][can] st=1 tec=10 rec=0 arb=0 bus=2 rx=2212 tx=165 err=2 txfail=0 txq=0 rxq=0
+[735.770][I][bench] lv_task 67 ms flush 1/57 ms
+[736.312][I][bench] lv_task 103 ms flush 2/89 ms
+[736.770][I][bench] lv_task 55 ms flush 1/46 ms
+[737.310][I][bench] lv_task 90 ms flush 2/75 ms
+[737.735][I][can] st=1 tec=9 rec=0 arb=0 bus=2 rx=2218 tx=166 err=2 txfail=0 txq=0 rxq=0
+[737.769][I][bench] lv_task 44 ms flush 1/34 ms
+[738.335][I][bench] lv_task 106 ms flush 2/87 ms
+[738.794][I][bench] lv_task 60 ms flush 1/49 ms
+[739.335][I][bench] lv_task 95 ms flush 2/75 ms
+[739.784][I][can] st=1 tec=9 rec=0 arb=0 bus=2 rx=2224 tx=166 err=2 txfail=0 txq=0 rxq=0
+[739.793][I][bench] lv_task 49 ms flush 1/39 ms
+[740.335][I][bench] lv_task 86 ms flush 2/69 ms
+[740.818][I][bench] lv_task 63 ms flush 1/54 ms
+[741.360][I][bench] lv_task 101 ms flush 2/82 ms
+[741.786][I][can] st=1 tec=8 rec=0 arb=0 bus=2 rx=2230 tx=167 err=2 txfail=0 txq=0 rxq=0
+[741.818][I][bench] lv_task 54 ms flush 1/43 ms
+[742.358][I][bench] lv_task 88 ms flush 2/71 ms
+[742.843][I][bench] lv_task 68 ms flush 1/59 ms
+[743.360][I][bench] lv_task 81 ms flush 2/67 ms
+[743.833][I][can] st=1 tec=8 rec=0 arb=0 bus=2 rx=2236 tx=167 err=2 txfail=0 txq=0 rxq=0
+[743.842][I][bench] lv_task 58 ms flush 1/48 ms
+[744.385][I][bench] lv_task 95 ms flush 2/77 ms
+[744.841][I][bench] lv_task 47 ms flush 1/37 ms
+[745.383][I][bench] lv_task 84 ms flush 2/65 ms
+[745.835][I][can] st=1 tec=8 rec=0 arb=0 bus=2 rx=2242 tx=167 err=2 txfail=0 txq=0 rxq=0
+[745.866][I][bench] lv_task 61 ms flush 1/52 ms
+[746.408][I][bench] lv_task 98 ms flush 2/83 ms
+[746.866][I][bench] lv_task 52 ms flush 1/42 ms
+[747.406][I][bench] lv_task 86 ms flush 2/69 ms
+[747.835][I][can] st=1 tec=7 rec=0 arb=0 bus=2 rx=2248 tx=168 err=2 txfail=0 txq=0 rxq=0
+[747.891][I][bench] lv_task 66 ms flush 1/57 ms
+[748.431][I][bench] lv_task 102 ms flush 2/83 ms
+[748.890][I][bench] lv_task 55 ms flush 1/45 ms
+[749.432][I][bench] lv_task 91 ms flush 2/72 ms
+[749.884][I][can] st=1 tec=7 rec=0 arb=0 bus=2 rx=2254 tx=168 err=2 txfail=0 txq=0 rxq=0
+[749.890][I][bench] lv_task 46 ms flush 1/36 ms
+[750.457][I][bench] lv_task 107 ms flush 2/89 ms
+[750.915][I][bench] lv_task 60 ms flush 1/50 ms
+[751.455][I][bench] lv_task 95 ms flush 2/76 ms
+[751.914][I][bench] lv_task 50 ms flush 1/40 ms
+[751.932][I][can] st=1 tec=6 rec=0 arb=0 bus=2 rx=2260 tx=169 err=2 txfail=0 txq=0 rxq=0
+[752.455][I][bench] lv_task 84 ms flush 2/67 ms
+[752.939][I][bench] lv_task 63 ms flush 1/53 ms
+[753.480][I][bench] lv_task 98 ms flush 2/82 ms
+[753.932][I][can] st=1 tec=6 rec=0 arb=0 bus=2 rx=2266 tx=169 err=2 txfail=0 txq=0 rxq=0
+[753.938][I][bench] lv_task 52 ms flush 1/41 ms
+[754.480][I][bench] lv_task 88 ms flush 2/72 ms
+[754.963][I][bench] lv_task 67 ms flush 1/57 ms
+[755.505][I][bench] lv_task 103 ms flush 2/84 ms
+[755.932][I][can] st=1 tec=6 rec=0 arb=0 bus=2 rx=2272 tx=169 err=2 txfail=0 txq=0 rxq=0
+[755.963][I][bench] lv_task 55 ms flush 1/46 ms
+[756.503][I][bench] lv_task 85 ms flush 2/72 ms
+[756.744][I][commission] SPAN board 0 axis 0 turns 24.80 status 0
+[756.755][I][span] board 0 axis 0: 24.80 turns stored
+[756.755][W][span] board 0 axis 0 L=1528.6 mm < L_min+B=2020.0 mm
+[757.027][I][bench] lv_task 108 ms flush 3/83 ms
+[757.581][I][bench] lv_task 157 ms flush 4/133 ms
+[757.934][I][can] st=1 tec=3 rec=0 arb=0 bus=2 rx=2279 tx=172 err=2 txfail=0 txq=0 rxq=0
+[757.988][I][bench] lv_task 58 ms flush 2/43 ms
+[758.532][I][bench] lv_task 96 ms flush 3/72 ms
+[759.013][I][bench] lv_task 72 ms flush 2/57 ms
+[759.557][I][bench] lv_task 111 ms flush 3/86 ms
+[759.934][I][can] st=1 tec=3 rec=0 arb=0 bus=2 rx=2285 tx=172 err=2 txfail=0 txq=0 rxq=0
+[760.012][I][bench] lv_task 60 ms flush 2/45 ms
+[760.554][I][bench] lv_task 95 ms flush 3/71 ms
+[761.037][I][bench] lv_task 73 ms flush 2/57 ms
+[761.579][I][bench] lv_task 108 ms flush 3/84 ms
+[761.981][I][can] st=1 tec=2 rec=0 arb=0 bus=2 rx=2292 tx=173 err=2 txfail=0 txq=0 rxq=0
+[762.037][I][bench] lv_task 61 ms flush 2/46 ms
+[762.578][I][bench] lv_task 97 ms flush 3/71 ms
+[763.062][I][bench] lv_task 74 ms flush 2/59 ms
+[763.579][I][bench] lv_task 86 ms flush 3/67 ms
+[763.981][I][can] st=1 tec=2 rec=0 arb=0 bus=2 rx=2297 tx=173 err=2 txfail=0 txq=0 rxq=0
+[764.061][I][bench] lv_task 62 ms flush 2/47 ms
+[764.604][I][bench] lv_task 99 ms flush 3/73 ms
+[765.114][I][bench] lv_task 104 ms flush 3/80 ms
+[765.573][I][bench] lv_task 57 ms flush 2/42 ms
+[765.981][I][can] st=1 tec=2 rec=0 arb=0 bus=2 rx=2303 tx=173 err=2 txfail=0 txq=0 rxq=0
+[766.116][I][bench] lv_task 94 ms flush 3/75 ms
+[766.598][I][bench] lv_task 71 ms flush 2/57 ms
+[767.140][I][bench] lv_task 108 ms flush 3/89 ms
+[767.597][I][bench] lv_task 59 ms flush 2/44 ms
+[767.981][I][can] st=1 tec=1 rec=0 arb=0 bus=2 rx=2310 tx=174 err=2 txfail=0 txq=0 rxq=0
+[768.138][I][bench] lv_task 94 ms flush 3/69 ms
+[768.622][I][bench] lv_task 72 ms flush 2/57 ms
+[769.163][I][bench] lv_task 107 ms flush 3/84 ms
+[769.622][I][bench] lv_task 61 ms flush 2/46 ms
+[769.981][I][can] st=1 tec=1 rec=0 arb=0 bus=2 rx=2316 tx=174 err=2 txfail=0 txq=0 rxq=0
+[770.162][I][bench] lv_task 96 ms flush 3/71 ms
+[770.647][I][bench] lv_task 75 ms flush 2/60 ms
+[771.187][I][bench] lv_task 109 ms flush 3/86 ms
+[771.646][I][bench] lv_task 62 ms flush 2/47 ms
+[772.030][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2322 tx=175 err=2 txfail=0 txq=0 rxq=0
+[772.188][I][bench] lv_task 98 ms flush 3/72 ms
+[772.593][I][bench] lv_task 40 ms flush 1/32 ms
+[772.692][I][bench] lv_task 89 ms flush 3/68 ms
+[772.709][I][commission] SPAN_CLEAR board 0 axis 0
+[772.710][I][motor] axis 0 turn count cleared (board 0)
+[772.745][I][bench] lv_task 47 ms flush 1/31 ms
+[772.864][I][bench] lv_task 102 ms (render pending) flush 3/81 ms
+[772.865][I][bench] render update 103 ms (last flush 77 ms)
+[772.924][I][bench] lv_task 54 ms flush 1/49 ms
+[773.213][I][bench] lv_task 108 ms flush 3/90 ms
+[773.671][I][bench] lv_task 61 ms flush 2/46 ms
+[774.032][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2328 tx=178 err=2 txfail=0 txq=0 rxq=0
+[774.211][I][bench] lv_task 95 ms flush 3/75 ms
+[774.696][I][bench] lv_task 74 ms flush 2/58 ms
+[775.236][I][bench] lv_task 107 ms flush 3/90 ms
+[775.695][I][bench] lv_task 61 ms flush 2/46 ms
+[776.081][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2334 tx=178 err=2 txfail=0 txq=0 rxq=0
+[776.236][I][bench] lv_task 97 ms flush 3/75 ms
+[776.720][I][bench] lv_task 74 ms flush 2/59 ms
+[777.261][I][bench] lv_task 109 ms flush 3/91 ms
+[777.719][I][bench] lv_task 61 ms flush 2/46 ms
+[778.081][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2340 tx=179 err=2 txfail=0 txq=0 rxq=0
+[778.261][I][bench] lv_task 96 ms flush 3/72 ms
+[778.744][I][bench] lv_task 74 ms flush 2/58 ms
+[779.285][I][bench] lv_task 108 ms flush 3/85 ms
+[779.744][I][bench] lv_task 62 ms flush 2/47 ms
+[780.081][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2346 tx=179 err=2 txfail=0 txq=0 rxq=0
+[780.284][I][bench] lv_task 96 ms flush 3/72 ms
+[780.769][I][bench] lv_task 75 ms flush 2/60 ms
+[781.309][I][bench] lv_task 108 ms flush 3/84 ms
+[781.768][I][bench] lv_task 62 ms flush 2/46 ms
+[782.130][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2352 tx=180 err=2 txfail=0 txq=0 rxq=0
+[782.311][I][bench] lv_task 99 ms flush 3/74 ms
+[782.793][I][bench] lv_task 76 ms flush 2/60 ms
+[783.308][I][bench] lv_task 85 ms flush 3/67 ms
+[783.792][I][bench] lv_task 63 ms flush 2/47 ms
+[784.130][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2358 tx=180 err=2 txfail=0 txq=0 rxq=0
+[784.333][I][bench] lv_task 97 ms flush 3/72 ms
+[784.792][I][bench] lv_task 52 ms flush 2/36 ms
+[785.358][I][bench] lv_task 111 ms flush 3/89 ms
+[785.817][I][bench] lv_task 65 ms flush 2/50 ms
+[786.130][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2364 tx=180 err=2 txfail=0 txq=0 rxq=0
+[786.357][I][bench] lv_task 99 ms flush 3/78 ms
+[786.816][I][bench] lv_task 53 ms flush 2/37 ms
+[787.358][I][bench] lv_task 87 ms flush 3/68 ms
+[787.841][I][bench] lv_task 65 ms flush 2/50 ms
+[788.131][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2370 tx=181 err=2 txfail=0 txq=0 rxq=0
+[788.383][I][bench] lv_task 101 ms flush 3/77 ms
+[788.841][I][bench] lv_task 54 ms flush 2/38 ms
+[789.408][I][bench] lv_task 115 ms flush 3/92 ms
+[789.866][I][bench] lv_task 67 ms flush 2/51 ms
+[790.131][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2376 tx=181 err=2 txfail=0 txq=0 rxq=0
+[790.406][I][bench] lv_task 101 ms flush 3/81 ms
+[790.865][I][bench] lv_task 54 ms flush 2/37 ms
+[791.405][I][bench] lv_task 88 ms flush 3/63 ms
+[791.890][I][bench] lv_task 68 ms flush 2/53 ms
+[792.131][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2382 tx=182 err=2 txfail=0 txq=0 rxq=0
+[792.430][I][bench] lv_task 104 ms flush 3/78 ms
+[792.889][I][bench] lv_task 55 ms flush 2/40 ms
+[793.430][I][bench] lv_task 90 ms flush 3/71 ms
+[793.914][I][bench] lv_task 69 ms flush 2/54 ms
+[794.180][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2388 tx=182 err=2 txfail=0 txq=0 rxq=0
+[794.455][I][bench] lv_task 105 ms flush 3/80 ms
+[794.914][I][bench] lv_task 58 ms flush 2/43 ms
+[795.454][I][bench] lv_task 92 ms flush 3/68 ms
+[795.939][I][bench] lv_task 71 ms flush 2/55 ms
+[796.181][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2394 tx=182 err=2 txfail=0 txq=0 rxq=0
+[796.479][I][bench] lv_task 105 ms flush 3/86 ms
+[796.938][I][bench] lv_task 58 ms flush 2/42 ms
+[797.480][I][bench] lv_task 94 ms flush 3/76 ms
+[797.963][I][bench] lv_task 72 ms flush 2/57 ms
+[798.182][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2400 tx=183 err=2 txfail=0 txq=0 rxq=0
+[798.506][I][bench] lv_task 110 ms flush 3/85 ms
+[798.962][I][bench] lv_task 60 ms flush 2/45 ms
+[799.503][I][bench] lv_task 90 ms flush 3/66 ms
+[799.987][I][bench] lv_task 73 ms flush 2/58 ms
+[800.231][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2407 tx=183 err=2 txfail=0 txq=0 rxq=0
+[800.528][I][bench] lv_task 107 ms flush 3/84 ms
+[800.987][I][bench] lv_task 61 ms flush 2/46 ms
+[801.527][I][bench] lv_task 95 ms flush 3/70 ms
+[802.012][I][bench] lv_task 75 ms flush 2/60 ms
+[802.280][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2413 tx=184 err=2 txfail=0 txq=0 rxq=0
+[802.552][I][bench] lv_task 109 ms flush 3/86 ms
+[803.011][I][bench] lv_task 62 ms flush 2/47 ms
+[803.553][I][bench] lv_task 98 ms flush 3/79 ms
+[804.036][I][bench] lv_task 77 ms flush 2/61 ms
+[804.281][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2419 tx=184 err=2 txfail=0 txq=0 rxq=0
+[804.578][I][bench] lv_task 113 ms flush 3/88 ms
+[805.036][I][bench] lv_task 65 ms flush 2/50 ms
+[805.576][I][bench] lv_task 99 ms flush 3/74 ms
+[806.035][I][bench] lv_task 53 ms flush 2/36 ms
+[806.281][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2425 tx=184 err=2 txfail=0 txq=0 rxq=0
+[806.575][I][bench] lv_task 86 ms flush 3/68 ms
+[807.060][I][bench] lv_task 66 ms flush 2/51 ms
+[807.600][I][bench] lv_task 101 ms flush 3/81 ms
+[808.059][I][bench] lv_task 54 ms flush 2/38 ms
+[808.282][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2431 tx=185 err=2 txfail=0 txq=0 rxq=0
+[808.600][I][bench] lv_task 88 ms flush 3/65 ms
+[809.113][I][bench] lv_task 96 ms flush 3/71 ms
+[809.597][I][bench] lv_task 74 ms flush 2/59 ms
+[810.138][I][bench] lv_task 109 ms flush 3/86 ms
+[810.330][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2437 tx=185 err=2 txfail=0 txq=0 rxq=0
+[810.596][I][bench] lv_task 61 ms flush 2/46 ms
+[811.139][I][bench] lv_task 96 ms flush 3/72 ms
+[811.621][I][bench] lv_task 73 ms flush 2/58 ms
+[812.164][I][bench] lv_task 109 ms flush 3/84 ms
+[812.379][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2443 tx=186 err=2 txfail=0 txq=0 rxq=0
+[812.621][I][bench] lv_task 61 ms flush 2/47 ms
+[813.162][I][bench] lv_task 95 ms flush 3/74 ms
+[813.646][I][bench] lv_task 74 ms flush 2/59 ms
+[814.186][I][bench] lv_task 108 ms flush 3/85 ms
+[814.381][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2449 tx=186 err=2 txfail=0 txq=0 rxq=0
+[814.645][I][bench] lv_task 61 ms flush 2/47 ms
+[815.186][I][bench] lv_task 94 ms flush 3/71 ms
+[815.670][I][bench] lv_task 73 ms flush 2/58 ms
+[816.211][I][bench] lv_task 108 ms flush 3/89 ms
+[816.381][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2455 tx=186 err=2 txfail=0 txq=0 rxq=0
+[816.670][I][bench] lv_task 61 ms flush 2/46 ms
+[817.212][I][bench] lv_task 97 ms flush 3/76 ms
+[817.695][I][bench] lv_task 75 ms flush 2/59 ms
+[818.237][I][bench] lv_task 111 ms flush 3/88 ms
+[818.382][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2461 tx=187 err=2 txfail=0 txq=0 rxq=0
+[818.694][I][bench] lv_task 63 ms flush 2/48 ms
+[819.235][I][bench] lv_task 98 ms flush 3/73 ms
+[819.719][I][bench] lv_task 74 ms flush 2/59 ms
+[820.260][I][bench] lv_task 109 ms flush 3/86 ms
+[820.430][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2467 tx=187 err=2 txfail=0 txq=0 rxq=0
+[820.718][I][bench] lv_task 62 ms flush 2/48 ms
+[821.262][I][bench] lv_task 100 ms flush 3/75 ms
+[821.718][I][bench] lv_task 52 ms flush 2/35 ms
+[822.287][I][bench] lv_task 114 ms flush 3/89 ms
+[822.430][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2473 tx=188 err=2 txfail=0 txq=0 rxq=0
+[822.742][I][bench] lv_task 63 ms flush 2/48 ms
+[823.284][I][bench] lv_task 98 ms flush 3/79 ms
+[823.742][I][bench] lv_task 52 ms flush 2/36 ms
+[824.309][I][bench] lv_task 112 ms flush 3/90 ms
+[824.430][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2479 tx=188 err=2 txfail=0 txq=0 rxq=0
+[824.767][I][bench] lv_task 65 ms flush 2/49 ms
+[825.308][I][bench] lv_task 101 ms flush 3/75 ms
+[825.766][I][bench] lv_task 53 ms flush 2/37 ms
+[826.309][I][bench] lv_task 89 ms flush 3/67 ms
+[826.431][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2485 tx=188 err=2 txfail=0 txq=0 rxq=0
+[826.791][I][bench] lv_task 66 ms flush 2/50 ms
+[827.334][I][bench] lv_task 102 ms flush 3/81 ms
+[827.791][I][bench] lv_task 54 ms flush 2/37 ms
+[828.331][I][bench] lv_task 88 ms flush 3/65 ms
+[828.432][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2491 tx=189 err=2 txfail=0 txq=0 rxq=0
+[828.816][I][bench] lv_task 67 ms flush 2/51 ms
+[829.357][I][bench] lv_task 102 ms flush 3/78 ms
+[829.815][I][bench] lv_task 54 ms flush 2/37 ms
+[830.356][I][bench] lv_task 89 ms flush 3/65 ms
+[830.481][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2497 tx=189 err=2 txfail=0 txq=0 rxq=0
+[830.840][I][bench] lv_task 68 ms flush 2/53 ms
+[831.381][I][bench] lv_task 105 ms flush 3/80 ms
+[831.840][I][bench] lv_task 56 ms flush 2/40 ms
+[832.382][I][bench] lv_task 92 ms flush 3/69 ms
+[832.482][I][can] st=1 tec=0 rec=0 arb=0 bus=2 rx=2504 tx=190 err=2 txfail=0 txq=0 rxq=0
+[832.865][I][bench] lv_task 69 ms flush 2/54 ms

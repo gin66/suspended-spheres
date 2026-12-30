@@ -201,12 +201,15 @@ void poll() {
     if (s_state == State::HomeB) {
         const int32_t n_steps =
             span_measure_bsp::ops().homing_last_accept_position();
-        int32_t excursion = n_steps < 0 ? -n_steps : n_steps;
-        /* HomeB pre-downs along the search (away from the top); the accept
-         * travel is that much short of the full excursion. */
+        const int32_t accept_steps = n_steps < 0 ? -n_steps : n_steps;
+        /* The reverse home's search starts backoff below the top (the first
+         * home's rest) and pre-downs pre_down along the search; its Measure
+         * and Retract cancel. The accept travel is therefore N - backoff -
+         * pre_down; add both back to recover the full excursion N. */
         const span_measure_bsp::HomingDefaults hb =
             span_measure_bsp::ops().homing_defaults(s_axis);
-        if (excursion > 0) excursion += hb.pre_down_steps;
+        int32_t excursion = accept_steps;
+        if (excursion > 0) excursion += hb.pre_down_steps + hb.backoff_steps;
         s_accept_steps = excursion;
         const uint32_t per_turn = steps_per_turn(s_axis);
         if (excursion > 0) {
@@ -215,6 +218,13 @@ void poll() {
                 per_turn);
         }
         if (s_turns_x100 == 0) {
+            finish(1);
+            return;
+        }
+        /* The search itself is capped at the configured travel cap, so an
+         * accept larger than that is not a measurement: a runaway double
+         * home must fail here, not store a plausible-looking span. */
+        if (accept_steps > travel_cap(per_turn, s_max_turns)) {
             finish(1);
             return;
         }
@@ -228,13 +238,30 @@ void poll() {
         const uint32_t fast_hz =
             fast_speed_hz(d.steps_per_mm_q16, d.fast_speed_mm_s);
         s_pre_down_steps = d.pre_down_steps;
+        /* After the reverse home the axis rests backoff below the top in the
+         * wind-up wrap: the thread is rewound, so positive steps wind it up
+         * and negative steps pay it out. The fast drop must pay out - from
+         * backoff down to the bottom at N/2: N/2 - backoff steps. The bottom
+         * turnaround flips the wrap and the fast rise continues in the same
+         * direction, now winding up, to pre_down below the top: N/2 -
+         * pre_down steps. The final home then searches up in the normal
+         * wrap. Both moves are bounded by the measured stroke: no
+         * full-speed phase commands more than N/2 steps, and the direction
+         * is derived from the wrap the sequence deterministically leaves the
+         * axis in. StallGuard cannot bound these moves: a stall at fast
+         * speed leaves SG_RESULT high, so no sensed stop exists for them.
+         * (Bench 2026-12-29: hard-coded positive fast moves wound up after
+         * the reverse home and drove the ball into the top endstop.) */
+        const int32_t steps_down = s_half_steps - d.backoff_steps;
+        const int32_t steps_up = s_half_steps - s_pre_down_steps;
+        if (steps_down <= 0 || steps_up <= 0) {
+            finish(1);
+            return;
+        }
         span_measure_bsp::ops().stepper_set_speed(s_axis, fast_hz);
         span_measure_bsp::ops().stepper_set_accel(
             s_axis, fast_accel_hz2(d.steps_per_mm_q16, d.fast_accel_mm_s2));
-        /* N is the measured endstop-to-endstop excursion, so N/2 is exactly
-         * the bottom: no mechanical margin is needed. Positive steps lower
-         * the ball from the top to the turnaround. */
-        if (!span_measure_bsp::ops().stepper_move(s_axis, s_half_steps)) {
+        if (!span_measure_bsp::ops().stepper_move(s_axis, -steps_down)) {
             finish(1);
             return;
         }
@@ -260,9 +287,9 @@ void poll() {
         span_measure_bsp::ops().stepper_set_accel(
             s_axis, fast_accel_hz2(d.steps_per_mm_q16, d.fast_accel_mm_s2));
         /* Continue in the same motor direction as the drop: past the bottom
-         * turnaround it raises the load, and the final home then continues
-         * forward. */
-        if (!span_measure_bsp::ops().stepper_move(s_axis, steps_up)) {
+         * turnaround it winds the thread back up and raises the load, and
+         * the final home then continues in the normal wrap. */
+        if (!span_measure_bsp::ops().stepper_move(s_axis, -steps_up)) {
             finish(1);
             return;
         }

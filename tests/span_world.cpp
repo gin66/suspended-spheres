@@ -22,7 +22,8 @@ struct AxisState {
     int press_side = 0;
     int32_t press_shaft0 = 0;
     int32_t pressed = 0;
-    int32_t track = 0;     // weight, clamped to [0, stroke]
+    int32_t track = 0;     // weight on [0, stroke/2]: 0 top, stroke/2 bottom
+    int wrap = 1;          // +1 pays thread out on positive steps, -1 negative
     bool moving = false;
     bool fast = false;     // the active move is a non-homing stepper move
     int32_t total = 0;     // signed steps of the active move
@@ -176,6 +177,58 @@ void stepper_stop_now_op(void*, uint8_t axis) { stepper_stop_op(nullptr, axis); 
 
 void stepper_resume_op(void*, uint8_t) {}
 
+// Integrate one signed step delta of the weight on the thread model; updates
+// `track` and `wrap` in place and returns the steps turned into the upper
+// endstop (slip while the ball is against it). The bottom turnaround is not a
+// stop: any rotation from it winds the thread back up and flips the wrap. At
+// the top, motion in the winding direction presses into the endstop.
+int32_t integrate_track(int32_t& track, int32_t& wrap, int32_t bottom,
+                        int32_t delta) {
+    if (delta == 0) return 0;
+    const int dir = delta < 0 ? -1 : 1;
+    const int32_t mag = delta < 0 ? -delta : delta;
+    if (track >= bottom) {
+        // Fully unwound: any rotation winds back up. After the move the
+        // opposite direction pays out.
+        int32_t next = bottom - mag;
+        int32_t over = 0;
+        if (next < 0) {
+            over = -next;
+            next = 0;
+        }
+        track = next;
+        wrap = -dir;
+        return over;
+    }
+    if (dir == wrap) {
+        // Paying out: the weight descends to the bottom; the turnaround
+        // flips the wrap and any remainder winds back up.
+        const int32_t room = bottom - track;
+        if (mag <= room) {
+            track += mag;
+            return 0;
+        }
+        const int32_t rest = mag - room;
+        if (rest <= bottom) {
+            track = bottom - rest;
+            wrap = -dir;
+            return 0;
+        }
+        track = 0;
+        wrap = -dir;
+        return rest - bottom;
+    }
+    // Winding up: the weight rises to the top; past it the motor drives the
+    // ball into the endstop and the extra steps slip. The wrap is unchanged.
+    if (mag <= track) {
+        track -= mag;
+        return 0;
+    }
+    const int32_t over = mag - track;
+    track = 0;
+    return over;
+}
+
 void stepper_set_position_op(void*, uint8_t axis, int32_t position) {
     // Production rebases the counter it reads. The shaft is the motor.
     s_axes[axis].cmd = position;
@@ -234,6 +287,28 @@ const fly_bsp::Ops& fly_ops() {
     return s_ops;
 }
 
+// Place the weight on the thread for a shaft position: the triangle of the
+// two meetings of the upper endstop, with the wrap of that leg. A start below
+// the midpoint pays out on positive steps; a start above it pays out on
+// negative steps. Exactly at an endstop meeting the wrap names the winding
+// direction that presses into it.
+void place_weight(AxisState& a, int32_t pos) {
+    const int32_t bottom = s_cfg.stroke / 2;
+    if (pos < 0) {
+        a.track = 0;
+        a.wrap = 1;
+    } else if (pos <= bottom) {
+        a.track = pos;
+        a.wrap = 1;
+    } else if (pos <= s_cfg.stroke) {
+        a.track = s_cfg.stroke - pos;
+        a.wrap = -1;
+    } else {
+        a.track = 0;
+        a.wrap = -1;
+    }
+}
+
 // ---- span_measure_bsp::Ops bridge (mirrors the rp2040 platform) ---------
 
 uint32_t sp_now() { return s_now; }
@@ -250,12 +325,14 @@ void sp_stop(uint8_t axis) { stepper_stop_op(nullptr, axis); }
 
 bool sp_move(uint8_t axis, int32_t steps) {
     AxisState& a = s_axes[axis];
-    const int32_t from = a.track;
-    const int32_t end = from + steps;
-    const bool past = end < 0 || end > s_cfg.stroke;
-    const int32_t to = past ? -1 : end;
+    // Where the move ends on the thread, integrated to the end: the weight
+    // range stays [0, stroke/2]; endstop contact lives in the Press records.
+    int32_t end_track = a.track;
+    int32_t end_wrap = a.wrap;
+    integrate_track(end_track, end_wrap, s_cfg.stroke / 2, steps);
     if (s_fast_n < 64) {
-        s_fast[s_fast_n++] = MoveRecord{static_cast<int>(axis), steps, from, to};
+        s_fast[s_fast_n++] =
+            MoveRecord{static_cast<int>(axis), steps, a.track, end_track};
     }
     a.fast = true;
     return start_move(a, steps);
@@ -360,13 +437,7 @@ void reset(const Config& cfg) {
         s_axes[i].shaft = cfg.start_pos;
         s_axes[i].shaft_lo = cfg.start_pos;
         s_axes[i].shaft_hi = cfg.start_pos;
-        if (cfg.start_pos < 0) {
-            s_axes[i].track = 0;
-        } else if (cfg.start_pos > cfg.stroke) {
-            s_axes[i].track = cfg.stroke;
-        } else {
-            s_axes[i].track = cfg.start_pos;
-        }
+        place_weight(s_axes[i], cfg.start_pos);
     }
     // Bench defaults, as the firmware configures them: 2000 Hz search,
     // derived 50 mm pre-down / 60 mm backoff / 40 mm settle at 10 steps/mm.
@@ -404,41 +475,26 @@ void tick(uint32_t dt_ms) {
         a.shaft += delta;
         if (a.shaft < a.shaft_lo) a.shaft_lo = a.shaft;
         if (a.shaft > a.shaft_hi) a.shaft_hi = a.shaft;
-        // Positive steps move from shaft 0 toward shaft stroke. The weight
-        // clamps at the two endstop contacts. Further steps are the motor
-        // still turning into the stop.
-        const int32_t raw = a.track + delta;
-        int32_t next = raw;
-        int side = 0;
-        int32_t over = 0;
-        if (raw > s_cfg.stroke) {
-            next = s_cfg.stroke;
-            side = 1;
-            over = raw - s_cfg.stroke;
-        } else if (raw < 0) {
-            next = 0;
-            side = -1;
-            over = -raw;
-        }
-        a.track = next;
-        const bool held = (a.track == 0 && a.total < 0) ||
-                          (a.track == s_cfg.stroke && a.total > 0);
-        a.stalled = over > 0 || held;
+        // The weight rides the thread: paying out lowers it, winding raises
+        // it, the bottom turnaround flips the wrap, and only motion in the
+        // winding direction at the top turns into the endstop.
+        const int32_t over =
+            integrate_track(a.track, a.wrap, s_cfg.stroke / 2, delta);
+        a.stalled = over > 0;
         if (over > 0) {
             if (!a.press_open) {
-                const int dir = delta < 0 ? -1 : 1;
                 a.press_open = true;
-                a.press_side = side;
+                a.press_side = dir;
                 a.press_shaft0 = a.shaft - dir * over;
                 a.pressed = 0;
                 a.diag_latch = true;
                 if (s_contacts_n < 32) {
                     s_contacts[s_contacts_n++] =
-                        Contact{a.fast, traveled, a.total, side, a.speed_hz};
+                        Contact{a.fast, traveled, a.total, dir, a.speed_hz};
                 }
                 if (a.fast && s_slams_n < 64) {
                     s_slams[s_slams_n++] =
-                        SlamRecord{i, a.total, a.drop_at_move, side};
+                        SlamRecord{i, a.total, a.drop_at_move, dir};
                 }
             }
             a.pressed += over;
@@ -463,13 +519,7 @@ void place(int axis, int32_t pos) {
     a.cmd = pos;
     a.shaft_lo = pos;
     a.shaft_hi = pos;
-    if (pos < 0) {
-        a.track = 0;
-    } else if (pos > s_cfg.stroke) {
-        a.track = s_cfg.stroke;
-    } else {
-        a.track = pos;
-    }
+    place_weight(a, pos);
     a.sg_free_n = 0;
     a.sg_stall_n = 0;
 }
@@ -482,6 +532,8 @@ bool command(int axis, int32_t steps) {
 bool moving(int axis) { return s_axes[axis].moving; }
 
 int32_t track_pos(int axis) { return s_axes[axis].track; }
+
+int wrap_pos(int axis) { return s_axes[axis].wrap; }
 
 int32_t shaft_pos(int axis) { return s_axes[axis].shaft; }
 

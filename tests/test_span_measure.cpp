@@ -137,19 +137,28 @@ static int test_poll_timeout_cancels(void) {
 static int test_home_b_full_excursion(void) {
     reset();
     ASSERT(reach_home_b() == 0);
-    span_fake::last_accept = (int32_t)(10 * kPerTurn - span_fake::predown);
+    /* The reverse home's search starts backoff below the top (the first
+     * home's rest) and pre-downs pre_down along the search, so its accept
+     * is N - backoff - pre_down. Feed N = 10 turns' worth. */
+    span_fake::last_accept =
+        (int32_t)(10 * kPerTurn - span_fake::predown - span_fake::backoff);
     span_fake::now_ms = 1000;
     span_measure::poll();  // HomeB branch -> fast down
     ASSERT(span_fake::span_sets == 0);
     ASSERT(span_fake::moves == 1);
-    ASSERT(span_fake::move_steps == 16000);
+    /* After the reverse home the axis is in the wind-up wrap: the fast drop
+     * pays out (negative steps) from backoff to the bottom at N/2:
+     * N/2 - backoff = 15900 steps downward... in software-negative steps. */
+    ASSERT(span_fake::move_steps == -15900);
     ASSERT(span_fake::set_hz == 3000);   // 300 mm/s x 10.0 steps/mm
     ASSERT(span_fake::set_hz2 == 5000);  // 500 mm/s^2 x 10.0 steps/mm
     ASSERT(span_measure::busy());
 
     span_measure::poll();  // fast down done -> fast up
     ASSERT(span_fake::moves == 2);
-    ASSERT(span_fake::move_steps == 15950);
+    /* The bottom turnaround flips the wrap; the rise continues in the same
+     * direction: N/2 - pre_down = 15950 steps. */
+    ASSERT(span_fake::move_steps == -15950);
     ASSERT(span_fake::set_hz == 3000);
     ASSERT(span_measure::busy());
 
@@ -209,19 +218,20 @@ static int test_home_b_move_failure(void) {
     return 0;
 }
 
-static int test_home_b_turn_clamp(void) {
+/* A runaway measurement is a failure, not a clamped success: the search is
+ * capped at the configured travel cap, so an accept larger than the cap is
+ * not a stroke measurement and must not store a plausible-looking span. */
+static int test_home_b_runaway_is_a_failure(void) {
     reset();
     ASSERT(reach_home_b() == 0);
-    span_fake::micro[0] = 0;         // per_turn = 200
+    span_fake::micro[0] = 0;         // per_turn = 200 -> cap = 2000 steps
     span_fake::last_accept = 200000000;
     span_fake::now_ms = 1000;
-    span_measure::poll();            // fast down
-    span_measure::poll();            // fast up
-    span_measure::poll();            // final home
-    span_measure::poll();            // store + report
-    ASSERT(span_fake::span_turns == 0xFFFF);
-    ASSERT(span_fake::rep_turns == 0xFFFF);
-    ASSERT(span_fake::rep_status == 0);
+    span_measure::poll();
+    ASSERT(!span_measure::busy());
+    ASSERT(span_fake::rep_status == 1);
+    ASSERT(span_fake::moves == 0);
+    ASSERT(span_fake::span_sets == 0);
     return 0;
 }
 
@@ -250,7 +260,7 @@ static int reg_sm8 = add_test("SM8", test_home_b_full_excursion);
 static int reg_sm9 = add_test("SM9", test_home_b_zero_excursion);
 static int reg_sm10 = add_test("SM10", test_home_b_short_excursion);
 static int reg_sm11 = add_test("SM11", test_home_b_move_failure);
-static int reg_sm12 = add_test("SM12", test_home_b_turn_clamp);
+static int reg_sm12 = add_test("SM12", test_home_b_runaway_is_a_failure);
 static int reg_sm13 = add_test("SM13", test_cancel);
 
 /* SM14 — report line formatting. */
@@ -328,9 +338,11 @@ static int test_span_sequence_recorded_ax2(void) {
     span_measure::poll();                         // HomeA -> HomeB
     ASSERT(span_fake::start_search_down);
 
-    /* HomeB pre-downs along the search; the accept is that short of the
-     * full excursion. The sign of the accept is irrelevant; |·| is used. */
-    span_fake::last_accept = excursion - span_fake::predown;
+    /* HomeB's search starts at the first home's backoff rest and pre-downs
+     * along the search, so its accept is N - backoff - pre_down. Feed the
+     * matching accept; the node adds both distances back to recover N. */
+    span_fake::last_accept =
+        excursion - span_fake::predown - span_fake::backoff;
     span_measure::poll();                         // HomeB -> fast down
     span_measure::poll();                         // fast down -> fast up
     span_measure::poll();                         // fast up -> final home
@@ -422,7 +434,8 @@ static int test_span_phase_edges(void) {
     ASSERT(span_measure::busy());
     ASSERT(span_fake::moves == 2);
 
-    // A one-step excursion rounds to a positive turn count but N/2 is zero.
+    // A one-step excursion is too short: the fast drop has no remainder
+    // (half < backoff), so the sequence fails instead of moving.
     reset();
     ASSERT(reach_home_b() == 0);
     span_fake::micro[0] = 0;  // 200 steps/turn
@@ -432,18 +445,19 @@ static int test_span_phase_edges(void) {
     span_measure::poll();
     ASSERT(!span_measure::busy());
     ASSERT(span_fake::rep_status == 1);
+    ASSERT(span_fake::moves == 0);
 
-    // Pre-down >= half the excursion: no fast-up remainder is left.
+    // Backoff at least half the excursion: the fast drop has no remainder.
     reset();
     span_fake::predown = 400;
     span_fake::backoff = 800;
     ASSERT(reach_home_b() == 0);
     span_fake::last_accept = 1;
     span_fake::now_ms = 1000;
-    span_measure::poll();  // -> fast down
-    ASSERT(span_fake::moves == 1);
-    span_measure::poll();  // steps_up <= 0 -> fail
+    span_measure::poll();
+    ASSERT(!span_measure::busy());
     ASSERT(span_fake::rep_status == 1);
+    ASSERT(span_fake::moves == 0);
 
     // The fast-up move itself can be refused.
     reset();
