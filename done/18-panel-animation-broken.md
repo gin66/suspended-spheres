@@ -1,6 +1,8 @@
 # Panel animation playback is completely broken
 
-Status: open (safety fixes 9eba1f4 / ac78134 / aeffdd9 host-verified; awaiting HW re-test)
+Status: resolved — safety fixes (9eba1f4/ac78134/aeffdd9) confirmed on HW, with
+later geometry-push (todo/36) and show-convergence (todo/55) fixes verified on
+v0.1.117 (full sine sweep, in-band, no endstop contact). Operator: fixed.
 Group: panel-animation (esp32gui SHOW / SD animation library)
 
 ## Observed (reported by user, 22 Dec; no webapp is involved)

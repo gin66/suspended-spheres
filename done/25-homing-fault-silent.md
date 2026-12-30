@@ -1,6 +1,8 @@
 # Homing faults are silent on the console
 
-Status: code + host test done 27 Dec; HW verification pending a flash
+Status: closed as outdated — code + host test landed 27 Dec (HC-CTRL19,
+fault line emitted); the original failure was the todo/24 UART write issue,
+now fixed. Operator: outdated; no further work.
 
 ## Fix (implemented 2026-12-27)
 
