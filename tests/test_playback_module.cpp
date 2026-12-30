@@ -82,9 +82,15 @@ static int test_on_motion_group_and_enable(void) {
     ASSERT(playback_fake::enabled[1]);
     ASSERT(playback_fake::enable_calls == 1);
 
-    // Tag 0 starts the group; tag 0 again finalizes and sends one MISS.
+    // Tag 0 starts the group; a second tag-0 frame of the same window does
+    // not finalize; the wrapped tag 0 (after tag 7) finalizes and sends one
+    // MISS (todo/34: one finalize per 8-window cycle, not per tag-0 frame).
     playback::on_motion(1, 0, zero_seg());
     ASSERT(playback_fake::send_calls == 0);
+    playback::on_motion(1, 0, zero_seg());
+    ASSERT(playback_fake::send_calls == 0);
+    for (int tag = 1; tag < 8; ++tag)
+        playback::on_motion(1, (uint8_t)tag, zero_seg());
     playback::on_motion(1, 0, zero_seg());
     ASSERT(playback_fake::send_calls == 1);
     ASSERT(playback_fake::enable_calls == 1);  // already enabled
@@ -96,7 +102,9 @@ static int test_send_miss_failure(void) {
     playback_fake::send_ok = false;
     playback::begin();
     playback::on_motion(0, 0, zero_seg());  // start group
-    playback::on_motion(0, 0, zero_seg());  // finalize -> send fails
+    for (int tag = 1; tag < 8; ++tag)
+        playback::on_motion(0, (uint8_t)tag, zero_seg());
+    playback::on_motion(0, 0, zero_seg());  // wrapped -> finalize -> send fails
     ASSERT(playback_fake::send_calls == 1);
     ASSERT(!playback::active());
     return 0;
@@ -262,3 +270,62 @@ static int reg_pm10 = add_test("PM10", test_invalid_sync_faults);
 static int reg_pm11 = add_test("PM11", test_motion_overflow_faults_and_poll_noop);
 static int reg_pm12 = add_test("PM12", test_depth_clamp);
 static int reg_pm13 = add_test("PM13", test_one_axis_chunk_enables);
+
+/* todo/34: a window carries one frame per axis, so window 0 delivers four
+ * tag-0 frames — the group must finalize once per 8-window cycle (when an
+ * axis wraps 7 -> 0), not once per tag-0 frame. The old code finalized on
+ * every tag-0 frame: window 0's second-to-fourth axis finalized the group
+ * three times, each with a single-axis mask; the bogus reports triggered
+ * resends (including tag-0 frames that finalized again) — the resend storm
+ * of the 30 Dec bench shows. A clean show must emit no any_miss report; a
+ * genuinely dropped frame must be reported with its exact mask. */
+
+// Drive one full group cycle: window 0 (tag 0, all four axes), then
+// windows 1-7 (tags 1-7). drop_axis/drop_tag withhold one frame (-1 none).
+void drive_group_cycle(int drop_axis, int drop_tag) {
+    for (int axis = 0; axis < 4; ++axis) {
+        if (axis == drop_axis && drop_tag == 0) continue;
+        playback::on_motion(axis, 0, zero_seg());
+    }
+    for (int tag = 1; tag < 8; ++tag) {
+        for (int axis = 0; axis < 4; ++axis) {
+            if (axis == drop_axis && tag == drop_tag) continue;
+            playback::on_motion(axis, (uint8_t)tag, zero_seg());
+        }
+    }
+}
+
+static int test_group_accounting_multi_axis(void) {
+    /* Clean show: a full cycle finalizes nothing; the next window 0 wraps
+     * and finalizes the first cycle exactly once, complete (no miss). */
+    playback_fake::reset();
+    playback::begin();
+    set_full_posmap();
+    drive_group_cycle(-1, -1);
+    ASSERT(playback_fake::send_calls == 0);
+    drive_group_cycle(-1, -1);
+    ASSERT(playback_fake::send_calls == 1);
+    ASSERT(playback_fake::last_out[0] == 0);       /* group 0 */
+    ASSERT(playback_fake::last_out[6] == 0);       /* nothing missed */
+    for (int i = 0; i < 4; ++i)
+        ASSERT(playback_fake::last_out[2 + i] == 0xFF);
+
+    /* A genuinely dropped frame (axis 2, tag 7): the wrap still finalizes
+     * and the report carries the exact loss — the panel resends it. */
+    playback_fake::reset();
+    playback::begin();
+    set_full_posmap();
+    drive_group_cycle(2, 7);
+    ASSERT(playback_fake::send_calls == 0);
+    for (int axis = 0; axis < 4; ++axis)
+        playback::on_motion(axis, 0, zero_seg());  /* next window 0 wraps */
+    ASSERT(playback_fake::send_calls == 1);
+    ASSERT(playback_fake::last_out[6] == 1);        /* any_miss */
+    ASSERT(playback_fake::last_out[2 + 0] == 0xFF);
+    ASSERT(playback_fake::last_out[2 + 1] == 0xFF);
+    ASSERT(playback_fake::last_out[2 + 2] == 0x7F); /* the dropped tag */
+    ASSERT(playback_fake::last_out[2 + 3] == 0xFF);
+    return 0;
+}
+
+static int reg_pm14 = add_test("PM14", test_group_accounting_multi_axis);
