@@ -25,9 +25,21 @@ uint8_t s_seq = 0;
 uint8_t s_rx[MC_AXES_PER_NODE] = {0, 0, 0, 0};
 uint8_t s_position[MC_AXES_PER_NODE] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
                                         MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
-/* Rolling-tag group report. A new tag 0 starts a group; the next tag 0
- * finalizes it. The group counter resets on STOP. */
+/* Rolling-tag group report. A new tag 0 starts a group; the first tag 0
+ * frame that arrives after the group has seen tag 7 finalizes it — one
+ * finalize per 8-window cycle, not per tag-0 frame: a window carries one
+ * frame per axis, so window 0 delivers several tag-0 frames and only the
+ * wrap of an axis that has seen tag 7 opens the next group (todo/34).
+ * The group counter resets on STOP. */
 show_miss_t s_miss;
+
+/* An axis that has already received tag 7 has wrapped its rolling tag
+ * sequence: the next tag-0 frame opens a new group. */
+bool group_seen_tag7() {
+    uint8_t or_all = 0;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) or_all |= s_rx[i];
+    return (or_all & (uint8_t)(1u << (SHOW_MISS_TAGS - 1))) != 0;
+}
 
 void reset_miss() {
     show_miss_init(&s_miss, 0);
@@ -134,11 +146,17 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
         playback_bsp::ops().set_axis_enabled((uint8_t)motor, true);
     }
     if (tag == 0) {
-        if (s_group_started) {
-            finalize_group();
-        } else {
+        if (!s_group_started) {
             s_group_started = true;  // mid-take join: drop the partial group
             for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_rx[i] = 0;
+        } else if (group_seen_tag7()) {
+            /* This axis has wrapped 7 -> 0: the previous group is complete
+             * and finalizes exactly once. The other axes' tag-0 frames of
+             * the same window must not finalize again — every spurious
+             * finalize packed a single-axis mask, reported a miss that did
+             * not exist, and its resend (tag-0 frames included) finalized
+             * again: the resend storm of todo/34. */
+            finalize_group();  // packs, sends, clears rx
         }
     }
     s_rx[motor] |= (uint8_t)(1u << (tag & 7));

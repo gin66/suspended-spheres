@@ -1,6 +1,14 @@
 # CAN resend storm during show: err=4 bus=4 vs baseline bus=1 err=1
 
-Status: open
+Status: root-caused and fixed on host (30 Dec 2026) — the node finalized
+the show-miss group on EVERY tag-0 frame, but a window carries one frame
+per axis, so window 0's second-to-fourth axis finalized the group
+spuriiously (single-axis masks), each bogus report triggered a resend
+(tag-0 frames included, which finalized again) — the self-feeding storm of
+the 30 Dec bench shows (SYNC_LOST / FOLLOWING faults, err/drop growth).
+The group now finalizes once per 8-window cycle (an axis that has seen
+tag 7 wrapping). Host repro PM14 red against the old code; suite 698
+green. Awaiting the bench re-test on v0.1.114.
 Group: bus (resilience)
 
 ## Observed
