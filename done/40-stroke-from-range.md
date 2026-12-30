@@ -1,6 +1,10 @@
 # 40 — Stroke comes from the range
 
-Status: open (host-verified, quality PASS 29 Dec on 25630da; awaiting HW re-test). Replaces `todo/40-unknown-band-refuses-motion.md`.
+Status: resolved (30 Dec 2026) — HW-confirmed on v0.1.113. The panel
+refuses the play with the full-screen "HOME REQUIRED" warning while AX1
+has no range and the fly issues no steps; the single-motor jog runs,
+sine refuses, the clamp holds the stroke and homing still searches. See
+the close-out below.
 
 ## Rule
 
@@ -36,3 +40,25 @@ The 2000 mm figure is the authoring scale. It is never a stroke. That is the 28 
 - `doc/motion_streaming_whitepaper.md` geometry.
 - todo/36 (panel re-pushes the stored range on fly-present).
 - todo/41 (scale a too-large take; track with a time constant).
+
+## Close-out (30 Dec 2026)
+
+- Host: FS1/FS2/FS3 in `tests/test_fly_stroke.cpp` (T-MOTION-001), the
+  three separate starts; quality PASS 29 Dec on 25630da.
+- HW on v0.1.113 (fly build 1798627866 dirty 0), three states:
+  - Unhomed / no range: a single-motor UP/DOWN jog on AX1 runs as
+    requested (todo/52 fix — the silent no-op is gone); sine on AX1
+    refuses (`sine: no stored range; run HOME x2 first`); the panel
+    refuses the play with the full-screen "HOME REQUIRED" warning
+    (`HOME required: board 0 axis 1; play refused`) and the fly issues
+    no steps.
+  - Range defined: AX0 in-session HOME x2 (25.28 turns, status 0);
+    the 2000 mm DOWN hold is clamped to the one-way stroke (39441 steps
+    against the 50929 requested — todo/53 fix) and UP/DOWN/UP all halt
+    inside the stroke; manual targets inside the stroke run.
+  - Homing still searches: HOME x2 completes (todo/51 sequence, backoff
+    1528 steps, panel stores the report).
+- Acceptance met on HW: play/sine/multi-motor refuse without a range,
+  the single-motor manual command runs, a manual target past the stroke
+  is held at the stroke, and the 2000 mm authoring scale is never a
+  stroke.
