@@ -91,3 +91,22 @@ static int test_d3_repeat_no_stop_gap(void) {
 
 static int reg_d3 = add_test("D3 repeat stream crosses the loop boundary without STOP",
                              test_d3_repeat_no_stop_gap);
+
+/* D4 — the motion feed sends every planned position (all 120 balls), not
+ * only the assigned/owned ones, so the bench exercises the full 120-motor
+ * CAN load. The active set still gates the homing check, seeding and resend. */
+static int test_d4_all_positions_on_bus(void) {
+    const std::string src = read_show_player();
+    const size_t begin = src.find("/* 1. Send motion frames");
+    const size_t end = src.find("/* 2. Send the sync", begin);
+    ASSERT(begin != std::string::npos);
+    ASSERT(end != std::string::npos);
+    const std::string loop = src.substr(begin, end - begin);
+    ASSERT(has(loop, "show_plan_window"));
+    ASSERT(has(loop, "for (int i = 1; i < count; ++i)"));
+    ASSERT(!has(loop, "ball_active"));
+    return 0;
+}
+
+static int reg_d4 = add_test("D4 motion feed sends all 120 positions",
+                             test_d4_all_positions_on_bus);

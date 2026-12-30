@@ -90,9 +90,10 @@ int64_t s_epoch_us = 0;       /* local time of master T = 0 */
 int64_t s_window_us = 0;
 
 /* Positions that are both assigned in the config and owned by a known,
- * board-ID-assigned node.  Everything else is skipped: sending frames for a
- * ball that no node owns only wastes CAN bandwidth and makes every node
- * report its unassigned axes as missing. */
+ * board-ID-assigned node.  This gates the start homing check, seeding and
+ * resend only: the motion feed streams every planned position (all 120
+ * balls), so the bench carries the full 120-motor CAN load.  Nodes ignore
+ * motion fields they do not own (fly_node::classify). */
 bool s_pos_active[SS_MAX_POSITIONS];
 
 void refresh_active_positions(void) {
@@ -490,8 +491,7 @@ void play_step(void) {
       set_error("window plan failed");
       return;
     }
-    for (int i = 1; i < count; ++i) {   /* frames, not the sync */
-      if (!ball_active(i - 1)) continue;
+    for (int i = 1; i < count; ++i) {   /* frames, not the sync; all balls */
       ss_can_frame_t f;
       std::memset(&f, 0, sizeof(f));
       f.id = (uint16_t)((plan[i].id & ~MC_WINDOW_MAX) |
