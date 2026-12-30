@@ -102,8 +102,8 @@ static int test_sim_calibrate_takeover(void) {
     uint8_t reply[8];
     make_reply(reply);
 
-    // IDLE disabled, SENDDELAY = 4 bits: the TMC takes the line high two bits
-    // before the start bit.
+    // IDLE disabled, SENDDELAY = 4 bits: the TMC takes the line high one bit
+    // after the request and holds it until the start bit.
     uint32_t first_high = 0xFFFFFFFFu;
     bool saw_high = false;
     uart_sim::set_collision_fatal(false);   // this test probes the collision
@@ -129,7 +129,7 @@ static int test_sim_calibrate_takeover(void) {
     }
     uart_sim::set_collision_fatal(true);
     ASSERT(saw_high);
-    ASSERT(first_high == 2);                      // takeover = start - 2 bits
+    ASSERT(first_high == 1);                      // takeover = request end + 1 bit
     return 0;
 }
 
@@ -186,7 +186,7 @@ static bool reply_start_after(uint32_t delay_bits, uint32_t reply_num,
     /* The TMC takes the line high at the request end so the RP release below
      * leaves a driven high line; the start bit then arrives `delay_bits`
      * later. */
-    cfg.high_lead_bits = 66;
+    cfg.takeover_bits = 0;
     uart_sim::Sim sim;
     sim.reset(cfg);
     const uint8_t request[4] = {0x05, 0x00, 0x6C, 0x11};

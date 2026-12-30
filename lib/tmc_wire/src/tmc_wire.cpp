@@ -25,6 +25,14 @@ uint8_t s_fail_byte = 0;
 constexpr uint32_t kSectionSlackBits = 16;
 // Bits sampled per reply byte once its start edge is found (8 data + stop).
 constexpr uint32_t kReplySampleBits = 10;
+// After releasing the pad, wait this many bit-times before sampling who owns
+// the line. The TMC drives the line high within ~0.5 bit of a read request
+// (bus sweep), and holds it high through SENDDELAY (24 bit-times at value 2)
+// before the reply start bit. With the internal pull-up off, a high sample
+// means the TMC has taken the bus; a low sample means the timing was wrong
+// (released before takeover) or the TMC is not answering (e.g. it rejected
+// the request on CRC) and must not be mistaken for a reply start edge.
+constexpr uint32_t kReleaseSettleBits = 2;
 
 uint32_t s_sec_last_us = 0;
 uint32_t s_sec_max_us = 0;
@@ -244,21 +252,31 @@ void BSP_RAM(send)(const uint8_t* data, size_t len, const Config& cfg) {
     o.wait_until16(o.ctx, t);
 }
 
+// SLAVECONF SENDDELAY register value (0..15) to reply-delay bit times:
+// datasheet table (sd|1)*8; measured 24 bits at value 2 (bus sweep).
+uint32_t send_delay_bits(uint8_t send_delay) {
+    return (uint32_t)((send_delay | 1u) * 8u);
+}
+
 // The TMC keeps clocking the rest of its reply after an abort. A read reply
 // is always kReplyBytes long (a write has no reply), and the caller knows how
 // many bytes it already consumed, so stay input for the remaining ten-bit
 // bytes plus a little postamble, then restore the idle-high line. Our bit is
-// the slower one, so the wait cannot end early.
+// the slower one, so the wait cannot end early. When the request was complete
+// but the reply has not started yet (DIAG abort on the last request bit), the
+// TMC will still answer after its SENDDELAY gap: wait that out too.
 void idle_after_reply(const bsp::Ops& o, const Config& cfg,
-                     uint8_t remaining_bytes) {
+                     uint8_t remaining_bytes, bool wait_reply_delay) {
     // Never hold the line while the TMC may be clocking: release first.
     o.gpio_drive(o.ctx, o.tmc_uart_pin, false, true);
-    const uint32_t bits = (uint32_t)remaining_bytes * 10u + 4u;
+    uint32_t bits = (uint32_t)remaining_bytes * 10u + 12u;
+    if (wait_reply_delay) bits += send_delay_bits(cfg.send_delay);
     uint16_t t = o.cycles_now16(o.ctx);
     for (uint32_t i = 0; i < bits; ++i) {
         t += cfg.bit_cycles;
         o.wait_until16(o.ctx, t);
     }
+    o.gpio_pull_up(o.ctx, o.tmc_uart_pin);
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
 }
 
@@ -273,9 +291,11 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     o.wait_until16(o.ctx,
                    (uint16_t)(o.cycles_now16(o.ctx) +
                               (uint16_t)(cfg.pre_idle_bits * cfg.bit_cycles)));
-    // Window: TX bits + idle + one start window plus sample bits per reply
-    // byte + slack — the engine's own bounds. Beyond it is not protocol.
-    uint32_t window_bits = (uint32_t)nbits + cfg.idle_bits + kSectionSlackBits;
+    // Window: TX bits + idle + takeover settle + one start window plus sample
+    // bits per reply byte + slack — the engine's own bounds. Beyond it is not
+    // protocol.
+    uint32_t window_bits = (uint32_t)nbits + cfg.idle_bits +
+                           kReleaseSettleBits + kSectionSlackBits;
     for (uint8_t n = 0; n < tmc_uart_bits::kReplyBytes; ++n) {
         window_bits += (n == 0 ? kByte0StartWindowBits
                                : kLaterByteStartWindowBits) +
@@ -314,7 +334,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
                 // The last stop bit was sent; the request is complete and the
                 // TMC will answer. Do not take the line: wait out the reply,
                 // then restore idle high.
-                idle_after_reply(o, cfg, tmc_uart_bits::kReplyBytes);
+                idle_after_reply(o, cfg, tmc_uart_bits::kReplyBytes, true);
             }
             s_fail = (uint8_t)Fail::Diag;
             return false;
@@ -322,12 +342,38 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     }
 
     tx_end_us = timing ? o.us_now32(o.ctx) : 0;
-    // Hold the stop bit high during the reply delay, then release the pad.
+    // Hold the stop bit high through the TMC's takeover window, then release
+    // the pad. Drop the internal pull-up first so a released line that the
+    // TMC does not drive is pulled decisively low by the board's 20 k, not
+    // left in the ~0.94 V grey zone.
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     t += (uint16_t)(cfg.idle_bits * cfg.bit_cycles);
     o.wait_until16(o.ctx, t);
+    o.gpio_pull_none(o.ctx, o.tmc_uart_pin);
     o.gpio_drive(o.ctx, o.tmc_uart_pin, false, true);
     const uint32_t release_us = timing ? o.us_now32(o.ctx) : 0;
+
+    // Handover verification: short settle, then sample who drives the line.
+    // A low line means the TMC did not answer (or we released before its
+    // takeover): fail as NoStart instead of false-locking the pull-down as a
+    // reply start and misreporting a StopLow framing error.
+    t = (uint16_t)(t + kReleaseSettleBits * cfg.bit_cycles);
+    o.wait_until16(o.ctx, t);
+    if (!o.gpio_read(o.ctx, o.tmc_uart_pin)) {
+        s_fail = (uint8_t)Fail::NoStart;
+        s_fail_byte = 0;
+        const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;
+        o.gpio_pull_up(o.ctx, o.tmc_uart_pin);
+        o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
+        o.irq_restore(o.ctx, irq);
+        if (timing) {
+            const SectionInfo sinfo = {start_us, tx_end_us, release_us, 0,
+                                       finish_us, window_us, SectionKind::Read,
+                                       armed, Fail::NoStart};
+            record_section(sinfo);
+        }
+        return false;
+    }
 
     const tmc_uart_bits::SampleIo io = {nullptr, sample_at};
 
@@ -373,7 +419,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
             }
             idle_after_reply(
                 o, cfg,
-                (uint8_t)(tmc_uart_bits::kReplyBytes - 1u - n));
+                (uint8_t)(tmc_uart_bits::kReplyBytes - 1u - n), false);
             s_fail = (uint8_t)(diag_hit ? Fail::Diag : Fail::StopLow);
             s_fail_byte = n;
             return false;
@@ -382,6 +428,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
 
     // All eight stops were high; the TMC is still driving its (high) postamble,
     // so taking the line now is safe.
+    o.gpio_pull_up(o.ctx, o.tmc_uart_pin);
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;
     o.irq_restore(o.ctx, irq);

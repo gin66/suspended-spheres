@@ -36,6 +36,8 @@ void Line::reset() {
     collision_events_ = 0;
     last_collision_at_ = 0;
     was_colliding_ = false;
+    release_high_cycles_ = 0;
+    rp_release_until_ = 0;
 }
 
 bool Line::collides() const {
@@ -72,11 +74,19 @@ bool Line::read() const {
     if (tmc_.enabled) {
         return tmc_.level;
     }
+    if (t_ < rp_release_until_) {
+        return true;                       // pad capacitance still high
+    }
     return false;                          // 20 kOhm pull-down
 }
 
 void Line::rp_drive(bool enabled, bool level, uint32_t t) {
     update(t);
+    if (rp_.enabled && !enabled && rp_.level) {
+        rp_release_until_ = t + release_high_cycles_;
+    } else if (enabled) {
+        rp_release_until_ = 0;
+    }
     rp_.enabled = enabled;
     rp_.level = level;
 }
@@ -285,7 +295,7 @@ void Sim::handle_request() {
 void Sim::enable_tmc_responder(bool on) {
     responder_ = on;
     if (on) {
-        configure_tmc(true, 6);
+        configure_tmc(true, 24);
         frame_active_ = false;
     }
 }
@@ -342,13 +352,16 @@ uint32_t Sim::schedule_reply(uint32_t request_end, const uint8_t* bytes,
                              size_t nbytes, uint32_t byte1_delay_bits) {
     const uint32_t start =
         request_end + (uint32_t)cfg_.send_delay_bits * cfg_.bit_cycles;
-    // When IDLE is disabled the TMC takes the line high before the start bit.
-    // With IDLE enabled it stays off the line until the start bit, so the
-    // pull-down masks the edge.
-    uint32_t takeover = start;
-    if (!cfg_.idle_enabled && cfg_.high_lead_bits > 0) {
-        const uint32_t lead = (uint32_t)cfg_.high_lead_bits * cfg_.bit_cycles;
-        takeover = start > lead ? start - lead : request_end;
+    // When IDLE is disabled the TMC takes the line high shortly after the
+    // request and holds it high through SENDDELAY until the start bit (bench
+    // measurement: takeover ~0.5 bit, start at (sd|1)*8 bits). With IDLE
+    // enabled it stays off the line until the start bit, so the pull-down
+    // masks the edge.
+    uint32_t takeover = request_end;
+    if (!cfg_.idle_enabled) {
+        takeover = request_end +
+                   (uint32_t)cfg_.takeover_bits * cfg_.bit_cycles;
+        if (takeover > start) takeover = start;
         push_event(takeover, true, true);
     }
 
@@ -382,7 +395,7 @@ uint32_t Sim::schedule_reply(uint32_t request_end, const uint8_t* bytes,
 void Sim::configure_tmc(bool disable_idle, uint32_t send_delay_bits) {
     cfg_.idle_enabled = !disable_idle;
     cfg_.send_delay_bits = send_delay_bits;
-    cfg_.high_lead_bits = disable_idle ? 2 : 0;
+    cfg_.takeover_bits = disable_idle ? 1u : 0u;
 }
 
 uint32_t Sim::drive_request(const uint8_t* bytes, size_t nbytes,

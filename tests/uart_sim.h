@@ -35,7 +35,7 @@ constexpr uint32_t kBit250k = 532u;
 struct TmcConfig {
     uint32_t bit_cycles = kBit250k;   // request bit period (133 * 4)
     uint32_t send_delay_bits = 4;     // first start bit after the request
-    uint32_t high_lead_bits = 2;      // 0 while IDLE is enabled
+    uint32_t takeover_bits = 1;       // driven high after request (IDLE off)
     uint32_t postamble_bits = 3;      // driven high after the last stop bit
     uint32_t reply_num = 97;          // reply bit = request bit * num/den
     uint32_t reply_den = 100;
@@ -51,6 +51,11 @@ public:
     bool rp_level() const { return rp_.level; }
     void rp_drive(bool enabled, bool level, uint32_t t);
     void tmc_drive(bool enabled, bool level, uint32_t t);
+    // Pad capacitance: keep the released line reading high for this many
+    // cycles before the pull-down takes it low (0 = ideal instantaneous).
+    void set_release_high_cycles(uint32_t cycles) {
+        release_high_cycles_ = cycles;
+    }
 
     uint32_t collision_cycles() const { return collision_cycles_; }
     int collision_events() const { return collision_events_; }
@@ -71,6 +76,8 @@ private:
     int collision_events_ = 0;
     uint32_t last_collision_at_ = 0;
     bool was_colliding_ = false;
+    uint32_t release_high_cycles_ = 0;
+    uint32_t rp_release_until_ = 0;
 };
 
 class Sim {
@@ -91,6 +98,9 @@ public:
 
     // Shared line.
     void rp_drive(bool enabled, bool level);   // RP2040 SIO
+    void set_release_high_cycles(uint32_t cycles) {
+        line_.set_release_high_cycles(cycles);
+    }
     bool read() const { return line_.read(); }
     Line& line() { return line_; }
     const Line& line() const { return line_; }

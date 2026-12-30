@@ -40,7 +40,7 @@ uint32_t read_request(uint8_t req[4]) {
 static int test_wire_read_reply(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8);
@@ -54,6 +54,8 @@ static int test_wire_read_reply(void) {
     sim.advance_to_tmc_idle();
     ASSERT(memcmp(out, reply, 8) == 0);
     ASSERT(sim.line().collision_events() == 0);
+    ASSERT(sim.read());              // RP holds high after the TMC releases
+    ASSERT(sim.line().rp_level());
     bsp_pc::clear();
     return 0;
 }
@@ -61,7 +63,7 @@ static int test_wire_read_reply(void) {
 static int test_wire_diag_during_request(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     bsp_pc::bind(&sim);
     diag_latch::State diag;
     diag_latch::arm(diag, 0);
@@ -81,7 +83,7 @@ static int test_wire_diag_during_request(void) {
 static int test_wire_diag_during_reply(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     const uint32_t end = request_end();
@@ -110,7 +112,7 @@ static int test_wire_diag_during_reply(void) {
 static int test_wire_no_reply(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     bsp_pc::bind(&sim);
     uint8_t req[8];
     const uint32_t len = read_request(req);
@@ -149,7 +151,7 @@ static int test_wire_diag_sweep(void) {
     for (uint32_t bits = 0; bits < 160u; ++bits) {
         uart_sim::Sim sim;
         sim.reset();
-        sim.configure_tmc(true, 4);
+        sim.configure_tmc(true, 24);
         // A request aborted before its last bit gets no reply. From the last
         // bit onward the request is complete and the TMC will answer.
         if (bits * kBit >= end) {
@@ -177,7 +179,7 @@ static int test_wire_diag_sweep(void) {
 static int test_wire_reply_stop_low(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.corrupt_reply_stop(2);  // framing error on the third reply byte
@@ -215,7 +217,7 @@ static int test_wire_reply_baud_slow(void) {
         tmc.reply_num = num;
         tmc.reply_den = 100;
         sim.reset(tmc);
-        sim.configure_tmc(true, 4);
+        sim.configure_tmc(true, 24);
         uint8_t reply[8];
         make_reply(reply);
         sim.schedule_reply(request_end(), reply, 8);
@@ -241,7 +243,7 @@ static int reg_w8 = add_test("TW8 reply baud slow", test_wire_reply_baud_slow);
 static int test_wire_byte1_late_start_accepted(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8, 16u);
@@ -263,7 +265,7 @@ static int test_wire_byte1_late_start_accepted(void) {
 static int test_wire_byte1_too_late(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8, 70u);
@@ -290,12 +292,12 @@ static int reg_w10 = add_test("TW10 reply byte-1 beyond window",
  * right before irq_restore, so a clean transaction must land well inside the
  * protocol window and never count as an overrun. Window arithmetic: the 4-byte
  * request is 40 bit-times; kBit = 532 cycles at 133 MHz is exactly 4 us per
- * bit, so read_reply's window is (40 + 3 + 16 + 8*74) * 4 = 2604 us and
+ * bit, so read_reply's window is (40 + 3 + 2 + 16 + 8*74) * 4 = 2612 us and
  * send's is (40 + 3 + 16) * 4 = 236 us. */
 static int test_wire_section_timing_clean(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8);
@@ -310,7 +312,7 @@ static int test_wire_section_timing_clean(void) {
     ASSERT(tmc_wire::read_reply(req, len, cfg, out));
     tmc_wire::Timing t = tmc_wire::timing();
     ASSERT(t.count == 1);
-    ASSERT(t.window_us == 2604);
+    ASSERT(t.window_us == 2612);
     ASSERT(t.over == 0);
     ASSERT(t.last_us > 0 && t.last_us <= t.window_us);
     ASSERT(t.max_us >= t.last_us);
@@ -337,7 +339,7 @@ static int test_wire_section_timing_clean(void) {
 static int test_wire_section_timing_stall(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8);
@@ -353,7 +355,7 @@ static int test_wire_section_timing_stall(void) {
     ASSERT(tmc_wire::read_reply(req, len, cfg, out));
     const tmc_wire::Timing t = tmc_wire::timing();
     ASSERT(t.count == 1);
-    ASSERT(t.window_us == 2604);
+    ASSERT(t.window_us == 2612);
     ASSERT(t.over >= 1);
     ASSERT(t.last_us > t.window_us);
     ASSERT(memcmp(out, reply, 8) == 0);  // the reply itself survived
@@ -384,7 +386,7 @@ static void reset_recorders(void) {
 static int test_wire_rich_read_phases(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8);
@@ -487,7 +489,7 @@ static int test_wire_rich_spacing(void) {
 static int test_wire_rich_nostart(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     bsp_pc::bind(&sim);
     reset_recorders();
     uint8_t req[8];
@@ -512,7 +514,7 @@ static int test_wire_rich_nostart(void) {
 static int test_wire_rich_armed(void) {
     uart_sim::Sim sim;
     sim.reset();
-    sim.configure_tmc(true, 4);
+    sim.configure_tmc(true, 24);
     uint8_t reply[8];
     make_reply(reply);
     sim.schedule_reply(request_end(), reply, 8);
@@ -572,6 +574,38 @@ static int test_wire_rich_gate(void) {
     bsp_pc::clear();
     return 0;
 }
+
+/* Handover verification: the TMC is not answering (e.g. it rejected the
+ * request on CRC). After the RP releases the pad, pad capacitance keeps the
+ * line high briefly before the pull-down takes it low. The old reader
+ * false-locked that falling gap level as a reply start and reported StopLow.
+ * The contract: release only into the expected TMC answer; sample the line a
+ * short settle later; a low line means timing wrong / TMC not answering and
+ * must be NoStart (never a StopLow framing error). */
+static int test_wire_release_low_is_nostart(void) {
+    uart_sim::Sim sim;
+    sim.reset();
+    sim.configure_tmc(true, 24);
+    sim.set_release_high_cycles(kBit / 2);  // pad capacitance hold after release
+    // No reply scheduled: the TMC rejected the request / is not answering.
+    bsp_pc::bind(&sim);
+    uint8_t req[8];
+    const uint32_t len = read_request(req);
+    uint8_t out[8] = {};
+    const tmc_wire::Config cfg = {kBit, kIdle, kPreIdle};
+    ASSERT(!tmc_wire::read_reply(req, len, cfg, out));
+    ASSERT(tmc_wire::fail_reason() == tmc_wire::Fail::NoStart);
+    ASSERT(tmc_wire::fail_byte() == 0);
+    ASSERT(sim.read());              // line restored idle high
+    ASSERT(sim.line().rp_level());
+    sim.advance_to_tmc_idle();
+    bsp_pc::clear();
+    return 0;
+}
+
+static int reg_w19 =
+    add_test("TW19 release low = TMC not answering (NoStart, not StopLow)",
+             test_wire_release_low_is_nostart);
 
 static int reg_w13 = add_test(
     "TW13 rich recorder: read phases tile the section",
