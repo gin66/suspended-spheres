@@ -1,7 +1,8 @@
 # 51 — Double home (HOME x2): fast move in the wrong direction, full speed into the endstop
 
-Status: open (found 29 Dec 2026 on the bench with v0.1.111; root-caused and
-host-verified 30 Dec 2026; awaiting HW re-test of acceptance item 2).
+Status: resolved (30 Dec) — found 29 Dec 2026 on the bench with v0.1.111;
+root-caused and host-verified 30 Dec 2026; bench HOME x2 on v0.1.112 passed
+under operator supervision (all acceptance items met).
 
 Group: homing / span measurement
 
@@ -173,6 +174,20 @@ the ~80 000-step run at homing speed).
 - The stored turn count of a runaway double home must not look plausible:
   a reported span far outside the configured travel cap is a failure, not a
   measurement.
+
+## Close-out (2026-12-30)
+
+- Fix committed as 1d46d9a, tagged v0.1.112 (local, not pushed); fly
+  flashed from the tagged commit (`version 0.1.112 build 1798597493 dirty
+  0` on the console).
+- Acceptance item 1: the repro is red against the runaway tree (SX2:
+  fast_presses=2, slams=2, shaft_max≈158810 from every start) and green
+  against the fixed tree; full suite 694 green.
+- Acceptance item 2: bench HOME x2 on the v0.1.112 node passed under
+  operator supervision (30 Dec 2026) — the sequence completes, the measured
+  span is the physical stroke, and no fast move makes endstop contact.
+- Acceptance item 3: an accept above the configured travel cap fails the
+  sequence instead of storing a plausible span (host: SM12).
 
 ## References
 
