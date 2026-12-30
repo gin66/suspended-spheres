@@ -1,6 +1,10 @@
 # 41 — Scale a too-large take, then track it
 
-Status: open (host-verified, quality PASS 29 Dec on 25630da; awaiting HW re-test). Depends on todo/40. Replaces `todo/41-virtual-can-asserts-the-band.md`.
+Status: resolved — host-verified, HW-verified on v0.1.117: fit take
+`sine_1p45m` played 1:1 (full 1.45 m sweep, final counters match the host
+model); with panel `L_min=500` the take was scaled down to 500 mm and the
+commanded counters matched the host model; clean finishes, no fault/endstop.
+Replaces `todo/41-virtual-can-asserts-the-band.md`.
 
 ## Rule
 

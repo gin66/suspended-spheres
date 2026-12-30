@@ -1,11 +1,12 @@
 # supplyLostMask() reads the wrong DRV_STATUS bit ("uv_cp is bit 1")
 
-Status: fixed + bench regression green (28 Dec — TDD: TM20 red→green; 656
+Status: resolved — fixed + bench regression green (28 Dec; TDD: TM20
+red→green; 656
 tests green; `fly_micro4_katapult` builds; v0.1.105 flashed, 5-cycle
 home-cycle regression green with zero false supply-lost, see "Bench
 evidence" below). Datasheet-verified; the OT bench A/B needs heat (declined)
-and stays host-covered; two open follow-ups below.
-Group: sg-diag / supply loss
+and stays host-covered; the two follow-ups below are separate decisions,
+not part of this fix. Original status text:
 
 ## Observed (code + datasheet, 27 Dec)
 

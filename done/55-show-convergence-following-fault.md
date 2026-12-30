@@ -1,7 +1,10 @@
 # 55 — Show convergence anomaly and intermittent FOLLOWING fault (deep/first-show seeds)
 
-Status: open (bench-observed once each, 30 Dec 2026, fly v0.1.114 / panel
-v0.1.113; intermittent). Separated from todo/34 (the resend storm) — the
+Status: resolved — root-caused in `fire_adjustment` (oscillating fixed
+point and stale end-hold beyond the 5 s streamed horizon), fixed with host
+repro B7, HW-verified on v0.1.117 (full sine sweep, correct take ends, no
+fault/MISS/endstop). Also exposed and fixed the JSON parser optional-key
+defaults and the missing geometry push on ASSIGN. Original report: Separated from todo/34 (the resend storm) — the
 fault run had no MISS/resend activity, so the storm mechanism is not
 involved.
 

@@ -1,5 +1,11 @@
 # 36 — Panel keeps the stateless fly updated
 
+Status: resolved — panel now pushes `commission_send_geometry` on
+ASSIGN/reconnect, pre-play posmap sync and posmap sync; node power-on
+`l_axis` is 0 (no range) until that frame arrives. Host tests M8/CC15;
+HW-verified on v0.1.117 after a Fly re-flash (play used stored L_min=500
+scaled, then 1:1 after `press span 2000`; no nominal-stroke motion).
+
 ## Problem
 
 The Fly carries no persistent memory by design; the panel is the only
