@@ -257,7 +257,7 @@ Read `data.componentPageInfo.list[].stockCount` and `.componentLibraryType` (`ba
 
 5. Process
 
-- keep an append only notes.md file about your progress/notes/LL/state. Do not read notes.md for just an append
+- keep an append only ./notes.md file about your progress/notes/LL/state. Do not read notes.md for just an append
 - test first, then fix any issues/new features
 - tests must always test production code
 - do not shoot yourself by calculating everything in um, while mm precision is sufficient for visual
