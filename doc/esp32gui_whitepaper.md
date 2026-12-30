@@ -81,9 +81,11 @@ frames           # 8-byte cubic wire frames, window-major
   pattern name, duration and codec on the Show screen.
 - `PAUSE` stops after the window that was already sent has finished, so the
   node holds exactly at a window boundary; `PLAY` then resumes at the next
-  window. `STOP` stops immediately. `CYCLE` repeats a take only when its last
-  window ends at the first window's position and speed; otherwise the take
-  plays once.
+  window. `STOP` stops immediately. `CYCLE` repeats a take continuously: the loaded
+  stream wraps by absolute window index before the lookahead runs out, with
+  no STOP or refill pause between loops. A take whose last window does not
+  match its first plays into the boundary adjustment rule on the node (the
+  general correction closes the gap) instead of stopping.
 
 The PC still watches and bakes `.anim.json`; it only writes HBP2 when the
 report is clean.

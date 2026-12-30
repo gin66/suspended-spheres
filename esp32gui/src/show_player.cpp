@@ -78,7 +78,11 @@ constexpr int kMaxAheadWindows = 192;
 
 int s_next_window = 0;     /* next window whose sync to send (on time) */
 int s_next_frames = 0;     /* next window whose frames to send (ahead) */
-int s_group_origin = -1;   /* first window of the node's rolling group 0 */
+/* Absolute stream end of the currently authorised (possibly repeated)
+ * take.  A repeating take extends this one window_count at a time before
+ * the lookahead runs out, so the stream crosses the loop boundary without
+ * STOP or a refill gap. */
+int s_stream_limit = 0;
 int64_t s_finish_at_us = 0;    /* after the last window has played */
 int64_t s_pause_at_us = 0;     /* end of the last sent window */
 bool s_pause_pending = false;
@@ -310,7 +314,8 @@ bool begin_take(const char *path, const char *name, bool cycle,
   }
   s_cycle = cycle;
   if (cycle && !s_loopable)
-    SS_LOGW("show", "%s does not end where it starts; CYCLE ignored", name);
+    SS_LOGW("show", "%s does not end where it starts; loop boundary re-adjusts",
+            name);
   refresh_active_positions();
   if (!start_transitions()) {
     release_buffer();
@@ -319,7 +324,7 @@ bool begin_take(const char *path, const char *name, bool cycle,
   }
   s_next_window = 0;
   s_next_frames = 0;
-  s_group_origin = -1;
+  s_stream_limit = s_hbp.window_count;
   s_finish_at_us = 0;
   s_pause_pending = false;
   s_epoch_us = esp_timer_get_time() + gap_us + kLookaheadUs;
@@ -415,19 +420,24 @@ void finish_show(int64_t now_us) {
     end_show();                          /* the item would not load */
     return;
   }
-  if (s_cycle && s_loopable && s_hbp_valid) {
-    send_stop();
-    s_next_window = 0;
-    s_next_frames = 0;
-    s_epoch_us = now_us + 500000 + kLookaheadUs;
-    portENTER_CRITICAL(&s_lock);
-    s_status.window = 0;
-    s_status.elapsed_ms = 0;
-    portEXIT_CRITICAL(&s_lock);
-    SS_LOGI("show", "cycle restart");
-    return;
-  }
   end_show();
+}
+
+
+/* A single take repeating continuously: either the standalone show or a
+ * one-item playlist with CYCLE on.  The loaded PSRAM buffer is reused for
+ * every repetition, so the stream can wrap with absolute window indices and
+ * no STOP/refill pause.  Multi-item playlists keep the per-item boundary. */
+bool repeat_same_take(void) {
+  if (!s_cycle || !s_hbp_valid || s_hbp.window_count <= 0) return false;
+  portENTER_CRITICAL(&s_lock);
+  const int count = playlist_count(&s_playlist);
+  portEXIT_CRITICAL(&s_lock);
+  return count == 0 || count == 1;
+}
+
+int file_window_for(int abs_window) {
+  return abs_window % s_hbp.window_count;
 }
 
 void play_step(void) {
@@ -458,19 +468,24 @@ void play_step(void) {
     return;
   }
 
-  /* 1. Send motion frames ahead of their sync (tag = window & 7). */
-  while (s_next_frames < s_hbp.window_count &&
+  /* A repeating take extends before the lookahead runs out, so the next
+   * loop's frames are already at the node when the last window finishes. */
+  if (repeat_same_take() && s_next_frames >= s_stream_limit) {
+    s_stream_limit += s_hbp.window_count;
+    s_finish_at_us = 0;
+  }
+
+  /* 1. Send motion frames ahead of their sync (tag = absolute window & 7). */
+  while (s_next_frames < s_stream_limit &&
          s_next_frames - s_next_window < kMaxAheadWindows) {
     const int64_t due_frames =
         s_epoch_us + (int64_t)s_next_frames * s_window_us - kLookaheadUs;
     if (now < due_frames) break;
-    if ((s_next_frames & (SHOW_MISS_TAGS - 1)) == 0 && s_group_origin < 0)
-      s_group_origin = s_next_frames;
     show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
-    const int count = show_plan_window(&s_hbp, s_next_frames,
-                                       (int64_t)s_next_frames * s_window_us,
-                                       (uint8_t)(s_next_frames & 0xFF), plan,
-                                       SHOW_MAX_WINDOW_FRAMES);
+    const int count = show_plan_window(
+        &s_hbp, file_window_for(s_next_frames),
+        (int64_t)s_next_frames * s_window_us,
+        (uint8_t)(s_next_frames & 0xFF), plan, SHOW_MAX_WINDOW_FRAMES);
     if (count <= 0) {
       set_error("window plan failed");
       return;
@@ -479,7 +494,8 @@ void play_step(void) {
       if (!ball_active(i - 1)) continue;
       ss_can_frame_t f;
       std::memset(&f, 0, sizeof(f));
-      f.id = plan[i].id;
+      f.id = (uint16_t)((plan[i].id & ~MC_WINDOW_MAX) |
+                        (uint16_t)(s_next_frames & MC_WINDOW_MAX));
       f.len = 8;
       std::memcpy(f.data, plan[i].data, 8);
       if (!can_transport_send_timeout(&f, 5)) {
@@ -492,14 +508,14 @@ void play_step(void) {
   }
 
   /* 2. Send the sync on time (20 ms before T), after this window's frames. */
-  if (s_next_window < s_hbp.window_count) {
+  if (s_next_window < s_stream_limit) {
     const int64_t t_start = (int64_t)s_next_window * s_window_us;
     const int64_t due = s_epoch_us + t_start - SHOW_SYNC_LEAD_US;
     if (now >= due && s_next_frames > s_next_window) {
       show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
-      const int count = show_plan_window(&s_hbp, s_next_window, t_start,
-                                         (uint8_t)(s_next_window & 0xFF),
-                                         plan, SHOW_MAX_WINDOW_FRAMES);
+      const int count = show_plan_window(
+          &s_hbp, file_window_for(s_next_window), t_start,
+          (uint8_t)(s_next_window & 0xFF), plan, SHOW_MAX_WINDOW_FRAMES);
       if (count <= 0) {
         set_error("window plan failed");
         return;
@@ -514,19 +530,20 @@ void play_step(void) {
         set_error("CAN TX queue stalled");
         return;
       }
+      const int fw = file_window_for(s_next_window);
       portENTER_CRITICAL(&s_lock);
-      s_status.window = s_next_window;
-      s_status.elapsed_ms = (uint32_t)(t_start / 1000);
+      s_status.window = fw;
+      s_status.elapsed_ms = (uint32_t)((int64_t)fw * s_window_us / 1000);
       portEXIT_CRITICAL(&s_lock);
       ++s_next_window;
-      if (s_next_window >= s_hbp.window_count)
+      if (s_next_window >= s_stream_limit)
         s_finish_at_us =
-            s_epoch_us + (int64_t)s_hbp.window_count * s_window_us + 50000;
+            s_epoch_us + (int64_t)s_stream_limit * s_window_us + 50000;
     }
   }
 
-  if (s_next_window >= s_hbp.window_count &&
-      s_next_frames >= s_hbp.window_count && s_finish_at_us != 0 &&
+  if (s_next_window >= s_stream_limit &&
+      s_next_frames >= s_stream_limit && s_finish_at_us != 0 &&
       now >= s_finish_at_us)
     finish_show(now);
 }
@@ -535,26 +552,32 @@ void play_step(void) {
  * frames already went out and whose sync has not. */
 void resend_miss(uint8_t group, const uint16_t mask[MC_AXES_PER_NODE],
                  int board) {
-  if (!s_hbp_valid || s_group_origin < 0) return;
+  if (!s_hbp_valid) return;
   uint8_t position[MC_AXES_PER_NODE];
   if (!commission_positions_for_board(board, position)) return;
-  const int first = s_group_origin + (int)group * SHOW_MISS_TAGS;
+  /* The node's group id is 8 bits and wraps after 2048 windows; pick the
+   * matching group near the current absolute stream position. */
+  const int span = (int)SHOW_MISS_TAGS * 256;
+  int first = (int)group * SHOW_MISS_TAGS;
+  const int ref = s_next_frames > 0 ? s_next_frames - 1 : 0;
+  while (first + span <= ref) first += span;
+  if (first > ref && first >= span) first -= span;
   for (int tag = 0; tag < SHOW_MISS_TAGS; ++tag) {
     const int window = first + tag;
     if (window < s_next_window || window >= s_next_frames) continue;
-    if (window >= s_hbp.window_count) continue;
+    const int fw = file_window_for(window);
     for (int axis = 0; axis < MC_AXES_PER_NODE; ++axis) {
       if (position[axis] == MC_POS_UNASSIGNED) continue;
       if (!ball_active(position[axis])) continue;
       if (mask[axis] & (uint16_t)(1u << tag)) continue;   /* received */
       mc_segment_t seg;
-      if (show_hbp_segment(&s_hbp, window, position[axis], &seg) != 0) continue;
+      if (show_hbp_segment(&s_hbp, fw, position[axis], &seg) != 0) continue;
       uint8_t data[8];
       if (mc_pack_frame(0, &seg, data) != 0) continue;
       ss_can_frame_t f;
       std::memset(&f, 0, sizeof(f));
       f.id = (uint32_t)mc_id_motion(mc_position_field(position[axis]),
-                                    (uint8_t)tag);
+                                    (uint8_t)(window & MC_WINDOW_MAX));
       f.len = 8;
       std::memcpy(f.data, data, 8);
       if (!can_transport_send_timeout(&f, 5)) return;
@@ -581,7 +604,7 @@ void handle_command(const ShowCommand &cmd) {
       break;
     case kCmdResume:
       if (s_status.state == SS_SHOW_PAUSED && s_hbp_valid) {
-        if (s_next_window >= s_hbp.window_count) {
+        if (s_next_window >= s_stream_limit) {
           finish_show(esp_timer_get_time());
           break;
         }
@@ -589,7 +612,6 @@ void handle_command(const ShowCommand &cmd) {
                      (int64_t)s_next_window * s_window_us;
         s_next_frames = s_next_window;
         refresh_active_positions();
-        s_group_origin = -1;
         s_finish_at_us = 0;
         s_pause_pending = false;
         set_state(SS_SHOW_PLAYING);
