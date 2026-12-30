@@ -494,13 +494,16 @@ void push_motion(int field) {
     if (s_frame_count < kMaxFrames) s_frames[s_frame_count++] = f;
 }
 
-void push_command(uint8_t action, uint8_t mask) {
+void push_command(uint8_t action, uint8_t mask, uint16_t distance_mm = 0,
+                  uint16_t speed_mm_s = 0) {
     fly_loop::RawFrame f;
     f.id = (uint16_t)mc_id_make(s_board_id, MC_TYPE_COMMAND);
     f.dlc = 8;
     mc_command_t c = {};
     c.action = action;
     c.axis_mask = mask;
+    c.distance_mm = distance_mm;
+    c.speed_mm_s = speed_mm_s;
     mc_pack_command(&c, f.data);
     if (s_frame_count < kMaxFrames) s_frames[s_frame_count++] = f;
 }
@@ -619,6 +622,46 @@ static int test_ft6_motor_enable_interlock(void) {
     return 0;
 }
 
+// FT7: a jog and a move-to enable the driver output of the axes
+// they move. begin() disables every output at boot; HOME, HOME x2 and sine
+// auto-enable, so the manual single-motor command must auto-enable too —
+// otherwise the counter counts and the ball hangs (the silent no-op).
+// The enable never fires for an unready driver.
+static int test_ft7_jog_moveto_enable(void) {
+    reset(1000);
+    s_board_id = 1;
+
+    /* UP on axis 1 of a fresh boot: enable axis 1, then start it. */
+    push_command(MC_CMD_UP, 0x02);
+    fly_loop::AppState s;
+    s.tmc_ready = fly_loop::kTmcAll;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(stub::stepper_enable_calls(1) == 1);
+    ASSERT(stub::stepper_last_enable(1));
+    ASSERT(stub::stepper_start_calls(1) == 1);
+    ASSERT(stub::stepper_enable_calls(0) == 0);  /* only the masked axis */
+
+    /* MOVE_TO on homed axis 2: enable axis 2, then start it. The homing
+     * accept sets the home bit; the scenario starts homed. */
+    s_ctrl.homed_mask |= (uint8_t)(1u << 2);
+    push_command(MC_CMD_MOVE_TO, 0x04, 50, 0);
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+    ASSERT(stub::stepper_enable_calls(2) == 1);
+    ASSERT(stub::stepper_last_enable(2));
+    ASSERT(stub::stepper_start_calls(2) == 1);
+
+    /* Interlock: an unready driver is never enabled by the jog path. */
+    reset(2000);
+    s_board_id = 1;
+    stub::set_driver_ready(1, false);
+    push_command(MC_CMD_UP, 0x02);
+    fly_loop::AppState s2;
+    s2.tmc_ready = fly_loop::kTmcAll;
+    fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s2);
+    ASSERT(stub::stepper_enable_calls(1) == 0);
+    return 0;
+}
+
 // IT8: a DIAG held for 1 s samples DRV_STATUS, trips the whole board, reports
 // the thermal fault flag, and drops later commands until power cycle.
 static int test_it8_thermal_emergency(void) {
@@ -704,3 +747,4 @@ static int reg_ft3 = add_test("FT3 motor disable", test_ft3_motor_disable);
 static int reg_ft4 = add_test("FT4 enter bootloader", test_ft4_enter_bootloader);
 static int reg_ft5 = add_test("FT5 foreign motion field", test_ft5_foreign_motion_field);
 static int reg_ft6 = add_test("FT6 motor enable interlock", test_ft6_motor_enable_interlock);
+static int reg_ft7 = add_test("FT7 jog/move-to enable", test_ft7_jog_moveto_enable);

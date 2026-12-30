@@ -17,6 +17,11 @@
  *                       the stroke is held at the stroke (no fault); the
  *                       streamed band holds instead of faulting; an animation
  *                       with a known range plays.
+ *   FS4 round trip    — the node's own double-home span is the round trip.
+ *                       The node loop must read it as the one-way stroke:
+ *                       the down clamp and the band hold the stroke, and
+ *                       the pushed l_axis wins over the node's rounded
+ *                       measurement.
  *
  * These cases fail on the tree that plays the 2000 mm authoring scale as a
  * stroke and that faults a target past the span instead of holding it.
@@ -35,6 +40,7 @@
 #include "sine_bsp_pc.h"
 #include "span_measure.h"
 #include "span_measure_bsp_pc.h"
+#include "span_world.h"
 #include "test_list.h"
 
 namespace {
@@ -85,7 +91,11 @@ bool owns_motion_field(void*, int field) {
 bool send_can(void*, int, const uint8_t*, uint8_t) { return true; }
 const mc_geometry_t* geometry(void*) {
     static mc_geometry_t g = {};
-    if (!s_geometry_valid) return &g;  /* all zero: no range stored */
+    if (!s_geometry_valid) {
+        g = {};  /* all zero: no range stored; the static must not keep a
+                  * previous scenario's geometry */
+        return &g;
+    }
     g.top_margin_0p1mm = 100;
     g.bottom_margin_0p1mm = 200;
     g.l_min_0p1mm = 20000;
@@ -476,5 +486,99 @@ static int reg_fs3 = add_test(
     "FS3 range defined: single-motor held at the stroke, band holds, "
     "animation plays",
     test_fs3_range_defined);
+
+/* ------------------------------------------------------------------ */
+/* FS4 — the node's own double-home span is the round trip:              */
+/* top -> bottom turnaround -> top. axisFacts must read it as the         */
+/* one-way stroke — halving the node's measurement, preferring the        */
+/* panel's pushed one-way l_axis — before the planners and the band use  */
+/* it. The doubled value commanded a long DOWN jog past the bottom        */
+/* turnaround and the next UP slammed the top endstop (bench 2026-12-30,  */
+/* AX0: 25.28 turns stored as 26, a 2000 mm down-jog against a 12.64-turn */
+/* one-way stroke).                                                        */
+/* ------------------------------------------------------------------ */
+
+/* Run one in-session double home over the simulated world, exactly the
+ * sequence HOME x2 runs: the stored span is the full excursion N (the round
+ * trip), and the axis ends homed at the top. Returns the stored turns. */
+static uint16_t run_in_session_double_home() {
+    span_measure::cancel();  // clean slate if a previous case failed midway
+    span_fake::world_mode = true;
+    span_world::Config cfg;
+    cfg.stroke = 80000;     // top-to-top travel, motor steps
+    cfg.start_pos = 40000;  // the bottom turnaround
+    span_world::reset(cfg);
+    const bool started = span_measure::start(0, 80);
+    const uint32_t limit_ms = 900000;  // generous: homes dwell and crawl
+    while (started && span_measure::busy() && span_world::now_ms() < limit_ms) {
+        span_world::tick(5);
+        homing::poll(span_world::ctrl(), span_world::ops(),
+                     span_world::now_ms());
+        span_measure::poll();
+    }
+    const bool done = started && !span_measure::busy();
+    span_measure::cancel();
+    span_fake::world_mode = false;
+    ASSERT(done);
+    ASSERT(homing::homedMask(span_world::ctrl()) & 0x01);
+    const uint16_t turns = homing::spanTurns(span_world::ctrl(), 0);
+    ASSERT(turns > 0);
+    return turns;
+}
+
+static int test_fs4_span_is_one_way(void) {
+    const int32_t q = MC_STEPS_PER_MM_Q16;
+    const int32_t margin = (int32_t)mc_um_to_steps_q16(5000, q);  // 5 mm
+
+    /* (a) A real in-session double home: the measurement is the round trip,
+     * the node loop must read it as one-way. */
+    const uint16_t turns = run_in_session_double_home();
+    const uint32_t micro = span_world::ctrl().defaults.microsteps;
+    const int32_t one_way = (int32_t)((uint64_t)turns * 100u * micro);
+    ASSERT(one_way > 0);
+
+    reset_all(1000);
+    fly_loop::AppState st;
+    st.tmc_ready = fly_loop::kTmcAll;
+    /* The 2000 mm authoring scale as a DOWN jog: past the one-way stroke,
+     * inside the doubled one. The clamp must hold it at the stroke. */
+    push_command(MC_CMD_DOWN, 0x01, 2000, 20, 1);
+    fly_loop::iterate(stub::ops(), kRuntime, span_world::ctrl(), st);
+
+    /* The playable band is the one-way stroke, not the round trip. */
+    const int32_t want_um = (int32_t)(
+        ((int64_t)one_way * 65536LL * 1000LL + q / 2) / q);
+    ASSERT(mc_axis_span_um(0) == want_um);
+
+    /* The down clamp holds the stroke: the 5 mm margin short of the bottom. */
+    ASSERT(stub::last_start_steps(0) == one_way - margin);
+
+    /* (b) The bench value with pushed geometry: the panel's one-way l_axis
+     * wins over the node's rounded round-trip measurement. AX0 stored 26
+     * turns (25.28 rounded up); the panel pushes the accurate one-way. */
+    reset_all(2000);
+    ASSERT(homing::setSpanTurns(s_ctrl, 0, 26));
+    s_ctrl.homed_mask = 0x01;  // the homing accept sets this
+    s_geometry_valid = true;
+    s_l_axis_0p1mm[0] = 1264;  // 126.4 mm one-way
+    const int32_t span_steps = (int32_t)mc_um_to_steps_q16(126400, q);
+    ASSERT(span_steps > margin);
+
+    push_command(MC_CMD_DOWN, 0x01, 2000, 20, 2);
+    run_ms(2, 5);
+    /* The band is the pushed l_axis (unchanged behaviour, pinned here). */
+    ASSERT(mc_axis_span_um(0) == 126400);
+    ASSERT(stub::last_start_steps(0) == span_steps - margin);
+
+    /* A move-to past the stroke is held at the same one-way range. */
+    push_command(MC_CMD_MOVE_TO, 0x01, 2000, 0, 3);
+    run_ms(2, 5);
+    ASSERT(stub::last_start_steps(0) == span_steps);
+    return 0;
+}
+
+static int reg_fs4 = add_test(
+    "FS4 round trip: node span read one-way, clamp holds, l_axis wins",
+    test_fs4_span_is_one_way);
 
 }  // namespace
