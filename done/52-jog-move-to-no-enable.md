@@ -1,10 +1,10 @@
 # 52 — UP/DOWN jog and move-to never enable the driver output
 
-Status: fixed on host (30 Dec 2026) — red host repros FR8/FT7 failed
-against the current code, the fix lands the enable on the Jog/MoveTo
-frame effect, the full suite is green (697 tests). Awaiting the bench
-re-test on v0.1.113 (fresh node boot, no HOME, no MOTOR_ENABLE: a
-single-axis jog moves; an unready driver is never enabled).
+Status: resolved (30 Dec 2026) — HW-confirmed on v0.1.113. Fresh node
+boot, no HOME, no MOTOR_ENABLE: a single-axis UP/DOWN jog on the no-range
+AX1 moves the ball (operator: "works"), direction toggle reverses it,
+release stops it. The enable never fires for an unready driver (host
+FT7). See the close-out below.
 
 Group: motion-safety (FR-MOT-017 single-motor exception)
 
@@ -62,3 +62,23 @@ Group: motion-safety (FR-MOT-017 single-motor exception)
 - `rp2040/src/hw_untested/stepper_axes.cpp` begin()/move().
 - `lib/sine/src/sine.cpp` set_axis_enabled (the existing precedent).
 - todo/40 (the acceptance this blocks).
+
+## Close-out (30 Dec 2026)
+
+- Host, test-first: red repros FR8 (frame fan-out: Jog/MoveTo carry
+  EnableAxes for exactly the planned axes; no plan -> no enable) and FT7
+  (through iterate over the BSP stub: enable before start; an unready
+  driver is never enabled) failed against the current code (commit
+  1ff5029, verified red standalone by stashing the fix). The fix lands
+  the enable on the Jog/MoveTo frame effect (commit 7ac2dfa, tagged
+  v0.1.113); the suite is green (697 tests).
+- HW on v0.1.113 (fly build 1798627866 dirty 0, fresh boot after the
+  flash — no HOME, no MOTOR_ENABLE this session): MOTOR screen, AX1 (no
+  range), hold UP/DOWN — the ball moves; the direction toggle reverses
+  it; release sends STOP. The fly console echoes the same frame that was
+  a silent no-op before (`command: UP mask=0x02 steps=-50930 hz=509`),
+  the counter nets at pos 1 = -2925 after the sequence, and the operator
+  confirmed the motion: "works".
+- Acceptance met: the no-range manual exception actually runs; the enable
+  never fires for an unready driver (FT7); the host repro is red against
+  the tree before the fix.
