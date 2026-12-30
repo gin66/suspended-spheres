@@ -360,6 +360,22 @@ static int test_classify_span_clear(void) {
     return 0;
 }
 
+/* CC15 — the power-on geometry carries no stored range until the panel
+ * pushes it on ASSIGN/reconnect.  The old 2000 mm l_axis default silently
+ * widened the node's band hold beyond the real stroke. */
+static int test_default_geometry_no_range(void) {
+    can_core::State s;
+    const mc_geometry_t &g = can_core::geometry(s);
+    ASSERT(g.top_margin_0p1mm == 100);
+    ASSERT(g.l_min_0p1mm == 20000);
+    ASSERT(g.bottom_margin_0p1mm == 200);
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i)
+        ASSERT(g.l_axis_0p1mm[i] == 0);
+    return 0;
+}
+
+static int reg_cc15 = add_test("CC15 default geometry has no range",
+                               test_default_geometry_no_range);
 static int reg_cc1 = add_test("CC1", test_owns_motion_field);
 static int reg_cc2 = add_test("CC2", test_posmap_fields);
 static int reg_cc2b = add_test("CC2b", test_identity_policy);

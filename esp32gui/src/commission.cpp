@@ -362,6 +362,7 @@ void handle_disc(const ss_can_frame_t *frame) {
     send_posmap(assign_board, uuid);
     send_drum(assign_board, uuid);
     send_dirpol(assign_board);
+    commission_send_geometry(assign_board);
   } else {
     SS_LOGE("commission", "no free board ID for a discovered node");
   }
@@ -608,6 +609,7 @@ bool commission_send_posmap(int board_id) {
   send_posmap(board_id, uuid);
   send_drum(board_id, uuid);
   send_dirpol(board_id);
+  commission_send_geometry(board_id);
   return true;
 }
 
@@ -685,6 +687,7 @@ void commission_sync_posmaps(void) {
     send_posmap(ids[i], uuids[i]);
     send_drum(ids[i], uuids[i]);
     send_dirpol(ids[i]);
+    commission_send_geometry(ids[i]);
   }
 }
 

@@ -34,7 +34,7 @@ struct State {
     int16_t position_field[MC_AXES_PER_NODE] = {-1, -1, -1, -1};
     uint8_t position[MC_AXES_PER_NODE] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
                                           MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};
-    mc_geometry_t geometry = {100, 20000, 200, {20000, 20000, 20000, 20000}};
+    mc_geometry_t geometry = {100, 20000, 200, {0, 0, 0, 0}};
     bool reidentify_requested = false;
 };
 

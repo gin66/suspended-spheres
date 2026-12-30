@@ -227,38 +227,97 @@ static int fire_adjustment(show_node_t *node, int motor, int64_t t_f,
     if (tseg_us < 1)
         tseg_us = 1;
 
-    /* The landing offset, on the window grid and at least the policy D. */
-    int64_t landed = (MC_TRANSITION_D_US + tseg_us - 1) / tseg_us * tseg_us;
-    int32_t p_to = 0, v_to = 0;
-    for (int iter = 0; iter < 16; ++iter) {
+    const uint16_t count = node->pending_count[motor];
+    if (count == 0)
+        return -1;
+    /* The panel streams a bounded horizon ahead; past the last buffered
+     * window show_setpoint_at returns the end-hold, which is not the setpoint
+     * at the landing time.  Solve only inside the buffered horizon. */
+    int64_t horizon = node->window_start_us + (int64_t)count * tseg_us;
+    const int64_t d_floor =
+        (MC_TRANSITION_D_US + tseg_us - 1) / tseg_us * tseg_us;
+    /* Synthetic short streams have less than D buffered; keep the policy D
+     * as the minimum horizon (its end-hold is the only setpoint available). */
+    if (horizon < t_f + d_floor)
+        horizon = t_f + d_floor;
+    if (horizon > t_f + MC_TRANSITION_D_MAX_US)
+        horizon = t_f + MC_TRANSITION_D_MAX_US;
+    if (horizon <= t_f)
+        return -1;
+    int64_t d_max = (horizon - t_f) / tseg_us * tseg_us;
+    int64_t d_min = (MC_TRANSITION_D_US + tseg_us - 1) / tseg_us * tseg_us;
+    if (d_min > d_max)
+        d_min = d_max;
+    if (d_max <= 0)
+        return -1;
+
+    /* 1. Exact join: earliest grid landing whose buffered setpoint is
+     * reachable by its boundary (the transition may land early and hold).
+     * The old fixed-point loop could oscillate on a moving setpoint and
+     * then push the last, non-converged target. */
+    for (int64_t d = d_min; d <= d_max; d += tseg_us) {
         mc_segment_t sp;
         int64_t tau = 0;
-        if (show_setpoint_at(node, motor, t_f + landed, &sp, &tau) != 0)
-            return -1;
-        const int32_t p_new = mc_segment_eval_um(&sp, tau);
-        const int32_t v_new = mc_segment_speed_um_s(&sp, tau);
-        int32_t d_new = 0;
-        if (mc_transition_duration(p_from, v_from, p_new, v_new,
-                                   &d_new) != 0)
-            return -1;   /* D4: infeasible at any duration */
-        p_to = p_new;
-        v_to = v_new;
-        const int64_t landed_new =
-            ((int64_t)d_new + tseg_us - 1) / tseg_us * tseg_us;
-        if (landed_new == landed)
-            break;       /* the landing-time target is self-consistent */
-        landed = landed_new;
+        if (show_setpoint_at(node, motor, t_f + d, &sp, &tau) != 0)
+            continue;
+        const int32_t p_to = mc_segment_eval_um(&sp, tau);
+        const int32_t v_to = mc_segment_speed_um_s(&sp, tau);
+        int32_t dur = 0;
+        if (mc_transition_duration(p_from, v_from, p_to, v_to, &dur) != 0)
+            continue;
+        if (dur > d)
+            continue;
+        int32_t d_push = 0;
+        if (mc_transition_push(motor, t_f, p_to, v_to, &d_push) != 0)
+            continue;
+        (void)d_push;
+        *d_out = (int32_t)d;
+        return 0;
     }
-    int32_t d_push = 0;
-    if (mc_transition_push(motor, t_f, p_to, v_to, &d_push) != 0)
-        return -1;
-    /* The node's bookkeeping lands on the window grid; mc_transition_push
-     * reports the profile's own (possibly slightly earlier) arrival. */
-    int64_t d_landed = ((int64_t)d_push + tseg_us - 1) / tseg_us * tseg_us;
-    if (d_landed > INT64_MAX - t_f)
-        return -1;
-    *d_out = (int32_t)d_landed;
-    return 0;
+
+    /* 2. No exact join inside the horizon: land at the horizon at the
+     * buffered setpoint position with zero velocity (reachable within the
+     * horizon), then the boundary re-adjusts onto the moving setpoint. */
+    {
+        mc_segment_t sp;
+        int64_t tau = 0;
+        if (show_setpoint_at(node, motor, t_f + d_max, &sp, &tau) != 0)
+            return -1;
+        const int32_t p_target = mc_segment_eval_um(&sp, tau);
+        if (p_target < 0 || p_target > 2000000)
+            return -1;   /* out-of-range frame: let trajectory_push report it */
+        int32_t dur = 0;
+        if (mc_transition_duration(p_from, v_from, p_target, 0, &dur) == 0 &&
+            dur <= d_max) {
+            int32_t d_push = 0;
+            if (mc_transition_push(motor, t_f, p_target, 0, &d_push) == 0) {
+                *d_out = (int32_t)d_max;
+                return 0;
+            }
+        }
+        /* Furthest reachable point along the line to the horizon target,
+         * at rest. */
+        int32_t lo = 0, hi = 1000000;
+        int32_t best_p = p_from;
+        for (int it = 0; it < 20; ++it) {
+            const int32_t mid = lo + (hi - lo) / 2;
+            const int32_t p_mid = p_from + (int32_t)(
+                (int64_t)(p_target - p_from) * mid / 1000000);
+            int32_t d_mid = 0;
+            if (mc_transition_duration(p_from, v_from, p_mid, 0, &d_mid) == 0 &&
+                d_mid <= d_max) {
+                best_p = p_mid;
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        int32_t d_push = 0;
+        if (mc_transition_push(motor, t_f, best_p, 0, &d_push) != 0)
+            return -1;
+        *d_out = (int32_t)d_max;
+        return 0;
+    }
 }
 
 int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
@@ -354,9 +413,15 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
             mc_axis_end(i, &end_p, &end_v, &known);
             const int32_t p_gap = (int32_t)seg.p0 - end_p;
             const int32_t v_gap = (int32_t)seg.v0 - end_v;
-            const bool gap = p_gap > 1 || p_gap < -1 || v_gap > 1 || v_gap < -1;
+            const bool p_gap_big = p_gap > 1 || p_gap < -1;
+            const bool gap = p_gap_big || v_gap > 1 || v_gap < -1;
+            /* A held axis that already sits at the frame's start position
+             * accepts the frame directly (its initial velocity comes from
+             * the chunk timeline); no multi-second adjustment is needed. */
+            const bool hold_position_join =
+                mc_axis_state(i) == MC_AXIS_HOLD && !p_gap_big;
             bool fired = false;
-            if (known && gap) {
+            if (known && gap && !hold_position_join) {
                 int32_t d_us = 0;
                 if (fire_adjustment(node, i, node->window_start_us,
                                     node->tseg_us, &d_us) == 0) {

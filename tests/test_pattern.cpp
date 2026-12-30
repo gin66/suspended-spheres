@@ -714,3 +714,36 @@ static int reg_a8 = add_test("A8", test_a8_python_fixture);
 static int reg_a9 = add_test("A9", test_a9_120_ball);
 static int reg_a10 = add_test("A10", test_a10_fidelity);
 static int reg_a11 = add_test("A11", test_a11_runtime_contract);
+
+/* A12 — a missing optional integer must keep its default, not inherit the
+ * previous parsed key's value.  get_int/get_string used to return true for
+ * an absent optional key without writing *out, so phase_deg absorbed
+ * wavelength_cols (10) and direction absorbed it again. */
+static int test_a12_optional_defaults(void) {
+    const char *json =
+        "{\"version\":1,\"grid\":[10,12],\"dt_ms\":10,\"n\":3,"
+        "\"duration_ms\":36000,\"tier\":\"ordinary\","
+        "\"layers\":[{\"op\":\"sine\",\"amplitude_um\":725000,"
+        "\"period_ms\":18000,\"wavelength_cols\":10,\"axis\":\"col\"}],"
+        "\"base_um\":735000}";
+    pc::AnimFile f;
+    std::string err;
+    ASSERT(pc::parse_anim_json(json, &f, &err));
+    ASSERT(f.layers.size() == 1);
+    const pc::Layer &l = f.layers[0];
+    ASSERT(l.amplitude_um == 725000);
+    ASSERT(l.wavelength_cols == 10);
+    ASSERT(l.phase_deg == 0);
+    ASSERT(l.direction == 1);
+    ASSERT(l.seed == 0);
+    ASSERT(l.amplitude2_um == 0);
+    ASSERT(l.period2_ms == 0);
+    ASSERT(l.wavelength2_cols == 0);
+    ASSERT(l.phase2_deg == 0);
+    /* Ball 0 (col 0) at t=0: zero spatial and time phase -> base. */
+    ASSERT(pc::evaluate(f, 0, 0) == 735000);
+    return 0;
+}
+
+static int reg_a12 = add_test("A12 optional missing keys keep defaults",
+                              test_a12_optional_defaults);

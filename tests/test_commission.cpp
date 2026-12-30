@@ -14,6 +14,13 @@
 
 #include <string.h>
 
+#include <fstream>
+#include <string>
+
+#ifndef ESP32GUI_COMMISSION_CPP
+#define ESP32GUI_COMMISSION_CPP "esp32gui/src/commission.cpp"
+#endif
+
 static void make_uuid(uint8_t out[PC_UUID_LEN], int seed) {
     for (int i = 0; i < PC_UUID_LEN; ++i)
         out[i] = (uint8_t)(seed * 17 + i * 3 + 1);
@@ -238,6 +245,44 @@ static int test_m7_periodic_ask(void) {
     return 0;
 }
 
+/* M8 — ASSIGN/reconnect and the pre-play sync push the persisted geometry
+ * (top margin, L_min, bottom margin and per-axis L_i) to the node.  The
+ * node's power-on l_axis is 0 (no range); without this frame the play gate
+ * sees panel NVS spans while the node has no band hold. */
+static std::string commission_slice(const std::string &src,
+                                    const char *begin, const char *end) {
+    const size_t a = src.find(begin);
+    if (a == std::string::npos) return std::string();
+    const size_t b = src.find(end, a);
+    if (b == std::string::npos) return std::string();
+    return src.substr(a, b - a);
+}
+
+static int test_m8_geometry_pushed_on_assign(void) {
+    std::ifstream f(ESP32GUI_COMMISSION_CPP, std::ios::binary);
+    ASSERT(f.good());
+    const std::string src((std::istreambuf_iterator<char>(f)),
+                          std::istreambuf_iterator<char>());
+    const std::string disc =
+        commission_slice(src, "void handle_disc(", "\nvoid handle_status(");
+    ASSERT(!disc.empty());
+    ASSERT(disc.find("commission_send_geometry(assign_board)") !=
+           std::string::npos);
+    const std::string preplay =
+        commission_slice(src, "bool commission_send_posmap(",
+                         "\nbool commission_positions_for_board(");
+    ASSERT(!preplay.empty());
+    ASSERT(preplay.find("commission_send_geometry(board_id)") !=
+           std::string::npos);
+    const std::string sync =
+        commission_slice(src, "void commission_sync_posmaps(", "\nvoid commission_init(");
+    ASSERT(!sync.empty());
+    ASSERT(sync.find("commission_send_geometry(ids[i])") != std::string::npos);
+    return 0;
+}
+
+static int reg_m8 = add_test("M8 geometry pushed on assign and pre-play",
+                             test_m8_geometry_pushed_on_assign);
 static int reg_m1 = add_test("M1", test_m1_host_table);
 static int reg_m2 = add_test("M2", test_m2_no_duplicate_board);
 static int reg_m3 = add_test("M3", test_m3_ask_disc);

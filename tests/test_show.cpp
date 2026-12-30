@@ -2,6 +2,7 @@
 
 #include "assert.h"
 #include "show_core/show_core.h"
+#include "pattern_core/pattern_core.h"
 #include "test_list.h"
 
 #include <stdio.h>
@@ -1985,3 +1986,100 @@ static int test_s5_accessors(void) {
 static int reg_s5_header = add_test("S5 header rejects", test_s5_header_rejects);
 static int reg_s5_table = add_test("S5 table rejects", test_s5_table_rejects);
 static int reg_s5_access = add_test("S5 accessors", test_s5_accessors);
+
+/* B7 — a large initial gap on a moving (sine) take must stay inside the
+ * panel's 5 s streamed horizon and converge.  The old fire_adjustment
+ * fixed-point loop oscillated and looked past the buffered ring (stale
+ * end-hold), leaving axis0 past the take max (endstop) and axis1 far
+ * behind; the real sine_1p45m counters after homing were reproduced by
+ * that model.  This runs the real pattern bake and streaming cadence. */
+static int test_s_moving_take_horizon_converges(void) {
+    const char *json =
+        "{\"version\":1,\"grid\":[10,12],\"dt_ms\":10,\"n\":3,"
+        "\"duration_ms\":36000,\"tier\":\"ordinary\","
+        "\"layers\":[{\"op\":\"sine\",\"amplitude_um\":725000,"
+        "\"period_ms\":18000,\"wavelength_cols\":10,\"phase_deg\":0,"
+        "\"direction\":1,\"axis\":\"col\"}],\"base_um\":735000}";
+    pc::AnimFile f;
+    std::string err;
+    ASSERT(pc::parse_anim_json(json, &f, &err));
+    pc::Trajectory traj = pc::bake(f);
+    std::vector<mc_segment_t> frames;
+    int wms = 0;
+    ASSERT(pc::make_wire_frames(f, traj, &frames, &wms, &err));
+    const int balls = f.cols * f.rows;
+    const int windows = (int)(frames.size() / (size_t)balls);
+    ASSERT(windows == 1200 && wms == 30);
+    const int fields[4] = {0, 22, 44, 66};
+
+    show_node_t node;
+    show_node_init(&node);
+    for (int a = 0; a < 4; ++a)
+        ASSERT(mc_set_axis_steps_per_mm_q16((uint8_t)a,
+                                            MC_STEPS_PER_MM_Q16) == 0);
+    mc_posmap_t map = {};
+    for (int a = 0; a < 4; ++a) map.position[a] = (uint8_t)fields[a];
+    map.seq = 1;
+    ASSERT(show_node_set_posmap(&node, &map) == 0);
+    for (int a = 0; a < 4; ++a) {
+        ASSERT(mc_set_axis_floor_um(a, 0) == 0);
+        ASSERT(mc_set_axis_span_um(a, 20000 * 100) == 0);
+    }
+    long long step[4];
+    for (int a = 0; a < 4; ++a) step[a] = mc_um_to_steps_axis((uint8_t)a, 60000);
+
+    const int64_t LOOK = 5000000, LEAD = SHOW_SYNC_LEAD_US, WU = 30000;
+    const int64_t t_end = 36000000 + 30000;
+    int nextf = 0, nextw = 0, seeded = 0;
+    int64_t local = -(LOOK + 100000);
+    while (local < t_end) {
+        while (nextf < windows && local >= (int64_t)nextf * WU - LOOK) {
+            for (int a = 0; a < 4; ++a) {
+                const mc_segment_t &seg =
+                    frames[(size_t)nextf * balls + fields[a]];
+                ASSERT(show_node_motion_motor(&node, (uint8_t)a,
+                                              (uint8_t)(nextf & 7), &seg,
+                                              local) == 0);
+            }
+            ++nextf;
+        }
+        while (nextw < windows && local >= (int64_t)nextw * WU - LEAD) {
+            if (!seeded) {
+                for (int a = 0; a < 4; ++a)
+                    ASSERT(mc_axis_seed((uint8_t)a, 60000) == 0);
+                seeded = 1;
+            }
+            mc_sync_t sync = {};
+            sync.t_us_low = (uint32_t)((int64_t)nextw * WU);
+            sync.dt_us = 10000;
+            sync.n = 3;
+            sync.seq = (uint8_t)nextw;
+            ASSERT(show_node_sync(&node, &sync, local) == 0);
+            ++nextw;
+        }
+        for (int k = 0; k < 4; ++k) {
+            show_chunk_t ch;
+            const int r = show_node_tick(&node, local, &ch);
+            ASSERT(r >= 0);
+            if (r > 0) {
+                for (int a = 0; a < 4; ++a) step[a] += ch.steps[a];
+            }
+            local += 500;
+        }
+    }
+    ASSERT(node.fault == 0);
+    for (int a = 0; a < 4; ++a) {
+        ASSERT(mc_axis_fault_flags((uint8_t)a) == 0);
+        const mc_segment_t &last =
+            frames[(size_t)(windows - 1) * balls + fields[a]];
+        const int32_t end_um = mc_segment_eval_um(&last, (int64_t)wms * 1000);
+        const int32_t want = mc_um_to_steps_axis((uint8_t)a, end_um);
+        const long long diff = step[a] - want;
+        ASSERT(diff > -500 && diff < 500);
+    }
+    return 0;
+}
+
+static int reg_b7 = add_test(
+    "S moving take converges inside the streamed horizon",
+    test_s_moving_take_horizon_converges);

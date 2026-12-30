@@ -420,7 +420,8 @@ target_compile_definitions(motion_core_tests PRIVATE
     ESP32GUI_PLATFORMIO_INI="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/platformio.ini"
     ESP32GUI_RELEASE_GATE_H="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/include/release_gate.h"
     RELEASE_WORKFLOW_YML="${CMAKE_CURRENT_SOURCE_DIR}/../.github/workflows/release.yml"
-    SHOW_PLAYER_CPP="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/src/show_player.cpp")
+    SHOW_PLAYER_CPP="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/src/show_player.cpp"
+    ESP32GUI_COMMISSION_CPP="${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/src/commission.cpp")
 
 # The 60 s take is a 1.9 MB generated file and sd/ is not in the repository.
 # Run the extra parse check only where the SD export exists locally.

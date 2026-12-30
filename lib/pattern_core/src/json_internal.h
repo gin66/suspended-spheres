@@ -223,7 +223,7 @@ inline bool get_int(const JValue &obj, const char *key, int64_t *out,
     if (!v) {
         if (required && error)
             *error = std::string("missing field: ") + key;
-        return !required;
+        return false;
     }
     if (v->type != JValue::INT) {
         if (error)
@@ -240,7 +240,7 @@ inline bool get_string(const JValue &obj, const char *key, std::string *out,
     if (!v) {
         if (required && error)
             *error = std::string("missing field: ") + key;
-        return !required;
+        return false;
     }
     if (v->type != JValue::STR) {
         if (error)
