@@ -1,8 +1,18 @@
 # 56 — Tape the payout before any stroke-scale change
 
-Status: open. The factor-of-two code change is withdrawn (30 Dec 2026).
+Status: resolved (2026-12-30, operator decision — no measurement).
+The geometry is sufficient: the drum circumference (C = 125.7 mm),
+steps/rotation (200) and microsteps/steps (16) are known, so
+`3200 / C` = 25.465 steps/mm is exact. `L/N = C/2` is only the round-trip
+average, never the payout rate. No tape is required; the factor-of-two
+concern is closed and `MC_STEPS_PER_MM_Q16` stays. The tape gate on
+todo/41 and todo/45 is lifted by the same decision. The text below is
+kept as the record.
+
+Historical status: open. The factor-of-two code change was withdrawn
+(30 Dec 2026).
 Do not edit `MC_STEPS_PER_MM_Q16` or the drum formula from the options
-below. The next action is one supervised tape, written into
+below. The next action was one supervised tape, written into
 `doc/mechanical_analysis.md`, "Doubled drive". todo/41 and todo/45 stay
 parked until that line exists.
 
