@@ -1,10 +1,11 @@
 # 49 — Geometry push turns the authoring scale into the stroke when no span is stored
 
-Status: open (found 29 Dec 2026 while preparing the bench re-test of the
-stroke rule; code-evidenced, not yet HW-exercised). Fixed 29 Dec in the
-todo/47 work: the geometry push now carries `l_axis = 0` through the
-host-tested `pc_axis_range_0p1mm` (panel_core), host repro R6-G6 + PS4;
-awaiting HW test.
+Status: resolved (30 Dec 2026) — the HW CLEAR flow ran the fixed
+no-range push on v0.1.113 (store cleared, SPAN_CLEAR sent, geometry
+pushed with l_axis = 0); the node held the cleared axis at no range
+(sine refuses). Host repro R6-G6 + PS4 red before the fix. See the
+close-out below. (Fixed 29 Dec in the todo/47 work through
+`pc_axis_range_0p1mm`, panel_core.)
 
 Group: geometry / stroke rule (FR-MOT-017)
 
@@ -77,3 +78,25 @@ did not address it.
 - `esp32gui/src/commission.cpp` `commission_send_geometry`.
 - `lib/fly_loop/src/fly_iterate.cpp` `axisFacts`.
 - `lib/fly_node/include/fly_node.h` `AxisFacts.span_steps`.
+## Close-out (30 Dec 2026)
+
+- HW on v0.1.113: the todo/47 CLEAR flow ran the fixed push end to end.
+  The handler (main.cpp case 6) clears the store, sends SPAN_CLEAR and
+  pushes the geometry — with the store empty the push carries
+  `l_axis = 0` through `pc_axis_range_0p1mm`, not the 2000 mm authoring
+  scale (the fix; host repro R6-G6 + PS4 red before). Panel log:
+  `SPAN_CLEAR board 0 axis 0` then `axis 0 turn count cleared` — the
+  store was empty when the push went out.
+- Node side: `cosine 0 ...` refuses (`sine: no stored range`) — the node
+  holds the cleared axis at no range; the band push keeps AX0 at no
+  range (l_axis = 0, no l_min fallback). The refusal side of the
+  acceptance is met on HW; the manual single-motor run side is met by
+  the AX1 jog (the no-range exception, phase 1) and the host suite — an
+  unclamped 2000 mm AX0 jog was not commanded on the bench.
+- The stored-span case is unchanged: with the 25.28-turn span stored the
+  push carried the usable stroke and the node's clamp held it (39441
+  steps against the 50929 requested, phase 2).
+- Acceptance met: no stored span -> the push carries l_axis = 0 and the
+  node refuses animation, sine and multi-motor runs while the manual
+  single-motor exception runs; stored span -> unchanged; the host repro
+  is red against the tree before the fix.

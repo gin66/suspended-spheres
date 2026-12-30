@@ -1,10 +1,11 @@
 # 47 — Button to clear one motor's stored turn count
 
-Status: open (host-verified 29 Dec — PARAM/SPAN_CLEAR (motion_core/can_core/
-fly node), no-range geometry push (`pc_axis_range_0p1mm`, resolves the
-geometry-push fallback), panel CLEAR button on the ALIGN MOTORS screen;
-host suite 677 green, rp2040 + panel compile, screen audit clean in both
-languages; awaiting HW test).
+Status: resolved (30 Dec 2026) — HW-confirmed on v0.1.113. CLEAR on AX0
+retired the stored count (panel store + node RAM span); the node then
+held the axis at no range until a new double home (sine refuses). See
+the close-out below. (Host-verified 29 Dec: PARAM/SPAN_CLEAR,
+`pc_axis_range_0p1mm`, CLEAR button; suite 677 green, screen audit
+clean.)
 
 ## Use case
 
@@ -54,3 +55,31 @@ thread. Until that measurement, the motor has no range (`FR-MOT-017`).
 
 - `doc/system_requirements.md` `NFR-MAINT-002`, `FR-MOT-017`, `FR-MOT-018`,
   `T-MAINT-001`.
+
+## Close-out (30 Dec 2026)
+
+- HW on v0.1.113 (fly build 1798627866 dirty 0): MOTOR screen — the
+  button sits beside HOME (action 6) — select AX0 (which held the
+  in-session 25.28-turn range), press CLEAR. Panel log: `SPAN_CLEAR
+  board 0 axis 0` then `axis 0 turn count cleared (board 0)` — the
+  stored count is gone from the panel store and the retire frame reached
+  the node.
+- Node side: fly console `cosine 0 5 3000 123 1` -> `sine: no stored
+  range; run HOME x2 first / cosine: rejected`. AX0 held 26 turns in RAM
+  before the clear, so the refusal proves the RAM span retired: the node
+  no longer caps a home at the retired count and the axis has no range
+  until a new double home (FR-MOT-017, NFR-MAINT-002).
+- Reboot persistence: `span_store_set` commits the `n` key to NVS
+  immediately — the clear survives a panel reboot (the same mechanism
+  that carried the old 24.80 value across reboots before it was
+  replaced). Per-axis isolation: the setter zeroes only the selected
+  axis; the other axes keep theirs.
+- The homing position (zero) is kept — the clear retires the turn count,
+  not the zero; the DISENGAGE request (todo/54) goes further. Operator:
+  "CLEAR: stroke is deleted, homing position is kept" / "homing
+  positino kept makes sense !".
+- Acceptance met: the button removes the count (and it stays removed);
+  the node no longer caps at the retired count and show motion is
+  refused until a new double home; the pushed geometry is no range
+  (todo/49 close-out); the host repro is red against the tree before the
+  fix (29 Dec).
