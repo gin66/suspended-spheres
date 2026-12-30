@@ -89,10 +89,11 @@ int32_t pc_axis_range_0p1mm(uint16_t turns_x100, uint16_t circ_0p1mm,
                             uint16_t top_margin_0p1mm,
                             uint16_t bottom_margin_0p1mm) {
     if (turns_x100 == 0 || circ_0p1mm == 0) return 0;
-    /* One-way full stroke from endstop to bottom: turns/100 · C / 2, in
-     * 0.1 mm: turns_x100 · C_0p1 / 200.  The usable stroke is that minus
-     * both margins.  A span that does not cover the margins leaves no
-     * usable range. */
+    /* One-way full stroke from endstop to bottom. turns_x100 is the
+     * round trip, and each payout revolution moves the load by C, so
+     * the one-way length is turns/100 · C / 2. In 0.1 mm:
+     * turns_x100 · C_0p1 / 200. The usable stroke is that minus both
+     * margins. A span that does not cover the margins leaves no range. */
     const int32_t h = (int32_t)turns_x100 * (int32_t)circ_0p1mm / 200;
     const int32_t usable =
         h - ((int32_t)top_margin_0p1mm + (int32_t)bottom_margin_0p1mm);

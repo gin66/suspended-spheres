@@ -167,16 +167,32 @@ RPM = v × 60 / (π × drum_Ø)
 one physical endstop at the top only. Running the spool in one direction takes
 the load from the top stop down to the bottom and, without reversing the
 motor, back up to the top; the bottom is a soft turnaround, not a reference.
-Let `N` be the spool rotations in that endstop-to-endstop run and `C` the spool
-circumference:
+Let `N` be the spool rotations in that full run (the trip down and the trip
+back) and `C` the spool circumference.
+
+While the spool is paying thread out, one motor revolution moves the load by
+`C`. The return is the other half of `N`, so the one-way length is:
 
 ```
-usable thread length (one-way stroke) L = N × C / 2
-load travel per turn                     = C
+load travel per payout revolution = C
+one-way length L                  = N × C / 2
 ```
 
-`L` is the traversed thread length; the physical thread adds the winding
-margin on top of it.
+`L/N` equals `C/2` only as an average over the round trip. It is not the
+payout rate. The step conversion uses the payout rate: 3200 microsteps per
+revolution (200 full steps at 1/16) divided by `C`. At `C` = 125.7 mm that is
+25.46 steps/mm. A 2 m one-way stroke is `N` ≈ 32 revolutions at that
+circumference, the same rate. Replacing the conversion with `3200 / (C/2)`
+would turn one commanded one-way length into a full round trip.
+
+This rate is the reading of the geometry above. It is not a tape on the ball.
+Before it changes, record here one supervised measurement: the commanded
+distance, the step count, and the ball travel measured with a tape. Until that
+line exists, this rate stands, and the margins and the wrap correction below
+are not edited either.
+
+`L` is the one-way ball travel as far as the bottom turnaround. Thread that
+stays wound on the spool is extra.
 
 **Thread path, wrap and the usable stroke.** The doubled thread path, from
 the top stop downward (operator description, bench 2026-12-30):
@@ -220,10 +236,15 @@ usable stroke = (N - 1) x C / 2        (approximate; the wrap is nonlinear)
 nonlinearity makes the correction approximate; an exact usable stroke needs
 a calibration per thread, not a constant.
 
-Bench observation (2026-12-30, AX0): the double home reported `N = 25.28`
-turns; the operator's usable stroke is `(25.28 - 1) / 2 = 12.14` turns.
+Bench observation (2026-12-30, AX0): the double home reported `N` = 25.28
+turns. The operator's usable stroke, stopping before the wrap, is
+`(25.28 − 1) / 2` = 12.14 payout revolutions, about 12.14 × `C` ≈ 1.53 m
+before the panel margins. The panel's stored one-way length for that home is
+`N × C / 2` minus the margins, about 1.56 m. Both use `C` per payout
+revolution.
 
-Open, to reconcile before any stroke formula changes:
+Still open. These do not change the payout rate. The margin and wrap formulas
+are not edited until the taped measurement above is in this section:
 
 - the exact top safety margin — the homing backoff rest distance versus the
   panel `top_margin` (default 10 mm) — and the bottom margin (default

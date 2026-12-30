@@ -835,7 +835,8 @@ int mc_transition_push(int axis_id, int64_t t_start_us,
 
 /* Q16.16 steps/mm for a 40 mm drum, 200 steps/rev.
  * Microstepping is TBD; this constant is the 1/16 worked case
- * (25.4648 steps/mm) until the count is chosen. */
+ * (25.4648 steps/mm). One payout revolution moves the load by the
+ * drum circumference (mechanical_analysis.md, Doubled drive). */
 #define MC_STEPS_PER_MM_Q16 1668861
 int32_t mc_steps_per_mm_q16(void);
 

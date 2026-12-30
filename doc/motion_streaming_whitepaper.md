@@ -1767,7 +1767,9 @@ stop is the only hard reference. From it, running in one direction lowers the
 weight to the bottom turnaround and, without reversing, raises it back to the
 same stop. Let `N` be the spool rotations for that full excursion and `C` the
 spool circumference: the bottom lies `N/2` rotations from either approach and
-the one-way thread length is `L = N·C/2`. `SG_RESULT` is lower on the ascent (gravity-opposed) than on the descent
+the one-way thread length is `L = N·C/2`. Each of those rotations moves the
+load by `C`. `L/N = C/2` is the average over the round trip, not the travel
+of one revolution (`doc/mechanical_analysis.md`, Doubled drive). `SG_RESULT` is lower on the ascent (gravity-opposed) than on the descent
 (gravity-assisted): 2–5 counts on AX0/AX1 and 12–13 on AX2 (table below). The
 turnaround step mirrors this (AX1: ≈182 → ≈179), and the second arrival at the
 upper stop is a sharp sustained collapse (≈50 or less). The turnaround is **not** a homing

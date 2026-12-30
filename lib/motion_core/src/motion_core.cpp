@@ -1748,7 +1748,9 @@ int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
     if (circumference_0p1mm == 0)
         return MC_STEPS_PER_MM_Q16;
     /* 200 full steps/rev × 16 = 3200 microsteps; steps/mm =
-     * 3200 / (circ_0p1mm / 10) = 32000 / circ_0p1mm. */
+     * 3200 / (circ_0p1mm / 10) = 32000 / circ_0p1mm.
+     * The divisor is C, the load travel of one payout revolution.
+     * N×C/2 is the one-way length because N includes the return. */
     if (circumference_0p1mm < 200 || circumference_0p1mm > 4000)
         return 0;
     /* Over 200…4000 (0.1 mm) this is 524,288…10,485,760, inside

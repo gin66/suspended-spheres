@@ -1,15 +1,36 @@
-# 56 — Node steps/mm vs doubled-thread-path stroke scale (factor 2)
+# 56 — Tape the payout before any stroke-scale change
 
-Status: open (code-level mismatch, bench-observed 30 Dec 2026). Blocks a
-clean read of todo/41 (scale-and-track) and todo/45 (drum-derived limits) —
-decide the scale before building on it.
+Status: open. The factor-of-two code change is withdrawn (30 Dec 2026).
+Do not edit `MC_STEPS_PER_MM_Q16` or the drum formula from the options
+below. The next action is one supervised tape, written into
+`doc/mechanical_analysis.md`, "Doubled drive". todo/41 and todo/45 stay
+parked until that line exists.
 
-## Facts
+## Reading withdrawn
+
+`L = N × C / 2` divided by the round-trip count `N` is `C/2`. That is the
+average over the trip down and the trip back, not the travel of one
+revolution. The same document's worked example (a 2 m stroke is `N ≈ 32`
+at `C = 125.7 mm`) is `C` per payout revolution, which is the node
+constant `3200 / C`. `N × C = 3177 mm` is not a candidate stroke: it
+counts the return as further payout. Installing `3200 / (C/2)` would
+command a full round trip for one one-way length.
+
+The v0.1.113 DOWN halt at 39441 steps is about 12.3 turns, about 1.55 m
+at `C` per turn, just inside the panel stroke of about 1.56 m. That fits
+the signed rate. It is not a tape.
+
+## Session note, kept as the wrong reading
+
+The bullets below are what the bench session wrote before the doc check.
+They are not the work order. The bold payout of `C/2` is the withdrawn
+reading.
 
 - Mechanism (`doc/mechanical_analysis.md`, "Thread path, wrap and the
   usable stroke", operator description + bench 2026-12-30): doubled thread
   path; one-way stroke `L = N × C / 2` (N = spool/motor turns,
   C = 125.7 mm). **Ball travel per motor turn = C/2 = 62.85 mm.**
+  Withdrawn: that quotient averages the return into the payout.
   Physical cross-check: the measured double-home N = 25.28 turns gives
   N × C = 3177 mm endstop-to-endstop — impossible under the 3 m ceiling /
   ~2 m stroke; N × C/2 = 1588 mm fits.
@@ -36,6 +57,9 @@ decide the scale before building on it.
 
 ## Consequences if the mismatch stands
 
+These four bullets assume the withdrawn `C/2` reading. They are not a
+reason to change the constant.
+
 - Show playback moves the ball at half the authored physical amplitude
   (visual effect halved).
 - The node's mm domain = ½ physical mm; the panel's l_axis is physical mm
@@ -45,23 +69,24 @@ decide the scale before building on it.
 - The DRUM parameter cannot express the doubled path with the physical drum
   circumference (1257 → 25.465; the effective payout per turn is 628).
 
-## Options
+## Options — do not implement
 
-1. Node default + drum formula → doubled path
-   (steps/mm = 6400 / circ): physically correct for this mechanism; the
-   DRUM value stays the physical circumference but the formula assumes
-   payout = circ/2 per turn — document the semantics.
-2. Set DRUM per axis to the effective payout per turn (628): works today;
-   62.8 mm is not the physical drum circumference.
-3. Keep node-mm = ½ physical mm as the authoring scale: redefine pattern
-   authoring and the panel L consistently.
+1. `steps/mm = 6400 / circ`. This is the withdrawn reading. It commands a
+   full round trip for one one-way length.
+2. Set DRUM to 62.8 mm. That stores a circumference the drum does not have.
+3. Treat node millimetres as half of physical millimetres. That splits the
+   scale the document just made one rate.
 
 ## Acceptance
 
-- Decision documented (one option); host tests for the chosen mapping.
-- Bench verification: a show authored at X mm moves the ball X mm
-  physically (measure ball travel against counter/steps), and post-show
-  positions stay inside [0, l_axis] in the chosen domain.
+- One supervised move on a homed axis: commanded mm, step count, ball
+  travel by tape, written into `doc/mechanical_analysis.md`, "Doubled
+  drive".
+- The constant changes only in a later commit, and only if that tape
+  disagrees with `C` per payout revolution. The expected steps in the
+  host check cite the tape, not the new formula in the same commit.
+- No tag for this item alone. The fly and the panel ship together after
+  the tape is in the doc.
 
 ## References
 

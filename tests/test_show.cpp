@@ -783,9 +783,15 @@ static int test_s14_drum_circumference(void) {
     ASSERT(mc_steps_per_mm_q16_from_circumference_0p1mm(0) ==
            MC_STEPS_PER_MM_Q16);
 
-    /* 125.7 mm circumference ≈ the 40 mm drum. */
+    /* 125.7 mm circumference ≈ the 40 mm drum.
+     * mechanical_analysis.md "Doubled drive": one payout revolution
+     * moves the load by C. N counts the trip down and the trip back,
+     * so the one-way length is N×C/2. 3200 microsteps (200 × 1/16)
+     * at this circumference are 125.7 mm, not 62.85 mm. */
     const int32_t q = mc_steps_per_mm_q16_from_circumference_0p1mm(1257);
     ASSERT(q > 1668000 && q < 1668800);
+    ASSERT(mc_set_axis_steps_per_mm_q16(2, q) == 0);
+    ASSERT(mc_steps_to_um_axis(2, 3200) == 125700);
 
     /* A 20 mm drum (62.8 mm circumference) is about double. */
     const int32_t q20 = mc_steps_per_mm_q16_from_circumference_0p1mm(628);
