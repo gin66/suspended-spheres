@@ -1,7 +1,10 @@
 # todo/37 — Span search is unreliable: stall detection only works on the winding side
 
-Status: open. Found on the bench 28 Dec (v0.1.107 node, v0.1.106 panel) while
-re-testing todo/18.  Operator: "AX0 double home has worked this time. This
+Status: resolved — operator reports span search is reliable now; the earlier
+observations were consequences of the solved coordinate-system/wiring and
+mechanical-understanding issues, not an outstanding search defect. Original
+bench note: found 28 Dec (v0.1.107 node, v0.1.106 panel) while re-testing
+todo/18.  Operator: "AX0 double home has worked this time. This
 gives impression of not being reliable."  Correct — the trace proves it.
 
 ## Observed failure signatures
