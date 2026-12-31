@@ -1,7 +1,25 @@
 # 61 — Motion occasionally slows down and then speeds up during CYCLE
 
-Status: analysed 2026-12-31 — mechanism measured on production code;
-fix is an operator decision (options below). HW re-runs stay clean.
+Status: done (host + HW verified 2026-12-31, v0.1.125)
+
+Close-out:
+- Operator chose the fly-side tracking loop (option B): the panel never
+  blends; the fly receives the continuous raw frame stream and absorbs the
+  difference while keeping the animation.  Implemented in 59ae3f4, review
+  fixes in 6ff78f2 (tag v0.1.125): the frame always plays and a delta-space
+  correction rides the animation (`motion_core` correction API, show_node
+  activation rule); no window is dropped (old D6 absorption and chord are
+  gone).  Host 716/716, including B8 and TR10-TR12.
+- HW (fly v0.1.125 build 1798725795, flashed 2026-12-31; axes
+  double-homed 26/25/24/25 turns via `span run`): sine_30s CYCLE ran 100 s
+  (~3.3 loops) with continuous stream (fly can rx=390 956, err=0 drop=0),
+  clean stop, zero fault/MISS/underrun/[E] lines.  Operator confirmed the
+  animation/boundaries looked fine.  Logs:
+  doc/bench/todo61_sine30s_cycle_v0.1.125_20261231.log and
+  doc/bench/todo61_span_run_v0.1.125_20261231.log.
+- Follow-up open: todo/62 (the composite animation + correction can exceed
+  the 300 mm/s policy ceiling; measured 322.5 mm/s).
+- Tag v0.1.125 stays LOCAL (push decision is the operator's).
 
 Group: motion-quality (node playback / loop boundary)
 

@@ -1,0 +1,811 @@
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+span: start
+home: tmc0@0 t=500 travel=250 pos=1012 ma=300 sg=120 thr=180 lvl=1 sg_min=2 sg_max=158 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1001 travel=1002 pos=380 ma=300 sg=144 thr=180 lvl=1 sg_min=2 sg_max=220 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+home: tmc0@0 t=500 travel=250 pos=1013 ma=300 sg=144 thr=180 lvl=1 sg_min=6 sg_max=158 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=1001 travel=1002 pos=252 ma=300 sg=218 thr=180 lvl=0 sg_min=6 sg_max=238 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=1503 travel=2006 pos=-752 ma=300 sg=226 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=22:212..264 sg_read=68 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=2001 travel=3002 pos=-1749 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=44:212..264 sg_read=90 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=2500 travel=4000 pos=-2747 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=66:212..264 sg_read=112 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=3002 travel=5004 pos=-3748 ma=300 sg=214 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=88:212..264 sg_read=134 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc0@0 t=3503 travel=6006 pos=-4751 ma=300 sg=214 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=111:210..264 sg_read=157 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc0@0 t=4002 travel=7004 pos=-5748 ma=300 sg=230 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=133:210..264 sg_read=179 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=4501 travel=8002 pos=-6749 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=156:210..264 sg_read=202 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=5002 travel=9004 pos=-7748 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=178:210..264 sg_read=224 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=5501 travel=10002 pos=-8747 ma=300 sg=230 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=201:210..264 sg_read=247 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=6003 travel=11006 pos=-9752 ma=300 sg=236 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=224:210..264 sg_read=270 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=6503 travel=12006 pos=-10752 ma=300 sg=208 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=246:208..264 sg_read=292 sg_fail=5 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=7003 travel=13006 pos=-11752 ma=300 sg=254 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=269:208..264 sg_read=315 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc0@0 t=7502 travel=14004 pos=-12748 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=264 bsg=291:208..264 sg_read=337 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc0@0 phase=stopwait
+home: tmc0@0 accept t=7940 travel=14880 pos=-14880 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=357 sg_fail=5 sg_min=6 sg_max=264 sg_thr=180
+home: tmc0@0 phase=crawl
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 phase=backoff
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 ok-sg sg_read=357 sg_fail=5 sg_min=6 sg_max=264 sg_thr=180
+home: tmc0@0 ok home_steps=1528
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+home: tmc0@0 t=502 travel=252 pos=3003 ma=300 sg=134 thr=180 lvl=1 sg_min=2 sg_max=146 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1003 travel=1006 pos=3636 ma=300 sg=150 thr=180 lvl=1 sg_min=2 sg_max=192 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+home: tmc0@0 t=503 travel=253 pos=3004 ma=300 sg=130 thr=180 lvl=1 sg_min=4 sg_max=146 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=1002 travel=1004 pos=3764 ma=300 sg=234 thr=180 lvl=0 sg_min=4 sg_max=236 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=1501 travel=2002 pos=4764 ma=300 sg=248 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=22:224..252 sg_read=68 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=2003 travel=3006 pos=5768 ma=300 sg=232 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=45:224..252 sg_read=91 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=2500 travel=4000 pos=6762 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=67:222..252 sg_read=113 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=3001 travel=5002 pos=7763 ma=300 sg=238 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=90:222..252 sg_read=136 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=3501 travel=6002 pos=8763 ma=300 sg=238 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=113:222..252 sg_read=159 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=4002 travel=7004 pos=9763 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=136:222..252 sg_read=182 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=4503 travel=8006 pos=10767 ma=300 sg=232 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=159:222..252 sg_read=205 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=5003 travel=9006 pos=11766 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=182:218..252 sg_read=228 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=5501 travel=10002 pos=12764 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=205:218..252 sg_read=251 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc0@0 t=6001 travel=11002 pos=13764 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=227:218..252 sg_read=273 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=6503 travel=12006 pos=14767 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=250:218..252 sg_read=296 sg_fail=2 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=7003 travel=13006 pos=15765 ma=300 sg=222 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=272:218..252 sg_read=318 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=7503 travel=14006 pos=16765 ma=300 sg=226 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=295:218..252 sg_read=341 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=8003 travel=15006 pos=17766 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=318:218..252 sg_read=364 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=8503 travel=16006 pos=18766 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=341:218..252 sg_read=387 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=9003 travel=17006 pos=19767 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=364:218..252 sg_read=410 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc0@0 t=9503 travel=18006 pos=20768 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=386:218..252 sg_read=432 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc0@0 t=10002 travel=19004 pos=21763 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=408:218..252 sg_read=454 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc0@0 t=10502 travel=20004 pos=22763 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=430:218..252 sg_read=476 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=11002 travel=21004 pos=23764 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=453:218..252 sg_read=499 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=11503 travel=22006 pos=24767 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=476:218..252 sg_read=522 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=12003 travel=23006 pos=25767 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=499:218..252 sg_read=545 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=12501 travel=24002 pos=26763 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=521:218..252 sg_read=567 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc0@0 t=13003 travel=25006 pos=27766 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=543:218..252 sg_read=589 sg_fail=5 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=13503 travel=26006 pos=28767 ma=300 sg=234 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=565:218..252 sg_read=611 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc0@0 t=14003 travel=27006 pos=29767 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=586:218..252 sg_read=632 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc0@0 t=14503 travel=28006 pos=30768 ma=300 sg=236 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=609:218..252 sg_read=655 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc0@0 t=15000 travel=29000 pos=31760 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=631:218..252 sg_read=677 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc0@0 t=15502 travel=30004 pos=32764 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=654:218..252 sg_read=700 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc0@0 t=16001 travel=31002 pos=33762 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=676:218..252 sg_read=722 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc0@0 t=16501 travel=32002 pos=34763 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=699:218..252 sg_read=745 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc0@0 t=17003 travel=33006 pos=35767 ma=300 sg=226 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=722:218..252 sg_read=768 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc0@0 t=17502 travel=34004 pos=36763 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=744:218..252 sg_read=790 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc0@0 t=18000 travel=35000 pos=37760 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=767:218..252 sg_read=813 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc0@0 t=18502 travel=36004 pos=38763 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=789:218..252 sg_read=835 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc0@0 t=19003 travel=37006 pos=39765 ma=300 sg=222 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=812:218..252 sg_read=858 sg_fail=10 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=19501 travel=38002 pos=40763 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=834:218..252 sg_read=880 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc0@0 t=20002 travel=39004 pos=41763 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=857:218..252 sg_read=903 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc0@0 t=20503 travel=40006 pos=42768 ma=300 sg=226 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=880:218..252 sg_read=926 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc0@0 t=21002 travel=41004 pos=43763 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=902:216..252 sg_read=948 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc0@0 t=21502 travel=42004 pos=44764 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=924:216..252 sg_read=970 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc0@0 t=22001 travel=43002 pos=45762 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=947:216..252 sg_read=993 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc0@0 t=22501 travel=44002 pos=46763 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=969:216..252 sg_read=1015 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=23003 travel=45006 pos=47767 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=992:216..252 sg_read=1038 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=23503 travel=46006 pos=48768 ma=300 sg=220 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1015:216..252 sg_read=1061 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=24000 travel=47000 pos=49761 ma=300 sg=220 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1037:216..252 sg_read=1083 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=24502 travel=48004 pos=50764 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1060:216..252 sg_read=1106 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=25000 travel=49000 pos=51762 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1083:216..252 sg_read=1129 sg_fail=13 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=25502 travel=50004 pos=52764 ma=300 sg=220 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1106:216..252 sg_read=1152 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=26003 travel=51006 pos=53766 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1129:216..252 sg_read=1175 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=26503 travel=52006 pos=54766 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1152:216..252 sg_read=1198 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=27003 travel=53006 pos=55767 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1175:216..252 sg_read=1221 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc0@0 t=27501 travel=54002 pos=56764 ma=300 sg=220 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1197:216..252 sg_read=1243 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc0@0 t=28003 travel=55006 pos=57768 ma=300 sg=226 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1220:216..252 sg_read=1266 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc0@0 t=28500 travel=56000 pos=58762 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1242:216..252 sg_read=1288 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc0@0 t=29000 travel=57000 pos=59760 ma=300 sg=232 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1265:216..252 sg_read=1311 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc0@0 t=29500 travel=58000 pos=60762 ma=300 sg=218 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1288:216..252 sg_read=1334 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc0@0 t=30002 travel=59004 pos=61764 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1311:216..252 sg_read=1357 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc0@0 t=30503 travel=60006 pos=62766 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1333:216..252 sg_read=1379 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc0@0 t=31002 travel=61004 pos=63763 ma=300 sg=226 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1356:216..252 sg_read=1402 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc0@0 t=31503 travel=62006 pos=64766 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1379:216..252 sg_read=1425 sg_fail=15 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=32001 travel=63002 pos=65764 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1402:216..252 sg_read=1448 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc0@0 t=32502 travel=64004 pos=66763 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1423:216..252 sg_read=1469 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc0@0 t=33002 travel=65004 pos=67764 ma=300 sg=242 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1446:216..252 sg_read=1492 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc0@0 t=33502 travel=66004 pos=68764 ma=300 sg=232 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1469:216..252 sg_read=1515 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc0@0 t=34000 travel=67000 pos=69762 ma=300 sg=224 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1491:216..252 sg_read=1537 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc0@0 t=34501 travel=68002 pos=70762 ma=300 sg=228 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1514:216..252 sg_read=1560 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc0@0 t=35000 travel=69000 pos=71762 ma=300 sg=214 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1537:214..252 sg_read=1583 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc0@0 t=35501 travel=70002 pos=72762 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1560:214..252 sg_read=1606 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc0@0 t=36002 travel=71004 pos=73764 ma=300 sg=230 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1582:214..252 sg_read=1628 sg_fail=18 ev=0 abort=0 diag=0
+home: tmc0@0 t=36501 travel=72002 pos=74763 ma=300 sg=220 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1605:214..252 sg_read=1651 sg_fail=18 ev=0 abort=0 diag=0
+home: tmc0@0 t=37001 travel=73002 pos=75763 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1627:214..252 sg_read=1673 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc0@0 t=37501 travel=74002 pos=76763 ma=300 sg=232 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1649:214..252 sg_read=1695 sg_fail=20 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=38002 travel=75004 pos=77763 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1670:214..252 sg_read=1716 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc0@0 t=38501 travel=76002 pos=78763 ma=300 sg=246 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1693:214..252 sg_read=1739 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc0@0 t=39001 travel=77002 pos=79764 ma=300 sg=232 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1715:214..252 sg_read=1761 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc0@0 t=39502 travel=78004 pos=80763 ma=300 sg=244 thr=180 lvl=0 sg_min=4 sg_max=252 bsg=1736:214..252 sg_read=1782 sg_fail=23 ev=0 abort=0 diag=0
+home: tmc0@0 phase=stopwait
+home: tmc0@0 accept t=39530 travel=78060 pos=78060 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=1784 sg_fail=23 sg_min=4 sg_max=252 sg_thr=180
+home: tmc0@0 phase=crawl
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 phase=backoff
+home: tmc0@0 ok-sg sg_read=1784 sg_fail=23 sg_min=4 sg_max=252 sg_thr=180
+home: tmc0@0 ok home_steps=-1528
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 pre_down steps=1273 measure=1146 settle=1059
+home: tmc0@0 t=500 travel=250 pos=-78518 ma=300 sg=132 thr=180 lvl=1 sg_min=0 sg_max=166 bsg=0:-1..-1 sg_read=22 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1000 travel=1000 pos=-79150 ma=300 sg=170 thr=180 lvl=1 sg_min=0 sg_max=200 bsg=0:-1..-1 sg_read=45 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1502 travel=1146 pos=-79406 ma=300 sg=2 thr=180 lvl=1 sg_min=0 sg_max=200 bsg=0:-1..-1 sg_read=69 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=retract
+home: tmc0@0 t=500 travel=250 pos=-78519 ma=300 sg=138 thr=180 lvl=1 sg_min=6 sg_max=140 bsg=0:-1..-1 sg_read=22 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 t=1001 travel=1002 pos=-79280 ma=300 sg=222 thr=180 lvl=0 sg_min=6 sg_max=238 bsg=0:-1..-1 sg_read=45 sg_fail=0 ev=0 abort=0 diag=0
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 t=1502 travel=2004 pos=-80280 ma=300 sg=218 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=22:212..262 sg_read=68 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc0@0 phase=stopwait
+home: tmc0@0 accept t=1764 travel=2528 pos=-2528 ev=0 abort=0
+home: tmc0@0 accept-sg sg_read=80 sg_fail=0 sg_min=6 sg_max=262 sg_thr=180
+home: tmc0@0 phase=crawl
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 phase=backoff
+span tmc0@0 turns=0
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc0@0 ok-sg sg_read=80 sg_fail=0 sg_min=6 sg_max=262 sg_thr=180
+home: tmc0@0 ok home_steps=1528
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+span: start
+home: tmc1@1 t=501 travel=251 pos=1012 ma=300 sg=160 thr=180 lvl=1 sg_min=0 sg_max=160 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1002 travel=1004 pos=379 ma=300 sg=152 thr=180 lvl=1 sg_min=0 sg_max=214 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 phase=retract
+home: tmc1@1 t=501 travel=251 pos=1011 ma=300 sg=152 thr=180 lvl=1 sg_min=0 sg_max=160 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=1002 travel=1004 pos=247 ma=300 sg=242 thr=180 lvl=0 sg_min=0 sg_max=250 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=1501 travel=2002 pos=-749 ma=300 sg=246 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=22:220..262 sg_read=67 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=2002 travel=3004 pos=-1750 ma=300 sg=254 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=45:220..262 sg_read=90 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=2502 travel=4004 pos=-2751 ma=300 sg=230 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=68:220..262 sg_read=113 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=3002 travel=5004 pos=-3751 ma=300 sg=220 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=89:220..262 sg_read=134 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=3502 travel=6004 pos=-4752 ma=300 sg=244 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=112:220..262 sg_read=157 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=4000 travel=7000 pos=-5749 ma=300 sg=256 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=135:220..262 sg_read=180 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=4502 travel=8004 pos=-6755 ma=300 sg=222 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=158:220..262 sg_read=203 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=5002 travel=9004 pos=-7755 ma=300 sg=244 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=181:220..262 sg_read=226 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=5502 travel=10004 pos=-8751 ma=300 sg=248 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=203:220..262 sg_read=248 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=6000 travel=11000 pos=-9747 ma=300 sg=256 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=225:220..262 sg_read=270 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc1@1 t=6502 travel=12004 pos=-10751 ma=300 sg=228 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=248:220..262 sg_read=293 sg_fail=4 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 phase=stopwait
+home: tmc1@1 accept t=6952 travel=12904 pos=-12904 ev=0 abort=0
+home: tmc1@1 accept-sg sg_read=314 sg_fail=4 sg_min=0 sg_max=262 sg_thr=180
+home: tmc1@1 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 phase=backoff
+home: tmc1@1 ok-sg sg_read=314 sg_fail=4 sg_min=0 sg_max=262 sg_thr=180
+home: tmc1@1 ok home_steps=1528
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=501 travel=251 pos=3006 ma=300 sg=128 thr=180 lvl=1 sg_min=0 sg_max=146 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=1001 travel=1002 pos=3637 ma=300 sg=144 thr=180 lvl=1 sg_min=0 sg_max=214 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 phase=retract
+home: tmc1@1 t=500 travel=250 pos=3005 ma=300 sg=142 thr=180 lvl=1 sg_min=2 sg_max=146 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=1000 travel=1000 pos=3766 ma=300 sg=232 thr=180 lvl=0 sg_min=2 sg_max=252 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 t=1502 travel=2004 pos=4768 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=254 bsg=22:232..254 sg_read=67 sg_fail=2 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=2000 travel=3000 pos=5763 ma=300 sg=240 thr=180 lvl=0 sg_min=2 sg_max=254 bsg=43:232..254 sg_read=88 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=2502 travel=4004 pos=6766 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=66:232..256 sg_read=111 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=3000 travel=5000 pos=7762 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=89:232..256 sg_read=134 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=3503 travel=6006 pos=8767 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=112:232..256 sg_read=157 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc1@1 t=4003 travel=7006 pos=9767 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=133:232..256 sg_read=178 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc1@1 t=4500 travel=8000 pos=10762 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=155:230..256 sg_read=200 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc1@1 t=5003 travel=9006 pos=11767 ma=300 sg=254 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=177:230..256 sg_read=222 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc1@1 t=5502 travel=10004 pos=12767 ma=300 sg=252 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=200:230..256 sg_read=245 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc1@1 t=6000 travel=11000 pos=13764 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=223:230..256 sg_read=268 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc1@1 t=6503 travel=12006 pos=14767 ma=300 sg=256 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=245:230..256 sg_read=290 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc1@1 t=7001 travel=13002 pos=15766 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=266:230..256 sg_read=311 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc1@1 t=7502 travel=14004 pos=16766 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=289:230..256 sg_read=334 sg_fail=8 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=8003 travel=15006 pos=17767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=310:230..256 sg_read=355 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc1@1 t=8502 travel=16004 pos=18768 ma=300 sg=254 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=333:230..256 sg_read=378 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc1@1 t=9000 travel=17000 pos=19763 ma=300 sg=254 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=354:230..256 sg_read=399 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc1@1 t=9501 travel=18002 pos=20765 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=376:230..256 sg_read=421 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc1@1 t=10000 travel=19000 pos=21764 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=397:230..256 sg_read=442 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc1@1 t=10500 travel=20000 pos=22763 ma=300 sg=254 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=418:230..256 sg_read=463 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc1@1 t=11000 travel=21000 pos=23761 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=440:230..256 sg_read=485 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc1@1 t=11500 travel=22000 pos=24762 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=463:230..256 sg_read=508 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc1@1 t=12000 travel=23000 pos=25762 ma=300 sg=252 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=485:230..256 sg_read=530 sg_fail=18 ev=0 abort=0 diag=0
+home: tmc1@1 t=12500 travel=24000 pos=26762 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=508:230..256 sg_read=553 sg_fail=18 ev=0 abort=0 diag=0
+home: tmc1@1 t=13003 travel=25006 pos=27767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=256 bsg=530:230..256 sg_read=575 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc1@1 t=13500 travel=26000 pos=28764 ma=300 sg=244 thr=180 lvl=0 sg_min=2 sg_max=264 bsg=552:230..264 sg_read=597 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc1@1 t=14002 travel=27004 pos=29768 ma=300 sg=254 thr=180 lvl=0 sg_min=2 sg_max=264 bsg=575:230..264 sg_read=620 sg_fail=20 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=14502 travel=28004 pos=30767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=264 bsg=596:230..264 sg_read=641 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc1@1 t=15000 travel=29000 pos=31762 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=264 bsg=618:230..264 sg_read=663 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc1@1 t=15500 travel=30000 pos=32763 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=641:230..266 sg_read=686 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc1@1 t=16003 travel=31006 pos=33768 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=664:230..266 sg_read=709 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc1@1 t=16501 travel=32002 pos=34763 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=686:230..266 sg_read=731 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc1@1 t=17000 travel=33000 pos=35762 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=708:230..266 sg_read=753 sg_fail=23 ev=0 abort=0 diag=0
+home: tmc1@1 t=17502 travel=34004 pos=36766 ma=300 sg=252 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=731:230..266 sg_read=776 sg_fail=23 ev=0 abort=0 diag=0
+home: tmc1@1 t=18001 travel=35002 pos=37766 ma=300 sg=232 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=753:230..266 sg_read=798 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc1@1 t=18500 travel=36000 pos=38762 ma=300 sg=252 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=776:230..266 sg_read=821 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc1@1 t=19001 travel=37002 pos=39766 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=798:230..266 sg_read=843 sg_fail=25 ev=0 abort=0 diag=0
+home: tmc1@1 t=19503 travel=38006 pos=40767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=821:226..266 sg_read=866 sg_fail=25 ev=0 abort=0 diag=0
+home: tmc1@1 t=20000 travel=39000 pos=41762 ma=300 sg=252 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=843:226..266 sg_read=888 sg_fail=26 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=20503 travel=40006 pos=42767 ma=300 sg=248 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=865:226..266 sg_read=910 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc1@1 t=21000 travel=41000 pos=43764 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=888:226..266 sg_read=933 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc1@1 t=21500 travel=42000 pos=44763 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=910:226..266 sg_read=955 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc1@1 t=22001 travel=43002 pos=45766 ma=300 sg=226 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=933:226..266 sg_read=978 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc1@1 t=22500 travel=44000 pos=46762 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=956:226..266 sg_read=1001 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc1@1 t=23000 travel=45000 pos=47762 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=977:226..266 sg_read=1022 sg_fail=29 ev=0 abort=0 diag=0
+home: tmc1@1 t=23500 travel=46000 pos=48763 ma=300 sg=226 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1000:226..266 sg_read=1045 sg_fail=29 ev=0 abort=0 diag=0
+home: tmc1@1 t=24003 travel=47006 pos=49767 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1022:226..266 sg_read=1067 sg_fail=30 ev=0 abort=0 diag=0
+home: tmc1@1 t=24503 travel=48006 pos=50769 ma=300 sg=248 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1044:226..266 sg_read=1089 sg_fail=31 ev=0 abort=0 diag=0
+home: tmc1@1 t=25003 travel=49006 pos=51767 ma=300 sg=252 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1065:226..266 sg_read=1110 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc1@1 t=25500 travel=50000 pos=52761 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1087:226..266 sg_read=1132 sg_fail=33 ev=0 abort=0 diag=0
+home: tmc1@1 t=26000 travel=51000 pos=53762 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1109:226..266 sg_read=1154 sg_fail=34 ev=0 abort=0 diag=0
+home: tmc1@1 t=26503 travel=52006 pos=54767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1132:226..266 sg_read=1177 sg_fail=34 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=27000 travel=53000 pos=55764 ma=300 sg=248 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1154:226..266 sg_read=1199 sg_fail=35 ev=0 abort=0 diag=0
+home: tmc1@1 t=27502 travel=54004 pos=56768 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1177:226..266 sg_read=1222 sg_fail=35 ev=0 abort=0 diag=0
+home: tmc1@1 t=28000 travel=55000 pos=57763 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1199:226..266 sg_read=1244 sg_fail=35 ev=0 abort=0 diag=0
+home: tmc1@1 t=28500 travel=56000 pos=58762 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1221:226..266 sg_read=1266 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=29001 travel=57002 pos=59766 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1244:226..266 sg_read=1289 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=29503 travel=58006 pos=60767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1267:226..266 sg_read=1312 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=30002 travel=59004 pos=61767 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1290:226..266 sg_read=1335 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=30500 travel=60000 pos=62764 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1313:226..266 sg_read=1358 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=31000 travel=61000 pos=63762 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1335:226..266 sg_read=1380 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=31500 travel=62000 pos=64762 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1358:226..266 sg_read=1403 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc1@1 t=32001 travel=63002 pos=65766 ma=300 sg=248 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1378:226..266 sg_read=1423 sg_fail=39 ev=0 abort=0 diag=0
+home: tmc1@1 t=32503 travel=64006 pos=66767 ma=300 sg=238 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1401:226..266 sg_read=1446 sg_fail=39 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=33003 travel=65006 pos=67767 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1422:226..266 sg_read=1467 sg_fail=41 ev=0 abort=0 diag=0
+home: tmc1@1 t=33500 travel=66000 pos=68763 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1445:226..266 sg_read=1490 sg_fail=41 ev=0 abort=0 diag=0
+home: tmc1@1 t=34003 travel=67006 pos=69769 ma=300 sg=250 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1467:226..266 sg_read=1512 sg_fail=42 ev=0 abort=0 diag=0
+home: tmc1@1 t=34501 travel=68002 pos=70766 ma=300 sg=250 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1489:226..266 sg_read=1534 sg_fail=42 ev=0 abort=0 diag=0
+home: tmc1@1 t=35000 travel=69000 pos=71762 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1510:226..266 sg_read=1555 sg_fail=44 ev=0 abort=0 diag=0
+home: tmc1@1 t=35500 travel=70000 pos=72763 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1533:226..266 sg_read=1578 sg_fail=44 ev=0 abort=0 diag=0
+home: tmc1@1 t=36002 travel=71004 pos=73768 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1556:226..266 sg_read=1601 sg_fail=44 ev=0 abort=0 diag=0
+home: tmc1@1 t=36502 travel=72004 pos=74766 ma=300 sg=226 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1577:226..266 sg_read=1622 sg_fail=45 ev=0 abort=0 diag=0
+home: tmc1@1 t=37001 travel=73002 pos=75766 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1598:226..266 sg_read=1643 sg_fail=47 ev=0 abort=0 diag=0
+home: tmc1@1 t=37501 travel=74002 pos=76766 ma=300 sg=248 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1621:226..266 sg_read=1666 sg_fail=47 ev=0 abort=0 diag=0
+home: tmc1@1 t=38000 travel=75000 pos=77762 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1644:226..266 sg_read=1689 sg_fail=47 ev=0 abort=0 diag=0
+home: tmc1@1 t=38503 travel=76006 pos=78767 ma=300 sg=224 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=1667:224..266 sg_read=1712 sg_fail=47 ev=0 abort=0 diag=0
+home: tmc1@1 phase=stopwait
+home: tmc1@1 accept t=38524 travel=76048 pos=76048 ev=0 abort=0
+home: tmc1@1 accept-sg sg_read=1713 sg_fail=47 sg_min=2 sg_max=266 sg_thr=180
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 phase=backoff
+home: tmc1@1 ok-sg sg_read=1713 sg_fail=47 sg_min=2 sg_max=266 sg_thr=180
+home: tmc1@1 ok home_steps=-1528
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 pre_down steps=1273 measure=1146 settle=1059
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 t=500 travel=250 pos=-76508 ma=300 sg=154 thr=180 lvl=1 sg_min=2 sg_max=160 bsg=0:-1..-1 sg_read=24 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1002 travel=1004 pos=-77142 ma=300 sg=170 thr=180 lvl=1 sg_min=2 sg_max=204 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1502 travel=1146 pos=-77396 ma=300 sg=4 thr=180 lvl=1 sg_min=2 sg_max=204 bsg=0:-1..-1 sg_read=69 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc1@1 phase=retract
+home: tmc1@1 t=501 travel=251 pos=-76511 ma=300 sg=154 thr=180 lvl=1 sg_min=0 sg_max=154 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1002 travel=1004 pos=-77275 ma=300 sg=254 thr=180 lvl=0 sg_min=0 sg_max=254 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc1@1 t=1502 travel=2004 pos=-78276 ma=300 sg=228 thr=180 lvl=0 sg_min=0 sg_max=254 bsg=21:224..254 sg_read=67 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc1@1 phase=stopwait
+home: tmc1@1 accept t=1761 travel=2522 pos=-2522 ev=0 abort=0
+home: tmc1@1 accept-sg sg_read=78 sg_fail=2 sg_min=0 sg_max=254 sg_thr=180
+home: tmc1@1 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=26
+span tmc1@1 turns=0
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc1@1 phase=backoff
+home: tmc1@1 ok-sg sg_read=78 sg_fail=2 sg_min=0 sg_max=254 sg_thr=180
+home: tmc1@1 ok home_steps=1528
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 pre_down steps=1273 measure=1146 settle=1059
+span: start
+home: tmc2@2 t=502 travel=252 pos=1010 ma=300 sg=150 thr=180 lvl=1 sg_min=2 sg_max=150 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1000 travel=1000 pos=381 ma=300 sg=140 thr=180 lvl=1 sg_min=2 sg_max=212 bsg=0:-1..-1 sg_read=44 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 phase=retract
+home: tmc2@2 t=500 travel=250 pos=1015 ma=300 sg=150 thr=180 lvl=1 sg_min=10 sg_max=150 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=1001 travel=1002 pos=251 ma=300 sg=254 thr=180 lvl=0 sg_min=10 sg_max=254 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1502 travel=2004 pos=-747 ma=300 sg=246 thr=180 lvl=0 sg_min=10 sg_max=254 bsg=22:226..252 sg_read=67 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=2000 travel=3000 pos=-1743 ma=300 sg=226 thr=180 lvl=0 sg_min=10 sg_max=254 bsg=44:222..252 sg_read=89 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 t=2500 travel=4000 pos=-2742 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=67:222..256 sg_read=112 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 t=3002 travel=5004 pos=-3747 ma=300 sg=250 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=90:222..256 sg_read=135 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 t=3503 travel=6006 pos=-4748 ma=300 sg=250 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=113:222..256 sg_read=158 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 t=4002 travel=7004 pos=-5748 ma=300 sg=252 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=133:222..256 sg_read=178 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 t=4502 travel=8004 pos=-6749 ma=300 sg=228 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=156:222..256 sg_read=201 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 t=5003 travel=9006 pos=-7749 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=178:222..256 sg_read=223 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 t=5500 travel=10000 pos=-8743 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=201:222..256 sg_read=246 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 t=6000 travel=11000 pos=-9744 ma=300 sg=248 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=224:222..256 sg_read=269 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 t=6500 travel=12000 pos=-10745 ma=300 sg=228 thr=180 lvl=0 sg_min=10 sg_max=256 bsg=247:222..256 sg_read=292 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 phase=stopwait
+home: tmc2@2 accept t=6766 travel=12532 pos=-12532 ev=0 abort=0
+home: tmc2@2 accept-sg sg_read=302 sg_fail=7 sg_min=10 sg_max=256 sg_thr=180
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 phase=backoff
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 ok-sg sg_read=302 sg_fail=7 sg_min=10 sg_max=256 sg_thr=180
+home: tmc2@2 ok home_steps=1528
+home: tmc2@2 pre_down steps=1273 measure=1146 settle=1059
+home: tmc2@2 t=500 travel=250 pos=3002 ma=300 sg=124 thr=180 lvl=1 sg_min=2 sg_max=134 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1000 travel=1000 pos=3635 ma=300 sg=138 thr=180 lvl=1 sg_min=2 sg_max=220 bsg=0:-1..-1 sg_read=46 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1500 travel=1146 pos=3891 ma=300 sg=14 thr=180 lvl=1 sg_min=2 sg_max=220 bsg=0:-1..-1 sg_read=69 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 phase=retract
+home: tmc2@2 t=503 travel=253 pos=3008 ma=300 sg=152 thr=180 lvl=1 sg_min=6 sg_max=152 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1003 travel=1006 pos=3770 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=244 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1501 travel=2002 pos=4767 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=260 bsg=23:226..260 sg_read=68 sg_fail=1 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=2000 travel=3000 pos=5765 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=260 bsg=43:226..260 sg_read=88 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc2@2 t=2502 travel=4004 pos=6767 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=260 bsg=66:226..260 sg_read=111 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc2@2 t=3003 travel=5006 pos=7769 ma=300 sg=250 thr=180 lvl=0 sg_min=6 sg_max=260 bsg=87:226..260 sg_read=132 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc2@2 t=3503 travel=6006 pos=8769 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=109:226..262 sg_read=154 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=4003 travel=7006 pos=9769 ma=300 sg=260 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=132:224..262 sg_read=177 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=4503 travel=8006 pos=10769 ma=300 sg=250 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=155:224..262 sg_read=200 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=5001 travel=9002 pos=11767 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=178:224..262 sg_read=223 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=5500 travel=10000 pos=12765 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=200:224..262 sg_read=245 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=6000 travel=11000 pos=13763 ma=300 sg=238 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=223:224..262 sg_read=268 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=6500 travel=12000 pos=14763 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=246:224..262 sg_read=291 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=7001 travel=13002 pos=15765 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=269:224..262 sg_read=314 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc2@2 t=7500 travel=14000 pos=16763 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=291:224..262 sg_read=336 sg_fail=7 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=8000 travel=15000 pos=17765 ma=300 sg=246 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=313:224..262 sg_read=358 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=8502 travel=16004 pos=18767 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=336:224..262 sg_read=381 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=9001 travel=17002 pos=19765 ma=300 sg=236 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=359:224..262 sg_read=404 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=9503 travel=18006 pos=20769 ma=300 sg=260 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=382:224..262 sg_read=427 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=10002 travel=19004 pos=21767 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=405:224..262 sg_read=450 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=10502 travel=20004 pos=22767 ma=300 sg=236 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=428:224..262 sg_read=473 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc2@2 t=11001 travel=21002 pos=23767 ma=300 sg=260 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=450:224..262 sg_read=495 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=11500 travel=22000 pos=24765 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=472:224..262 sg_read=517 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=12000 travel=23000 pos=25763 ma=300 sg=250 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=495:224..262 sg_read=540 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=12502 travel=24004 pos=26767 ma=300 sg=230 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=518:224..262 sg_read=563 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=13001 travel=25002 pos=27766 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=541:224..262 sg_read=586 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=13503 travel=26006 pos=28769 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=564:224..262 sg_read=609 sg_fail=9 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=14001 travel=27002 pos=29767 ma=300 sg=250 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=587:224..262 sg_read=632 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=14500 travel=28000 pos=30763 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=609:224..262 sg_read=654 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc2@2 t=15000 travel=29000 pos=31764 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=631:224..262 sg_read=676 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc2@2 t=15502 travel=30004 pos=32767 ma=300 sg=236 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=654:224..262 sg_read=699 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc2@2 t=16003 travel=31006 pos=33769 ma=300 sg=260 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=677:224..262 sg_read=722 sg_fail=10 ev=0 abort=0 diag=0
+home: tmc2@2 t=16501 travel=32002 pos=34765 ma=300 sg=226 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=699:224..262 sg_read=744 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc2@2 t=17003 travel=33006 pos=35769 ma=300 sg=236 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=721:224..262 sg_read=766 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc2@2 t=17503 travel=34006 pos=36769 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=744:224..262 sg_read=789 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc2@2 t=18003 travel=35006 pos=37769 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=766:224..262 sg_read=811 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc2@2 t=18502 travel=36004 pos=38766 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=789:224..262 sg_read=834 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc2@2 t=19003 travel=37006 pos=39770 ma=300 sg=256 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=812:224..262 sg_read=857 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc2@2 t=19503 travel=38006 pos=40770 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=834:222..262 sg_read=879 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc2@2 t=20000 travel=39000 pos=41763 ma=300 sg=250 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=855:222..262 sg_read=900 sg_fail=15 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=20501 travel=40002 pos=42765 ma=300 sg=226 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=877:222..262 sg_read=922 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc2@2 t=21001 travel=41002 pos=43765 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=899:222..262 sg_read=944 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc2@2 t=21503 travel=42006 pos=44769 ma=300 sg=256 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=922:222..262 sg_read=967 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc2@2 t=22003 travel=43006 pos=45770 ma=300 sg=246 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=943:222..262 sg_read=988 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=22501 travel=44002 pos=46765 ma=300 sg=256 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=965:222..262 sg_read=1010 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=23003 travel=45006 pos=47769 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=988:222..262 sg_read=1033 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=23503 travel=46006 pos=48769 ma=300 sg=224 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1011:222..262 sg_read=1056 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=24003 travel=47006 pos=49770 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1034:222..262 sg_read=1079 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=24500 travel=48000 pos=50763 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1056:222..262 sg_read=1101 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=25002 travel=49004 pos=51767 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1079:222..262 sg_read=1124 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=25501 travel=50002 pos=52765 ma=300 sg=246 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1102:222..262 sg_read=1147 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=26003 travel=51006 pos=53769 ma=300 sg=244 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1125:222..262 sg_read=1170 sg_fail=19 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=26502 travel=52004 pos=54767 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1148:222..262 sg_read=1193 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc2@2 t=27001 travel=53002 pos=55766 ma=300 sg=226 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1170:222..262 sg_read=1215 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc2@2 t=27502 travel=54004 pos=56766 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1192:222..262 sg_read=1237 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc2@2 t=28001 travel=55002 pos=57765 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1215:222..262 sg_read=1260 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc2@2 t=28503 travel=56006 pos=58768 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1238:222..262 sg_read=1283 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc2@2 t=29003 travel=57006 pos=59769 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1261:222..262 sg_read=1306 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc2@2 t=29502 travel=58004 pos=60767 ma=300 sg=256 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1283:222..262 sg_read=1328 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc2@2 t=30001 travel=59002 pos=61766 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1305:222..262 sg_read=1350 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc2@2 t=30500 travel=60000 pos=62762 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1328:222..262 sg_read=1373 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc2@2 t=31003 travel=61006 pos=63770 ma=300 sg=256 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1351:222..262 sg_read=1396 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc2@2 t=31501 travel=62002 pos=64765 ma=300 sg=234 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1373:222..262 sg_read=1418 sg_fail=22 ev=0 abort=0 diag=0
+home: tmc2@2 t=32000 travel=63000 pos=65765 ma=300 sg=246 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1396:222..262 sg_read=1441 sg_fail=22 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=32501 travel=64002 pos=66765 ma=300 sg=226 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1417:222..262 sg_read=1462 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=33002 travel=65004 pos=67766 ma=300 sg=226 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1440:222..262 sg_read=1485 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=33502 travel=66004 pos=68767 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1463:222..262 sg_read=1508 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=34000 travel=67000 pos=69765 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1486:222..262 sg_read=1531 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=34502 travel=68004 pos=70767 ma=300 sg=258 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1508:222..262 sg_read=1553 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=35002 travel=69004 pos=71766 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1531:222..262 sg_read=1576 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=35500 travel=70000 pos=72765 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1554:222..262 sg_read=1599 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc2@2 t=36000 travel=71000 pos=73762 ma=300 sg=232 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1576:222..262 sg_read=1621 sg_fail=25 ev=0 abort=0 diag=0
+home: tmc2@2 t=36503 travel=72006 pos=74769 ma=300 sg=248 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1599:222..262 sg_read=1644 sg_fail=25 ev=0 abort=0 diag=0
+home: tmc2@2 t=37002 travel=73004 pos=75766 ma=300 sg=228 thr=180 lvl=0 sg_min=6 sg_max=262 bsg=1622:222..262 sg_read=1667 sg_fail=25 ev=0 abort=0 diag=0
+home: tmc2@2 phase=stopwait
+home: tmc2@2 accept t=37411 travel=73822 pos=73822 ev=0 abort=0
+home: tmc2@2 accept-sg sg_read=1686 sg_fail=25 sg_min=6 sg_max=262 sg_thr=180
+home: tmc2@2 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 phase=backoff
+home: tmc2@2 ok-sg sg_read=1686 sg_fail=25 sg_min=6 sg_max=262 sg_thr=180
+home: tmc2@2 ok home_steps=-1528
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 pre_down steps=1273 measure=1146 settle=1059
+home: tmc2@2 t=502 travel=252 pos=-74280 ma=300 sg=158 thr=180 lvl=1 sg_min=2 sg_max=158 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc2@2 t=1001 travel=1002 pos=-74911 ma=300 sg=166 thr=180 lvl=1 sg_min=2 sg_max=214 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 t=1500 travel=1146 pos=-75164 ma=300 sg=34 thr=180 lvl=1 sg_min=2 sg_max=214 bsg=0:-1..-1 sg_read=70 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc2@2 phase=retract
+home: tmc2@2 t=500 travel=250 pos=-74276 ma=300 sg=158 thr=180 lvl=1 sg_min=22 sg_max=158 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc2@2 t=1002 travel=1004 pos=-75039 ma=300 sg=226 thr=180 lvl=0 sg_min=22 sg_max=248 bsg=0:-1..-1 sg_read=44 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 t=1503 travel=2006 pos=-76039 ma=300 sg=230 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=22:226..254 sg_read=67 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc2@2 phase=stopwait
+home: tmc2@2 accept t=1768 travel=2536 pos=-2536 ev=0 abort=0
+home: tmc2@2 accept-sg sg_read=79 sg_fail=2 sg_min=22 sg_max=254 sg_thr=180
+home: tmc2@2 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=0
+span tmc3@3 turns=0
+home: tmc2@2 phase=backoff
+home: tmc2@2 ok-sg sg_read=79 sg_fail=2 sg_min=22 sg_max=254 sg_thr=180
+home: tmc2@2 ok home_steps=1528
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 pre_down steps=1273 measure=1146 settle=1059
+span: start
+home: tmc3@3 t=502 travel=252 pos=1013 ma=300 sg=138 thr=180 lvl=1 sg_min=2 sg_max=142 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc3@3 t=1001 travel=1002 pos=383 ma=300 sg=162 thr=180 lvl=1 sg_min=2 sg_max=204 bsg=0:-1..-1 sg_read=45 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc3@3 t=1500 travel=1146 pos=127 ma=300 sg=38 thr=180 lvl=1 sg_min=2 sg_max=204 bsg=0:-1..-1 sg_read=69 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc3@3 phase=retract
+home: tmc3@3 t=502 travel=252 pos=1012 ma=300 sg=132 thr=180 lvl=1 sg_min=20 sg_max=148 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=1000 travel=1000 pos=253 ma=300 sg=242 thr=180 lvl=0 sg_min=20 sg_max=242 bsg=0:-1..-1 sg_read=44 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=1500 travel=2000 pos=-747 ma=300 sg=232 thr=180 lvl=0 sg_min=20 sg_max=248 bsg=22:226..248 sg_read=67 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=2001 travel=3002 pos=-1748 ma=300 sg=232 thr=180 lvl=0 sg_min=20 sg_max=254 bsg=44:222..254 sg_read=89 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc3@3 t=2500 travel=4000 pos=-2744 ma=300 sg=246 thr=180 lvl=0 sg_min=20 sg_max=254 bsg=66:222..254 sg_read=111 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc3@3 t=3002 travel=5004 pos=-3748 ma=300 sg=232 thr=180 lvl=0 sg_min=20 sg_max=254 bsg=88:222..254 sg_read=133 sg_fail=4 ev=0 abort=0 diag=0
+home: tmc3@3 t=3501 travel=6002 pos=-4749 ma=300 sg=226 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=110:222..256 sg_read=155 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc3@3 t=4003 travel=7006 pos=-5753 ma=300 sg=240 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=133:222..256 sg_read=178 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc3@3 t=4500 travel=8000 pos=-6747 ma=300 sg=232 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=155:222..256 sg_read=200 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc3@3 t=5001 travel=9002 pos=-7748 ma=300 sg=250 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=177:222..256 sg_read=222 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc3@3 t=5503 travel=10006 pos=-8751 ma=300 sg=228 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=199:222..256 sg_read=244 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc3@3 t=6002 travel=11004 pos=-9749 ma=300 sg=228 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=222:222..256 sg_read=267 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc3@3 t=6504 travel=12008 pos=-10752 ma=300 sg=236 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=244:222..256 sg_read=289 sg_fail=8 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=7000 travel=13000 pos=-11744 ma=300 sg=238 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=266:222..256 sg_read=311 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc3@3 t=7501 travel=14002 pos=-12747 ma=300 sg=250 thr=180 lvl=0 sg_min=20 sg_max=256 bsg=289:222..256 sg_read=334 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc3@3 phase=stopwait
+home: tmc3@3 accept t=7651 travel=14302 pos=-14302 ev=0 abort=0
+home: tmc3@3 accept-sg sg_read=341 sg_fail=8 sg_min=20 sg_max=256 sg_thr=180
+home: tmc3@3 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 phase=backoff
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 ok-sg sg_read=341 sg_fail=8 sg_min=20 sg_max=256 sg_thr=180
+home: tmc3@3 ok home_steps=1528
+home: tmc3@3 pre_down steps=1273 measure=1146 settle=1059
+home: tmc3@3 t=502 travel=252 pos=3009 ma=300 sg=142 thr=180 lvl=1 sg_min=0 sg_max=142 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=1002 travel=1004 pos=3642 ma=300 sg=150 thr=180 lvl=1 sg_min=0 sg_max=200 bsg=0:-1..-1 sg_read=45 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=1500 travel=1146 pos=3894 ma=300 sg=38 thr=180 lvl=1 sg_min=0 sg_max=200 bsg=0:-1..-1 sg_read=68 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 phase=retract
+home: tmc3@3 t=500 travel=250 pos=3006 ma=300 sg=142 thr=180 lvl=1 sg_min=12 sg_max=142 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=1000 travel=1000 pos=3765 ma=300 sg=226 thr=180 lvl=0 sg_min=12 sg_max=258 bsg=0:-1..-1 sg_read=46 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc3@3 t=1500 travel=2000 pos=4766 ma=300 sg=248 thr=180 lvl=0 sg_min=12 sg_max=258 bsg=21:228..258 sg_read=68 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=2000 travel=3000 pos=5765 ma=300 sg=222 thr=180 lvl=0 sg_min=12 sg_max=260 bsg=43:222..260 sg_read=90 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=2501 travel=4002 pos=6768 ma=300 sg=250 thr=180 lvl=0 sg_min=12 sg_max=260 bsg=66:222..260 sg_read=113 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=3001 travel=5002 pos=7768 ma=300 sg=230 thr=180 lvl=0 sg_min=12 sg_max=260 bsg=89:222..260 sg_read=136 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=3501 travel=6002 pos=8768 ma=300 sg=226 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=112:218..262 sg_read=159 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=4002 travel=7004 pos=9768 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=134:218..262 sg_read=181 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc3@3 t=4500 travel=8000 pos=10765 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=157:218..262 sg_read=204 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc3@3 t=5003 travel=9006 pos=11769 ma=300 sg=236 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=179:218..262 sg_read=226 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc3@3 t=5503 travel=10006 pos=12770 ma=300 sg=242 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=200:218..262 sg_read=247 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc3@3 t=6002 travel=11004 pos=13770 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=223:218..262 sg_read=270 sg_fail=5 ev=0 abort=0 diag=0
+home: tmc3@3 t=6500 travel=12000 pos=14765 ma=300 sg=258 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=244:218..262 sg_read=291 sg_fail=6 ev=0 abort=0 diag=0
+home: tmc3@3 t=7002 travel=13004 pos=15768 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=267:218..262 sg_read=314 sg_fail=6 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=7500 travel=14000 pos=16764 ma=300 sg=224 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=289:218..262 sg_read=336 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc3@3 t=8000 travel=15000 pos=17764 ma=300 sg=246 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=312:218..262 sg_read=359 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc3@3 t=8500 travel=16000 pos=18765 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=335:218..262 sg_read=382 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc3@3 t=9000 travel=17000 pos=19768 ma=300 sg=238 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=358:218..262 sg_read=405 sg_fail=7 ev=0 abort=0 diag=0
+home: tmc3@3 t=9502 travel=18004 pos=20770 ma=300 sg=226 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=380:218..262 sg_read=427 sg_fail=8 ev=0 abort=0 diag=0
+home: tmc3@3 t=10000 travel=19000 pos=21764 ma=300 sg=224 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=401:218..262 sg_read=448 sg_fail=9 ev=0 abort=0 diag=0
+home: tmc3@3 t=10501 travel=20002 pos=22766 ma=300 sg=244 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=422:218..262 sg_read=469 sg_fail=11 ev=0 abort=0 diag=0
+home: tmc3@3 t=11001 travel=21002 pos=23766 ma=300 sg=236 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=444:218..262 sg_read=491 sg_fail=12 ev=0 abort=0 diag=0
+home: tmc3@3 t=11501 travel=22002 pos=24768 ma=300 sg=232 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=466:218..262 sg_read=513 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc3@3 t=12000 travel=23000 pos=25764 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=489:218..262 sg_read=536 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc3@3 t=12503 travel=24006 pos=26769 ma=300 sg=248 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=512:218..262 sg_read=559 sg_fail=13 ev=0 abort=0 diag=0
+home: tmc3@3 t=13002 travel=25004 pos=27770 ma=300 sg=238 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=535:218..262 sg_read=582 sg_fail=13 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=13500 travel=26000 pos=28764 ma=300 sg=238 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=556:218..262 sg_read=603 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc3@3 t=14002 travel=27004 pos=29768 ma=300 sg=236 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=579:218..262 sg_read=626 sg_fail=14 ev=0 abort=0 diag=0
+home: tmc3@3 t=14500 travel=28000 pos=30764 ma=300 sg=252 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=601:218..262 sg_read=648 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc3@3 t=15000 travel=29000 pos=31764 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=624:218..262 sg_read=671 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc3@3 t=15500 travel=30000 pos=32764 ma=300 sg=228 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=647:218..262 sg_read=694 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc3@3 t=16000 travel=31000 pos=33765 ma=300 sg=242 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=670:218..262 sg_read=717 sg_fail=15 ev=0 abort=0 diag=0
+home: tmc3@3 t=16500 travel=32000 pos=34766 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=262 bsg=692:218..262 sg_read=739 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc3@3 t=17000 travel=33000 pos=35764 ma=300 sg=250 thr=180 lvl=0 sg_min=12 sg_max=264 bsg=714:218..264 sg_read=761 sg_fail=16 ev=0 abort=0 diag=0
+home: tmc3@3 t=17501 travel=34002 pos=36768 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=736:218..266 sg_read=783 sg_fail=17 ev=0 abort=0 diag=0
+home: tmc3@3 t=18000 travel=35000 pos=37765 ma=300 sg=238 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=758:218..266 sg_read=805 sg_fail=18 ev=0 abort=0 diag=0
+home: tmc3@3 t=18503 travel=36006 pos=38770 ma=300 sg=234 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=780:218..266 sg_read=827 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc3@3 t=19001 travel=37002 pos=39765 ma=300 sg=236 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=802:218..266 sg_read=849 sg_fail=19 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=19501 travel=38002 pos=40768 ma=300 sg=228 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=825:216..266 sg_read=872 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc3@3 t=20000 travel=39000 pos=41765 ma=300 sg=250 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=848:216..266 sg_read=895 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc3@3 t=20503 travel=40006 pos=42770 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=871:216..266 sg_read=918 sg_fail=19 ev=0 abort=0 diag=0
+home: tmc3@3 t=21001 travel=41002 pos=43768 ma=300 sg=246 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=892:216..266 sg_read=939 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=21501 travel=42002 pos=44768 ma=300 sg=258 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=915:216..266 sg_read=962 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=22001 travel=43002 pos=45768 ma=300 sg=224 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=938:216..266 sg_read=985 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=22500 travel=44000 pos=46764 ma=300 sg=258 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=961:216..266 sg_read=1008 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=23002 travel=45004 pos=47769 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=984:216..266 sg_read=1031 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=23500 travel=46000 pos=48764 ma=300 sg=222 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1007:216..266 sg_read=1054 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=24001 travel=47002 pos=49768 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1029:216..266 sg_read=1076 sg_fail=20 ev=0 abort=0 diag=0
+home: tmc3@3 t=24502 travel=48004 pos=50769 ma=300 sg=234 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1051:216..266 sg_read=1098 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc3@3 t=25002 travel=49004 pos=51769 ma=300 sg=226 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1074:216..266 sg_read=1121 sg_fail=21 ev=0 abort=0 diag=0
+home: tmc3@3 t=25503 travel=50006 pos=52770 ma=300 sg=244 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1097:216..266 sg_read=1144 sg_fail=21 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=26003 travel=51006 pos=53771 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1118:216..266 sg_read=1165 sg_fail=23 ev=0 abort=0 diag=0
+home: tmc3@3 t=26501 travel=52002 pos=54769 ma=300 sg=228 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1140:216..266 sg_read=1187 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc3@3 t=27001 travel=53002 pos=55768 ma=300 sg=236 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1162:216..266 sg_read=1209 sg_fail=24 ev=0 abort=0 diag=0
+home: tmc3@3 t=27501 travel=54002 pos=56768 ma=300 sg=232 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1183:216..266 sg_read=1230 sg_fail=26 ev=0 abort=0 diag=0
+home: tmc3@3 t=28000 travel=55000 pos=57765 ma=300 sg=242 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1206:216..266 sg_read=1253 sg_fail=26 ev=0 abort=0 diag=0
+home: tmc3@3 t=28503 travel=56006 pos=58770 ma=300 sg=246 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1229:216..266 sg_read=1276 sg_fail=26 ev=0 abort=0 diag=0
+home: tmc3@3 t=29000 travel=57000 pos=59765 ma=300 sg=244 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1251:216..266 sg_read=1298 sg_fail=26 ev=0 abort=0 diag=0
+home: tmc3@3 t=29500 travel=58000 pos=60764 ma=300 sg=258 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1273:216..266 sg_read=1320 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc3@3 t=30002 travel=59004 pos=61768 ma=300 sg=232 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1296:216..266 sg_read=1343 sg_fail=27 ev=0 abort=0 diag=0
+home: tmc3@3 t=30502 travel=60004 pos=62769 ma=300 sg=224 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1318:216..266 sg_read=1365 sg_fail=28 ev=0 abort=0 diag=0
+home: tmc3@3 t=31003 travel=61006 pos=63769 ma=300 sg=242 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1341:216..266 sg_read=1388 sg_fail=28 ev=0 abort=0 diag=0
+home: tmc3@3 t=31500 travel=62000 pos=64765 ma=300 sg=232 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1363:216..266 sg_read=1410 sg_fail=29 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=32002 travel=63004 pos=65770 ma=300 sg=232 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1384:216..266 sg_read=1431 sg_fail=31 ev=0 abort=0 diag=0
+home: tmc3@3 t=32500 travel=64000 pos=66765 ma=300 sg=222 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1405:216..266 sg_read=1452 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc3@3 t=33000 travel=65000 pos=67764 ma=300 sg=244 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1428:216..266 sg_read=1475 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc3@3 t=33501 travel=66002 pos=68768 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1451:216..266 sg_read=1498 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc3@3 t=34002 travel=67004 pos=69769 ma=300 sg=232 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1474:216..266 sg_read=1521 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc3@3 t=34503 travel=68006 pos=70769 ma=300 sg=224 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1497:216..266 sg_read=1544 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc3@3 t=35000 travel=69000 pos=71766 ma=300 sg=246 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1520:216..266 sg_read=1567 sg_fail=32 ev=0 abort=0 diag=0
+home: tmc3@3 t=35502 travel=70004 pos=72770 ma=300 sg=264 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1542:216..266 sg_read=1589 sg_fail=33 ev=0 abort=0 diag=0
+home: tmc3@3 t=36001 travel=71002 pos=73766 ma=300 sg=246 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1563:216..266 sg_read=1610 sg_fail=34 ev=0 abort=0 diag=0
+home: tmc3@3 t=36500 travel=72000 pos=74764 ma=300 sg=234 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1586:216..266 sg_read=1633 sg_fail=34 ev=0 abort=0 diag=0
+home: tmc3@3 t=37002 travel=73004 pos=75769 ma=300 sg=230 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1609:216..266 sg_read=1656 sg_fail=34 ev=0 abort=0 diag=0
+home: tmc3@3 t=37500 travel=74000 pos=76765 ma=300 sg=244 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1631:216..266 sg_read=1678 sg_fail=35 ev=0 abort=0 diag=0
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=38000 travel=75000 pos=77766 ma=300 sg=254 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1653:216..266 sg_read=1700 sg_fail=36 ev=0 abort=0 diag=0
+home: tmc3@3 t=38500 travel=76000 pos=78765 ma=300 sg=256 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1674:216..266 sg_read=1721 sg_fail=37 ev=0 abort=0 diag=0
+home: tmc3@3 t=39000 travel=77000 pos=79764 ma=300 sg=230 thr=180 lvl=0 sg_min=12 sg_max=266 bsg=1697:216..266 sg_read=1744 sg_fail=37 ev=0 abort=0 diag=0
+home: tmc3@3 phase=stopwait
+home: tmc3@3 accept t=39071 travel=77142 pos=77142 ev=0 abort=0
+home: tmc3@3 accept-sg sg_read=1747 sg_fail=37 sg_min=12 sg_max=266 sg_thr=180
+home: tmc3@3 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 phase=backoff
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 ok-sg sg_read=1747 sg_fail=37 sg_min=12 sg_max=266 sg_thr=180
+home: tmc3@3 ok home_steps=-1528
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 pre_down steps=1273 measure=1146 settle=1059
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 t=500 travel=250 pos=-77598 ma=300 sg=148 thr=180 lvl=1 sg_min=0 sg_max=148 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+home: tmc3@3 t=1001 travel=1002 pos=-78232 ma=300 sg=154 thr=180 lvl=1 sg_min=0 sg_max=204 bsg=0:-1..-1 sg_read=44 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc3@3 t=1500 travel=1146 pos=-78486 ma=300 sg=14 thr=180 lvl=1 sg_min=0 sg_max=204 bsg=0:-1..-1 sg_read=67 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc3@3 phase=retract
+home: tmc3@3 t=500 travel=250 pos=-77601 ma=300 sg=148 thr=180 lvl=1 sg_min=0 sg_max=148 bsg=0:-1..-1 sg_read=22 sg_fail=1 ev=0 abort=0 diag=0
+home: tmc3@3 t=1002 travel=1004 pos=-78365 ma=300 sg=248 thr=180 lvl=0 sg_min=0 sg_max=248 bsg=0:-1..-1 sg_read=44 sg_fail=2 ev=0 abort=0 diag=0
+home: tmc3@3 t=1501 travel=2002 pos=-79361 ma=300 sg=246 thr=180 lvl=0 sg_min=0 sg_max=250 bsg=21:222..250 sg_read=65 sg_fail=3 ev=0 abort=0 diag=0
+home: tmc3@3 phase=stopwait
+home: tmc3@3 accept t=1758 travel=2516 pos=-2516 ev=0 abort=0
+home: tmc3@3 accept-sg sg_read=77 sg_fail=3 sg_min=0 sg_max=250 sg_thr=180
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 phase=crawl
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=0
+home: tmc3@3 phase=backoff
+home: tmc3@3 ok-sg sg_read=77 sg_fail=3 sg_min=0 sg_max=250 sg_thr=180
+home: tmc3@3 ok home_steps=1528
+span tmc0@0 turns=26
+span tmc1@1 turns=25
+span tmc2@2 turns=24
+span tmc3@3 turns=25

@@ -1,8 +1,8 @@
 # sine_30s CYCLE bench — a take that does not end where it starts.
 #
 # CYCLE repeats it smoothly across the loop boundary: the node absorbs the
-# end->start gap with its adjustment rule, so there is no STOP, no pause and
-# no fault.  The panel never waits — after this script runs, let several loops
+# end->start gap with its tracking-loop correction (the animation keeps
+# playing), so there is no STOP, no pause and no fault.  The panel never waits — after this script runs, let several loops
 # play, then send `stop` over serial (honoured even while the console is
 # unarmed).
 #

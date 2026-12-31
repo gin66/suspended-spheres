@@ -5,8 +5,8 @@
 > narrative in `notes.md`. This file is the state of the rig, the firmware
 > and the open work — update it when the bench state changes.
 
-_Last written: 2026-12-31 (session: todo/35 + todo/59 closed and
-HW-verified; todo/61 measured and mid-implementation)._
+_Last written: 2026-12-31 (session: todo/61 closed and HW-verified on
+v0.1.125; todo/62 open)._
 
 ---
 
@@ -15,19 +15,18 @@ HW-verified; todo/61 measured and mid-implementation)._
 | Item | Version | State |
 |---|---|---|
 | Panel (Waveshare 7", `esp32can_bench`) | **v0.1.124** (87a33ac, build 1798715887) | flashed to `/dev/cu.usbmodem5C930881801`, boot verified (`esp32gui v0.1.124 starting`, `Fly v0.1.124 build 1798715887 embedded`, CAN st=1 err=0) |
-| Fly board (Fly-Micro4, `fly_micro4_katapult`) | **v0.1.117** (build 1798656754) | running; **not reflashed** — no fly code changed since (v0.1.120–124 changed panel/console/show-node code only) |
+| Fly board (Fly-Micro4, `fly_micro4_katapult`) | **v0.1.125** (6ff78f2, build 1798725795) | flashed 2026-12-31 via `bootsel` + `picotool load`; console `version v0.1.125 build 1798725795 dirty 0`; re-homed via `span run` 26/25/24/25 turns |
 | Embedded Fly image in the panel image | v0.1.124 (stamp only) | a fleet update from this panel would push v0.1.124 to the fly |
 
-- Tags **v0.1.121 … v0.1.124 are LOCAL — not pushed.** Pushing a tag
+- Tags **v0.1.121 … v0.1.125 are LOCAL — not pushed.** Pushing a tag
   publishes the GitHub Release (`.github/workflows/release.yml`). The push
   decision is the operator's.
 - Version discipline: a tag maps one-to-one to a commit; the tree must be
   clean before a flash; build with `SS_FW_VERSION=<tag>` and
-  `SS_BUILD_ID=<tagged commit's time>`. **The todo/61 implementation below
-  is NOT yet tagged or flashed** — tag it (next: v0.1.125) when the bench
-  verification is scheduled.
+  `SS_BUILD_ID=<tagged commit's time>`. v0.1.125 is 6ff78f2 (commit time
+  1798725795); the fly was built and flashed from that tag.
 
-## 2. todo/61 — CYCLE slow/fast: measured, implementation in progress
+## 2. todo/61 — CYCLE slow/fast: closed on v0.1.125
 
 **Observation (operator):** during sine_30s CYCLE, "once in a while the
 motion gets slowing down and then speeds up."
@@ -123,13 +122,18 @@ feature.
 schemes start at the same Δ — the difference is the trajectory shape over
 the 4 s, which the host tests assert exactly.)
 
-**Remaining for todo/61:**
+**Close-out (2026-12-31):**
 
-1. ~~Whitepaper "Start reference" + review pass~~ — done (above).
-2. Bench: rebuild the fly (code changed — `show_core`/`motion_core` are the
-   fly's playback path), flash, run sine_30s CYCLE ≥ 3 loops, operator
-   watches the boundary on the balls. Tag first (v0.1.125), clean tree.
-3. `todo/61` status/close-out + `notes.md` + push decision (bench first).
+1. Whitepaper "Start reference" + review pass — done (above).
+2. Bench on v0.1.125: fly flashed, axes double-homed via `span run`
+   (26/25/24/25 turns), sine_30s CYCLE ran 100 s (~3.3 loops), continuous
+   stream (fly can rx=390 956, err=0 drop=0), clean stop, zero
+   fault/MISS/underrun/[E]; operator confirmed the animation/boundaries
+   looked fine. Logs: `doc/bench/todo61_sine30s_cycle_v0.1.125_20261231.log`
+   and `doc/bench/todo61_span_run_v0.1.125_20261231.log`; the pre-homing
+   refused run is kept as `..._refused.log`.
+3. `done/61-motion-slowdown-speedup.md`; push decision still the
+   operator's. Follow-up: todo/62.
 
 ## 3. Bench rig state
 
@@ -151,6 +155,9 @@ the 4 s, which the host tests assert exactly.)
 
 ## 4. Recently closed
 
+- **todo/61** (tracking-loop correction rides the animation) — host +
+  HW-verified on v0.1.125, `git mv` to `done/`. Operator confirmed the
+  CYCLE boundary visually. Follow-up todo/62 open.
 - **todo/35** (console replay/push) and **todo/59** (CYCLE never ignored)
   — host + HW verified on v0.1.123/v0.1.124, `git mv` to `done/` in
   c2982db. Note: 59's *smoothness* is what todo/61 now completes — 59
@@ -159,11 +166,10 @@ the 4 s, which the host tests assert exactly.)
 
 ## 5. Open items
 
-- **todo/61** — above (implementation + review host-green, bench pending).
 - **todo/62** — tracking-loop composite can exceed the speed limit
   (review finding of 59ae3f4, measured at production `motion_core`:
   322.5 mm/s against the 300 mm/s policy ceiling). Options noted in the
-  file; no fix chosen. This should be decided alongside todo/61.
+  file; no fix chosen — the next todo/61-adjacent decision.
 - **Payout tape measurement** (`doc/mechanical_analysis.md` "Doubled
   drive") — the mechanical workstream's only next step until a taped ball
   travel is recorded; the parked tasks stay parked. (Carried from the
@@ -175,15 +181,13 @@ the 4 s, which the host tests assert exactly.)
 - Other open todos: 21, 22, 27–33, 38, 39, 42, 43, 44, 45, 48. 42/43 land
   on the inline SHOW layout and stay parked behind the tape per the prior
   handover until the operator says otherwise.
-- **Operator decisions:** (a) visual confirmation of the CYCLE boundary
-  smoothness on the bench (the logs say smooth; eyes decide); (b) push of
-  v0.1.121–124 (and later the todo/61 tag) — pushing publishes the
-  release.
+- **Operator decisions:** push of v0.1.121–125 — pushing publishes the
+  release; todo/62 direction.
 
 ## 6. Build / flash quick reference
 
 ```sh
-# host (713 tests, no hardware)
+# host (716 tests, no hardware)
 ./tests/run.sh
 
 # fly (firmware; tag first, clean tree)
