@@ -524,11 +524,18 @@ void on_tab(lv_event_t *e) {
 
 /* Every detail screen carries the same back target as its section rail icon.
  * The chevron is the second way home, so a sub-screen is never a dead end. */
-void make_back_button(lv_obj_t *head, int target) {
+/* The chevron is centred in the head panel, whatever its height.  At the
+ * content origin a 40 px button overruns the 48 px heads — it sits on the
+ * bottom border — and its centre sat below the title's line.  The screen
+ * title is centred the same way, so chevron, title and the right-hand
+ * header controls share one line; the two-line MOTOR head re-centres the
+ * chevron on its title instead (build_motor). */
+lv_obj_t *make_back_button(lv_obj_t *head, int target) {
   lv_obj_t *b = make_button(head, LV_SYMBOL_LEFT, 40, 40, on_tab,
                             (void *)(intptr_t)target);
-  lv_obj_set_pos(b, 0, 0);
+  lv_obj_align(b, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_ss_montserrat_16, 0);
+  return b;
 }
 
 void on_node_row(lv_event_t *e) {
@@ -1811,7 +1818,7 @@ void build_animations(void) {
   make_back_button(head, UI_SCREEN_SHOW);
   lv_obj_t *title = make_label(head, lang.library,
                                &lv_font_ss_montserrat_20, C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   s_anim_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_anim_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -1851,7 +1858,7 @@ void build_grid(void) {
   lv_obj_t *head = make_panel(s, 12, 8, 688, 58);
   make_back_button(head, UI_SCREEN_SETUP);
   lv_obj_t *title = make_label(head, lang.grid, &lv_font_ss_montserrat_20, C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   /* lang-08: the summary and the hint share one 58-px header.  The Italian
    * strings are wider than the English ones, so the hint is width-limited
    * and clips instead of running into the summary (audit: grid). */
@@ -2133,7 +2140,7 @@ void build_nodes(void) {
   lv_obj_t *head = make_panel(s, 12, 8, 688, 58);
   make_back_button(head, UI_SCREEN_SETUP);
   lv_obj_t *title = make_label(head, lang.boards_title, &lv_font_ss_montserrat_20, C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   s_nodes_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_nodes_summary, LV_ALIGN_RIGHT_MID, -120, 0);
 
@@ -2159,10 +2166,14 @@ void build_nodes(void) {
 void build_motor(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_MOTOR];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 64);
-  make_back_button(head, UI_SCREEN_SETUP);
+  lv_obj_t *back = make_back_button(head, UI_SCREEN_SETUP);
   lv_obj_t *title = make_label(head, lang.align_motors, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
+  /* This head carries two lines (title + the node line below), so the
+   * title stays at the top; the chevron centres on the title's line
+   * instead of the panel's. */
+  lv_obj_align_to(back, title, LV_ALIGN_LEFT_MID, -44, 0);
   s_motor_node = make_label(head, lang.no_board, &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_pos(s_motor_node, 56, 26);
   /* The uuid sits right of the longest identity line ("board unassigned
@@ -2354,7 +2365,7 @@ void build_config(void) {
   make_back_button(head, UI_SCREEN_SETUP);
   lv_obj_t *title = make_label(head, lang.test_config, &lv_font_ss_montserrat_20,
                                C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   lv_obj_t *hint = make_label(head, lang.hint_saved_spiffs, &lv_font_ss_montserrat_12,
                               C_MUTED);
   lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
@@ -2493,7 +2504,7 @@ void build_log(void) {
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
   make_back_button(head, UI_SCREEN_SERVICE);
   lv_obj_t *title = make_label(head, lang.log, &lv_font_ss_montserrat_20, C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   lv_obj_t *clear = make_button(head, lang.clear, 100, 36, on_log_clear, nullptr);
   lv_obj_align(clear, LV_ALIGN_RIGHT_MID, -12, 0);
   s_log_status = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
@@ -2521,7 +2532,7 @@ void build_can(void) {
   make_back_button(head, UI_SCREEN_SERVICE);
   lv_obj_t *title = make_label(head, lang.can_scope, &lv_font_ss_montserrat_20,
                                C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   s_can_bus = make_label(head, lang.bus_dash, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_can_bus, LV_ALIGN_LEFT_MID, 196, 0);
   s_can_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
@@ -2594,7 +2605,7 @@ void build_upgrade(void) {
   make_back_button(head, UI_SCREEN_SERVICE);
   lv_obj_t *title = make_label(head, lang.firmware_title, &lv_font_ss_montserrat_20,
                                C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   s_upgrade_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_upgrade_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -2680,7 +2691,7 @@ void build_home_all(void) {
   make_back_button(head, UI_SCREEN_SETUP);
   lv_obj_t *title = make_label(head, lang.axis_home, &lv_font_ss_montserrat_20,
                                C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   s_home_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_home_summary, LV_ALIGN_RIGHT_MID, -12, 0);
 
@@ -2984,7 +2995,7 @@ void build_settings(void) {
   make_back_button(head, UI_SCREEN_SERVICE);
   lv_obj_t *title = make_label(head, lang.system, &lv_font_ss_montserrat_20,
                                C_TEXT);
-  lv_obj_set_pos(title, 44, 0);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
   /* Language selector (lang-06): the header carries the selector on its
    * right side (the settings hint was removed to make room); the active
    * language gets the accent fill in ui_update(), like the display
