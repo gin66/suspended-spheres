@@ -164,7 +164,7 @@ void action_motor(int action, int axis) {
   /* Long enough to cover the full stroke while the finger is held.  The
    * release sends STOP, so this cap only bounds a lost STOP. */
   uint16_t distance = 2000;
-  uint16_t speed = cfg->test_speed_mm_s;
+  uint16_t speed = cfg->jog_speed_mm_s;
   switch (action) {
     case 0: {
       /* Global one-way span L sets the search cap: the doubled drive can

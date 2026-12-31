@@ -69,7 +69,6 @@ constexpr uint16_t kJogSafetyMarginMm = 5;
 
 constexpr uint16_t kDefaultJogMm = 10;
 constexpr uint16_t kDefaultSpeedMmS = 20;
-constexpr int32_t kJogAccelStepsS2 = 2000;
 constexpr uint32_t kMoveToDurationMs = 2000;
 
 /* Panel-supplied jog/move defaults (PARAM/JOG).  The constants above are

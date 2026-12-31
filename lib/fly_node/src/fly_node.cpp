@@ -199,9 +199,9 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
         if (hz < 32u) {
             hz = 32u;
         }
-        uint32_t accel = (uint32_t)kJogAccelStepsS2;
-        if (accel > (uint32_t)lim.max_accel_steps_s2)
-            accel = (uint32_t)lim.max_accel_steps_s2;
+        uint32_t accel = lim.max_accel_steps_s2 > 0
+                             ? (uint32_t)lim.max_accel_steps_s2 : 32u;
+        if (accel < 32u) accel = 32u;
         out[n].axis = i;
         out[n].steps = up ? -steps : steps;
         out[n].speed_hz = hz;

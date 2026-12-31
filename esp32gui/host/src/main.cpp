@@ -259,7 +259,7 @@ ui_snapshot_t make_snapshot() {
   s.move_to_duration_ms = 2000;
   s.motion_steps_per_mm_x100 = 2546;
   s.motion_v_eff_mm_s = 300;
-  s.motion_a_steps_s2 = 38191;
+  s.motion_a_steps_s2 = 38197;
   s.motion_stroke_steps = 50930;
   s.test_run_active = false;
   s.test_run_remaining = 0;

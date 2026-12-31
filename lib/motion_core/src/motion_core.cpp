@@ -2283,8 +2283,7 @@ int mc_derive_axis_motion(uint16_t circumference_0p1mm, uint16_t microsteps,
 int mc_derive_motion_from_q16(int32_t q16, uint32_t max_steps_s,
                               int32_t v_max_um_s, int32_t a_max_um_s2,
                               mc_axis_motion_t *out) {
-    if (out == 0 || q16 < MC_STEPS_PER_MM_Q16_MIN ||
-        q16 > MC_STEPS_PER_MM_Q16_MAX)
+    if (out == 0 || q16 <= 0 || q16 > MC_STEPS_PER_MM_Q16_MAX)
         return -1;
     derive_from_q16(q16, MC_DEFAULT_MICROSTEPS, max_steps_s, v_max_um_s,
                     a_max_um_s2, out);

@@ -1,0 +1,116 @@
+[TEST] sending replay sine30s_cycle.txt
+[PANEL] replay /sdcard/scripts/sine30s_cycle.txt
+[PANEL] > cycle on
+[PANEL] cycle on
+[PANEL] > play sine_30s.hbp
+[PANEL] play sine_30s.hbp requested (cycle on)
+[PANEL] replay done
+[FLY] command: STOP
+[FLY] can rx=107 tx=1015 err=0 drop=2
+[PANEL] [316.934][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=956 tx=80 err=0 txfail=0 txq=0 rxq=0
+[FLY] can rx=107 tx=1018 err=0 drop=2
+[FLY] can rx=107 tx=1021 err=0 drop=2
+[PANEL] [318.936][I][can] st=1 tec=0 rec=0 arb=0 bus=0 rx=962 tx=80 err=0 txfail=0 txq=0 rxq=0
+[PANEL] [319.333][I][show] loaded sine_30s.hbp: 120 balls, 1000 windows, 30000ms
+[PANEL] [319.333][I][show] 4 of 120 positions active
+[PANEL] [319.333][I][show] start: 4 axes homed; seeding from step counters
+[PANEL] [319.345][I][show] play sine_30s.hbp
+[FLY] can rx=1695 tx=1025 err=0 drop=2
+[FLY] can rx=5736 tx=1032 err=0 drop=2
+[PANEL] [320.985][I][can] st=1 tec=0 rec=0 arb=0 bus=44 rx=974 tx=6682 err=44 txfail=0 txq=0 rxq=0
+[PANEL] [320.985][W][can] twai_ecc n=44 bit=44 form=0 stuff=0 other=0 tx=44 rx=0 arb=0 txfail=0 rxfull=0 seg0=44
+[FLY] can rx=9709 tx=1039 err=0 drop=2
+[FLY] can rx=13701 tx=1047 err=0 drop=2
+[PANEL] [322.997][I][can] st=1 tec=0 rec=0 arb=2 bus=87 rx=989 tx=14722 err=87 txfail=0 txq=0 rxq=0
+[PANEL] [322.997][W][can] twai_ecc n=85 bit=85 form=0 stuff=0 other=0 tx=85 rx=0 arb=2 txfail=0 rxfull=0 seg0=85
+[FLY] can rx=17740 tx=1054 err=0 drop=2
+[FLY] can rx=21845 tx=1061 err=0 drop=2
+[PANEL] [325.002][I][bench] ui_update 112 ms
+[PANEL] [325.025][I][can] st=1 tec=0 rec=0 arb=2 bus=166 rx=1003 tx=22676 err=166 txfail=0 txq=33 rxq=0
+[PANEL] [325.025][W][can] twai_ecc n=159 bit=159 form=0 stuff=0 other=0 tx=159 rx=0 arb=2 txfail=0 rxfull=0 seg0=159
+[FLY] can rx=25948 tx=1068 err=0 drop=2
+[FLY] can rx=29952 tx=1075 err=0 drop=2
+[PANEL] [327.029][I][can] st=1 tec=0 rec=0 arb=2 bus=328 rx=1018 tx=30953 err=328 txfail=0 txq=32 rxq=0
+[PANEL] [327.030][W][can] twai_ecc n=295 bit=294 form=0 stuff=0 other=1 tx=295 rx=0 arb=2 txfail=0 rxfull=0 seg0=294 ACK_SLOT=1
+[FLY] can rx=34052 tx=1083 err=0 drop=2
+[FLY] can rx=38059 tx=1090 err=0 drop=2
+[PANEL] [328.968][W][commission] fault board 0 state 5 flags 0x10
+[PANEL] [328.968][E][show] node fault during show
+[PANEL] [329.076][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1034 tx=38759 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [329.076][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] command: STOP
+[PANEL] [329.200][I][bench] ui_update 72 ms
+[FLY] can rx=38787 tx=1095 err=0 drop=2
+[FLY] can rx=38787 tx=1097 err=0 drop=2
+[PANEL] [331.085][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1039 tx=38760 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [331.085][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38787 tx=1100 err=0 drop=2
+[FLY] can rx=38787 tx=1103 err=0 drop=2
+[PANEL] [333.085][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1045 tx=38760 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [333.086][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38787 tx=1106 err=0 drop=2
+[FLY] can rx=38788 tx=1109 err=0 drop=2
+[PANEL] [335.086][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1051 tx=38761 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [335.087][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38788 tx=1112 err=0 drop=2
+[FLY] can rx=38788 tx=1115 err=0 drop=2
+[PANEL] [337.086][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1057 tx=38761 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [337.087][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38788 tx=1118 err=0 drop=2
+[FLY] can rx=38788 tx=1121 err=0 drop=2
+[PANEL] [339.086][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1063 tx=38761 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [339.086][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38789 tx=1124 err=0 drop=2
+[FLY] can rx=38789 tx=1127 err=0 drop=2
+[PANEL] [341.135][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1069 tx=38762 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [341.135][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38789 tx=1130 err=0 drop=2
+[FLY] can rx=38789 tx=1133 err=0 drop=2
+[PANEL] [343.184][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1075 tx=38762 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [343.184][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38789 tx=1136 err=0 drop=2
+[FLY] can rx=38790 tx=1139 err=0 drop=2
+[PANEL] [345.184][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1081 tx=38763 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [345.184][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38790 tx=1142 err=0 drop=2
+[FLY] can rx=38790 tx=1145 err=0 drop=2
+[PANEL] [347.184][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1087 tx=38763 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [347.184][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38790 tx=1148 err=0 drop=2
+[FLY] can rx=38790 tx=1151 err=0 drop=2
+[PANEL] [349.184][I][can] st=1 tec=0 rec=0 arb=2 bus=482 rx=1093 tx=38763 err=482 txfail=0 txq=0 rxq=0
+[PANEL] [349.184][W][can] twai_ecc n=429 bit=428 form=0 stuff=0 other=1 tx=429 rx=0 arb=2 txfail=0 rxfull=0 seg0=428 ACK_SLOT=1
+[FLY] can rx=38791 tx=1154 err=0 drop=2
+[FLY] can rx=38791 tx=1157 err=0 drop=2
+[PANEL] [351.184][I][can] st=1 tec=7 rec=0 arb=2 bus=483 rx=1099 tx=38764 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [351.184][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38791 tx=1160 err=0 drop=2
+[FLY] can rx=38791 tx=1163 err=0 drop=2
+[PANEL] [353.185][I][can] st=1 tec=7 rec=0 arb=2 bus=483 rx=1105 tx=38764 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [353.185][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38791 tx=1166 err=0 drop=2
+[PANEL] [353.816][I][bench] screen 0 built t=353816
+[PANEL] [354.313][I][bench] render screen 497 ms (last flush 156 ms)
+[FLY] can rx=38792 tx=1169 err=0 drop=2
+[PANEL] [355.185][I][can] st=1 tec=6 rec=0 arb=2 bus=483 rx=1111 tx=38765 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [355.185][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38792 tx=1172 err=0 drop=2
+[FLY] can rx=38792 tx=1175 err=0 drop=2
+[PANEL] [357.185][I][can] st=1 tec=6 rec=0 arb=2 bus=483 rx=1117 tx=38765 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [357.185][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38792 tx=1178 err=0 drop=2
+[FLY] can rx=38792 tx=1181 err=0 drop=2
+[PANEL] [359.185][I][can] st=1 tec=6 rec=0 arb=2 bus=483 rx=1123 tx=38765 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [359.185][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38793 tx=1184 err=0 drop=2
+[FLY] can rx=38793 tx=1187 err=0 drop=2
+[PANEL] [361.185][I][can] st=1 tec=5 rec=0 arb=2 bus=483 rx=1129 tx=38766 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [361.185][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38793 tx=1190 err=0 drop=2
+[FLY] can rx=38793 tx=1193 err=0 drop=2
+[PANEL] [363.186][I][can] st=1 tec=5 rec=0 arb=2 bus=483 rx=1135 tx=38766 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [363.186][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1
+[FLY] can rx=38793 tx=1196 err=0 drop=2
+[FLY] can rx=38794 tx=1199 err=0 drop=2
+[PANEL] [365.234][I][can] st=1 tec=4 rec=0 arb=2 bus=483 rx=1141 tx=38767 err=483 txfail=0 txq=0 rxq=0
+[PANEL] [365.234][W][can] twai_ecc n=430 bit=429 form=0 stuff=0 other=1 tx=430 rx=0 arb=2 txfail=0 rxfull=0 seg0=429 ACK_SLOT=1

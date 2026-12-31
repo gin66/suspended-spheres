@@ -145,7 +145,8 @@ static int test_plan_jog_defaults(void) {
          * the ×1000 µm→mm bug; see FN26.) */
         ASSERT(plans[k].steps == -10);
         ASSERT(plans[k].speed_hz == 32);
-        ASSERT(plans[k].accel_hz2 == fly_node::kJogAccelStepsS2);
+        /* 1.5 m/s² × 1 step/mm = 1500 steps/s², derived from a_max. */
+        ASSERT(plans[k].accel_hz2 == 1500);
     }
     return 0;
 }

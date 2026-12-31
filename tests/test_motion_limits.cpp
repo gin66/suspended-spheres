@@ -313,6 +313,7 @@ static int test_ml7_jog_config(void) {
            mc_um_to_steps_q16(30000, MC_STEPS_PER_MM_Q16));
     ASSERT(plans[0].speed_hz == (uint32_t)(((uint64_t)40 *
                                            MC_STEPS_PER_MM_Q16 + 32768) >> 16));
+    ASSERT(plans[0].accel_hz2 == 38197);  /* derived 1.5 m/s² × 25.46/mm */
 
     /* Move-to at 1 s duration has a higher commanded speed than 2 s. */
     ASSERT(fly_node::plan_move_to(0x01, 600, facts, plans) == 1);
