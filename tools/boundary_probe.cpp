@@ -95,7 +95,7 @@ static void run_column(const show_hbp_t *hbp, int ball, int loops,
     const int64_t t_end = t0 + n_win * win;
 
     int next_frame = 0, next_sync = 0;
-    int64_t prev_end = node.transition_end_us[0];
+    int64_t prev_end = node.corr_end_us[0];
     int32_t prev_p = mc_eval(0, t0 - kFeedAheadUs);
     int64_t prev_t = t0 - kFeedAheadUs;
     show_chunk_t chunk;
@@ -126,7 +126,7 @@ static void run_column(const show_hbp_t *hbp, int ball, int loops,
             *fault_t = t; return;
         }
 
-        const int64_t end = node.transition_end_us[0];
+        const int64_t end = node.corr_end_us[0];
         if (end > 0 && prev_end == 0) {
             fire f; f.t = node.window_start_us; f.land = end;
             fires.push_back(f);

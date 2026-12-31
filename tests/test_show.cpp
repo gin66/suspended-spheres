@@ -1104,17 +1104,16 @@ static int test_node_underrun_on_activate(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  todo/20 Phase B — the general adjustment rule at the node          */
+/*  todo/20 Phase B — the node's join rule; todo/61 correction          */
 /* ------------------------------------------------------------------ */
 
 /* The panel is a dumb feeder (todo/20 §0): it streams frames and syncs and
  * knows nothing about the axes' convergence.  Its feed-ahead is 5 s (Phase D
- * sets show_player's kLookaheadUs accordingly) so that a 4 s adjustment's
- * landing-time target — the setpoint at the landing time (D3) — is always
- * buffered.  The driver below mirrors that feed: each window's frame 5 s and
- * its sync 20 ms ahead (send-ahead order), ticking the node every 2 ms. */
+ * sets show_player's kLookaheadUs accordingly).  The driver below mirrors
+ * that feed: each window's frame 5 s and its sync 20 ms ahead
+ * (send-ahead order), ticking the node every 2 ms. */
 const int64_t kFeedAheadUs = 5000000;
-const int kStreamMax = 256;
+const int kStreamMax = 1024;
 
 struct stream_sample_t {
     int64_t t;
@@ -1134,9 +1133,9 @@ struct stream_t {
     mc_segment_t seg[kStreamMax];
     int fires;               /* 0 -> nonzero transitions of transition_end */
     int64_t fire_end;        /* planned landing at the first fire */
-    int64_t fire_safety;     /* stuck-adjustment deadline at the first fire */
+    int64_t fire_safety;     /* stuck-correction deadline at the first fire */
     int64_t fault_t;         /* master time of the first fault, else -1 */
-    bool clobber_at_fire;    /* B6: simulate a stuck adjustment */
+    bool clobber_at_fire;    /* B6: simulate a stuck correction */
     int64_t clobber_end, clobber_safety;
     stream_sample_t samples[4];
     int n_samples;
@@ -1163,7 +1162,7 @@ static void stream_sample(stream_t *st, int64_t t) {
  * then records when.  Returns the last master time reached. */
 static int64_t stream_run(stream_t *st, int64_t t_end) {
     show_chunk_t out;
-    int64_t prev_end = st->node->transition_end_us[0];
+    int64_t prev_end = st->node->corr_end_us[0];
     int next_frame = 0, next_sync = 0;
     for (int64_t t = st->t0 - kFeedAheadUs - 100000; t <= t_end; t += 2000) {
         /* The panel streams windows in order: each frame kFeedAheadUs and
@@ -1187,15 +1186,15 @@ static int64_t stream_run(stream_t *st, int64_t t_end) {
             ++next_sync;
         }
         const int rc = show_node_tick(st->node, t, &out);
-        const int64_t end = st->node->transition_end_us[0];
+        const int64_t end = st->node->corr_end_us[0];
         if (end > 0 && prev_end == 0) {
             ++st->fires;
             if (st->fires == 1) {
                 st->fire_end = end;
-                st->fire_safety = st->node->transition_safety_us[0];
+                st->fire_safety = st->node->corr_safety_us[0];
                 if (st->clobber_at_fire) {
-                    st->node->transition_end_us[0] = st->clobber_end;
-                    st->node->transition_safety_us[0] = st->clobber_safety;
+                    st->node->corr_end_us[0] = st->clobber_end;
+                    st->node->corr_safety_us[0] = st->clobber_safety;
                 }
             }
         }
@@ -1274,9 +1273,10 @@ static int test_s_setpoint_across_windows(void) {
     return 0;
 }
 
-/* B2 — the old corruption case now readjusts (todo/20 B2/D2): a frame that
- * does not join the axis end, arriving with its sync, starts an adjustment
- * instead of faulting; a frame that joins still activates immediately. */
+/* B2 — the old corruption case now readjusts (todo/61): a frame that
+ * does not join the animation end, arriving with its sync, starts a
+ * correction that rides the animation instead of faulting; a frame that
+ * joins still activates immediately. */
 static int test_node_readjusts_on_any_gap(void) {
     show_node_t node;
     ASSERT(axis0_map(&node) == 0);
@@ -1296,7 +1296,7 @@ static int test_node_readjusts_on_any_gap(void) {
 
     stream_run(&st, T0 + 112 * win);
 
-    /* One adjustment at window 1 — no FOLLOWING, no JOIN (the old
+    /* One correction at window 1 — no FOLLOWING, no JOIN (the old
      * MC_FAULT_JOIN path for gapped frames is gone). */
     ASSERT(st.fires == 1);
     ASSERT(st.fault_t < 0);
@@ -1310,12 +1310,13 @@ static int test_node_readjusts_on_any_gap(void) {
      * frame (the rule zeros out). */
     ASSERT(st.samples[0].p == mc_segment_eval_um(&st.seg[0], 20000));
 
-    /* 1 s after the fire the adjustment is running, not the animation:
-     * the axis sits ≈50625 µm (≈1.5 codes) off the frame path. */
+    /* 1 s after the fire the correction rides: the axis is animation +
+     * correction (≈81 mm off the frame path for this 96 mm gap), never a
+     * chord that left the animation. */
     ASSERT(abs_i32(st.samples[1].p - 1200000) > 33);
 
-    /* The landing is the setpoint 4 s ahead (D3): window 101's frame state,
-     * 400000 µm past the stale frame. */
+    /* The landing is on the animation: at t_f + D the axis end is the
+     * covering window's state. */
     ASSERT(st.samples[2].known);
     ASSERT(abs_i32(st.samples[2].end_p - mc_um_to_code(1500000)) <= 1);
     ASSERT(abs_i32(st.samples[2].end_v - mc_speed_encode(100000)) <= 1);
@@ -1327,8 +1328,8 @@ static int test_node_readjusts_on_any_gap(void) {
     return 0;
 }
 
-/* B3 — the adjustment lands on the setpoint D seconds ahead, not on the
- * stale arriving frame (todo/20 B3/D3).  The axis is seeded 60000 µm below
+/* B3 — the correction lands on the animation at t_f + D, not on the
+ * stale arriving frame (todo/61).  The axis is seeded 60000 µm below
  * the first frame (the D5 arbitrary-start case); 4 s later it must sit
  * exactly on the animation's state at t_f + D — 400000 µm past the frame
  * it fired from — and the window covering t_f + D must join without
@@ -1355,9 +1356,9 @@ static int test_s_lands_on_setpoint_not_stale_frame(void) {
     ASSERT(node.fault == 0);
     ASSERT(st.fire_end == T0 + MC_TRANSITION_D_US);
 
-    /* The landing state is the setpoint at t_f + D: 1460000 µm, 400000 µm
-     * (≈12285 codes) past the stale frame's p0 — landing on the frame
-     * would have been 1060000. */
+    /* The landing state is the animation at t_f + D: 1460000 µm, 400000 µm
+     * (≈12285 codes) past the frame it fired from — landing on the stale
+     * frame would have been 1060000. */
     ASSERT(st.samples[0].known);
     ASSERT(abs_i32(st.samples[0].end_p - mc_um_to_code(1460000)) <= 1);
     ASSERT(abs_i32(st.samples[0].end_v - mc_speed_encode(100000)) <= 1);
@@ -1370,11 +1371,12 @@ static int test_s_lands_on_setpoint_not_stale_frame(void) {
     return 0;
 }
 
-/* B4 — a 4 s adjustment over 30 ms windows absorbs ~133 windows and
- * resumes on time (todo/20 B4/D6): no fault, the axis never runs a frame
- * of the absorbed span, and the window activated after the landing is the
- * one covering the landing time — not window 0. */
-static int test_s_adjustment_absorbs_windows(void) {
+/* B4 — a 4 s correction over 30 ms windows rides the animation across
+ * ~133 windows and resumes on time (todo/61, replacing the old window
+ * absorption): no fault, the axis runs every window — frame + correction,
+ * the landing is the policy duration itself (not window-rounded), and the
+ * window covering the landing plays after it. */
+static int test_s_correction_rides_windows(void) {
     show_node_t node;
     ASSERT(axis0_map(&node) == 0);
     ASSERT(mc_axis_seed(0, 1000000) == 0);
@@ -1384,13 +1386,22 @@ static int test_s_adjustment_absorbs_windows(void) {
     stream_init(&st, &node, T0, win, 145, 1);
     for (int k = 0; k < 145; ++k)
         st.seg[k] = seg_um(1060000 + k * 3000, 100000);
-    /* Windows 10, 50 and 90 of the absorbed span: the axis must be off
-     * each of their frames by more than 1000 µm.  The landing sample sits
-     * 2 ms before the landing (window 134's boundary at t_f + 4.02 s). */
+
+    /* The correction for the seed gap: −60 mm position, −0.1 m/s speed,
+     * the policy duration.  The expected trajectory is animation +
+     * correction — the frame is never dropped. */
+    int32_t dur = 0;
+    ASSERT(mc_correction_duration(-60000, -100000, &dur) == 0);
+    ASSERT(dur == MC_TRANSITION_D_US);
+    mc_transition_t corr;
+    ASSERT(mc_correction_plan(-60000, -100000, dur, &corr) == 0);
+
+    /* Windows 10, 50 and 90 inside the correction, and the window
+     * covering the landing time (133), just past the landing. */
     stream_sample(&st, T0 + 10 * win);
     stream_sample(&st, T0 + 50 * win);
     stream_sample(&st, T0 + 90 * win);
-    stream_sample(&st, T0 + 134 * win - 2000);
+    stream_sample(&st, T0 + 133 * win + 10000);
 
     stream_run(&st, T0 + 145 * win);
 
@@ -1398,36 +1409,42 @@ static int test_s_adjustment_absorbs_windows(void) {
     ASSERT(st.fault_t < 0);
     ASSERT(node.fault == 0);
     ASSERT((mc_axis_fault_flags(0) & MC_FAULT_JOIN) == 0);
-    /* The landing is rounded up to the window grid: 134 windows (the
-     * ~133 of the 30 ms cadence), on window 134's boundary. */
-    ASSERT(st.fire_end == T0 + 134 * win);
+    /* The landing is the policy duration itself — the correction rides the
+     * animation continuously, so there is no window-grid rounding (the
+     * 30 ms cadence gives 133.33 windows over 4 s). */
+    ASSERT(st.fire_end == T0 + MC_TRANSITION_D_US);
     ASSERT(st.fire_safety ==
            T0 + MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US);
 
-    const int32_t absorbed_p0[3] = {1090000, 1210000, 1330000};
-    for (int i = 0; i < 3; ++i)
-        ASSERT(abs_i32(st.samples[i].p - absorbed_p0[i]) > 1000);
+    /* The correction rides: at every sample the axis is exactly animation
+     * + correction — no window of the span was dropped or absorbed. */
+    for (int i = 0; i < 4; ++i) {
+        const int64_t t = st.samples[i].t;
+        const int64_t k = (t - T0) / win;
+        const int64_t tau = t - (T0 + k * win);
+        const int32_t p_anim = mc_segment_eval_um(&st.seg[k], tau);
+        const int32_t c = mc_transition_eval_um(&corr, (int32_t)(t - T0));
+        ASSERT(abs_i32(st.samples[i].p - (p_anim + c)) <= 33);
+    }
 
-    /* The landing state is window 134's frame state (the setpoint at the
-     * landing time), and the axis held it until the boundary. */
+    /* After the landing the axis sits on the animation: window 133 (the
+     * window covering the landing time) plays, and at the end of the run
+     * the axis plays the last window — its position is ≈390 mm past
+     * window 0's frame. */
     ASSERT(st.samples[3].known);
     ASSERT(abs_i32(st.samples[3].end_p - mc_um_to_code(1462000)) <= 1);
-    ASSERT(abs_i32(st.samples[3].p - 1462000) <= 33);
-
-    /* After the landing window 134 plays — the window covering the landing
-     * time, not window 0.  At the end of the run the axis plays the last
-     * window; its position is ≈390 mm past window 0's frame. */
     const int32_t p_last = mc_eval(0, T0 + 144 * win + 2000);
     ASSERT(abs_i32(p_last - mc_segment_eval_um(&st.seg[144], 2000)) <= 3 * 33);
     ASSERT(abs_i32(p_last - 1060000) > 300000);
     return 0;
 }
 
-/* B5 — playlist concatenation (todo/20 B5): animation 2's first frame
- * carries a position and a velocity delta; exactly one adjustment fires at
- * the boundary, it lands within D + margin, animation 2 plays from there
- * with no further faults, and the timeline is continuous (no STOP between
- * the two — the syncs keep flowing and the node never resets). */
+/* B5 — playlist concatenation (todo/61): animation 2's first frame
+ * carries a position and a velocity delta; exactly one correction fires
+ * at the boundary, it rides the animation and lands at the policy
+ * duration D, animation 2 plays from there with no further faults, and
+ * the timeline is continuous (no STOP between the two — the syncs keep
+ * flowing and the node never resets). */
 static int test_s_playlist_boundary_readjusts_once(void) {
     show_node_t node;
     ASSERT(axis0_map(&node) == 0);
@@ -1439,7 +1456,7 @@ static int test_s_playlist_boundary_readjusts_once(void) {
         st.seg[k] = seg_um(1000000 + k * 4000, 100000);
     for (int k = 100; k < 220; ++k)        /* animation 2: +60 mm, 0.11 m/s */
         st.seg[k] = seg_um(1460000 + (k - 100) * 4400, 110000);
-    /* 1 s after the boundary fire the adjustment runs; 2 ms before the
+    /* 1 s after the boundary fire the correction runs; 2 ms before the
      * landing the axis end is the planned state; 2 ms after, animation 2
      * plays. */
     stream_sample(&st, T0 + 100 * win + 1000000);
@@ -1448,7 +1465,7 @@ static int test_s_playlist_boundary_readjusts_once(void) {
 
     stream_run(&st, T0 + 220 * win);
 
-    /* Exactly one adjustment — at the boundary, not inside either
+    /* Exactly one correction — at the boundary, not inside either
      * animation and not again after the landing. */
     ASSERT(st.fires == 1);
     ASSERT(st.fire_end == T0 + 100 * win + MC_TRANSITION_D_US);
@@ -1459,8 +1476,8 @@ static int test_s_playlist_boundary_readjusts_once(void) {
     /* 1 s after the fire the axis is off animation 2's path (≈56250 µm). */
     ASSERT(abs_i32(st.samples[0].p - 1570000) > 1000);
 
-    /* The landing is the setpoint 4 s ahead: animation 2's window-200
-     * state, position and velocity. */
+    /* The landing is on the animation: animation 2's window-200 state,
+     * position and velocity. */
     ASSERT(st.samples[1].known);
     ASSERT(abs_i32(st.samples[1].end_p - mc_um_to_code(1900000)) <= 1);
     ASSERT(abs_i32(st.samples[1].end_v - mc_speed_encode(110000)) <= 1);
@@ -1471,11 +1488,11 @@ static int test_s_playlist_boundary_readjusts_once(void) {
     return 0;
 }
 
-/* B6 — a stuck adjustment faults after the cap instead of hanging the show
- * (todo/20 B6): simulate an aborted/ignored transition by pushing the
+/* B6 — a stuck correction faults after the cap instead of hanging the show
+ * (todo/61): simulate an aborted/ignored correction by pushing the
  * bookkeeping past any real landing; the safety deadline (production: the
  * fire + D_MAX + the sync timeout, asserted in B2/B4) then faults the axis. */
-static int test_s_stuck_adjustment_faults(void) {
+static int test_s_stuck_correction_faults(void) {
     show_node_t node;
     ASSERT(axis0_map(&node) == 0);
     ASSERT(mc_axis_seed(0, 1000000) == 0);
@@ -1497,9 +1514,119 @@ static int test_s_stuck_adjustment_faults(void) {
     ASSERT(st.fire_end == T0 + MC_TRANSITION_D_US);
     ASSERT(st.fault_t >= T0 + 100000 && st.fault_t <= T0 + 140000);
     ASSERT((node.fault & MC_STATUS_FAULT_FOLLOWING) != 0);
-    ASSERT(node.transition_end_us[0] == 0);
-    ASSERT(node.transition_safety_us[0] == 0);
+    ASSERT(node.corr_end_us[0] == 0);
+    ASSERT(node.corr_safety_us[0] == 0);
     ASSERT(node.active[0] == 0);
+    return 0;
+}
+
+/* B8 — the boundary correction rides the animation (todo/61): the
+ * whitepaper's tracking loop.  A repeating take that does not end where it
+ * starts crosses the loop boundary with the axis staying on the animation:
+ * position = animation path + a decaying correction that lands at zero on
+ * the policy duration, and the axis never leaves the animation's motion.
+ * This fails against the old rule, which left the animation for D seconds
+ * and rode a chord to the setpoint D ahead: for an accelerating take the
+ * chord and the composite differ by millimetres mid-correction, and the old
+ * landing is window-rounded (D + 20 ms at a 30 ms cadence) instead of the
+ * policy duration.  A constant-speed take cannot show this — there the two
+ * are the same cubic — so the take is a baked sine (20/7 periods: every
+ * wrap is a position and speed gap).  The expected correction is computed
+ * here from the Hermite basis, so the test needs no new API to run against
+ * the old code. */
+static int test_s_boundary_correction_rides_animation(void) {
+    const char *json =
+        "{\"version\":1,\"grid\":[10,12],\"dt_ms\":10,\"n\":3,"
+        "\"duration_ms\":19980,\"tier\":\"ordinary\","
+        "\"layers\":[{\"op\":\"sine\",\"amplitude_um\":50000,"
+        "\"period_ms\":7000,\"wavelength_cols\":10,\"phase_deg\":0,"
+        "\"direction\":1,\"axis\":\"col\"}],\"base_um\":500000}";
+    pc::AnimFile f;
+    std::string err;
+    ASSERT(pc::parse_anim_json(json, &f, &err));
+    pc::Trajectory traj = pc::bake(f);
+    std::vector<mc_segment_t> frames;
+    int wms = 0;
+    ASSERT(pc::make_wire_frames(f, traj, &frames, &wms, &err));
+    const int balls = f.cols * f.rows;
+    const int take_w = (int)(frames.size() / (size_t)balls);
+    ASSERT(wms == 30 && take_w == 666);
+
+    show_node_t node;
+    ASSERT(axis0_map(&node) == 0);
+    const int64_t T0 = 1000000;
+    const int64_t win = (int64_t)wms * 1000;
+    const int tail = 250;                    /* past the wrap: D + margin */
+    const int n = take_w + tail;
+    stream_t st;
+    stream_init(&st, &node, T0, win, n, 1);
+    for (int k = 0; k < n; ++k)
+        st.seg[k] = frames[(size_t)(k % take_w) * balls];   /* ball 0 */
+
+    /* The axis is seeded at the take's start and plays loop 1 cleanly; the
+     * wrap gap is the take end minus the take start, position and speed. */
+    const int32_t p_start = mc_code_to_um(frames[0].p0);
+    ASSERT(mc_axis_seed(0, p_start) == 0);
+    const int64_t tf = T0 + (int64_t)take_w * win;
+    const mc_segment_t &lastf = st.seg[take_w - 1];
+    const int32_t p_end = mc_segment_eval_um(&lastf, win);
+    const int32_t v_end = mc_segment_speed_um_s(&lastf, win);
+    const int32_t dp = p_end - p_start;
+    const int32_t dv = v_end - mc_speed_decode(frames[0].v0);
+    ASSERT(abs_i32(dp) > 10000);             /* the wrap is a real gap */
+
+    /* The expected correction, straight from the Hermite basis: the
+     * profile carries (dp, dv) to (0, 0) over the policy duration (the
+     * closed-form limits are laxer than 4 s for this gap, so D is the
+     * policy floor — the landing assertion below holds the implementation
+     * to it). */
+    const double D_us = (double)MC_TRANSITION_D_US;
+    auto corr_at = [&](int64_t tau) -> double {
+        if (tau <= 0 || tau >= MC_TRANSITION_D_US) return 0.0;
+        const double s = (double)tau / D_us;
+        const double h00 = 2 * s * s * s - 3 * s * s + 1;
+        const double h10 = s * s * s - 2 * s * s + s;
+        return (double)dp * h00 + (double)dv * (D_us / 1000000.0) * h10;
+    };
+
+    stream_sample(&st, T0 + 10 * win);          /* mid-take: no correction */
+    stream_sample(&st, tf + 1000000);           /* 1 s into the correction */
+    stream_sample(&st, tf + MC_TRANSITION_D_US - 2000);  /* pre-landing */
+    stream_sample(&st, tf + MC_TRANSITION_D_US + 100000); /* after */
+    stream_run(&st, T0 + (int64_t)n * win);
+
+    ASSERT(st.fires == 1);                /* one per wrap, none inside it */
+    ASSERT(st.fault_t < 0);
+    ASSERT(node.fault == 0);
+    ASSERT(st.fire_end == tf + MC_TRANSITION_D_US);
+    ASSERT(st.fire_safety ==
+           tf + MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US);
+
+    /* The axis is exactly animation + correction at every sample. */
+    for (int s = 0; s < 4; ++s) {
+        const int64_t t = st.samples[s].t;
+        const int64_t k = (t - T0) / win;            /* covering window */
+        const int64_t tau = t - (T0 + k * win);
+        const int32_t p_anim = mc_segment_eval_um(&st.seg[k], tau);
+        const int64_t c = (t >= tf && t < tf + MC_TRANSITION_D_US)
+                              ? (int64_t)corr_at(t - tf) : 0;
+        ASSERT(abs_i32(st.samples[s].p - (int32_t)(p_anim + c)) <= 33);
+    }
+
+    /* The correction is real: 1 s in, the offset is millimetres (the sample
+     * sits inside the correction), and after the landing the axis is back
+     * on the animation path. */
+    const int64_t t1 = tf + 1000000;
+    const int64_t k1 = (t1 - T0) / win;
+    ASSERT(abs_i32((int32_t)corr_at(1000000)) > 1000);
+    ASSERT(abs_i32(st.samples[1].p -
+                   mc_segment_eval_um(&st.seg[k1],
+                                      t1 - (T0 + k1 * win))) > 1000);
+    const int64_t t3 = tf + MC_TRANSITION_D_US + 100000;
+    ASSERT(abs_i32(st.samples[3].p -
+                   mc_segment_eval_um(&st.seg[(t3 - T0) / win],
+                                      t3 - (T0 + ((t3 - T0) / win) * win)))
+           <= 33);
     return 0;
 }
 
@@ -1525,10 +1652,11 @@ static int reg_node_underrun = add_test("S node underrun", test_node_underrun_on
 static int reg_node_chunk = add_test("S node chunk limit", test_node_chunk_limit);
 static int reg_b1 = add_test("S setpoint across windows and ends", test_s_setpoint_across_windows);
 static int reg_b2 = add_test("S node readjusts on any gap", test_node_readjusts_on_any_gap);
-static int reg_b3 = add_test("S adjustment lands on the setpoint, not the stale frame", test_s_lands_on_setpoint_not_stale_frame);
-static int reg_b4 = add_test("S adjustment absorbs windows and resumes on time", test_s_adjustment_absorbs_windows);
+static int reg_b3 = add_test("S correction lands on the animation, not the stale frame", test_s_lands_on_setpoint_not_stale_frame);
+static int reg_b4 = add_test("S correction rides the windows and resumes on time", test_s_correction_rides_windows);
 static int reg_b5 = add_test("S playlist boundary readjusts once", test_s_playlist_boundary_readjusts_once);
-static int reg_b6 = add_test("S stuck adjustment faults after the cap", test_s_stuck_adjustment_faults);
+static int reg_b6 = add_test("S stuck correction faults after the cap", test_s_stuck_correction_faults);
+static int reg_b8 = add_test("S boundary correction rides the animation", test_s_boundary_correction_rides_animation);
 
 /* Null/bounds guards on the node API. */
 static int test_node_guards(void) {

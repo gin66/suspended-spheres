@@ -154,13 +154,15 @@ typedef struct {
     int64_t active_end_us[MC_AXES_PER_NODE];
     int active[MC_AXES_PER_NODE];
 
-    /* Boundary transition (todo/20): when the activating frame does not
-     * join the axis end, the node fires an adjustment that lands on the
-     * setpoint D seconds ahead.  transition_end_us = the planned landing
-     * (0 = none); transition_safety_us = the stuck-adjustment deadline
-     * (fire + MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US, B6). */
-    int64_t transition_end_us[MC_AXES_PER_NODE];
-    int64_t transition_safety_us[MC_AXES_PER_NODE];
+    /* Boundary correction (todo/61, the whitepaper's tracking loop): when
+     * the activating frame does not join the animation end, the node starts
+     * a correction that carries the axis onto the animation — the frame
+     * plays, the axis keeps the animation's motion.  corr_end_us = the
+     * planned landing (0 = none); corr_safety_us = the stuck-correction
+     * deadline (fire + MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US,
+     * B6). */
+    int64_t corr_end_us[MC_AXES_PER_NODE];
+    int64_t corr_safety_us[MC_AXES_PER_NODE];
 
     int64_t last_tick_us;
     int ticking;

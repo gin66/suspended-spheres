@@ -807,11 +807,13 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
                            int32_t *d_us);
 
 /* The axis end a joining frame is checked against — the same pair
- * mc_trajectory_push uses: PLAYING -> the active profile's planned end
- * (position and speed codes; a running transition reports its own end);
- * HOLD -> the held position at rest; IDLE -> *known = 0 (the physical
- * position is unknown until the wiring seeds it with mc_axis_seed).
- * Returns 0, -1 for a bad axis id. */
+ * mc_trajectory_push uses: PLAYING -> the active segment's planned end
+ * (position and speed codes; the animation end a frame joins against — a
+ * running correction rides on top of the segment and is not part of the
+ * join; a running transition reports its own end); HOLD -> the held
+ * position at rest; IDLE -> *known = 0 (the physical position is unknown
+ * until the wiring seeds it with mc_axis_seed).  Returns 0, -1 for a bad
+ * axis id. */
 int mc_axis_end(int axis_id, int32_t *p_code, int32_t *v_code,
                 int *known);
 
@@ -839,6 +841,65 @@ int mc_axis_seed(int axis_id, int32_t p_um);
 int mc_transition_push(int axis_id, int64_t t_start_us,
                        int32_t p_to_um, int32_t v_to_ums,
                        int32_t *d_us_out);
+
+/* ------------------------------------------------------------------ */
+/*  Fly-side correction: the tracking loop (todo/61)                    */
+/* ------------------------------------------------------------------ */
+
+/* The correction is the whitepaper's start reference: the axis keeps
+ * playing the animation, and a profile in delta space carries the axis's
+ * position/speed delta onto the animation — position = animation +
+ * correction, the correction landing at zero.  The delta is reduced with
+ * the policy duration — not faster, not slower — unless the physical
+ * limits demand longer.  Unlike a transition, the correction never
+ * replaces the animation: the frame that found the delta plays, and the
+ * following windows chain against the animation end as usual.
+ *
+ * Delta space has no absolute-position bounds: the correction is internal
+ * to the fly, and the chunk path clamps the composite into the stored band
+ * (FR-MOT-017) — the endstop guarantee lives there, not here. */
+
+/* Plan the correction profile (dp_um, dv_ums) -> (0, 0) over exactly
+ * d_us.  Same Hermite basis as mc_transition_plan (its coefficients are
+ * shift-invariant); the ends are exact by construction and verified with
+ * the join tolerance.  Returns 0, -1 on a bad input. */
+int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
+                       mc_transition_t *out);
+
+/* Policy duration for the correction: D = max(MC_TRANSITION_D_US, T_a,
+ * T_v), capped at MC_TRANSITION_D_MAX_US — the same closed form as
+ * mc_transition_duration, verified at the one candidate.  Returns 0 with
+ * *d_us, or -1 when no duration inside the ceiling keeps the profile
+ * inside the limits. */
+int mc_correction_duration(int32_t dp_um, int32_t dv_ums, int32_t *d_us);
+
+/* Start (or re-reference) the axis's correction: plan at the policy
+ * duration from the current delta (dp_um, dv_ums) — the axis position and
+ * speed minus the animation's — and run it from t_start_us.  mc_eval and
+ * the chunk path add it to the active animation segment; the join is the
+ * caller's: the frame plays, the delta is reduced.  A re-reference
+ * replaces a running correction: the difference is the new one and the
+ * motor reduces that.  PLAYING or HOLD -> 0 with *d_us_out; IDLE -> -1
+ * (position unknown; seed first). */
+int mc_correction_start(int axis_id, int64_t t_start_us, int32_t dp_um,
+                        int32_t dv_ums, int32_t *d_us_out);
+
+/* Retire the correction (stop, reset, fault, fresh seed): the axis keeps
+ * its segment/hold state; mc_eval returns the animation alone. */
+void mc_correction_stop(int axis_id);
+
+/* The axis speed at t_us in µm/s: the active segment's speed plus the
+ * running correction's.  PLAYING -> 0; HOLD -> 0 at rest; IDLE -> -1. */
+int mc_axis_speed_um_s(int axis_id, int64_t t_us, int32_t *v_ums);
+
+/* The show path's push: identical checks to mc_trajectory_push — type,
+ * range, acceleration floor, the step-remainder rule — except the join.
+ * The caller (the node) owns the join: it measures the frame against the
+ * animation end and starts or re-references a correction for a delta it
+ * cannot ignore.  A range or acceleration violation faults the axis as
+ * usual. */
+int mc_trajectory_push_managed(int axis_id, int type, int64_t t_start_us,
+                               int64_t tseg_us, const mc_segment_t *seg);
 
 /* ------------------------------------------------------------------ */
 /*  Steps and chunks (whitepaper §4.7, §5.3, §5.4; TDD §7)             */

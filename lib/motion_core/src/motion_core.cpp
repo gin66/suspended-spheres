@@ -1150,6 +1150,18 @@ typedef struct {
     mc_segment_t seg;
     mc_transition_t tr;      /* internal transition profile (full precision) */
     int tr_active;           /* 1: the axis runs tr, not seg */
+    mc_transition_t corr;    /* tracking-loop correction (delta space, todo/61) */
+    int corr_active;         /* 1: mc_eval adds corr to the segment */
+    int64_t corr_start_us;   /* master time the correction started */
+    /* The segment the axis ran before the current push.  The node activates
+     * a window up to the chunk lookahead ahead of its T, so mc_eval(t) can
+     * be asked before seg's timeline starts: until then the axis is still
+     * on the previous segment (the chunk stream says so), and the composite
+     * position must not jump to the new frame's p0. */
+    mc_segment_t prev_seg;
+    int prev_valid;
+    int64_t prev_start_us;
+    int64_t prev_tseg_us;
     int64_t start_us;
     int64_t tseg_us;
     int state;
@@ -1281,6 +1293,9 @@ void mc_core_reset(void) {
         g_axes[i].held_um = 0;
         g_axes[i].step_pos = 0;
         g_axes[i].tr_active = 0;
+        g_axes[i].corr_active = 0;
+        g_axes[i].corr_start_us = 0;
+        g_axes[i].prev_valid = 0;
     }
 }
 
@@ -1502,6 +1517,157 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Fly-side correction: the tracking loop (todo/61)                    */
+/* ------------------------------------------------------------------ */
+
+int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
+                       mc_transition_t *out) {
+    if (out == 0 || d_us <= 0)
+        return -1;
+    if (dv_ums < -1310720 || dv_ums > 1310719)
+        return -1;
+
+    /* The same Hermite solve as mc_transition_plan in delta space: the
+     * profile runs (dp, dv) -> (0, 0); the transition basis uses
+     * Δp = p_to − p_from = −dp and v1 = 0. */
+    const int64_t dp = -(int64_t)dp_um;
+    out->p0_um = dp_um;
+    out->v0_ums = dv_ums;
+    out->c1_um = (int32_t)div_round((int64_t)dv_ums * d_us, 1000000);
+    out->c2_um = (int32_t)(3 * dp - div_round(
+        (4 * (int64_t)dv_ums) * d_us, 2000000));
+    out->c3_um = (int32_t)(div_round((int64_t)dv_ums * d_us, 1000000) - 2 * dp);
+    out->d_us = d_us;
+
+    /* The ends are exact by construction; this verifies the arithmetic
+     * with the join tolerance the node checks with. */
+    const int32_t p_end = mc_transition_eval_um(out, d_us);
+    if (i64_abs((int64_t)mc_um_to_code(p_end)) > 1)
+        return -1;
+    if (i64_abs((int64_t)mc_transition_speed_um_s(out, d_us)) > 40)
+        return -1;
+    return 0;
+}
+
+int mc_correction_duration(int32_t dp_um, int32_t dv_ums, int32_t *d_us) {
+    if (d_us == 0)
+        return -1;
+    if (dv_ums < -1310720 || dv_ums > 1310719)
+        return -1;
+
+    /* The same closed-form duration as mc_transition_duration with
+     * v1 = 0 and no absolute-position bounds (delta space). */
+    const int64_t adp = i64_abs((int64_t)dp_um);
+    const int64_t av0 = i64_abs(dv_ums);
+    const int64_t v_lim = av0 > MC_TRANSITION_V_MAX_UM_S ?
+                              av0 : MC_TRANSITION_V_MAX_UM_S;
+    int64_t t = MC_TRANSITION_D_US;
+    for (int k = 0; k < 2; ++k) {
+        const int64_t c = k == 0 ? 4 * av0 : 2 * av0;
+        const int64_t ta = div_round(
+            (c + i64_isqrt(c * c +
+             24 * (int64_t)MC_TRANSITION_A_MAX_UM_S2 * adp)) * 1000000,
+            2 * (int64_t)MC_TRANSITION_A_MAX_UM_S2);
+        if (ta > t) t = ta;
+    }
+    const int64_t tv = v_lim > av0 ?
+        div_round(3 * adp * 1000000, 2 * (v_lim - av0)) :
+        div_round(3 * adp * 1000000, v_lim);
+    if (tv > t) t = tv;
+    if (t > MC_TRANSITION_D_MAX_US) t = MC_TRANSITION_D_MAX_US;
+
+    mc_transition_t tr;
+    if (mc_correction_plan(dp_um, dv_ums, (int32_t)t, &tr) != 0)
+        return -1;
+
+    /* Exact limit check at the one candidate — the truth behind the
+     * closed-form bounds, as in mc_transition_duration. */
+    if (tr.c3_um != 0) {
+        const int64_t s_v =
+            div_round(-(int64_t)tr.c2_um * TR_S_Q24, 3 * (int64_t)tr.c3_um);
+        if (s_v > 0 && s_v < TR_S_Q24) {
+            const int32_t v = mc_transition_speed_um_s(
+                &tr, (int32_t)div_round(s_v * tr.d_us, TR_S_Q24));
+            if (i64_abs(v) > v_lim)
+                return -1;
+        }
+    }
+    const int64_t a0 = tr_accel(&tr, 0);
+    const int64_t a1 = tr_accel(&tr, TR_S_Q24);
+    if (a0 < MC_ACCEL_FLOOR_UM || a0 > MC_TRANSITION_A_MAX_UM_S2 ||
+        a1 < MC_ACCEL_FLOOR_UM || a1 > MC_TRANSITION_A_MAX_UM_S2)
+        return -1;
+
+    *d_us = (int32_t)t;
+    return 0;
+}
+
+int mc_correction_start(int axis_id, int64_t t_start_us, int32_t dp_um,
+                        int32_t dv_ums, int32_t *d_us_out) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT || d_us_out == 0)
+        return -1;
+    mc_axis_t *ax = &g_axes[axis_id];
+    if (ax->state == MC_AXIS_IDLE)
+        return -1;   /* position unknown; seed first */
+    int32_t d = 0;
+    if (mc_correction_duration(dp_um, dv_ums, &d) != 0)
+        return -1;
+    if (mc_correction_plan(dp_um, dv_ums, d, &ax->corr) != 0)
+        return -1;
+    ax->corr_active = 1;
+    ax->corr_start_us = t_start_us;
+    *d_us_out = d;
+    return 0;
+}
+
+void mc_correction_stop(int axis_id) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT)
+        return;
+    g_axes[axis_id].corr_active = 0;
+    g_axes[axis_id].corr_start_us = 0;
+}
+
+int mc_axis_speed_um_s(int axis_id, int64_t t_us, int32_t *v_ums) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT || v_ums == 0)
+        return -1;
+    const mc_axis_t *ax = &g_axes[axis_id];
+    if (ax->state == MC_AXIS_PLAYING) {
+        if (t_us < ax->start_us && ax->prev_valid) {
+            int64_t pt = t_us - ax->prev_start_us;
+            if (pt < 0) pt = 0;
+            if (pt > ax->prev_tseg_us) pt = ax->prev_tseg_us;
+            int32_t v = (int32_t)seg_speed_um_s(&ax->prev_seg, pt);
+            if (ax->corr_active && t_us >= ax->corr_start_us)
+                v += mc_transition_speed_um_s(
+                    &ax->corr, (int32_t)(t_us - ax->corr_start_us));
+            *v_ums = v;
+            return 0;
+        }
+        int64_t tau = t_us - ax->start_us;
+        if (tau < 0)
+            tau = 0;
+        if (tau > ax->tseg_us)
+            tau = ax->tseg_us;
+        int32_t v;
+        if (ax->tr_active) {
+            v = mc_transition_speed_um_s(&ax->tr, (int32_t)tau);
+        } else {
+            v = (int32_t)seg_speed_um_s(&ax->seg, tau);
+            if (ax->corr_active && t_us >= ax->corr_start_us)
+                v += mc_transition_speed_um_s(
+                    &ax->corr, (int32_t)(t_us - ax->corr_start_us));
+        }
+        *v_ums = v;
+        return 0;
+    }
+    if (ax->state == MC_AXIS_HOLD)
+        *v_ums = 0;
+    else
+        return -1;
+    return 0;
+}
+
 /* The axis end a joining frame is checked against: PLAYING -> the active
  * profile's planned end (a running transition reports its own end);
  * HOLD -> the held position at rest; IDLE -> *known = 0. */
@@ -1552,6 +1718,7 @@ int mc_axis_seed(int axis_id, int32_t p_um) {
     ax->step_pos = mc_um_to_steps_axis(axis_id, p_um);
     ax->state = MC_AXIS_HOLD;
     ax->fault = 0;
+    ax->corr_active = 0;   /* a fresh seed starts with no correction */
     return 0;
 }
 
@@ -1604,8 +1771,9 @@ int mc_transition_push(int axis_id, int64_t t_start_us,
     return 0;
 }
 
-int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
-                       int64_t tseg_us, const mc_segment_t *seg) {
+static int trajectory_push_common(int axis_id, int type, int64_t t_start_us,
+                                  int64_t tseg_us, const mc_segment_t *seg,
+                                  int check_join) {
     if (axis_id < 0 || axis_id >= MC_AXIS_COUNT || seg == 0 || tseg_us <= 0)
         return -1;
 
@@ -1625,15 +1793,17 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
     if (p_end < 0 || p_end > 2000000) {
         ax->fault |= MC_FAULT_RANGE;
         ax->state = MC_AXIS_HOLD;
+        ax->corr_active = 0;
         return -1;
     }
     if (a0_um < MC_ACCEL_FLOOR_UM || a_end_um < MC_ACCEL_FLOOR_UM) {
         ax->fault |= MC_FAULT_ACCEL;
         ax->state = MC_AXIS_HOLD;
+        ax->corr_active = 0;
         return -1;
     }
 
-    if (ax->state == MC_AXIS_PLAYING) {
+    if (check_join && ax->state == MC_AXIS_PLAYING) {
         /* A window may not be accepted over a transition that has not
          * landed; the node waits for the landing before it activates. */
         if (ax->tr_active && t_start_us < ax->start_us + ax->tseg_us)
@@ -1657,6 +1827,7 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
         if (abs_i32(p_gap) > 1 || abs_i32(v_gap) > 1) {
             ax->state = MC_AXIS_HOLD;
             ax->fault |= MC_FAULT_JOIN;
+            ax->corr_active = 0;
             if (ax->tr_active) {
                 /* Hold where the axis actually was, not where the
                  * aborted transition aimed. */
@@ -1673,7 +1844,7 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
             ax->tr_active = 0;
             return -1;
         }
-    } else if (ax->state == MC_AXIS_HOLD) {
+    } else if (check_join && ax->state == MC_AXIS_HOLD) {
         int32_t held_code = mc_um_to_code(ax->held_um);
         int32_t p_gap = (int32_t)seg->p0 - held_code;
         if (abs_i32(p_gap) > 1) {
@@ -1688,6 +1859,17 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
      * code-quantization gap instead of dropping it. */
     if (ax->state != MC_AXIS_PLAYING && ax->state != MC_AXIS_HOLD)
         ax->step_pos = mc_um_to_steps_axis(axis_id, p0_um);
+    if (ax->state == MC_AXIS_PLAYING) {
+        /* Remember the segment being replaced: the node pushes a window up
+         * to the chunk lookahead ahead of its T, and until that T the axis
+         * is still on the previous segment. */
+        ax->prev_seg = ax->seg;
+        ax->prev_valid = 1;
+        ax->prev_start_us = ax->start_us;
+        ax->prev_tseg_us = ax->tseg_us;
+    } else {
+        ax->prev_valid = 0;
+    }
     ax->seg = *seg;
     ax->start_us = t_start_us;
     ax->tseg_us = tseg_us;
@@ -1698,12 +1880,35 @@ int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
     return 0;
 }
 
+int mc_trajectory_push(int axis_id, int type, int64_t t_start_us,
+                       int64_t tseg_us, const mc_segment_t *seg) {
+    return trajectory_push_common(axis_id, type, t_start_us, tseg_us, seg, 1);
+}
+
+int mc_trajectory_push_managed(int axis_id, int type, int64_t t_start_us,
+                               int64_t tseg_us, const mc_segment_t *seg) {
+    return trajectory_push_common(axis_id, type, t_start_us, tseg_us, seg, 0);
+}
+
 int32_t mc_eval(int axis_id, int64_t t_us) {
     if (axis_id < 0 || axis_id >= MC_AXIS_COUNT)
         return -1;
 
     mc_axis_t *ax = &g_axes[axis_id];
     if (ax->state == MC_AXIS_PLAYING) {
+        /* Before the active segment's timeline starts the axis is still on
+         * the previous one (the node pushes a window up to the chunk
+         * lookahead ahead of its T); a running correction rides it too. */
+        if (t_us < ax->start_us && ax->prev_valid) {
+            int64_t pt = t_us - ax->prev_start_us;
+            if (pt < 0) pt = 0;
+            if (pt > ax->prev_tseg_us) pt = ax->prev_tseg_us;
+            int32_t p = (int32_t)seg_eval_um(&ax->prev_seg, pt);
+            if (ax->corr_active && t_us >= ax->corr_start_us)
+                p += mc_transition_eval_um(&ax->corr,
+                                           (int32_t)(t_us - ax->corr_start_us));
+            return p;
+        }
         int64_t tau = t_us - ax->start_us;
         if (tau < 0)
             tau = 0;
@@ -1711,7 +1916,14 @@ int32_t mc_eval(int axis_id, int64_t t_us) {
             tau = ax->tseg_us;
         if (ax->tr_active)
             return mc_transition_eval_um(&ax->tr, (int32_t)tau);
-        return (int32_t)seg_eval_um(&ax->seg, tau);
+        /* The tracking loop (todo/61): the axis is the animation plus a
+         * running correction; past the correction's landing it adds zero
+         * (mc_transition_eval_um clamps to the profile's end). */
+        int32_t p = (int32_t)seg_eval_um(&ax->seg, tau);
+        if (ax->corr_active && t_us >= ax->corr_start_us)
+            p += mc_transition_eval_um(&ax->corr,
+                                       (int32_t)(t_us - ax->corr_start_us));
+        return p;
     }
     if (ax->state == MC_AXIS_HOLD)
         return ax->held_um;

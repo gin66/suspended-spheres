@@ -1,0 +1,183 @@
+# work/handover.md — bench and project state
+
+> Bench state and multi-session orchestration. Requirements live in
+> `doc/system_requirements.md`; task descriptions in `todo/`; the session
+> narrative in `notes.md`. This file is the state of the rig, the firmware
+> and the open work — update it when the bench state changes.
+
+_Last written: 2026-12-31 (session: todo/35 + todo/59 closed and
+HW-verified; todo/61 measured and mid-implementation)._
+
+---
+
+## 1. Versions and flash state
+
+| Item | Version | State |
+|---|---|---|
+| Panel (Waveshare 7", `esp32can_bench`) | **v0.1.124** (87a33ac, build 1798715887) | flashed to `/dev/cu.usbmodem5C930881801`, boot verified (`esp32gui v0.1.124 starting`, `Fly v0.1.124 build 1798715887 embedded`, CAN st=1 err=0) |
+| Fly board (Fly-Micro4, `fly_micro4_katapult`) | **v0.1.117** (build 1798656754) | running; **not reflashed** — no fly code changed since (v0.1.120–124 changed panel/console/show-node code only) |
+| Embedded Fly image in the panel image | v0.1.124 (stamp only) | a fleet update from this panel would push v0.1.124 to the fly |
+
+- Tags **v0.1.121 … v0.1.124 are LOCAL — not pushed.** Pushing a tag
+  publishes the GitHub Release (`.github/workflows/release.yml`). The push
+  decision is the operator's.
+- Version discipline: a tag maps one-to-one to a commit; the tree must be
+  clean before a flash; build with `SS_FW_VERSION=<tag>` and
+  `SS_BUILD_ID=<tagged commit's time>`. **The todo/61 implementation below
+  is NOT yet tagged or flashed** — tag it (next: v0.1.125) when the bench
+  verification is scheduled.
+
+## 2. todo/61 — CYCLE slow/fast: measured, implementation in progress
+
+**Observation (operator):** during sine_30s CYCLE, "once in a while the
+motion gets slowing down and then speeds up."
+
+**Mechanism (measured, commit e3e30c6, `tools/boundary_probe.cpp` over the
+production `show_node`):** at EVERY loop boundary EVERY axis fires the old
+adjustment rule, which *left the animation for ~4 s and rode a chord to the
+setpoint 4 s ahead*. For sine_30s (30 s = 4.2857 × 7 s periods) the
+end→start gap is 3.5–76 mm per column phase; the rule produced 36–69 mm/s
+speed deviation (design amplitude ~45 mm/s) and up to 78.5 mm position
+deviation — the wave visibly breaks, then re-forms, every 30 s. The rule
+fires even for exactly-periodic takes (the bake's chain drift exceeds the
+±1-code gate). HW stayed fault-free throughout (zero `[E]`, can err=0
+drop=0): the event is the designed absorption, not a CAN/feed fault.
+
+**Operator decision (31 Dec):** option (b) — *the fly owns the absorption;
+the panel never blends and the fly knows nothing about boundaries.* The fly
+receives a continuous, gap-less stream of raw frames (possibly noise or
+out-of-bound); it makes the best of each: animate it, and never bump the
+endstop, overrun, over-accelerate or over-speed. This is the whitepaper's
+"Start reference" tracking loop and 59's original intent, not a new
+feature.
+
+**Implementation (committed with this handover; NOT yet tagged or flashed
+— host suite green):**
+
+- `lib/motion_core`: the correction is the tracking loop —
+  `mc_correction_plan/duration/start/stop`, `mc_axis_speed_um_s`,
+  `mc_trajectory_push_managed`. `mc_eval` = animation segment + running
+  correction (a cubic `(Δp, Δv) → (0, 0)` in delta space, policy duration
+  D = max(4 s, limits), capped at 30 s). A re-reference replaces a running
+  correction ("the difference is the new one and the motor reduces that").
+  Safety unchanged: the chunk path clamps the composite into the stored
+  band (FR-MOT-017 — the endstop guarantee lives there), range/accel checks
+  fault the axis, garbage wire frames hold safely.
+- `lib/show_core/show_node`: at each activation the frame joins the
+  animation end within ±1 code or a correction starts (or re-references);
+  **the frame always plays — no window is dropped** (the old D6 absorption
+  and the `fire_adjustment` chord are gone). `transition_*` node fields
+  renamed `corr_*`; the stuck-correction safety deadline (B6) carried over.
+- Tests: **B8** (new — a baked sine take whose wrap is a position+speed
+  gap; asserts axis = animation + correction exactly; computed from the
+  Hermite basis so it runs against — and fails on — the old code), **B4**
+  reworked (absorption → riding; landing = policy duration, not
+  window-rounded), B2/B3/B5/B6 comments updated to the new semantics,
+  **VC4** fixed. `tools/boundary_probe.cpp` follows the field rename.
+- Host: **713/713 pass** (`./tests/run.sh`).
+
+**Two bugs found and fixed while implementing (for the reviewer):**
+
+1. The transition planner bounds absolute positions to [0, 2 m]; delta
+   space (negative Δ) needs its own planner — `mc_correction_plan/
+   duration` mirror the same Hermite/closed-form math without the
+   absolute bounds.
+2. The node activates a window up to the 10 ms chunk lookahead *ahead* of
+   its T (by design — seamless stepper chunks). A gapped frame pushed then
+   made `mc_eval(t < start_us)` snap to the new frame's p0 while the axis
+   (and the chunk stream) were still on the previous segment. Fix: the axis
+   keeps the previous segment (`prev_*`) and `mc_eval`/`mc_axis_speed`
+   evaluate it — with the running correction — until the new segment's
+   timeline starts. VC4 caught this (a 500 mm phantom jump 8 ms before a
+   boundary).
+
+**Boundary numbers (sine_30s, `boundary_probe`, 2 loops):**
+
+| | old rule | correction rides |
+|---|---|---|
+| lands | +4020 ms (window-rounded) | +4000 ms (policy duration) |
+| fires / wrap | 1 | 1 |
+| fault | none | none |
+| max abs(p − setpoint) | up to 78.5 mm | = the correction (starts at the gap, decays to 0) |
+| trajectory | chord — leaves the wave | wave + decaying offset — stays on the wave |
+
+(The speed-deviation metric looks similar at the boundary instant — both
+schemes start at the same Δ — the difference is the trajectory shape over
+the 4 s, which the host tests assert exactly.)
+
+**Remaining for todo/61:**
+
+1. Update `doc/motion_streaming_whitepaper.md` "Start reference" to the
+   implemented tracking loop (it already describes the intent; the chord
+   rule was the deviation).
+2. Review pass over the B/VC suites and the new motion_core API.
+3. Bench: rebuild the fly (code changed — `show_core`/`motion_core` are the
+   fly's playback path), flash, run sine_30s CYCLE ≥ 3 loops, operator
+   watches the boundary on the balls. Tag first (v0.1.125), clean tree.
+4. `todo/61` status/close-out + `notes.md` + push decision.
+
+## 3. Bench rig state
+
+- **Board 0 spans: 26 / 25 / 24 / 25 turns** (double-homed 2026-12-31 via
+  the fly bench console `span run <axis> 35`; status 0; the panel stored
+  all four — the fly-console path DOES update the panel store, the old
+  note to the contrary is stale). The panel warns per axis
+  `L≈1.5 m < L_min+B=2020 mm` — known bench geometry (authoring scale);
+  sine_30s' 100 mm take fits and the todo/41 scale-down covers larger
+  takes.
+- Panel SD: 5 animations; the CYCLE bench script is on the panel
+  (`/sdcard/scripts/sine30s_cycle.txt`, pushed with `put`) and checked in
+  at `tools/bench_scripts/sine30s_cycle.txt`.
+- Ports: panel `/dev/cu.usbmodem5C930881801`; fly bench console
+  `/dev/cu.usbmodem11343101`.
+- Bench console verbs (bench-only, never in production): `play <file>
+  [cycle|on|off]`, `stop` (honoured even while unarmed), `cycle on|off`,
+  `replay <file>`, `put <name>` (serial script transfer).
+
+## 4. Recently closed
+
+- **todo/35** (console replay/push) and **todo/59** (CYCLE never ignored)
+  — host + HW verified on v0.1.123/v0.1.124, `git mv` to `done/` in
+  c2982db. Note: 59's *smoothness* is what todo/61 now completes — 59
+  removed the gate; 61 makes the absorption ride the animation.
+- todo/54/57/58 — HW-confirmed earlier (a66a6e2).
+
+## 5. Open items
+
+- **todo/61** — above (implementation host-green, bench pending).
+- **Payout tape measurement** (`doc/mechanical_analysis.md` "Doubled
+  drive") — the mechanical workstream's only next step until a taped ball
+  travel is recorded; the parked tasks stay parked. (Carried from the
+  previous handover, which the operator deleted; the narrative is in
+  `notes.md`.)
+- **todo/60** — CAN bus ~1.3 % error rate; root-cause analysis only
+  (staged in `d45b61f`), no fix proposed; minimum experiments specified
+  in the file.
+- Other open todos: 21, 22, 27–33, 38, 39, 42, 43, 44, 45, 48. 42/43 land
+  on the inline SHOW layout and stay parked behind the tape per the prior
+  handover until the operator says otherwise.
+- **Operator decisions:** (a) visual confirmation of the CYCLE boundary
+  smoothness on the bench (the logs say smooth; eyes decide); (b) push of
+  v0.1.121–124 (and later the todo/61 tag) — pushing publishes the
+  release.
+
+## 6. Build / flash quick reference
+
+```sh
+# host (713 tests, no hardware)
+./tests/run.sh
+
+# fly (firmware; tag first, clean tree)
+cd rp2040 && SS_FW_VERSION=vX.Y.Z SS_BUILD_ID=<commit time> \
+  pio run -e fly_micro4_katapult
+# flash via the fly bench console: `bootsel` -> RPI-RP2 -> picotool load
+
+# panel bench image (embeds the fly bin; tag first)
+SS_FW_VERSION=vX.Y.Z SS_BUILD_ID=<commit time> SS_BENCH_CONSOLE=1 \
+  SS_FLY_VERSION=vX.Y.Z SS_FLY_BUILD=<fly build id> \
+  SS_FLY_IMAGE="$PWD/rp2040/.pio/build/fly_micro4_katapult/firmware.bin" \
+  pio run -d esp32gui -e esp32can_bench -t upload \
+  --upload-port /dev/cu.usbmodem5C930881801
+# a local upload writes ota_0 but does not move the boot selector; verify
+# the running build in SERVICE -> SYSTEM, else erase otadata 0xd000 0x2000.
+```
