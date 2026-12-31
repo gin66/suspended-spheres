@@ -10,6 +10,33 @@ v0.1.125; todo/62 open)._
 
 ---
 
+## 0. Current uncommitted work (45 / 62 / 65, 2026-12-31)
+
+- `motion_core`: drum-derived axes limits (`mc_derive_axis_motion`,
+  `mc_set_axis_motion`, `mc_axis_motion`: steps/mm, min(configured v_max,
+  measured step-rate physical speed), a_max, 2 m stroke steps, stop decel,
+  derived homing cap); per-axis limits drive transition/correction duration
+  and stop decel.  The tracking correction is now a quintic matching
+  position/speed/acceleration at start and landing (no acceleration jump);
+  the managed chunk path (show_node) clamps the composite animation +
+  correction to the derived speed/acceleration limits.
+- `fly_node` clamps jog/move-to to the derived limits, caps the stroke at
+  the drum-derived 2 m figure and derives the homing search floor.
+  `can_node` applies DRUM with the driver microstep count.
+- Host: 721/721 (`./tests/run.sh`), new `tests/test_motion_limits.cpp`
+  ML1–ML5.  `pio run -e fly_micro4_katapult` succeeds.  `esp32gui`
+  `esp32usb` builds (the first attempt failed while PlatformIO was still
+  downloading the Arduino framework; the retry is clean).
+- Panel config (64) added in the working tree: config v6 fields
+  (v_max/a_max/max steps, homing pre/crawl/speed/post/pos0, jog/move),
+  PARAM/MOTION+HOME_A+HOME_B+JOG frames, node apply (motion_core, homing,
+  fly_node), new MOTION screen with derived readout; host PNGs regenerated
+  (layout clean, EN/IT; output_motion.png) for operator verification.
+  Host 725/725, pio fly + esp32usb build OK.
+- Open: operator PNG review of MOTION/setup screens, physical envelope
+  measurements/bench, smooth reversal specialized bench case, commit/tag/
+  flash decision.  Bench rig still at v0.1.125 (fly).
+
 ## 1. Versions and flash state
 
 | Item | Version | State |

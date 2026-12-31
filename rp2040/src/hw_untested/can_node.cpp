@@ -16,6 +16,8 @@
 #include "motion_core.h"
 #include "playback.h"
 #include "stepper_axes.h"
+#include "tmc2209.h"
+#include "fly_node.h"
 
 #ifndef SS_FW_VERSION
 #define SS_FW_VERSION "0.1.0"
@@ -64,6 +66,18 @@ volatile uint8_t s_posmap_data[8];
  * and applies, so the ACK path stays short. */
 volatile bool s_drum_pending = false;
 volatile uint8_t s_drum_data[8];
+volatile bool s_motion_pending = false;
+volatile uint8_t s_motion_data[8];
+volatile bool s_home_a_pending = false;
+volatile uint8_t s_home_a_data[8];
+volatile bool s_home_b_pending = false;
+volatile uint8_t s_home_b_data[8];
+volatile bool s_jog_pending = false;
+volatile uint8_t s_jog_data[8];
+/* Panel motion values; explicit fallbacks until the frames arrive. */
+uint32_t s_motion_max_steps_s = MC_DEFAULT_MAX_STEPS_S;
+int32_t s_motion_v_max_um_s = MC_DEFAULT_V_MAX_UM_S;
+int32_t s_motion_a_max_um_s2 = MC_DEFAULT_A_MAX_UM_S2;
 
 /* DIR-pin polarity: one PARAM/DIRPOL frame. The IRQ copies; tick() unpacks
  * and applies the per-axis polarity, so the ACK path stays short. */
@@ -129,6 +143,22 @@ void __not_in_flash_func(on_can)(struct can2040*, uint32_t notify,
                 for (uint8_t i = 0; i < 8; i++)
                     s_drum_data[i] = msg->data[i];
                 s_drum_pending = true;
+                break;
+            case can_core::Action::CopyMotion:
+                for (uint8_t i = 0; i < 8; i++) s_motion_data[i] = msg->data[i];
+                s_motion_pending = true;
+                break;
+            case can_core::Action::CopyHomeA:
+                for (uint8_t i = 0; i < 8; i++) s_home_a_data[i] = msg->data[i];
+                s_home_a_pending = true;
+                break;
+            case can_core::Action::CopyHomeB:
+                for (uint8_t i = 0; i < 8; i++) s_home_b_data[i] = msg->data[i];
+                s_home_b_pending = true;
+                break;
+            case can_core::Action::CopyJog:
+                for (uint8_t i = 0; i < 8; i++) s_jog_data[i] = msg->data[i];
+                s_jog_pending = true;
                 break;
             case can_core::Action::CopyDirpol:
                 for (uint8_t i = 0; i < 8; i++)
@@ -265,6 +295,64 @@ void apply_posmap(void) {
     playback::set_posmap(map);
 }
 
+void apply_motion(void) {
+    if (!s_motion_pending) return;
+    __dmb();
+    s_motion_pending = false;
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; ++i) data[i] = s_motion_data[i];
+    mc_motion_param_t m;
+    if (mc_unpack_param_motion(data, 8, &m) != 0) return;
+    s_motion_max_steps_s = m.max_steps_s;
+    s_motion_v_max_um_s = (int32_t)m.v_max_mm_s * 1000;
+    s_motion_a_max_um_s2 = (int32_t)m.a_max_0p01m_s2 * 10000;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+        mc_set_axis_motion_limits(i, s_motion_max_steps_s,
+                                  s_motion_v_max_um_s, s_motion_a_max_um_s2);
+    }
+}
+
+void apply_home_a(void) {
+    if (!s_home_a_pending) return;
+    __dmb();
+    s_home_a_pending = false;
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; ++i) data[i] = s_home_a_data[i];
+    mc_home_a_t h;
+    if (mc_unpack_param_home_a(data, 8, &h) != 0) return;
+    homing_ctrl.defaults.pre_down_mm = (int32_t)h.pre_down_mm;
+    homing_ctrl.defaults.crawl_mm = (int32_t)h.crawl_mm;
+    homing_ctrl.defaults.crawl_speed_0p1mm_s = h.crawl_speed_0p1mm_s;
+}
+
+void apply_home_b(void) {
+    if (!s_home_b_pending) return;
+    __dmb();
+    s_home_b_pending = false;
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; ++i) data[i] = s_home_b_data[i];
+    mc_home_b_t h;
+    if (mc_unpack_param_home_b(data, 8, &h) != 0) return;
+    homing_ctrl.defaults.settle_mm = (int32_t)h.post_down_mm;
+    homing_ctrl.defaults.backoff_mm = (int32_t)h.pos0_mm;
+}
+
+void apply_jog(void) {
+    if (!s_jog_pending) return;
+    __dmb();
+    s_jog_pending = false;
+    uint8_t data[8];
+    for (uint8_t i = 0; i < 8; ++i) data[i] = s_jog_data[i];
+    mc_jog_param_t j;
+    if (mc_unpack_param_jog(data, 8, &j) != 0) return;
+    fly_node::PanelMotionConfig c;
+    c.jog_margin_mm = j.jog_margin_mm;
+    c.jog_distance_mm = j.jog_distance_mm;
+    c.jog_speed_mm_s = j.jog_speed_mm_s;
+    c.move_to_duration_ms = j.move_to_duration_ms;
+    fly_node::set_panel_motion_config(c);
+}
+
 void apply_drum(void) {
     if (!s_drum_pending) return;
     __dmb();
@@ -275,8 +363,9 @@ void apply_drum(void) {
     uint16_t circ[MC_AXES_PER_NODE];
     if (mc_unpack_param_drum(data, 8, circ) != 0) return;
     for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
-        mc_set_axis_steps_per_mm_q16(
-            i, can_core::drum_steps_per_mm_q16(circ[i]));
+        mc_set_axis_motion(i, circ[i], tmc2209::microsteps(i),
+                           s_motion_max_steps_s, s_motion_v_max_um_s,
+                           s_motion_a_max_um_s2);
     }
 }
 
@@ -335,7 +424,11 @@ void apply_geometry(void) {
 
 void tick() {
     apply_posmap();
+    apply_motion();
     apply_drum();
+    apply_home_a();
+    apply_home_b();
+    apply_jog();
     apply_dirpol();
     apply_spanclear();
     apply_geometry();

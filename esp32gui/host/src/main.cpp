@@ -245,6 +245,22 @@ ui_snapshot_t make_snapshot() {
   s.test_step_delay_ms = 300;
   s.test_serpentine = true;
   s.drum_circumference_0p1mm = 1257;
+  s.v_max_mm_s = 300;
+  s.a_max_0p01m_s2 = 150;
+  s.max_steps_s = 51800;
+  s.home_pre_down_mm = 50;
+  s.home_crawl_mm = 10;
+  s.home_crawl_speed_0p1mm_s = 11;
+  s.home_post_down_mm = 40;
+  s.home_pos0_mm = 60;
+  s.jog_margin_mm = 5;
+  s.jog_distance_mm = 10;
+  s.jog_speed_mm_s = 20;
+  s.move_to_duration_ms = 2000;
+  s.motion_steps_per_mm_x100 = 2546;
+  s.motion_v_eff_mm_s = 300;
+  s.motion_a_steps_s2 = 38191;
+  s.motion_stroke_steps = 50930;
   s.test_run_active = false;
   s.test_run_remaining = 0;
   s.config_dirty = true;
@@ -565,7 +581,7 @@ int main(int argc, char **argv) {
   int audit_failures = 0;
 
   static const char *names[UI_SCREEN_COUNT] = {
-      "show", "grid", "nodes", "motor", "config",
+      "show", "grid", "nodes", "motor", "config", "motion",
       "log", "can", "upgrade", "settings", "wifi", "setup", "service",
       "home_all"};
   ui_snapshot_t upgrade_snap = make_upgrade_snapshot(snap);

@@ -72,6 +72,17 @@ constexpr uint16_t kDefaultSpeedMmS = 20;
 constexpr int32_t kJogAccelStepsS2 = 2000;
 constexpr uint32_t kMoveToDurationMs = 2000;
 
+/* Panel-supplied jog/move defaults (PARAM/JOG).  The constants above are
+ * the explicit fallback until a frame arrives. */
+struct PanelMotionConfig {
+    uint16_t jog_margin_mm = kJogSafetyMarginMm;
+    uint16_t jog_distance_mm = kDefaultJogMm;
+    uint16_t jog_speed_mm_s = kDefaultSpeedMmS;
+    uint16_t move_to_duration_ms = kMoveToDurationMs;
+};
+void set_panel_motion_config(const PanelMotionConfig& cfg);
+const PanelMotionConfig& panel_motion_config(void);
+
 // Jog (UP/DOWN) plan. mask 0 means every axis; distance 0 and speed 0 take the
 // defaults above. Axes whose driver is not ready are skipped. Returns the
 // number of plans written to `out`.

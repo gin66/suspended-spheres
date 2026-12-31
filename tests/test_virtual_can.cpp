@@ -460,7 +460,7 @@ static int test_c1_seed_axes_at_show_start(void) {
     ASSERT(playback::fault_flags() == 0);
     for (int axis = 0; axis < 2; ++axis) {
         const int32_t p = mc_eval(axis, 1100000);
-        ASSERT(p > 1500000 + 10000 && p < seed_um - 10000);
+        ASSERT(p > 1500000 + 10000 && p < seed_um - 5000);
     }
     /* The unhomed pair never seeded: it played the absolute frame, so it
      * sits on the frame's position (± the step quantisation of one chunk),
@@ -668,7 +668,7 @@ static int test_vc5_in_sync_is_immediate(void) {
 static int test_vc6_arbitrary_start(void) {
     constexpr int64_t kWin = 30000;
     constexpr int64_t t0 = 200000;
-    constexpr int kN = 150;
+    constexpr int kN = 180;
     constexpr int32_t p_seed = 800000;
     constexpr int32_t p1 = 1500000;
 
@@ -693,11 +693,13 @@ static int test_vc6_arbitrary_start(void) {
     ASSERT(playback::fault_flags() == 0);
 
     /* The first sample (t0, the window that starts the correction) is
-     * still near the seed; by the 4 s policy landing plus the 20 ms sample
-     * margin (4.02 s) the axis is on the frame and stays. */
+     * still near the seed; by the computed policy landing plus a 20 ms
+     * sample margin the axis is on the frame and stays. */
     ASSERT(st.n_samples > 0);
     ASSERT(st.sample_p[0] < p_seed + 5000);
-    const int64_t land = t0 + 4020000;
+    int32_t dur = 0;
+    ASSERT(mc_correction_duration(p_seed - p1, 0, &dur) == 0);
+    const int64_t land = t0 + dur + 20000;
     int idx_land = -1;
     for (int i = 0; i < st.n_samples; ++i)
         if (st.sample_t[i] >= land) { idx_land = i; break; }

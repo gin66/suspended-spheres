@@ -248,6 +248,24 @@ typedef struct {
      * is the confirmed state, so the two states name the toggle. */
     const char *dir_normal;
     const char *dir_revert;
+    const char *motion_title;
+    const char *motion_limits;
+    const char *homing_title;
+    const char *jog_title;
+    const char *v_max;
+    const char *a_max;
+    const char *max_steps;
+    const char *pre_down;
+    const char *crawl;
+    const char *crawl_speed;
+    const char *post_down;
+    const char *pos0;
+    const char *jog_margin;
+    const char *jog_dist;
+    const char *jog_speed;
+    const char *move_ms;
+    const char *motion_derived;
+    const char *hint_motion;
 } lang_strings_t;
 
 /* The two languages. */

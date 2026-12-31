@@ -843,9 +843,110 @@ int mc_unpack_param_take(const uint8_t buf[8], int len, uint32_t *take_max_um,
         buf[0] != MC_PARAM_TAKE) {
         return -1;
     }
+
     *take_max_um = (uint32_t)buf[1] | ((uint32_t)buf[2] << 8) |
                    ((uint32_t)buf[3] << 16) | ((uint32_t)buf[4] << 24);
     *seq = buf[5];
+    return 0;
+}
+
+int mc_pack_param_motion(const mc_motion_param_t *m, uint8_t buf[8]) {
+    if (m == 0 || buf == 0) return -1;
+    if (m->v_max_mm_s == 0 || m->v_max_mm_s > 2000 ||
+        m->a_max_0p01m_s2 == 0 || m->a_max_0p01m_s2 > 2000 ||
+        m->max_steps_s == 0) return -1;
+    for (int i = 0; i < 8; ++i) buf[i] = 0;
+    buf[0] = MC_PARAM_MOTION;
+    buf[1] = (uint8_t)(m->a_max_0p01m_s2 & 0xFF);
+    buf[2] = (uint8_t)(m->a_max_0p01m_s2 >> 8);
+    buf[3] = (uint8_t)(m->v_max_mm_s & 0xFF);
+    buf[4] = (uint8_t)(m->v_max_mm_s >> 8);
+    buf[5] = (uint8_t)(m->max_steps_s & 0xFF);
+    buf[6] = (uint8_t)(m->max_steps_s >> 8);
+    buf[7] = m->seq;
+    return 0;
+}
+int mc_unpack_param_motion(const uint8_t buf[8], int len,
+                           mc_motion_param_t *m) {
+    if (buf == 0 || m == 0 || len != 8 || buf[0] != MC_PARAM_MOTION)
+        return -1;
+    m->a_max_0p01m_s2 = (uint16_t)(buf[1] | (buf[2] << 8));
+    m->v_max_mm_s = (uint16_t)(buf[3] | (buf[4] << 8));
+    m->max_steps_s = (uint16_t)(buf[5] | (buf[6] << 8));
+    m->seq = buf[7];
+    if (m->v_max_mm_s == 0 || m->a_max_0p01m_s2 == 0 ||
+        m->max_steps_s == 0) return -1;
+    return 0;
+}
+int mc_pack_param_home_a(const mc_home_a_t *h, uint8_t buf[8]) {
+    if (h == 0 || buf == 0) return -1;
+    for (int i = 0; i < 8; ++i) buf[i] = 0;
+    buf[0] = MC_PARAM_HOME_A;
+    buf[1] = (uint8_t)(h->pre_down_mm & 0xFF);
+    buf[2] = (uint8_t)(h->pre_down_mm >> 8);
+    buf[3] = (uint8_t)(h->crawl_mm & 0xFF);
+    buf[4] = (uint8_t)(h->crawl_mm >> 8);
+    buf[5] = (uint8_t)(h->crawl_speed_0p1mm_s & 0xFF);
+    buf[6] = (uint8_t)(h->crawl_speed_0p1mm_s >> 8);
+    buf[7] = h->seq;
+    return 0;
+}
+int mc_unpack_param_home_a(const uint8_t buf[8], int len, mc_home_a_t *h) {
+    if (buf == 0 || h == 0 || len != 8 || buf[0] != MC_PARAM_HOME_A)
+        return -1;
+    h->pre_down_mm = (uint16_t)(buf[1] | (buf[2] << 8));
+    h->crawl_mm = (uint16_t)(buf[3] | (buf[4] << 8));
+    h->crawl_speed_0p1mm_s = (uint16_t)(buf[5] | (buf[6] << 8));
+    h->seq = buf[7];
+    return 0;
+}
+int mc_pack_param_home_b(const mc_home_b_t *h, uint8_t buf[8]) {
+    if (h == 0 || buf == 0) return -1;
+    for (int i = 0; i < 8; ++i) buf[i] = 0;
+    buf[0] = MC_PARAM_HOME_B;
+    buf[1] = (uint8_t)(h->post_down_mm & 0xFF);
+    buf[2] = (uint8_t)(h->post_down_mm >> 8);
+    buf[3] = (uint8_t)(h->pos0_mm & 0xFF);
+    buf[4] = (uint8_t)(h->pos0_mm >> 8);
+    buf[7] = h->seq;
+    return 0;
+}
+int mc_unpack_param_home_b(const uint8_t buf[8], int len, mc_home_b_t *h) {
+    if (buf == 0 || h == 0 || len != 8 || buf[0] != MC_PARAM_HOME_B)
+        return -1;
+    h->post_down_mm = (uint16_t)(buf[1] | (buf[2] << 8));
+    h->pos0_mm = (uint16_t)(buf[3] | (buf[4] << 8));
+    h->seq = buf[7];
+    return 0;
+}
+typedef struct { uint64_t sub:4; uint64_t margin:15; uint64_t dist:15; uint64_t speed:15; uint64_t move_ms:15; } mc_jog_bits_t;
+int mc_pack_param_jog(const mc_jog_param_t *j, uint8_t buf[8]) {
+    if (j == 0 || buf == 0) return -1;
+    if (j->jog_margin_mm > 0x7FFF || j->jog_distance_mm > 0x7FFF ||
+        j->jog_speed_mm_s > 0x7FFF || j->move_to_duration_ms > 0x7FFF)
+        return -1;
+    mc_jog_bits_t b = {};
+    b.sub = MC_PARAM_JOG;
+    b.margin = j->jog_margin_mm;
+    b.dist = j->jog_distance_mm;
+    b.speed = j->jog_speed_mm_s;
+    b.move_ms = j->move_to_duration_ms;
+    uint64_t v = 0;
+    memcpy(&v, &b, sizeof(v));
+    for (int i = 0; i < 8; ++i) buf[i] = (uint8_t)(v >> (8 * i));
+    return 0;
+}
+int mc_unpack_param_jog(const uint8_t buf[8], int len, mc_jog_param_t *j) {
+    if (buf == 0 || j == 0 || len != 8) return -1;
+    uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) v |= (uint64_t)buf[i] << (8 * i);
+    mc_jog_bits_t b = {};
+    memcpy(&b, &v, sizeof(b));
+    if (b.sub != MC_PARAM_JOG) return -1;
+    j->jog_margin_mm = (uint16_t)b.margin;
+    j->jog_distance_mm = (uint16_t)b.dist;
+    j->jog_speed_mm_s = (uint16_t)b.speed;
+    j->move_to_duration_ms = (uint16_t)b.move_ms;
     return 0;
 }
 
@@ -1162,6 +1263,12 @@ typedef struct {
     int prev_valid;
     int64_t prev_start_us;
     int64_t prev_tseg_us;
+    /* Managed show path: the chunk limiter keeps the composite commanded
+     * position inside the derived speed/acceleration limits. */
+    int managed;
+    int lim_valid;
+    int32_t lim_pos_um;
+    int32_t lim_v_um_s;
     int64_t start_us;
     int64_t tseg_us;
     int state;
@@ -1176,6 +1283,20 @@ static mc_axis_t g_axes[MC_AXIS_COUNT];
 static int32_t g_steps_per_mm_q16[MC_AXIS_COUNT] = {
     MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16,
     MC_STEPS_PER_MM_Q16, MC_STEPS_PER_MM_Q16};
+/* Per-axis installation/motion inputs; the derived limits are computed
+ * from these with the same q16 calibration the movers use. */
+static uint16_t g_axis_microsteps[MC_AXIS_COUNT] = {
+    MC_DEFAULT_MICROSTEPS, MC_DEFAULT_MICROSTEPS,
+    MC_DEFAULT_MICROSTEPS, MC_DEFAULT_MICROSTEPS};
+static uint32_t g_axis_max_steps_s[MC_AXIS_COUNT] = {
+    MC_DEFAULT_MAX_STEPS_S, MC_DEFAULT_MAX_STEPS_S,
+    MC_DEFAULT_MAX_STEPS_S, MC_DEFAULT_MAX_STEPS_S};
+static int32_t g_axis_v_max_um_s[MC_AXIS_COUNT] = {
+    MC_DEFAULT_V_MAX_UM_S, MC_DEFAULT_V_MAX_UM_S,
+    MC_DEFAULT_V_MAX_UM_S, MC_DEFAULT_V_MAX_UM_S};
+static int32_t g_axis_a_max_um_s2[MC_AXIS_COUNT] = {
+    MC_DEFAULT_A_MAX_UM_S2, MC_DEFAULT_A_MAX_UM_S2,
+    MC_DEFAULT_A_MAX_UM_S2, MC_DEFAULT_A_MAX_UM_S2};
 
 /* The stored playable span in um (0 = unknown).  Positions and step
  * counts are the same numbers: top is 0, downward is positive.  Like the
@@ -1296,6 +1417,10 @@ void mc_core_reset(void) {
         g_axes[i].corr_active = 0;
         g_axes[i].corr_start_us = 0;
         g_axes[i].prev_valid = 0;
+        g_axes[i].managed = 0;
+        g_axes[i].lim_valid = 0;
+        g_axes[i].lim_pos_um = 0;
+        g_axes[i].lim_v_um_s = 0;
     }
 }
 
@@ -1332,11 +1457,14 @@ static int64_t tr_s_q24(const mc_transition_t *tr, int32_t tau_us) {
     return div_round((int64_t)tau_us << 24, tr->d_us);
 }
 
-/* Acceleration at a basis point s: a = (2·c2 + 6·c3·s)·10⁶/d², staged. */
+/* Acceleration at a basis point s:
+ * a = (2c2 + 6c3·s + 12c4·s² + 20c5·s³)·10¹²/d², staged. */
 static int64_t tr_accel(const mc_transition_t *tr, int64_t s_q24) {
-    const int64_t lin = tr->c2_um * 2 +
-                        div_round(6 * (int64_t)tr->c3_um * s_q24, TR_S_Q24);
-    return div_round(lin * 1000000, tr->d_us) * 1000000 / tr->d_us;
+    int64_t x = div_round(s_q24 * (20 * (int64_t)tr->c5_um), TR_S_Q24) +
+                12 * (int64_t)tr->c4_um;
+    x = div_round(s_q24 * x, TR_S_Q24) + 6 * (int64_t)tr->c3_um;
+    x = div_round(s_q24 * x, TR_S_Q24) + 2 * (int64_t)tr->c2_um;
+    return div_round(x * 1000000, tr->d_us) * 1000000 / tr->d_us;
 }
 
 int32_t mc_transition_accel_um_s2(const mc_transition_t *tr, int32_t tau_us) {
@@ -1374,6 +1502,8 @@ int mc_transition_plan(int32_t p_from_um, int32_t v_from_ums,
         (4 * (int64_t)v_from_ums + 2 * (int64_t)v_to_ums) * d_us, 2000000));
     out->c3_um = (int32_t)(div_round(
         ((int64_t)v_from_ums + v_to_ums) * d_us, 1000000) - 2 * dp);
+    out->c4_um = 0;
+    out->c5_um = 0;
     out->d_us = d_us;
 
     /* The ends must land inside the join tolerance the node checks with,
@@ -1424,10 +1554,11 @@ int32_t mc_transition_eval_um(const mc_transition_t *tr, int32_t tau_us) {
         return -1;
     if (tau_us > tr->d_us)
         tau_us = tr->d_us;
-    /* p = p0 + s·(c1 + s·(c2 + s·c3)), s = τ/d in Q24.  Three rounded
-     * stages, each < 1 µm, none amplified: < 3 µm total for any d. */
+    /* p = p0 + s·(c1 + s·(c2 + s·(c3 + s·(c4 + s·c5)))), s = τ/d in Q24. */
     const int64_t s = tr_s_q24(tr, tau_us);
-    int64_t x = div_round(s * tr->c3_um, TR_S_Q24) + tr->c2_um;
+    int64_t x = div_round(s * tr->c5_um, TR_S_Q24) + tr->c4_um;
+    x = div_round(s * x, TR_S_Q24) + tr->c3_um;
+    x = div_round(s * x, TR_S_Q24) + tr->c2_um;
     x = div_round(s * x, TR_S_Q24) + tr->c1_um;
     return (int32_t)(tr->p0_um + div_round(s * x, TR_S_Q24));
 }
@@ -1437,18 +1568,19 @@ int32_t mc_transition_speed_um_s(const mc_transition_t *tr, int32_t tau_us) {
         return -1;
     if (tau_us > tr->d_us)
         tau_us = tr->d_us;
-    /* v = (c1 + 2·c2·s + 3·c3·s²)·10⁶/d — the basis differentiated. */
+    /* v = (c1 + s·(2c2 + s·(3c3 + s·(4c4 + s·5c5))))·10⁶/d. */
     const int64_t s = tr_s_q24(tr, tau_us);
-    const int64_t t2 = div_round(s * tr->c2_um, TR_S_Q24);
-    const int64_t t3 = div_round(div_round(s * s, TR_S_Q24) * tr->c3_um,
-                                 TR_S_Q24);
-    return (int32_t)div_round(
-        ((int64_t)tr->c1_um + 2 * t2 + 3 * t3) * 1000000, tr->d_us);
+    int64_t x = div_round(s * (5 * (int64_t)tr->c5_um), TR_S_Q24) +
+                4 * (int64_t)tr->c4_um;
+    x = div_round(s * x, TR_S_Q24) + 3 * (int64_t)tr->c3_um;
+    x = div_round(s * x, TR_S_Q24) + 2 * (int64_t)tr->c2_um;
+    x = div_round(s * x, TR_S_Q24) + tr->c1_um;
+    return (int32_t)div_round(x * 1000000, tr->d_us);
 }
 
-int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
-                           int32_t p_to_um, int32_t v_to_ums,
-                           int32_t *d_us) {
+static int transition_duration_axis(int axis, int32_t p_from_um,
+                                    int32_t v_from_ums, int32_t p_to_um,
+                                    int32_t v_to_ums, int32_t *d_us) {
     if (d_us == 0)
         return -1;
     if (p_from_um < 0 || p_from_um > 2000000 ||
@@ -1457,6 +1589,11 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
     if (v_from_ums < -1310720 || v_from_ums > 1310719 ||
         v_to_ums < -1310720 || v_to_ums > 1310719)
         return -1;
+    mc_axis_motion_t m;
+    if (mc_axis_motion(axis, &m) != 0)
+        return -1;
+    const int64_t v_cap = m.max_speed_um_s;
+    const int64_t a_cap = m.max_accel_um_s2;
 
     /* Closed-form duration — no search, no sampling.  Acceleration is
      * linear in τ, so its extremes are the ends, and the triangle
@@ -1468,15 +1605,15 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
     const int64_t av0 = i64_abs(v_from_ums);
     const int64_t av1 = i64_abs(v_to_ums);
     const int64_t v_max = av0 > av1 ? av0 : av1;
-    const int64_t v_lim = v_max > MC_TRANSITION_V_MAX_UM_S ?
-                              v_max : MC_TRANSITION_V_MAX_UM_S;
+    const int64_t v_lim = v_max > v_cap ?
+                              v_max : v_cap;
     int64_t t = MC_TRANSITION_D_US;
     for (int k = 0; k < 2; ++k) {
         const int64_t c = k == 0 ? 4 * av0 + 2 * av1 : 2 * av0 + 4 * av1;
         const int64_t ta = div_round(
             (c + i64_isqrt(c * c +
-             24 * (int64_t)MC_TRANSITION_A_MAX_UM_S2 * adp)) * 1000000,
-            2 * (int64_t)MC_TRANSITION_A_MAX_UM_S2);
+             24 * (int64_t)a_cap * adp)) * 1000000,
+            2 * (int64_t)a_cap);
         if (ta > t) t = ta;
     }
     /* Speed: the basis coefficients satisfy |c₀(s)|+|c₁(s)| ≤ 1, so
@@ -1509,12 +1646,19 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
     }
     const int64_t a0 = tr_accel(&tr, 0);
     const int64_t a1 = tr_accel(&tr, TR_S_Q24);
-    if (a0 < MC_ACCEL_FLOOR_UM || a0 > MC_TRANSITION_A_MAX_UM_S2 ||
-        a1 < MC_ACCEL_FLOOR_UM || a1 > MC_TRANSITION_A_MAX_UM_S2)
+    if (a0 < MC_ACCEL_FLOOR_UM || a0 > a_cap ||
+        a1 < MC_ACCEL_FLOOR_UM || a1 > a_cap)
         return -1;
 
     *d_us = (int32_t)t;
     return 0;
+}
+
+int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
+                           int32_t p_to_um, int32_t v_to_ums,
+                           int32_t *d_us) {
+    return transition_duration_axis(0, p_from_um, v_from_ums, p_to_um,
+                                    v_to_ums, d_us);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1527,108 +1671,154 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
  * that hands over an absurd delta. */
 static const int32_t kMaxCorrectionDeltaUm = 600000000;
 
-int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
-                       mc_transition_t *out) {
+static int i32_fits(int64_t v) {
+    return v >= -2147483647LL && v <= 2147483647LL;
+}
+
+int mc_correction_plan_ex(int32_t dp_um, int32_t dv_ums, int32_t da_ums2,
+                          int32_t d_us, mc_transition_t *out) {
     if (out == 0 || d_us <= 0)
         return -1;
     if (dp_um < -kMaxCorrectionDeltaUm || dp_um > kMaxCorrectionDeltaUm)
         return -1;
     if (dv_ums < -1310720 || dv_ums > 1310719)
         return -1;
+    if (da_ums2 < -20000000 || da_ums2 > 20000000)
+        return -1;
 
-    /* The same Hermite solve as mc_transition_plan in delta space: the
-     * profile runs (dp, dv) -> (0, 0); the transition basis uses
-     * Δp = p_to − p_from = −dp and v1 = 0. */
-    const int64_t dp = -(int64_t)dp_um;
+    /* Quintic Hermite in the normalised basis, matching the end state
+     * (0, 0, 0).  c2 carries the initial acceleration; the solve below
+     * derives c3..c5 from the three end conditions. */
+    const int64_t T = d_us;
+    const int64_t c1 = div_round((int64_t)dv_ums * T, 1000000);
+    const int64_t t2 = div_round(T * T, 1000000);   /* T² in µs·s */
+    const int64_t c2 = div_round((int64_t)da_ums2 * t2, 2000000);
+    const int64_t d1 = -(int64_t)dp_um - c1 - c2;
+    const int64_t d2 = -c1 - 2 * c2;
+    const int64_t d3 = -2 * c2;
+    const int64_t c5 = div_round(d3 + 12 * d1 - 6 * d2, 2);
+    const int64_t c4 = d2 - 3 * d1 - 2 * c5;
+    const int64_t c3 = d1 - c4 - c5;
+    if (!i32_fits(c1) || !i32_fits(c2) || !i32_fits(c3) ||
+        !i32_fits(c4) || !i32_fits(c5))
+        return -1;
     out->p0_um = dp_um;
     out->v0_ums = dv_ums;
-    out->c1_um = (int32_t)div_round((int64_t)dv_ums * d_us, 1000000);
-    out->c2_um = (int32_t)(3 * dp - div_round(
-        (4 * (int64_t)dv_ums) * d_us, 2000000));
-    out->c3_um = (int32_t)(div_round((int64_t)dv_ums * d_us, 1000000) - 2 * dp);
+    out->c1_um = (int32_t)c1;
+    out->c2_um = (int32_t)c2;
+    out->c3_um = (int32_t)c3;
+    out->c4_um = (int32_t)c4;
+    out->c5_um = (int32_t)c5;
     out->d_us = d_us;
 
-    /* The ends are exact by construction; this verifies the arithmetic
-     * with the join tolerance the node checks with. */
     const int32_t p_end = mc_transition_eval_um(out, d_us);
     if (i64_abs((int64_t)mc_um_to_code(p_end)) > 1)
         return -1;
     if (i64_abs((int64_t)mc_transition_speed_um_s(out, d_us)) > 40)
         return -1;
+    if (i64_abs((int64_t)mc_transition_accel_um_s2(out, d_us)) > 2000)
+        return -1;
     return 0;
 }
 
-int mc_correction_duration(int32_t dp_um, int32_t dv_ums, int32_t *d_us) {
+int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
+                       mc_transition_t *out) {
+    return mc_correction_plan_ex(dp_um, dv_ums, 0, d_us, out);
+}
+
+static int correction_exact_ok(int32_t dp_um, int32_t dv_ums,
+                               int32_t da_ums2, int32_t d_us,
+                               int64_t v_lim, int64_t a_lim, int samples) {
+    mc_transition_t tr;
+    if (mc_correction_plan_ex(dp_um, dv_ums, da_ums2, d_us, &tr) != 0)
+        return 0;
+    for (int k = 0; k <= samples; ++k) {
+        const int32_t tau = (int32_t)((int64_t)d_us * k / samples);
+        const int32_t v = mc_transition_speed_um_s(&tr, tau);
+        if (i64_abs((int64_t)v) > v_lim)
+            return 0;
+        const int64_t a = tr_accel(&tr, tr_s_q24(&tr, tau));
+        if (i64_abs(a) > a_lim)
+            return 0;
+    }
+    return 1;
+}
+
+static int correction_duration_axis(int axis_id, int32_t dp_um,
+                                    int32_t dv_ums, int32_t da_ums2,
+                                    int32_t *d_us) {
     if (d_us == 0)
         return -1;
     if (dp_um < -kMaxCorrectionDeltaUm || dp_um > kMaxCorrectionDeltaUm)
         return -1;
     if (dv_ums < -1310720 || dv_ums > 1310719)
         return -1;
-
-    /* The same closed-form duration as mc_transition_duration with
-     * v1 = 0 and no absolute-position bounds (delta space). */
-    const int64_t adp = i64_abs((int64_t)dp_um);
-    const int64_t av0 = i64_abs(dv_ums);
-    const int64_t v_lim = av0 > MC_TRANSITION_V_MAX_UM_S ?
-                              av0 : MC_TRANSITION_V_MAX_UM_S;
-    int64_t t = MC_TRANSITION_D_US;
-    for (int k = 0; k < 2; ++k) {
-        const int64_t c = k == 0 ? 4 * av0 : 2 * av0;
-        const int64_t ta = div_round(
-            (c + i64_isqrt(c * c +
-             24 * (int64_t)MC_TRANSITION_A_MAX_UM_S2 * adp)) * 1000000,
-            2 * (int64_t)MC_TRANSITION_A_MAX_UM_S2);
-        if (ta > t) t = ta;
-    }
-    const int64_t tv = v_lim > av0 ?
-        div_round(3 * adp * 1000000, 2 * (v_lim - av0)) :
-        div_round(3 * adp * 1000000, v_lim);
-    if (tv > t) t = tv;
-    if (t > MC_TRANSITION_D_MAX_US) t = MC_TRANSITION_D_MAX_US;
-
-    mc_transition_t tr;
-    if (mc_correction_plan(dp_um, dv_ums, (int32_t)t, &tr) != 0)
+    if (da_ums2 < -20000000 || da_ums2 > 20000000)
         return -1;
+    mc_axis_motion_t m;
+    if (mc_axis_motion(axis_id, &m) != 0)
+        return -1;
+    const int64_t av = i64_abs((int64_t)dv_ums);
+    const int64_t aa = i64_abs((int64_t)da_ums2);
+    const int64_t v_lim = (int64_t)m.max_speed_um_s > av
+                              ? (int64_t)m.max_speed_um_s : av;
+    const int64_t a_lim = (int64_t)m.max_accel_um_s2 > aa
+                              ? (int64_t)m.max_accel_um_s2 : aa;
 
-    /* Exact limit check at the one candidate — the truth behind the
-     * closed-form bounds, as in mc_transition_duration. */
-    if (tr.c3_um != 0) {
-        const int64_t s_v =
-            div_round(-(int64_t)tr.c2_um * TR_S_Q24, 3 * (int64_t)tr.c3_um);
-        if (s_v > 0 && s_v < TR_S_Q24) {
-            const int32_t v = mc_transition_speed_um_s(
-                &tr, (int32_t)div_round(s_v * tr.d_us, TR_S_Q24));
-            if (i64_abs(v) > v_lim)
-                return -1;
+    if (correction_exact_ok(dp_um, dv_ums, da_ums2, MC_TRANSITION_D_US,
+                            v_lim, a_lim, 32)) {
+        *d_us = MC_TRANSITION_D_US;
+        return 0;
+    }
+    /* The peak of a quintic over T is not monotonic in T, so scan the
+     * stretch interval in 250 ms steps and take the first feasible T
+     * (the policy floor is only the preferred time, not a deadline). */
+    for (int64_t t = MC_TRANSITION_D_US + 250000;
+         t <= MC_TRANSITION_D_MAX_US; t += 250000) {
+        if (!correction_exact_ok(dp_um, dv_ums, da_ums2, (int32_t)t,
+                                 v_lim, a_lim, 16))
+            continue;
+        if (correction_exact_ok(dp_um, dv_ums, da_ums2, (int32_t)t,
+                                v_lim, a_lim, 64)) {
+            *d_us = (int32_t)t;
+            return 0;
         }
     }
-    const int64_t a0 = tr_accel(&tr, 0);
-    const int64_t a1 = tr_accel(&tr, TR_S_Q24);
-    if (a0 < MC_ACCEL_FLOOR_UM || a0 > MC_TRANSITION_A_MAX_UM_S2 ||
-        a1 < MC_ACCEL_FLOOR_UM || a1 > MC_TRANSITION_A_MAX_UM_S2)
-        return -1;
-
-    *d_us = (int32_t)t;
-    return 0;
+    return -1;
 }
 
-int mc_correction_start(int axis_id, int64_t t_start_us, int32_t dp_um,
-                        int32_t dv_ums, int32_t *d_us_out) {
+int mc_correction_duration(int32_t dp_um, int32_t dv_ums, int32_t *d_us) {
+    return correction_duration_axis(0, dp_um, dv_ums, 0, d_us);
+}
+
+int mc_correction_duration_ex(int32_t dp_um, int32_t dv_ums,
+                              int32_t da_ums2, int32_t *d_us) {
+    return correction_duration_axis(0, dp_um, dv_ums, da_ums2, d_us);
+}
+
+int mc_correction_start_ex(int axis_id, int64_t t_start_us, int32_t dp_um,
+                           int32_t dv_ums, int32_t da_ums2,
+                           int32_t *d_us_out) {
     if (axis_id < 0 || axis_id >= MC_AXIS_COUNT || d_us_out == 0)
         return -1;
     mc_axis_t *ax = &g_axes[axis_id];
     if (ax->state == MC_AXIS_IDLE)
         return -1;   /* position unknown; seed first */
     int32_t d = 0;
-    if (mc_correction_duration(dp_um, dv_ums, &d) != 0)
+    if (correction_duration_axis(axis_id, dp_um, dv_ums, da_ums2, &d) != 0)
         return -1;
-    if (mc_correction_plan(dp_um, dv_ums, d, &ax->corr) != 0)
+    if (mc_correction_plan_ex(dp_um, dv_ums, da_ums2, d, &ax->corr) != 0)
         return -1;
     ax->corr_active = 1;
     ax->corr_start_us = t_start_us;
     *d_us_out = d;
     return 0;
+}
+
+int mc_correction_start(int axis_id, int64_t t_start_us, int32_t dp_um,
+                        int32_t dv_ums, int32_t *d_us_out) {
+    return mc_correction_start_ex(axis_id, t_start_us, dp_um, dv_ums, 0,
+                                  d_us_out);
 }
 
 void mc_correction_stop(int axis_id) {
@@ -1673,6 +1863,46 @@ int mc_axis_speed_um_s(int axis_id, int64_t t_us, int32_t *v_ums) {
     }
     if (ax->state == MC_AXIS_HOLD)
         *v_ums = 0;
+    else
+        return -1;
+    return 0;
+}
+
+int mc_axis_accel_um_s2(int axis_id, int64_t t_us, int32_t *a_ums2) {
+    if (axis_id < 0 || axis_id >= MC_AXIS_COUNT || a_ums2 == 0)
+        return -1;
+    const mc_axis_t *ax = &g_axes[axis_id];
+    if (ax->state == MC_AXIS_PLAYING) {
+        if (t_us < ax->start_us && ax->prev_valid) {
+            int64_t pt = t_us - ax->prev_start_us;
+            if (pt < 0) pt = 0;
+            if (pt > ax->prev_tseg_us) pt = ax->prev_tseg_us;
+            int32_t a = seg_accel_um_s2(&ax->prev_seg, pt);
+            if (ax->corr_active && t_us >= ax->corr_start_us)
+                a += mc_transition_accel_um_s2(
+                    &ax->corr, (int32_t)(t_us - ax->corr_start_us));
+            *a_ums2 = a;
+            return 0;
+        }
+        int64_t tau = t_us - ax->start_us;
+        if (tau < 0)
+            tau = 0;
+        if (tau > ax->tseg_us)
+            tau = ax->tseg_us;
+        int32_t a;
+        if (ax->tr_active) {
+            a = mc_transition_accel_um_s2(&ax->tr, (int32_t)tau);
+        } else {
+            a = seg_accel_um_s2(&ax->seg, tau);
+            if (ax->corr_active && t_us >= ax->corr_start_us)
+                a += mc_transition_accel_um_s2(
+                    &ax->corr, (int32_t)(t_us - ax->corr_start_us));
+        }
+        *a_ums2 = a;
+        return 0;
+    }
+    if (ax->state == MC_AXIS_HOLD)
+        *a_ums2 = 0;
     else
         return -1;
     return 0;
@@ -1729,6 +1959,10 @@ int mc_axis_seed(int axis_id, int32_t p_um) {
     ax->state = MC_AXIS_HOLD;
     ax->fault = 0;
     ax->corr_active = 0;   /* a fresh seed starts with no correction */
+    ax->managed = 0;
+    ax->lim_valid = 1;
+    ax->lim_pos_um = p_um;
+    ax->lim_v_um_s = 0;
     return 0;
 }
 
@@ -1763,8 +1997,8 @@ int mc_transition_push(int axis_id, int64_t t_start_us,
 
     int32_t d_us = 0;
     mc_transition_t tr;
-    if (mc_transition_duration(p_from_um, v_from_ums, p_to_um, v_to_ums,
-                               &d_us) != 0)
+    if (transition_duration_axis(axis_id, p_from_um, v_from_ums, p_to_um,
+                                 v_to_ums, &d_us) != 0)
         return -1;
     if (mc_transition_plan(p_from_um, v_from_ums, p_to_um, v_to_ums,
                            d_us, &tr) != 0)
@@ -1869,6 +2103,9 @@ static int trajectory_push_common(int axis_id, int type, int64_t t_start_us,
      * code-quantization gap instead of dropping it. */
     if (ax->state != MC_AXIS_PLAYING && ax->state != MC_AXIS_HOLD)
         ax->step_pos = mc_um_to_steps_axis(axis_id, p0_um);
+    ax->managed = check_join ? 0 : 1;
+    if (ax->state != MC_AXIS_PLAYING)
+        ax->lim_valid = 0;
     if (ax->state == MC_AXIS_PLAYING) {
         /* Remember the segment being replaced: the node pushes a window up
          * to the chunk lookahead ahead of its T, and until that T the axis
@@ -1966,28 +2203,151 @@ int32_t mc_steps_per_mm_q16(void) {
     return MC_STEPS_PER_MM_Q16;
 }
 
-int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
-    uint16_t circumference_0p1mm) {
-    if (circumference_0p1mm == 0)
-        return MC_STEPS_PER_MM_Q16;
-    /* 200 full steps/rev × 16 = 3200 microsteps; steps/mm =
-     * 3200 / (circ_0p1mm / 10) = 32000 / circ_0p1mm.
-     * The divisor is C, the load travel of one payout revolution.
-     * N×C/2 is the one-way length because N includes the return. */
-    if (circumference_0p1mm < 200 || circumference_0p1mm > 4000)
-        return 0;
-    /* Over 200…4000 (0.1 mm) this is 524,288…10,485,760, inside
-     * [MC_STEPS_PER_MM_Q16_MIN, MC_STEPS_PER_MM_Q16_MAX] by construction. */
-    const int64_t q16 =
-        ((int64_t)32000 * 65536 + circumference_0p1mm / 2) /
-        circumference_0p1mm;
-    return (int32_t)q16;
-}
-
 static int64_t round_div(int64_t num, int64_t den) {
     if (num >= 0)
         return (num + den / 2) / den;
     return -((-num + den / 2) / den);
+}
+
+int32_t mc_steps_per_mm_q16_from_drum(uint16_t circumference_0p1mm,
+                                      uint16_t microsteps) {
+    if (circumference_0p1mm == 0)
+        return MC_STEPS_PER_MM_Q16;
+    if (circumference_0p1mm < 200 || circumference_0p1mm > 4000)
+        return 0;
+    const uint16_t micro = microsteps ? microsteps : MC_DEFAULT_MICROSTEPS;
+    /* 200 full steps/rev × microsteps; steps/mm =
+     * (200·micro) / (circ_0p1mm / 10) = 2000·micro / circ_0p1mm.
+     * The divisor is C, the load travel of one payout revolution.
+     * N×C/2 is the one-way length because N includes the return. */
+    const int64_t q16 =
+        ((int64_t)2000 * micro * 65536 + circumference_0p1mm / 2) /
+        circumference_0p1mm;
+    if (q16 < MC_STEPS_PER_MM_Q16_MIN || q16 > MC_STEPS_PER_MM_Q16_MAX)
+        return 0;
+    return (int32_t)q16;
+}
+
+int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
+    uint16_t circumference_0p1mm) {
+    return mc_steps_per_mm_q16_from_drum(circumference_0p1mm,
+                                         MC_DEFAULT_MICROSTEPS);
+}
+
+static void derive_from_q16(int32_t q16, uint16_t microsteps,
+                            uint32_t max_steps_s, int32_t v_max_um_s,
+                            int32_t a_max_um_s2, mc_axis_motion_t *out) {
+    const uint32_t steps = max_steps_s ? max_steps_s
+                                       : (uint32_t)MC_DEFAULT_MAX_STEPS_S;
+    const int32_t v_max = v_max_um_s > 0 ? v_max_um_s
+                                         : MC_DEFAULT_V_MAX_UM_S;
+    const int32_t a_max = a_max_um_s2 > 0 ? a_max_um_s2
+                                          : MC_DEFAULT_A_MAX_UM_S2;
+    /* µm/s = steps/s × 65536/q16 × 1000; q16 can be as low as 100000,
+     * steps ≤ 200000 -> product fits int64. */
+    int64_t physical_um = (int64_t)steps * 65536LL * 1000LL / q16;
+    if (physical_um > 1310720) physical_um = 1310720;
+    int64_t effective_um = physical_um < v_max ? physical_um : v_max;
+    out->steps_per_mm_q16 = q16;
+    out->physical_speed_um_s = (int32_t)physical_um;
+    out->max_speed_um_s = (int32_t)effective_um;
+    out->max_accel_um_s2 = a_max;
+    out->max_speed_steps_s = (int32_t)round_div(
+        effective_um * (int64_t)q16, 1000LL * 65536LL);
+    out->max_accel_steps_s2 = (int32_t)round_div(
+        (int64_t)a_max * (int64_t)q16, 1000LL * 65536LL);
+    out->max_stroke_steps = (int32_t)round_div(
+        (int64_t)MC_AUTHORING_STROKE_UM * (int64_t)q16,
+        1000LL * 65536LL);
+    (void)microsteps;
+}
+
+int mc_derive_axis_motion(uint16_t circumference_0p1mm, uint16_t microsteps,
+                          uint32_t max_steps_s, int32_t v_max_um_s,
+                          int32_t a_max_um_s2, mc_axis_motion_t *out) {
+    if (out == 0)
+        return -1;
+    const uint16_t micro = microsteps ? microsteps : MC_DEFAULT_MICROSTEPS;
+    int32_t q16;
+    if (circumference_0p1mm == 0) {
+        q16 = MC_STEPS_PER_MM_Q16;
+    } else {
+        q16 = mc_steps_per_mm_q16_from_drum(circumference_0p1mm, micro);
+        if (q16 == 0)
+            return -1;
+    }
+    derive_from_q16(q16, micro, max_steps_s, v_max_um_s, a_max_um_s2, out);
+    return 0;
+}
+
+int mc_derive_motion_from_q16(int32_t q16, uint32_t max_steps_s,
+                              int32_t v_max_um_s, int32_t a_max_um_s2,
+                              mc_axis_motion_t *out) {
+    if (out == 0 || q16 < MC_STEPS_PER_MM_Q16_MIN ||
+        q16 > MC_STEPS_PER_MM_Q16_MAX)
+        return -1;
+    derive_from_q16(q16, MC_DEFAULT_MICROSTEPS, max_steps_s, v_max_um_s,
+                    a_max_um_s2, out);
+    return 0;
+}
+
+int mc_set_axis_motion(int axis, uint16_t circumference_0p1mm,
+                       uint16_t microsteps, uint32_t max_steps_s,
+                       int32_t v_max_um_s, int32_t a_max_um_s2) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    mc_axis_motion_t m;
+    if (mc_derive_axis_motion(circumference_0p1mm, microsteps, max_steps_s,
+                              v_max_um_s, a_max_um_s2, &m) != 0)
+        return -1;
+    g_steps_per_mm_q16[axis] = m.steps_per_mm_q16;
+    g_axis_microsteps[axis] = microsteps ? microsteps : MC_DEFAULT_MICROSTEPS;
+    g_axis_max_steps_s[axis] = max_steps_s ? max_steps_s
+                                           : (uint32_t)MC_DEFAULT_MAX_STEPS_S;
+    g_axis_v_max_um_s[axis] = v_max_um_s > 0 ? v_max_um_s
+                                             : MC_DEFAULT_V_MAX_UM_S;
+    g_axis_a_max_um_s2[axis] = a_max_um_s2 > 0 ? a_max_um_s2
+                                               : MC_DEFAULT_A_MAX_UM_S2;
+    return 0;
+}
+
+int mc_set_axis_motion_limits(int axis, uint32_t max_steps_s,
+                              int32_t v_max_um_s, int32_t a_max_um_s2) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return -1;
+    if (v_max_um_s <= 0 || a_max_um_s2 <= 0 || max_steps_s == 0 ||
+        max_steps_s > 0xFFFF)
+        return -1;
+    g_axis_max_steps_s[axis] = max_steps_s;
+    g_axis_v_max_um_s[axis] = v_max_um_s;
+    g_axis_a_max_um_s2[axis] = a_max_um_s2;
+    return 0;
+}
+
+int mc_axis_motion(int axis, mc_axis_motion_t *out) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT || out == 0)
+        return -1;
+    derive_from_q16(g_steps_per_mm_q16[axis], g_axis_microsteps[axis],
+                    g_axis_max_steps_s[axis], g_axis_v_max_um_s[axis],
+                    g_axis_a_max_um_s2[axis], out);
+    return 0;
+}
+
+uint16_t mc_axis_microsteps(int axis) {
+    if (axis < 0 || axis >= MC_AXIS_COUNT)
+        return 0;
+    return g_axis_microsteps[axis];
+}
+
+uint16_t mc_home_min_turns(int32_t steps_per_mm_q16, uint16_t microsteps) {
+    if (steps_per_mm_q16 <= 0 || microsteps == 0)
+        return MC_HOME_MIN_TURNS;
+    /* Worst case unwind + wind over the 6 m travel:
+     * turns = 6000 mm × steps/mm / (200 × microsteps). */
+    const int64_t num = 6000LL * (int64_t)steps_per_mm_q16;
+    const int64_t den = 65536LL * 200LL * (int64_t)microsteps;
+    const int64_t turns = (num + den - 1) / den;
+    return turns > 0xFFFF ? 0xFFFF : (uint16_t)turns;
 }
 
 int64_t mc_um_to_steps_q16(int64_t um, int32_t steps_per_mm_q16) {
@@ -2063,12 +2423,10 @@ int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16) {
 int32_t mc_stop_decel_steps_s2(int axis) {
     if (axis < 0 || axis >= MC_AXIS_COUNT)
         return 0;
-    /* steps/s² = (µm/s² / 1000 µm/mm) × steps/mm
-     *           = a × q16 / (65536 × 1000). */
-    const int64_t num = (int64_t)MC_STOP_DECEL_UM_S2
-                        * (int64_t)g_steps_per_mm_q16[axis];
-    const int64_t den = 65536LL * 1000LL;
-    return (int32_t)((num + den / 2) / den);
+    mc_axis_motion_t m;
+    if (mc_axis_motion(axis, &m) != 0)
+        return 0;
+    return m.max_accel_steps_s2;
 }
 
 int32_t mc_um_to_steps_axis(int axis, int32_t um) {
@@ -2105,6 +2463,72 @@ static int32_t mc_edge_steps_q16(int32_t um, int32_t q, int ceil_result) {
          + (rem + (ceil_result ? 65536000 - 1 : 0)) / 65536000;
 }
 
+/* Managed paths keep the composite commanded motion inside the axis's
+ * derived speed/acceleration limits.  While the analytic trajectory is
+ * feasible the target passes through unchanged (so the smooth quintic
+ * correction is not touched); only an out-of-limit request is clamped. */
+static int32_t limit_managed_target(int axis, int64_t t_us, int32_t chunk_us,
+                                    int32_t um) {
+    mc_axis_t *ax = &g_axes[axis];
+    mc_axis_motion_t m;
+    if (mc_axis_motion(axis, &m) != 0)
+        return um;
+    const int64_t vmax = m.max_speed_um_s;
+    const int64_t amax = m.max_accel_um_s2;
+    const int64_t floor_a = MC_ACCEL_FLOOR_UM;
+    const int64_t dt = chunk_us;
+
+    if (!ax->lim_valid) {
+        const int64_t tp = t_us - chunk_us;
+        int32_t v0 = 0;
+        ax->lim_pos_um = mc_eval(axis, tp);
+        mc_axis_speed_um_s(axis, tp, &v0);
+        ax->lim_v_um_s = v0;
+        ax->lim_valid = 1;
+    }
+    int32_t v_des = 0, a_des = 0;
+    mc_axis_speed_um_s(axis, t_us, &v_des);
+    mc_axis_accel_um_s2(axis, t_us, &a_des);
+
+    const int64_t v_lo_raw = (int64_t)ax->lim_v_um_s + floor_a * dt / 1000000;
+    const int64_t v_hi_raw = (int64_t)ax->lim_v_um_s + amax * dt / 1000000;
+    int64_t v_lo = v_lo_raw, v_hi = v_hi_raw;
+    if (v_lo < -vmax) v_lo = -vmax;
+    if (v_hi > vmax) v_hi = vmax;
+    if (v_lo > vmax) v_lo = vmax;
+    if (v_hi < -vmax) v_hi = -vmax;
+    if (v_lo > v_hi) { v_lo = v_hi; }
+
+    const int64_t delta = (int64_t)um - ax->lim_pos_um;
+    const int64_t min_pos =
+        div_round(((int64_t)ax->lim_v_um_s + v_lo) * dt, 2000000);
+    const int64_t max_pos =
+        div_round(((int64_t)ax->lim_v_um_s + v_hi) * dt, 2000000);
+    const bool analytic_ok =
+        v_des >= -vmax && v_des <= vmax &&
+        a_des >= floor_a && a_des <= amax;
+    /* One wire position code (≈31 µm) is the frame's own quantisation;
+     * accepting that small join step keeps the axis transparent to the
+     * authored animation while still clamping real over-speed motion. */
+    if (analytic_ok && delta >= min_pos - 32 && delta <= max_pos + 32) {
+        ax->lim_pos_um = um;
+        ax->lim_v_um_s = v_des;
+        return um;
+    }
+
+    int64_t v_new = div_round(delta * 1000000, dt);
+    if (v_new < v_lo) v_new = v_lo;
+    if (v_new > v_hi) v_new = v_hi;
+    int64_t next = ax->lim_pos_um +
+        div_round(((int64_t)ax->lim_v_um_s + v_new) * dt, 2000000);
+    if (next < g_axis_floor_um[axis]) next = g_axis_floor_um[axis];
+    if (g_axis_span_um[axis] > 0 && next > g_axis_span_um[axis])
+        next = g_axis_span_um[axis];
+    ax->lim_pos_um = (int32_t)next;
+    ax->lim_v_um_s = (int32_t)v_new;
+    return (int32_t)next;
+}
+
 int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
                   int32_t chunk_us) {
     if (steps == 0 || ticks == 0 || chunk_us <= 0)
@@ -2134,6 +2558,8 @@ int mc_step_chunk(int16_t steps[4], uint16_t *ticks, int64_t t_us,
             um = g_axis_floor_um[i];
         if (g_axis_span_um[i] > 0 && um > g_axis_span_um[i])
             um = g_axis_span_um[i];
+        if (ax->managed)
+            um = limit_managed_target(i, t_us, chunk_us, um);
 
         int32_t target = mc_um_to_steps_axis(i, um);
         /* The hold is exact in step space: rounding the edge in µm could

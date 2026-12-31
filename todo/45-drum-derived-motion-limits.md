@@ -1,8 +1,10 @@
 # 45 — Derive max speed, max acceleration and max stroke from the DRUM parameter
 
-Status: open. Overlaps the open work on moving arbitrary constants from the
-Fly code to panel config, and touches the stroke rule and the take
-scale-down; it replaces neither.
+Status: core implemented and host-green 2026-12-31 (721 tests);
+`pio run -e fly_micro4_katapult` builds. Panel fields are tracked in the
+configuration item; bench/HW verification pending. Overlaps the open work
+on moving arbitrary constants from the Fly code to panel config, and
+touches the stroke rule and the take scale-down; it replaces neither.
 
 ## Rule (operator instruction, 29 Dec 2026)
 
@@ -60,31 +62,50 @@ installation fact; everything else follows from it.
   (`doc/motion_streaming_whitepaper.md` §geometry). The drum can
   bound it; it cannot measure it.
 
-## Open questions to settle before coding
+## Settled (operator, 2026-12-31)
 
-- **The /2.** The rule as stated is `2 m / perimeter × steps/rotation`.
-  `doc/mechanical_analysis.md` §4 says the drive is doubled:
-  `L = N × C / 2`, load travel per turn `C`, and the endstop-to-endstop run
-  measures twice the thread length in revolutions. Confirm against
-  `doc/mechanical_analysis.md` §4 and the geometry section of the
-  whitepaper whether the stroke cap is `2000 mm × steps_per_mm` (thread
-  paid out) or half that (load travel), and record the derivation in
-  `doc/mechanical_analysis.md`. Getting this wrong by 2× on a stroke cap is
-  an error of the class that drove the 2000 mm-as-stroke incident.
-- **Microsteps.** Steps/rotation is 3200 only at 1/16. Either the DRUM frame
-  carries the microstep count, or the node uses the microstep count the
-  driver was actually configured with (`tmc2209::microsteps`) and the
-  derivation is done in step space there. Decide and state it; do not bake
-  1/16 into the derivation.
-- **Where the linear limits come from.** Max speed and max acceleration in
-  steps/s² are `linear limit × steps_per_mm`. The linear envelope itself is
-  ASM-015 (nominal 0.44–0.59 m/s at 1.0–1.5 m/s², short effects 0.8–1.3 m/s
-  at 2–4 m/s², tier `TIER_ORDINARY`/short in `lib/pattern_core`). The tier
-  stays the panel's choice; the drum supplies the conversion to steps. State
-  which tier the derived cap enforces.
-- **Fallback.** A circumference of 0 means "not set". The node keeps its
-  present behaviour in that case and says so, rather than inventing a limit
-  A fallback is allowed; a silent magic number is not.
+- **The /2.** One payout revolution moves the load by `C` (the drum
+  circumference); the endstop-to-endstop `N` is a round trip, so one-way
+  length `L = N × C / 2`. The drum-derived stroke cap is therefore
+  `2000 mm × steps_per_mm = 2000 mm × steps_per_rotation / C` (load travel,
+  not half of it). `doc/mechanical_analysis.md` "Doubled drive" is the
+  reference; record the derivation there.
+- **Microsteps.** `steps_per_rotation = 200 × microsteps`; microsteps are
+  per-axis driver state (`tmc2209::microsteps`), never a baked 1/16
+  constant. The conversion uses the same `steps_per_mm_q16` as the movement
+  planners.
+- **Linear limits.** The hard physical envelope is the measured motor
+  capability with an operating margin, plus gravity/tension; it is not an
+  arbitrary tier. Measurements and the margin rule (including loaded 50 g
+  runs and bouncing/thread-force limits) are the subject of the physical
+  envelope work; the panel supplies the chosen linear `v_max` and `a_max`
+  (defaults v_max as decided, a_max = 1.5 m/s²), and `max_steps/s` is a
+  motor-class fact identical for all axes. The drum, microsteps and step
+  rate determine the physical conversion; see the split below.
+- **Fallback.** Circumference 0 means "not set": the node keeps its
+  explicit fallback defaults and says so; no silent magic number.
+- **Panel config.** Drum circumference or diameter (all axes, or per
+  motor), `v_max`, `a_max`, `max_steps/s`, and the homing pre-down/crawl
+  distance+speed/post-down/distance of position 0 from the endstop are
+  panel facts (see the configuration work). `cfg->test_speed_mm_s` is not
+  a duplicate; it becomes or uses one of these.
+
+## Split (2026-12-31)
+
+- **This item (45)** owns the derivation and its wiring: pure
+  `(circumference, microsteps, max_steps/s, v_max, a_max)` → max speed,
+  max acceleration, max stroke; apply per axis with the drum; replace the
+  compile-time constants where a drum is known; derive and store in mm;
+  update the analysis/whitepaper and host tests (including the 2× case).
+- **Physical envelope (63)** owns the motor measurements with and without
+  the 50 g load, the margin, gravity/thread-force/bouncing limits, and the
+  default `max_steps/s` table.
+- **Panel config (64)** owns the config record/UI/readout and sending the
+  fields beside the DRUM frame, plus moving homing/jog accidental constants
+  out of the Fly.
+- **Tracking loop limits/smoothness (62 + 65)** owns the composite
+  `animation + correction` physical limit and the acceleration-continuous
+  reversal (no stop/jump), host repro and specialized bench case.
 
 ## Work
 

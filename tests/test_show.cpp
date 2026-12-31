@@ -269,6 +269,13 @@ static int test_s5_node_chunks(void) {
     show_node_init(NULL);   /* no-op guard */
     show_node_t node;
     show_node_init(&node);
+    /* The golden fixture is authored at the optional acceleration tier
+     * (its last window reaches 1.99 m/s²); play it with that configured
+     * envelope so the golden total is not clipped. */
+    for (int i = 0; i < 4; ++i)
+        ASSERT(mc_set_axis_motion(i, 0, MC_DEFAULT_MICROSTEPS,
+                                  MC_DEFAULT_MAX_STEPS_S,
+                                  MC_DEFAULT_V_MAX_UM_S, 4000000) == 0);
     mc_posmap_t map;
     for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
     map.seq = 1;
@@ -495,6 +502,11 @@ static int test_s8_golden_playback(void) {
             (int64_t)mc_um_to_steps_axis(b, mc_code_to_um(first.p0));
         ASSERT(total[b] == want);
     }
+    for (int i = 0; i < 4; ++i)
+        ASSERT(mc_set_axis_motion(i, 0, MC_DEFAULT_MICROSTEPS,
+                                  MC_DEFAULT_MAX_STEPS_S,
+                                  MC_DEFAULT_V_MAX_UM_S,
+                                  MC_DEFAULT_A_MAX_UM_S2) == 0);
 #endif
     return 0;
 }
@@ -1571,34 +1583,44 @@ static int test_s_boundary_correction_rides_animation(void) {
     const mc_segment_t &lastf = st.seg[take_w - 1];
     const int32_t p_end = mc_segment_eval_um(&lastf, win);
     const int32_t v_end = mc_segment_speed_um_s(&lastf, win);
+    const int32_t a_end = mc_segment_accel_um_s2(&lastf, win);
+    const int32_t a_start = mc_segment_accel_um_s2(&frames[0], 0);
     const int32_t dp = p_end - p_start;
     const int32_t dv = v_end - mc_speed_decode(frames[0].v0);
+    const int32_t da = a_end - a_start;
     ASSERT(abs_i32(dp) > 10000);             /* the wrap is a real gap */
 
-    /* The expected correction, straight from the Hermite basis: the
-     * profile carries (dp, dv) to (0, 0) over the policy duration (the
-     * closed-form limits are laxer than 4 s for this gap, so D is the
-     * policy floor — the landing assertion below holds the implementation
-     * to it). */
-    const double D_us = (double)MC_TRANSITION_D_US;
+    /* The expected correction, straight from the quintic basis: the
+     * profile carries (dp, dv, da) to (0, 0, 0), so position, speed and
+     * acceleration all join the animation without a step. */
+    int32_t D_us = 0;
+    ASSERT(mc_correction_duration_ex(dp, dv, da, &D_us) == 0);
+    ASSERT(D_us >= MC_TRANSITION_D_US);
+    const double Dd = (double)D_us;
     auto corr_at = [&](int64_t tau) -> double {
-        if (tau <= 0 || tau >= MC_TRANSITION_D_US) return 0.0;
-        const double s = (double)tau / D_us;
-        const double h00 = 2 * s * s * s - 3 * s * s + 1;
-        const double h10 = s * s * s - 2 * s * s + s;
-        return (double)dp * h00 + (double)dv * (D_us / 1000000.0) * h10;
+        if (tau <= 0 || tau >= D_us) return 0.0;
+        const double s = (double)tau / Dd;
+        const double h00 = 1 - 10 * s * s * s + 15 * s * s * s * s -
+                           6 * s * s * s * s * s;
+        const double h10 = s - 6 * s * s * s + 8 * s * s * s * s -
+                           3 * s * s * s * s * s;
+        const double h20 = 0.5 * s * s - 1.5 * s * s * s +
+                           1.5 * s * s * s * s - 0.5 * s * s * s * s * s;
+        const double T = Dd / 1000000.0;
+        return (double)dp * h00 + (double)dv * T * h10 +
+               (double)da * T * T * h20;
     };
 
     stream_sample(&st, T0 + 10 * win);          /* mid-take: no correction */
     stream_sample(&st, tf + 1000000);           /* 1 s into the correction */
-    stream_sample(&st, tf + MC_TRANSITION_D_US - 2000);  /* pre-landing */
-    stream_sample(&st, tf + MC_TRANSITION_D_US + 100000); /* after */
+    stream_sample(&st, tf + D_us - 2000);       /* pre-landing */
+    stream_sample(&st, tf + D_us + 100000);     /* after */
     stream_run(&st, T0 + (int64_t)n * win);
 
     ASSERT(st.fires == 1);                /* one per wrap, none inside it */
     ASSERT(st.fault_t < 0);
     ASSERT(node.fault == 0);
-    ASSERT(st.fire_end == tf + MC_TRANSITION_D_US);
+    ASSERT(st.fire_end == tf + D_us);
     ASSERT(st.fire_safety ==
            tf + MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US);
 
@@ -1608,7 +1630,7 @@ static int test_s_boundary_correction_rides_animation(void) {
         const int64_t k = (t - T0) / win;            /* covering window */
         const int64_t tau = t - (T0 + k * win);
         const int32_t p_anim = mc_segment_eval_um(&st.seg[k], tau);
-        const int64_t c = (t >= tf && t < tf + MC_TRANSITION_D_US)
+        const int64_t c = (t >= tf && t < tf + D_us)
                               ? (int64_t)corr_at(t - tf) : 0;
         ASSERT(abs_i32(st.samples[s].p - (int32_t)(p_anim + c)) <= 33);
     }
@@ -1622,7 +1644,7 @@ static int test_s_boundary_correction_rides_animation(void) {
     ASSERT(abs_i32(st.samples[1].p -
                    mc_segment_eval_um(&st.seg[k1],
                                       t1 - (T0 + k1 * win))) > 1000);
-    const int64_t t3 = tf + MC_TRANSITION_D_US + 100000;
+    const int64_t t3 = tf + D_us + 100000;
     ASSERT(abs_i32(st.samples[3].p -
                    mc_segment_eval_um(&st.seg[(t3 - T0) / win],
                                       t3 - (T0 + ((t3 - T0) / win) * win)))

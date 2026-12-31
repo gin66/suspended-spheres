@@ -172,6 +172,13 @@ static int test_sys1_virtual_can(void) {
     std::vector<uint8_t> file = load_golden();
     ASSERT(!file.empty());  /* the golden fixture ships with the tree */
 
+    /* The golden fixture is authored at the optional acceleration tier;
+     * play it with that configured envelope so the exact totals hold. */
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i)
+        ASSERT(mc_set_axis_motion(i, 0, MC_DEFAULT_MICROSTEPS,
+                                  MC_DEFAULT_MAX_STEPS_S,
+                                  MC_DEFAULT_V_MAX_UM_S, 4000000) == 0);
+
     const int boards = 30;
     for (int b = 0; b < boards; ++b) {
         show_hbp_t hbp;
@@ -220,6 +227,11 @@ static int test_sys1_virtual_can(void) {
             ASSERT(n.steps[i] - want <= 1 && want - n.steps[i] <= 1);
         }
     }
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i)
+        ASSERT(mc_set_axis_motion(i, 0, MC_DEFAULT_MICROSTEPS,
+                                  MC_DEFAULT_MAX_STEPS_S,
+                                  MC_DEFAULT_V_MAX_UM_S,
+                                  MC_DEFAULT_A_MAX_UM_S2) == 0);
     return 0;
 }
 

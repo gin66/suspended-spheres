@@ -296,24 +296,17 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
              * the chunk timeline); no correction is needed. */
             const bool hold_position_join =
                 mc_axis_state(i) == MC_AXIS_HOLD && !p_gap_big;
-            if (known && gap && !hold_position_join) {
+            const bool need_corr = known && gap && !hold_position_join;
+            int32_t dp = 0, dv = 0, da = 0;
+            if (need_corr) {
                 int32_t v_now = 0;
-                int32_t d_us = 0;
+                int32_t a_now = 0;
                 const int32_t p_now = mc_eval(i, node->window_start_us);
                 mc_axis_speed_um_s(i, node->window_start_us, &v_now);
-                const int32_t dp = p_now - mc_code_to_um(seg.p0);
-                const int32_t dv = v_now - mc_speed_decode(seg.v0);
-                if (mc_correction_start(i, node->window_start_us, dp, dv,
-                                        &d_us) != 0) {
-                    /* D4: no duration inside the limits reduces this
-                     * delta — fault the axis; the grid keeps playing. */
-                    fault(node, MC_STATUS_FAULT_FOLLOWING);
-                    return -1;
-                }
-                node->corr_end_us[i] = node->window_start_us + d_us;
-                node->corr_safety_us[i] =
-                    node->window_start_us + MC_TRANSITION_D_MAX_US +
-                    kTimeoutUs;
+                mc_axis_accel_um_s2(i, node->window_start_us, &a_now);
+                dp = p_now - mc_code_to_um(seg.p0);
+                dv = v_now - mc_speed_decode(seg.v0);
+                da = a_now - mc_segment_accel_um_s2(&seg, 0);
             }
 
             /* Drop the frame from the ring: it plays now. */
@@ -331,6 +324,20 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
                                            node->tseg_us, &seg) != 0) {
                 fault(node, MC_STATUS_FAULT_FOLLOWING);
                 return -1;
+            }
+            if (need_corr) {
+                int32_t d_us = 0;
+                if (mc_correction_start_ex(i, node->window_start_us, dp, dv,
+                                           da, &d_us) != 0) {
+                    /* D4: no duration inside the limits reduces this
+                     * delta — fault the axis; the grid keeps playing. */
+                    fault(node, MC_STATUS_FAULT_FOLLOWING);
+                    return -1;
+                }
+                node->corr_end_us[i] = node->window_start_us + d_us;
+                node->corr_safety_us[i] =
+                    node->window_start_us + MC_TRANSITION_D_MAX_US +
+                    kTimeoutUs;
             }
             node->active[i] = 1;
             node->active_end_us[i] = node->window_start_us + node->tseg_us;

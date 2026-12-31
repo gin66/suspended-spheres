@@ -17,6 +17,10 @@ enum class Action : uint8_t {
     ScheduleVersion,  // VERSION_REQ for this board: send the response later
     CopyPosmap,       // PARAM/POSMAP for this board: copy the payload
     CopyDrum,         // PARAM/DRUM for this board: copy the payload
+    CopyMotion,       // PARAM/MOTION: linear envelope + max steps
+    CopyHomeA,        // PARAM/HOME_A: pre-down/crawl
+    CopyHomeB,        // PARAM/HOME_B: post-down/pos0
+    CopyJog,          // PARAM/JOG: jog/move-to defaults
     CopyDirpol,       // PARAM/DIRPOL for this board: copy the payload
     CopySpanClear,    // PARAM/SPAN_CLEAR for this board: copy the payload
     CopyGeometry,     // PARAM/GEOMETRY (T/L_min/B): copy the payload

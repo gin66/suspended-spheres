@@ -163,6 +163,37 @@ speed and one motor revolution pays out one turn of thread.
 RPM = v × 60 / (π × drum_Ø)
 ```
 
+**Limits from the drum.** The drum circumference `C`, the microstep count
+`m` and the measured motor step-rate ceiling `f_max` set every axis's motion
+limits; no separate speed or acceleration is hardcoded while the drum is
+known:
+
+```
+steps/rev     = 200 × m
+steps/mm      = 200 × m / C
+v_physical    = f_max × C / (200 × m)        (linear speed of the step cap)
+v_max         = min(v_physical, configured v_max)
+a_max         = configured a_max             (default 1.5 m/s²)
+max stroke    = 2000 mm × steps/mm           (2 m of load travel)
+```
+
+The stroke conversion uses the payout rate `C` per motor revolution (below):
+one payout revolution moves the load by `C`, so 2 m of load travel is
+`2000 mm / C` revolutions. The `/2` belongs to the round trip `N`, not to
+the stroke cap.
+
+Measured motor ceiling (300 mA, 1/16, SpreadCycle, unloaded full NEMA-17):
+`f_stall` ≈ 74 kstep/s. The operating margin is 0.7 × `f_stall` = 51.8
+kstep/s. The loaded 50 g / 40 mm spool run reached 2.0 m/s (50.9 kstep/s)
+at 0.5 g acceleration without loss of sync, inside that margin. The streamed
+2 ms chunk separately holds at most 128 steps, i.e. 64 kstep/s, and the wire
+speed code tops out at 1 310 mm/s. The downward acceleration remains below
+`g` (FR-MOT-012), and IR-MECH-002 bounds the thread force. These are the
+physical envelope; the configured `v_max`/`a_max` are panel choices inside
+it. The homing search cap is the worst case unwind + wind of the 6 m travel:
+`turns = 6000 mm × steps/mm / (200 × m)`; with the 40 mm drum at 1/16 that is
+48 turns.
+
 **Doubled drive.** The load runs on a doubled thread path, and the spool has
 one physical endstop at the top only. Running the spool in one direction takes
 the load from the top stop down to the bottom and, without reversing the

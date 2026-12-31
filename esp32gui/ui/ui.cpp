@@ -247,6 +247,10 @@ lv_obj_t *s_cfg_drum;
 lv_obj_t *s_cfg_serp;
 lv_obj_t *s_cfg_status;
 
+/* Motion config screen */
+lv_obj_t *s_motion_val[UI_MOTION_FIELD_COUNT];
+lv_obj_t *s_motion_derived[4];
+
 /* Log screen */
 lv_obj_t *s_log_text;
 lv_obj_t *s_log_status;
@@ -700,6 +704,65 @@ void on_drum_plus(lv_event_t *e) {
 void on_drum_preset(lv_event_t *e) {
   const uint16_t circ = (uint16_t)(intptr_t)lv_event_get_user_data(e);
   if (s_actions.config_drum != nullptr) s_actions.config_drum(circ);
+}
+
+static int motion_field_value(int field) {
+  switch (field) {
+    case UI_MOTION_DRUM: return s_snap->drum_circumference_0p1mm;
+    case UI_MOTION_V_MAX: return s_snap->v_max_mm_s;
+    case UI_MOTION_A_MAX: return s_snap->a_max_0p01m_s2;
+    case UI_MOTION_MAX_STEPS: return s_snap->max_steps_s;
+    case UI_MOTION_HOME_PRE: return s_snap->home_pre_down_mm;
+    case UI_MOTION_HOME_CRAWL: return s_snap->home_crawl_mm;
+    case UI_MOTION_HOME_CRAWL_SPEED:
+      return s_snap->home_crawl_speed_0p1mm_s;
+    case UI_MOTION_HOME_POST: return s_snap->home_post_down_mm;
+    case UI_MOTION_HOME_POS0: return s_snap->home_pos0_mm;
+    case UI_MOTION_JOG_MARGIN: return s_snap->jog_margin_mm;
+    case UI_MOTION_JOG_DIST: return s_snap->jog_distance_mm;
+    case UI_MOTION_JOG_SPEED: return s_snap->jog_speed_mm_s;
+    case UI_MOTION_MOVE_MS: return s_snap->move_to_duration_ms;
+    default: return 0;
+  }
+}
+
+static void motion_field_step(int field, int *step, int *lo, int *hi) {
+  switch (field) {
+    case UI_MOTION_DRUM: *step = 10; *lo = 200; *hi = 4000; break;
+    case UI_MOTION_V_MAX: *step = 10; *lo = 10; *hi = 1300; break;
+    case UI_MOTION_A_MAX: *step = 10; *lo = 10; *hi = 1000; break;
+    case UI_MOTION_MAX_STEPS: *step = 1000; *lo = 1000; *hi = 65000; break;
+    case UI_MOTION_HOME_PRE: *step = 5; *lo = 0; *hi = 500; break;
+    case UI_MOTION_HOME_CRAWL: *step = 1; *lo = 0; *hi = 500; break;
+    case UI_MOTION_HOME_CRAWL_SPEED: *step = 1; *lo = 1; *hi = 500; break;
+    case UI_MOTION_HOME_POST: *step = 5; *lo = 0; *hi = 500; break;
+    case UI_MOTION_HOME_POS0: *step = 5; *lo = 5; *hi = 500; break;
+    case UI_MOTION_JOG_MARGIN: *step = 1; *lo = 0; *hi = 100; break;
+    case UI_MOTION_JOG_DIST: *step = 5; *lo = 1; *hi = 2000; break;
+    case UI_MOTION_JOG_SPEED: *step = 5; *lo = 10; *hi = 1300; break;
+    case UI_MOTION_MOVE_MS: *step = 100; *lo = 100; *hi = 60000; break;
+    default: *step = 1; *lo = 0; *hi = 0; break;
+  }
+}
+
+void on_motion_step(lv_event_t *e) {
+  const int code = (int)(intptr_t)lv_event_get_user_data(e);
+  const int field = code >> 1;
+  const int dir = (code & 1) ? 1 : -1;
+  if (field < 0 || field >= UI_MOTION_FIELD_COUNT) return;
+  int step = 1, lo = 0, hi = 0;
+  motion_field_step(field, &step, &lo, &hi);
+  int v = motion_field_value(field);
+  if (field == UI_MOTION_DRUM && v == 0) v = 1257;
+  v += dir * step;
+  if (v < lo) v = lo;
+  if (v > hi) v = hi;
+  if (field == UI_MOTION_DRUM) {
+    if (s_actions.config_drum != nullptr)
+      s_actions.config_drum((uint16_t)v);
+  } else if (s_actions.config_motion != nullptr) {
+    s_actions.config_motion(field, v);
+  }
 }
 
 void on_drop_minus(lv_event_t *e) {
@@ -1459,6 +1522,7 @@ int section_for_screen(int screen) {
     case UI_SCREEN_NODES:
     case UI_SCREEN_MOTOR:
     case UI_SCREEN_CONFIG:
+    case UI_SCREEN_MOTION:
     case UI_SCREEN_HOME_ALL:
       return 1;
     case UI_SCREEN_WIFI:
@@ -2457,6 +2521,74 @@ void build_config(void) {
   }
 }
 
+static lv_obj_t *motion_row(lv_obj_t *parent, int y, const char *label,
+                            int field) {
+  lv_obj_t *l = make_label(parent, label, &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_set_pos(l, 0, y + 4);
+  lv_obj_set_width(l, 104);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+  lv_obj_t *minus = make_button(parent, "-", 34, 26, on_motion_step,
+                                (void *)(intptr_t)(field << 1));
+  lv_obj_set_pos(minus, 106, y);
+  s_motion_val[field] = make_label(parent, "0", &lv_font_ss_montserrat_14,
+                                   C_TEXT);
+  lv_obj_set_width(s_motion_val[field], 76);
+  lv_obj_set_style_text_align(s_motion_val[field], LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_motion_val[field], 144, y + 3);
+  lv_obj_t *plus = make_button(parent, "+", 34, 26, on_motion_step,
+                               (void *)(intptr_t)((field << 1) | 1));
+  lv_obj_set_pos(plus, 224, y);
+  return l;
+}
+
+void build_motion(void) {
+  lv_obj_t *s = s_screens[UI_SCREEN_MOTION];
+  lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
+  make_back_button(head, UI_SCREEN_SETUP);
+  lv_obj_t *title = make_label(head, lang.motion_title,
+                               &lv_font_ss_montserrat_20, C_TEXT);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
+  lv_obj_t *hint = make_label(head, lang.hint_motion,
+                              &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
+
+  lv_obj_t *lim = make_panel(s, 12, 64, 332, 178);
+  make_label(lim, lang.motion_limits, &lv_font_ss_montserrat_14, C_MUTED);
+  motion_row(lim, 22, lang.drum_circ_mm, UI_MOTION_DRUM);
+  motion_row(lim, 54, lang.v_max, UI_MOTION_V_MAX);
+  motion_row(lim, 86, lang.a_max, UI_MOTION_A_MAX);
+  motion_row(lim, 118, lang.max_steps, UI_MOTION_MAX_STEPS);
+
+  lv_obj_t *home = make_panel(s, 356, 64, 344, 178);
+  make_label(home, lang.homing_title, &lv_font_ss_montserrat_14, C_MUTED);
+  motion_row(home, 18, lang.pre_down, UI_MOTION_HOME_PRE);
+  motion_row(home, 46, lang.crawl, UI_MOTION_HOME_CRAWL);
+  motion_row(home, 74, lang.crawl_speed, UI_MOTION_HOME_CRAWL_SPEED);
+  motion_row(home, 102, lang.post_down, UI_MOTION_HOME_POST);
+  motion_row(home, 130, lang.pos0, UI_MOTION_HOME_POS0);
+
+  lv_obj_t *jog = make_panel(s, 12, 250, 688, 180);
+  make_label(jog, lang.jog_title, &lv_font_ss_montserrat_14, C_MUTED);
+  motion_row(jog, 28, lang.jog_margin, UI_MOTION_JOG_MARGIN);
+  motion_row(jog, 58, lang.jog_dist, UI_MOTION_JOG_DIST);
+  motion_row(jog, 88, lang.jog_speed, UI_MOTION_JOG_SPEED);
+  motion_row(jog, 118, lang.move_ms, UI_MOTION_MOVE_MS);
+  lv_obj_t *derived = make_label(jog, lang.motion_derived,
+                                 &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_set_pos(derived, 356, 14);
+  for (int i = 0; i < 4; ++i) {
+    s_motion_derived[i] = make_label(jog, "--",
+                                     &lv_font_ss_montserrat_14, C_TEXT);
+    lv_obj_set_pos(s_motion_derived[i], 356, 36 + i * 22);
+  }
+  lv_obj_t *save = make_button(jog, lang.save_to_spiffs, 150, 34, on_save,
+                               nullptr);
+  lv_obj_set_pos(save, 356, 132);
+  lv_obj_t *reset = make_button(jog, lang.reset_defaults, 176, 34, on_reset,
+                                nullptr);
+  lv_obj_set_pos(reset, 512, 132);
+}
+
 void build_log(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_LOG];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
@@ -3081,7 +3213,7 @@ void build_setup_hub(void) {
     const char *desc;
     int target;
   };
-  static const setup_item items[5] = {
+  static const setup_item items[6] = {
       {lang.grid_layout, lang.hint_grid_size,
        UI_SCREEN_GRID},
       {lang.boards_title, lang.hint_boards, UI_SCREEN_NODES},
@@ -3090,11 +3222,12 @@ void build_setup_hub(void) {
       {lang.axis_home, lang.hint_axis_home, UI_SCREEN_HOME_ALL},
       {lang.test_config, lang.hint_test_config,
        UI_SCREEN_CONFIG},
+      {lang.motion_title, lang.hint_motion, UI_SCREEN_MOTION},
   };
-  const int first_y = 64;
-  const int row_h = 54;
-  const int step = 58;
-  for (int i = 0; i < 5; ++i) {
+  const int first_y = 56;
+  const int row_h = 46;
+  const int step = 50;
+  for (int i = 0; i < 6; ++i) {
     lv_obj_t *row = lv_obj_create(s);
     lv_obj_remove_style_all(row);
     lv_obj_set_pos(row, 12, first_y + i * step);
@@ -3114,20 +3247,20 @@ void build_setup_hub(void) {
     char num[4];
     std::snprintf(num, sizeof(num), "%02d", i + 1);
     lv_obj_t *n = make_label(row, num, &lv_font_ss_montserrat_20, C_ACCENT);
-    lv_obj_set_pos(n, 14, 18);
+    lv_obj_set_pos(n, 14, 10);
     lv_obj_t *title = make_label(row, items[i].title,
                                  &lv_font_ss_montserrat_20, C_TEXT);
-    lv_obj_set_pos(title, 58, 8);
+    lv_obj_set_pos(title, 58, 0);
     lv_obj_t *desc = make_label(row, items[i].desc,
-                                &lv_font_ss_montserrat_14, C_MUTED);
-    lv_obj_set_pos(desc, 58, 36);
+                                &lv_font_ss_montserrat_12, C_MUTED);
+    lv_obj_set_pos(desc, 58, 26);
     lv_obj_set_width(desc, 540);
     lv_obj_t *arrow = make_label(row, LV_SYMBOL_RIGHT,
                                  &lv_font_ss_montserrat_20, C_ACCENT);
     lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -16, 0);
   }
 
-  lv_obj_t *foot = make_panel(s, 12, 352, 688, 92);
+  lv_obj_t *foot = make_panel(s, 12, 356, 688, 92);
   lv_obj_t *text = make_label(
       foot,
       lang.hint_build_flow,
@@ -3238,6 +3371,7 @@ void ui_init(const ui_actions_t *actions) {
   build_nodes();
   build_motor();
   build_config();
+  build_motion();
   build_log();
   build_can();
   build_upgrade();
@@ -4020,6 +4154,50 @@ draw_motor_canvas();
   set_text_color(s_cfg_status,
                               s_snap->config_dirty ? C_WARN : C_OK, 0);
 
+  }
+  if (s_screen == UI_SCREEN_MOTION) {
+    if (s_snap->drum_circumference_0p1mm == 0) {
+      set_label_text(s_motion_val[UI_MOTION_DRUM], lang.default_value);
+    } else {
+      set_label_text_fmt(s_motion_val[UI_MOTION_DRUM], "%u.%u",
+                         (unsigned)(s_snap->drum_circumference_0p1mm / 10u),
+                         (unsigned)(s_snap->drum_circumference_0p1mm % 10u));
+    }
+    set_label_text_fmt(s_motion_val[UI_MOTION_V_MAX], "%u",
+                       (unsigned)s_snap->v_max_mm_s);
+    set_label_text_fmt(s_motion_val[UI_MOTION_A_MAX], "%u.%02u",
+                       (unsigned)(s_snap->a_max_0p01m_s2 / 100u),
+                       (unsigned)(s_snap->a_max_0p01m_s2 % 100u));
+    set_label_text_fmt(s_motion_val[UI_MOTION_MAX_STEPS], "%u",
+                       (unsigned)s_snap->max_steps_s);
+    set_label_text_fmt(s_motion_val[UI_MOTION_HOME_PRE], "%u",
+                       (unsigned)s_snap->home_pre_down_mm);
+    set_label_text_fmt(s_motion_val[UI_MOTION_HOME_CRAWL], "%u",
+                       (unsigned)s_snap->home_crawl_mm);
+    set_label_text_fmt(s_motion_val[UI_MOTION_HOME_CRAWL_SPEED], "%u.%u",
+                       (unsigned)(s_snap->home_crawl_speed_0p1mm_s / 10u),
+                       (unsigned)(s_snap->home_crawl_speed_0p1mm_s % 10u));
+    set_label_text_fmt(s_motion_val[UI_MOTION_HOME_POST], "%u",
+                       (unsigned)s_snap->home_post_down_mm);
+    set_label_text_fmt(s_motion_val[UI_MOTION_HOME_POS0], "%u",
+                       (unsigned)s_snap->home_pos0_mm);
+    set_label_text_fmt(s_motion_val[UI_MOTION_JOG_MARGIN], "%u",
+                       (unsigned)s_snap->jog_margin_mm);
+    set_label_text_fmt(s_motion_val[UI_MOTION_JOG_DIST], "%u",
+                       (unsigned)s_snap->jog_distance_mm);
+    set_label_text_fmt(s_motion_val[UI_MOTION_JOG_SPEED], "%u",
+                       (unsigned)s_snap->jog_speed_mm_s);
+    set_label_text_fmt(s_motion_val[UI_MOTION_MOVE_MS], "%u",
+                       (unsigned)s_snap->move_to_duration_ms);
+    set_label_text_fmt(s_motion_derived[0], "steps/mm %lu.%02lu",
+                       (unsigned long)(s_snap->motion_steps_per_mm_x100 / 100u),
+                       (unsigned long)(s_snap->motion_steps_per_mm_x100 % 100u));
+    set_label_text_fmt(s_motion_derived[1], "v_eff %lu mm/s  a %lu /s2",
+                       (unsigned long)s_snap->motion_v_eff_mm_s,
+                       (unsigned long)s_snap->motion_a_steps_s2);
+    set_label_text_fmt(s_motion_derived[2], "stroke %lu st",
+                       (unsigned long)s_snap->motion_stroke_steps);
+    set_label_text(s_motion_derived[3], lang.saved);
   }
   if (s_screen == UI_SCREEN_CAN) {
   /* CAN scope */

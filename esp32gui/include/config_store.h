@@ -63,6 +63,18 @@ bool config_store_set_drum_override(uint8_t position,
                                     uint16_t circumference_0p1mm);
 uint16_t config_store_drum_circumference(uint8_t position);
 
+/* Motion installation fields (config v6).  Each setter validates its range
+ * through panel_core and sets the dirty flag; the caller pushes them to the
+ * nodes. */
+bool config_store_set_motion_limits(uint16_t v_max_mm_s,
+                                    uint16_t a_max_0p01m_s2,
+                                    uint16_t max_steps_s);
+bool config_store_set_homing(uint16_t pre_down_mm, uint16_t crawl_mm,
+                             uint16_t crawl_speed_0p1mm_s,
+                             uint16_t post_down_mm, uint16_t pos0_mm);
+bool config_store_set_jog(uint16_t margin_mm, uint16_t distance_mm,
+                          uint16_t speed_mm_s, uint16_t move_ms);
+
 /* Assign one position, removing the same (uuid, axis) and the position's
  * previous owner so the map stays one-to-one. */
 bool config_store_assign_position(uint8_t position, const uint8_t uuid[6],

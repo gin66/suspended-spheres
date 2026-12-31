@@ -127,6 +127,22 @@ Decision MC_RAM_FUNC(classify)(uint16_t id, uint8_t dlc,
                (field == MC_BOARD_ALL || field == state.board_id)) {
         d.action = Action::CopyDrum;
     } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               data[0] == MC_PARAM_MOTION &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopyMotion;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               data[0] == MC_PARAM_HOME_A &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopyHomeA;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               data[0] == MC_PARAM_HOME_B &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopyHomeB;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
+               data[0] == MC_PARAM_JOG &&
+               (field == MC_BOARD_ALL || field == state.board_id)) {
+        d.action = Action::CopyJog;
+    } else if (type == MC_TYPE_PARAM && dlc >= 8 && data != nullptr &&
                data[0] == MC_PARAM_DIRPOL &&
                (field == MC_BOARD_ALL || field == state.board_id)) {
         d.action = Action::CopyDirpol;

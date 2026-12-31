@@ -26,13 +26,13 @@
 
 static int64_t i64abs(int64_t v) { return v < 0 ? -v : v; }
 
-/* A5 — the width audit.  The profile is pure int32: six 32-bit fields,
+/* A5 — the width audit.  The profile is pure int32: eight 32-bit fields,
  * no hidden int64.  int64 stays only inside the staged scratch of the
  * evaluators and the show clock (t_start_us is a show-clock timestamp,
  * not profile state).  A future field that creeps in wider breaks the
  * build here, not the M0+ at runtime. */
-static_assert(sizeof(mc_transition_t) == 24,
-              "mc_transition_t must stay six int32 fields (todo/20 A5)");
+static_assert(sizeof(mc_transition_t) == 32,
+              "mc_transition_t must stay eight int32 fields");
 static_assert(std::is_same<decltype(mc_transition_t::p0_um), int32_t>::value,
               "p0_um must be int32");
 static_assert(std::is_same<decltype(mc_transition_t::v0_ums), int32_t>::value,
@@ -490,9 +490,11 @@ static int test_correction_plan_delta_space(void) {
                       mc_transition_eval_um(&tr, d))) <= 1);
     ASSERT(i64abs((int64_t)mc_transition_speed_um_s(&tr, d)) <= 40);
 
-    /* A 2 m delta at rest stretches to 3·Δp/(2·v_max) = 10 s. */
+    /* A 2 m delta at rest stretches to the quintic peak-speed floor
+     * 1.875·Δp/v_max = 12.5 s. */
     ASSERT(mc_correction_duration(2000000, 0, &d) == 0);
-    ASSERT(d == 3 * 2000000LL * 1000000 / (2 * MC_TRANSITION_V_MAX_UM_S));
+    ASSERT(d == 15 * 2000000LL * 1000000 /
+                   (8 * MC_TRANSITION_V_MAX_UM_S));
     ASSERT(mc_correction_plan(2000000, 0, d, &tr) == 0);
     for (int64_t tau = 0; tau <= d; tau += 1000) {
         const int64_t v = mc_transition_speed_um_s(&tr, (int32_t)tau);

@@ -27,7 +27,7 @@ extern "C" {
 /* v5 = v4 with the per-axis direction field reinterpreted as a DIR-pin
  * polarity: 0 = normal, 1 = inverted.  The old v4 codes (0 = firmware
  * default, 1 = +, 2 = -) are migrated on load, never accepted in place. */
-#define PC_CONFIG_VERSION  5u
+#define PC_CONFIG_VERSION  6u
 /* Per-axis DIR-pin polarity, indexed by axis. */
 #define PC_MAX_AXES        4
 
@@ -69,17 +69,36 @@ typedef struct {
      * motor is driven by FastAccelStepper with setDirectionPin(dir, false);
      * this is the one direction fact, pushed to the node as PARAM/DIRPOL. */
     uint8_t axis_dir_inverted[PC_MAX_AXES];
+    /* Motion installation facts (v6): linear envelope, motor-class step
+     * ceiling, homing distances and jog/move-to defaults.  The drum is the
+     * per-axis circumference above; the node derives steps/mm and the
+     * limits from drum + microsteps + these values. */
+    uint16_t v_max_mm_s;
+    uint16_t a_max_0p01m_s2;
+    uint16_t max_steps_s;
+    uint16_t home_pre_down_mm;
+    uint16_t home_crawl_mm;
+    uint16_t home_crawl_speed_0p1mm_s;
+    uint16_t home_post_down_mm;
+    uint16_t home_pos0_mm;
+    uint16_t jog_margin_mm;
+    uint16_t jog_distance_mm;
+    uint16_t jog_speed_mm_s;
+    uint16_t move_to_duration_ms;
     uint32_t crc;
 } pc_config_v2_t;
 #pragma pack(pop)
 
-/* Size of the version-3 record (the current layout without the polarity
- * field, which v4 added). */
-#define PC_CONFIG_V3_LEGACY_SIZE (sizeof(pc_config_v2_t) - sizeof(uint8_t) * PC_MAX_AXES)
-/* Size of the version-2 record (the v3 layout without the drum fields). */
+/* Legacy record sizes for migration: v5 ends after the polarity field,
+ * v4 has the same size, v3 ends after the drum overrides, and v2 ends
+ * before the drum fields.  All carry the crc as the last four bytes. */
+#define PC_CONFIG_V5_LEGACY_SIZE \
+    (offsetof(pc_config_v2_t, v_max_mm_s) + sizeof(uint32_t))
+#define PC_CONFIG_V4_LEGACY_SIZE PC_CONFIG_V5_LEGACY_SIZE
+#define PC_CONFIG_V3_LEGACY_SIZE \
+    (offsetof(pc_config_v2_t, axis_dir_inverted) + sizeof(uint32_t))
 #define PC_CONFIG_V2_LEGACY_SIZE \
-    (PC_CONFIG_V3_LEGACY_SIZE - sizeof(uint16_t) - \
-     sizeof(uint16_t) * PC_MAX_POSITIONS)
+    (offsetof(pc_config_v2_t, drum_circumference_0p1mm) + sizeof(uint32_t))
 
 uint32_t pc_crc32(const void *data, size_t len);
 
@@ -105,6 +124,14 @@ uint8_t pc_config_v2_axis_inverted(const pc_config_v2_t *cfg, uint8_t axis);
 /* Drum circumference in 0.1 mm: 0 is the firmware default; otherwise accept a
  * mechanical range of 20 mm … 400 mm. */
 bool pc_drum_circumference_valid(uint16_t circumference_0p1mm);
+
+/* Motion installation-field validation ranges. */
+bool pc_v_max_valid(uint16_t v_max_mm_s);
+bool pc_a_max_valid(uint16_t a_max_0p01m_s2);
+bool pc_max_steps_valid(uint16_t max_steps_s);
+bool pc_home_distance_valid(uint16_t mm, bool zero_ok);
+bool pc_jog_distance_valid(uint16_t mm);
+bool pc_move_duration_valid(uint16_t ms);
 
 /* Pre-play span gate (todo/18): every assigned local motor of a board must
  * carry the span the last double-home stored (turns_x100 > 0).  Without a

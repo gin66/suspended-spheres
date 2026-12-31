@@ -341,16 +341,21 @@ uses no range. The show controller refuses to start when any motor it
 would run has no range. When the range is known, playback starts at once.
 The node plays the animation and keeps each motor on it with a tracking
 loop: the commanded position is the animation's position plus a correction
-in delta space, a cubic profile that carries the motor's position and
-speed difference to zero over the policy duration (4 s, stretched only
-when the speed or acceleration limits demand it, capped at 30 s). Four
-seconds is not a deadline: if the animation ends or changes sooner, the
-new difference replaces the old one and the motor reduces that. A frame
-that finds a gap between the motor and the animation starts or
+in delta space, a quintic profile that carries the motor's position, speed
+and acceleration difference to zero over the policy duration (4 s, stretched
+only when the speed or acceleration limits demand it, capped at 30 s).
+Because acceleration is matched at both ends, the composite
+`animation + correction` has continuous acceleration: a reversal (a weight
+coming up while the animation goes down) is a smooth turn-around, not a stop
+and a jump. Four seconds is not a deadline: if the animation ends or changes
+sooner, the new difference replaces the old one and the motor reduces that.
+A frame that finds a gap between the motor and the animation starts or
 re-references the correction; the frame still plays, and the axis does not
 leave the animation for a chord. `CYCLE` may wrap any take: the tracking
-loop absorbs the end-to-start gap in the same way. The chunk path holds
-the commanded position inside the stored stroke band (FR-MOT-017).
+loop absorbs the end-to-start gap in the same way. The commanded composite
+motion stays inside the axis's derived physical speed/acceleration limits
+and the downward acceleration stays below `g`; the chunk path holds the
+commanded position inside the stored stroke band (FR-MOT-017).
 
 A lost frame is still a bounded gap: the next message carries an absolute
 `p0`, not a delta from the previous sample. The master chooses `p0`, `v0`,
@@ -454,8 +459,12 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   | 1–6 | 48 bits | circumference axes 0, 1, 2, 3 at 12 bits each, LSB-first |
   | 7 | `uint8` | reserved, 0 |
 
-  The node converts each circumference to steps/mm and applies it to that
-  axis. The value is RAM-only; the master re-sends it after a reboot.
+  The node derives that axis's steps/mm, max speed, max acceleration and max
+  stroke from the circumference, the driver microstep count, the measured
+  motor step-rate cap and the configured linear envelope (defaults
+  `v_max` = 300 mm/s, `a_max` = 1.5 m/s²). A circumference of 0 uses the
+  documented firmware fallback. The value is RAM-only; the master re-sends
+  it after a reboot.
 - **Status** (node → master, 1 Hz, plus immediately on a state or fault
   change). One 8-byte frame, type 3, little-endian:
 
@@ -978,9 +987,10 @@ The RP2040 has no FPU. Define the core units once:
   is only ~4,000 evaluations/s — negligible against 133 MHz.
 - Keep a fractional-step accumulator per axis. The position→step conversion
   must not accumulate rounding error.
-- The steps/mm factor is the Q16.16 integer for `3200 / (π × 40 mm)`, the
-  1/16 worked case while microstepping is TBD. It makes 1.2 m/s over 2 ms
-  equal 61 steps. Position codes use
+- The steps/mm factor is the Q16.16 integer for
+  `(200 × microsteps) / circumference`, set per axis from the DRUM frame and
+  the driver microstep count; `25.46` is the 40 mm Ø / 1/16 fallback. It
+  makes 1.2 m/s over 2 ms equal 61 steps. Position codes use
   `code × 2 000 000 / 65 535`. Both are integer divisions, truncating toward
   zero except where a test names `round`.
 - The host/WASM build uses the same integer types. The shared core has no

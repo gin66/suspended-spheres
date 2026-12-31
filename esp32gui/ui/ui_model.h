@@ -189,6 +189,24 @@ typedef struct {
   uint16_t test_step_delay_ms;
   bool test_serpentine;
   uint16_t drum_circumference_0p1mm;   /* 0 = firmware default */
+  /* Motion configuration (v6) and the derived readout from the same rule
+   * the node uses. */
+  uint16_t v_max_mm_s;
+  uint16_t a_max_0p01m_s2;
+  uint16_t max_steps_s;
+  uint16_t home_pre_down_mm;
+  uint16_t home_crawl_mm;
+  uint16_t home_crawl_speed_0p1mm_s;
+  uint16_t home_post_down_mm;
+  uint16_t home_pos0_mm;
+  uint16_t jog_margin_mm;
+  uint16_t jog_distance_mm;
+  uint16_t jog_speed_mm_s;
+  uint16_t move_to_duration_ms;
+  uint32_t motion_steps_per_mm_x100;
+  uint32_t motion_v_eff_mm_s;
+  uint32_t motion_a_steps_s2;
+  uint32_t motion_stroke_steps;
   bool test_run_active;
   int test_run_remaining;
   bool config_dirty;
@@ -268,6 +286,23 @@ typedef struct {
   uint8_t axis_dir_inverted[4];
 } ui_snapshot_t;
 
+enum {
+  UI_MOTION_DRUM = 0,
+  UI_MOTION_V_MAX,
+  UI_MOTION_A_MAX,
+  UI_MOTION_MAX_STEPS,
+  UI_MOTION_HOME_PRE,
+  UI_MOTION_HOME_CRAWL,
+  UI_MOTION_HOME_CRAWL_SPEED,
+  UI_MOTION_HOME_POST,
+  UI_MOTION_HOME_POS0,
+  UI_MOTION_JOG_MARGIN,
+  UI_MOTION_JOG_DIST,
+  UI_MOTION_JOG_SPEED,
+  UI_MOTION_MOVE_MS,
+  UI_MOTION_FIELD_COUNT
+};
+
 typedef struct {
   void (*node_select)(int index);
   void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down,
@@ -285,6 +320,7 @@ typedef struct {
   void (*config_grid)(int cols, int rows);
   void (*config_test)(int drop_mm, int speed_mm_s, int delay_ms, int serpentine);
   void (*config_drum)(uint16_t circumference_0p1mm);
+  void (*config_motion)(int field, int value);
   void (*config_save)(void);
   void (*config_reset)(void);
   void (*config_clear_map)(void);

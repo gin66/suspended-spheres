@@ -235,6 +235,24 @@ const lang_strings_t lang_en = {
     "%lu:%02lu",  /* fmt_time */
     "NORMAL",  /* dir_normal */
     "REVERT",  /* dir_revert */
+    "MOTION",  /* motion_title */
+    "LIMITS",  /* motion_limits */
+    "HOMING",  /* homing_title */
+    "JOG / MOVE",  /* jog_title */
+    "v_max mm/s",  /* v_max */
+    "a_max m/s²",  /* a_max */
+    "max steps/s",  /* max_steps */
+    "pre-down mm",  /* pre_down */
+    "crawl mm",  /* crawl */
+    "crawl mm/s",  /* crawl_speed */
+    "post-down mm",  /* post_down */
+    "pos0 mm",  /* pos0 */
+    "jog margin mm",  /* jog_margin */
+    "jog dist mm",  /* jog_dist */
+    "jog speed",  /* jog_speed */
+    "move ms",  /* move_ms */
+    "DERIVED",  /* motion_derived */
+    "Drum, limits, homing and jog; pushed to every board.",  /* hint_motion */
 };
 
 const lang_strings_t lang_it = {
@@ -464,6 +482,24 @@ const lang_strings_t lang_it = {
     "%lu:%02lu",  /* fmt_time */
     "NORMALE",  /* dir_normal */
     "INVERTITO",  /* dir_revert */
+    "MOVIMENTO",  /* motion_title */
+    "LIMITI",  /* motion_limits */
+    "RIFERIMENTO",  /* homing_title */
+    "JOG / SPOSTA",  /* jog_title */
+    "v_max mm/s",  /* v_max */
+    "a_max m/s²",  /* a_max */
+    "max passi/s",  /* max_steps */
+    "pre-discesa mm",  /* pre_down */
+    "crawl mm",  /* crawl */
+    "crawl mm/s",  /* crawl_speed */
+    "post-discesa mm",  /* post_down */
+    "pos0 mm",  /* pos0 */
+    "margine jog mm",  /* jog_margin */
+    "corsa jog mm",  /* jog_dist */
+    "velocità jog",  /* jog_speed */
+    "sposta ms",  /* move_ms */
+    "DERIVATI",  /* motion_derived */
+    "Tamburo, limiti, riferimento e jog; inviati a ogni scheda.",  /* hint_motion */
 };
 
 /* The running language starts as English.  The global is a copy of
@@ -706,6 +742,24 @@ static const struct {
     {lang_en.fmt_time, lang_it.fmt_time},
     {lang_en.dir_normal, lang_it.dir_normal},
     {lang_en.dir_revert, lang_it.dir_revert},
+    {lang_en.motion_title, lang_it.motion_title},
+    {lang_en.motion_limits, lang_it.motion_limits},
+    {lang_en.homing_title, lang_it.homing_title},
+    {lang_en.jog_title, lang_it.jog_title},
+    {lang_en.v_max, lang_it.v_max},
+    {lang_en.a_max, lang_it.a_max},
+    {lang_en.max_steps, lang_it.max_steps},
+    {lang_en.pre_down, lang_it.pre_down},
+    {lang_en.crawl, lang_it.crawl},
+    {lang_en.crawl_speed, lang_it.crawl_speed},
+    {lang_en.post_down, lang_it.post_down},
+    {lang_en.pos0, lang_it.pos0},
+    {lang_en.jog_margin, lang_it.jog_margin},
+    {lang_en.jog_dist, lang_it.jog_dist},
+    {lang_en.jog_speed, lang_it.jog_speed},
+    {lang_en.move_ms, lang_it.move_ms},
+    {lang_en.motion_derived, lang_it.motion_derived},
+    {lang_en.hint_motion, lang_it.hint_motion},
 };
 
 static int lang_eq(const char *a, const char *b) {

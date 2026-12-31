@@ -320,24 +320,37 @@ bool beginAxis(Controller& c, const fly_bsp::Ops& bsp, uint8_t axis) {
     pc.settle_ms = c.config.settle_ms;
     pc.step_ma = c.config.step_ma;
     pc.run_ma = c.phase.restore.run_ma;
-    pc.pre_down_steps = homing_core::derive_pre_down_steps(
-        c.config.pre_down_steps, q16);
+    pc.pre_down_steps = c.config.pre_down_mm >= 0
+        ? homing_core::steps_for_mm(c.config.pre_down_mm, q16)
+        : homing_core::derive_pre_down_steps(c.config.pre_down_steps, q16);
     pc.pre_down_along_search = c.config.pre_down_along_search;
     // Keep the derived default per axis local: c.config is shared across the
     // queued axes and must not be overwritten by the first axis.
-    pc.backoff_steps = homing_core::derive_backoff_steps(
-        c.config.backoff_steps, q16);
+    pc.backoff_steps = c.config.backoff_mm > 0
+        ? homing_core::steps_for_mm(c.config.backoff_mm, q16)
+        : homing_core::derive_backoff_steps(c.config.backoff_steps, q16);
     if (pc.backoff_steps < 1) {
         pc.backoff_steps = 1;
     }
-    pc.crawl_steps =
-        homing_core::derive_crawl_steps(c.config.crawl_steps, q16);
+    pc.crawl_steps = c.config.crawl_mm >= 0
+        ? homing_core::steps_for_mm(c.config.crawl_mm, q16)
+        : homing_core::derive_crawl_steps(c.config.crawl_steps, q16);
+    if (c.config.crawl_speed_0p1mm_s > 0 && pc.crawl_steps > 0) {
+        /* crawl speed (0.1 mm/s) -> duration for crawl_steps at that rate. */
+        const uint32_t speed_steps_s = (uint32_t)(((uint64_t)
+            c.config.crawl_speed_0p1mm_s * (uint64_t)q16) / 655360u);
+        if (speed_steps_s > 0) {
+            const uint64_t ms = (uint64_t)pc.crawl_steps * 1000u / speed_steps_s;
+            pc.crawl_ms = ms > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)ms;
+        }
+    }
     // A crawl that covers the whole backoff leaves no remainder; disable it.
     if (pc.crawl_steps <= 0 || pc.crawl_steps >= pc.backoff_steps) {
         pc.crawl_steps = -1;
     }
-    pc.settle_steps = homing_core::derive_settle_steps(c.config.settle_steps,
-                                                       q16);
+    pc.settle_steps = c.config.settle_mm >= 0
+        ? homing_core::steps_for_mm(c.config.settle_mm, q16)
+        : homing_core::derive_settle_steps(c.config.settle_steps, q16);
     // Blank the DIAG for ~20 ms after the threshold write (steps at speed).
     pc.settle_steps += homing_core::settle_blank_steps(c.config.speed_hz);
     pc.use_span_cap = c.config.use_span_cap;
@@ -479,13 +492,17 @@ void init(Controller& c, const Config& defaults,
 const Config& defaults(const Controller& c) { return c.defaults; }
 
 int32_t defaultPreDownSteps(const Controller& c, uint8_t axis) {
-    return homing_core::derive_pre_down_steps(c.defaults.pre_down_steps,
-                                              stepsPerMmQ16(c, axis));
+    const int32_t q = stepsPerMmQ16(c, axis);
+    return c.defaults.pre_down_mm >= 0
+        ? homing_core::steps_for_mm(c.defaults.pre_down_mm, q)
+        : homing_core::derive_pre_down_steps(c.defaults.pre_down_steps, q);
 }
 
 int32_t defaultBackoffSteps(const Controller& c, uint8_t axis) {
-    return homing_core::derive_backoff_steps(c.defaults.backoff_steps,
-                                             stepsPerMmQ16(c, axis));
+    const int32_t q = stepsPerMmQ16(c, axis);
+    return c.defaults.backoff_mm > 0
+        ? homing_core::steps_for_mm(c.defaults.backoff_mm, q)
+        : homing_core::derive_backoff_steps(c.defaults.backoff_steps, q);
 }
 
 bool setSpanTurns(Controller& c, uint8_t axis, uint16_t turns) {

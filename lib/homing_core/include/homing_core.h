@@ -271,6 +271,13 @@ struct Config {
      * true = along the search (reverse span home from the top). */
     bool     pre_down_along_search = false;
     int32_t  settle_steps = -1;   // -1 derives 40 mm; 0 disables
+    /* Panel-supplied millimetre overrides (v6 motion config).  -1 keeps the
+     * step defaults above; these are converted with each axis's steps/mm. */
+    int32_t  pre_down_mm = -1;
+    int32_t  backoff_mm = -1;
+    int32_t  crawl_mm = -1;
+    int32_t  settle_mm = -1;
+    uint32_t crawl_speed_0p1mm_s = 0;  // 0 = default kCrawlMs
     uint32_t settle_ms = kStopDwellMs;  // hold at the stop before retract
     uint32_t timeout_ms = 180000; // search timeout
     bool     use_span_cap = true; // false uses max_travel_steps verbatim

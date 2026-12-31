@@ -1,6 +1,8 @@
 # 62 — The tracking-loop composite can exceed the speed limit
 
-Status: found in review of 59ae3f4 (2026-12-31), host-measured; open.
+Status: limiter implemented and host-green 2026-12-31 (ML4 in
+tests/test_motion_limits.cpp); bench verification pending. Found in review
+of 59ae3f4.
 Group: motion-quality (node playback / limits)
 
 ## Observed
@@ -37,12 +39,21 @@ the correction's direction, or a high optional-tier animation (up to
   the exact chunk count; the limit is tier-dependent and the fly has no
   tier input.
 
-## Options (to decide)
+## Direction (operator, 2026-12-31)
 
-- Plan the correction against the buffered animation's speed over the
-  correction window (the node holds future frames up to the feed-ahead).
-- Bound the correction's speed against the segment's instantaneous speed
-  and re-reference as the animation speed changes.
-- Define "configured maximum speed" per tier on the wire (or separate
-  ordinary/optional policy ceilings) and enforce the composite on the
-  chunk path only above that ceiling.
+Only the physical speed limits are hard; the system must stay inside them
+at all means. The limit is not an ASM-015 tier ceiling: it is derived from
+the motor capability with margin (63), the drum circumference/microsteps
+and the panel-selected `v_max`/`a_max` (45, 64). The tracking loop must
+enforce the composite limit while keeping the animation smooth: a reversal
+must not produce "up fast, stop, go down" (an acceleration jump). That
+acceleration continuity is the separate tracking-loop requirement (65);
+both are host-testable and have one specialized bench case.
+
+- Enforce the derived composite speed/acceleration limits for every
+  streamed path without breaking the optional-tier step-rate tests (the
+  limit now comes from the drum/step-rate derivation, not a hardcoded
+  300 mm/s).
+- Plan the correction against the animation's speed (buffered frames and/or
+  instantaneous segment speed) so the composite stays inside the limit.
+- Keep the band clamp and chunk step limit as the stroke guarantee.

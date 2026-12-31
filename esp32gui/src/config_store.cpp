@@ -86,7 +86,7 @@ bool config_store_init(void) {
           pc_config_v2_unpack(s_blob, sizeof(s_blob), &s_loaded) == 0) {
         s_cfg = s_loaded;
         s_dirty = false;
-        SS_LOGI("cfg", "loaded v2 %ux%u, %d positions assigned",
+        SS_LOGI("cfg", "loaded v%u %ux%u, %d positions assigned", (unsigned)PC_CONFIG_VERSION,
                 (unsigned)s_cfg.grid_cols, (unsigned)s_cfg.grid_rows,
                 config_store_assigned_count());
         return true;
@@ -162,6 +162,50 @@ bool config_store_set_axis_inverted(uint8_t axis, bool inverted) {
 
 bool config_store_axis_inverted(uint8_t axis) {
   return pc_config_v2_axis_inverted(&s_cfg, axis) != 0;
+}
+
+bool config_store_set_motion_limits(uint16_t v_max_mm_s,
+                                    uint16_t a_max_0p01m_s2,
+                                    uint16_t max_steps_s) {
+  if (!pc_v_max_valid(v_max_mm_s) || !pc_a_max_valid(a_max_0p01m_s2) ||
+      !pc_max_steps_valid(max_steps_s))
+    return false;
+  s_cfg.v_max_mm_s = v_max_mm_s;
+  s_cfg.a_max_0p01m_s2 = a_max_0p01m_s2;
+  s_cfg.max_steps_s = max_steps_s;
+  s_dirty = true;
+  return true;
+}
+
+bool config_store_set_homing(uint16_t pre_down_mm, uint16_t crawl_mm,
+                             uint16_t crawl_speed_0p1mm_s,
+                             uint16_t post_down_mm, uint16_t pos0_mm) {
+  if (!pc_home_distance_valid(pre_down_mm, true) ||
+      !pc_home_distance_valid(crawl_mm, true) ||
+      crawl_speed_0p1mm_s == 0 || crawl_speed_0p1mm_s > 5000 ||
+      !pc_home_distance_valid(post_down_mm, true) ||
+      !pc_home_distance_valid(pos0_mm, false))
+    return false;
+  s_cfg.home_pre_down_mm = pre_down_mm;
+  s_cfg.home_crawl_mm = crawl_mm;
+  s_cfg.home_crawl_speed_0p1mm_s = crawl_speed_0p1mm_s;
+  s_cfg.home_post_down_mm = post_down_mm;
+  s_cfg.home_pos0_mm = pos0_mm;
+  s_dirty = true;
+  return true;
+}
+
+bool config_store_set_jog(uint16_t margin_mm, uint16_t distance_mm,
+                          uint16_t speed_mm_s, uint16_t move_ms) {
+  if (margin_mm > 100 || !pc_jog_distance_valid(distance_mm) ||
+      !pc_v_max_valid(speed_mm_s) || !pc_move_duration_valid(move_ms))
+    return false;
+  s_cfg.jog_margin_mm = margin_mm;
+  s_cfg.jog_distance_mm = distance_mm;
+  s_cfg.jog_speed_mm_s = speed_mm_s;
+  s_cfg.move_to_duration_ms = move_ms;
+  s_dirty = true;
+  return true;
 }
 
 bool config_store_set_drum_circumference(uint16_t circumference_0p1mm) {

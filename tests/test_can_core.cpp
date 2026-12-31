@@ -214,9 +214,22 @@ static int test_classify_param(void) {
     d = can_core::classify((uint16_t)id, 7, data, state_with(2), nullptr);
     ASSERT(d.action == can_core::Action::None);
     ASSERT(!d.queue);
-    data[0] = 9;
+    data[0] = 13;
     d = can_core::classify((uint16_t)id, 8, data, state_with(2), nullptr);
     ASSERT(d.action == can_core::Action::None);
+
+    data[0] = MC_PARAM_MOTION;
+    d = can_core::classify((uint16_t)id, 8, data, state_with(2), nullptr);
+    ASSERT(d.action == can_core::Action::CopyMotion);
+    data[0] = MC_PARAM_HOME_A;
+    d = can_core::classify((uint16_t)id, 8, data, state_with(2), nullptr);
+    ASSERT(d.action == can_core::Action::CopyHomeA);
+    data[0] = MC_PARAM_HOME_B;
+    d = can_core::classify((uint16_t)id, 8, data, state_with(2), nullptr);
+    ASSERT(d.action == can_core::Action::CopyHomeB);
+    data[0] = MC_PARAM_JOG;
+    d = can_core::classify((uint16_t)id, 8, data, state_with(2), nullptr);
+    ASSERT(d.action == can_core::Action::CopyJog);
     // Addressed to another board.
     const int one = mc_id_make(5, MC_TYPE_PARAM);
     data[0] = MC_PARAM_POSMAP;

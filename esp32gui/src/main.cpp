@@ -330,6 +330,86 @@ void action_config_drum(uint16_t circumference_0p1mm) {
   schedule_config_save();
 }
 
+void action_config_motion(int field, int value) {
+  if (value < 0) return;
+  const ss_config_t *cfg = config_store_get();
+  bool ok = false;
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  switch (field) {
+    case UI_MOTION_DRUM:
+      ok = config_store_set_drum_circumference((uint16_t)value);
+      break;
+    case UI_MOTION_V_MAX:
+      ok = config_store_set_motion_limits((uint16_t)value,
+                                          cfg->a_max_0p01m_s2,
+                                          cfg->max_steps_s);
+      break;
+    case UI_MOTION_A_MAX:
+      ok = config_store_set_motion_limits(cfg->v_max_mm_s, (uint16_t)value,
+                                          cfg->max_steps_s);
+      break;
+    case UI_MOTION_MAX_STEPS:
+      ok = config_store_set_motion_limits(cfg->v_max_mm_s,
+                                          cfg->a_max_0p01m_s2,
+                                          (uint16_t)value);
+      break;
+    case UI_MOTION_HOME_PRE:
+      ok = config_store_set_homing((uint16_t)value, cfg->home_crawl_mm,
+                                   cfg->home_crawl_speed_0p1mm_s,
+                                   cfg->home_post_down_mm, cfg->home_pos0_mm);
+      break;
+    case UI_MOTION_HOME_CRAWL:
+      ok = config_store_set_homing(cfg->home_pre_down_mm, (uint16_t)value,
+                                   cfg->home_crawl_speed_0p1mm_s,
+                                   cfg->home_post_down_mm, cfg->home_pos0_mm);
+      break;
+    case UI_MOTION_HOME_CRAWL_SPEED:
+      ok = config_store_set_homing(cfg->home_pre_down_mm,
+                                   cfg->home_crawl_mm, (uint16_t)value,
+                                   cfg->home_post_down_mm, cfg->home_pos0_mm);
+      break;
+    case UI_MOTION_HOME_POST:
+      ok = config_store_set_homing(cfg->home_pre_down_mm,
+                                   cfg->home_crawl_mm,
+                                   cfg->home_crawl_speed_0p1mm_s,
+                                   (uint16_t)value, cfg->home_pos0_mm);
+      break;
+    case UI_MOTION_HOME_POS0:
+      ok = config_store_set_homing(cfg->home_pre_down_mm,
+                                   cfg->home_crawl_mm,
+                                   cfg->home_crawl_speed_0p1mm_s,
+                                   cfg->home_post_down_mm, (uint16_t)value);
+      break;
+    case UI_MOTION_JOG_MARGIN:
+      ok = config_store_set_jog((uint16_t)value, cfg->jog_distance_mm,
+                                cfg->jog_speed_mm_s,
+                                cfg->move_to_duration_ms);
+      break;
+    case UI_MOTION_JOG_DIST:
+      ok = config_store_set_jog(cfg->jog_margin_mm, (uint16_t)value,
+                                cfg->jog_speed_mm_s,
+                                cfg->move_to_duration_ms);
+      break;
+    case UI_MOTION_JOG_SPEED:
+      ok = config_store_set_jog(cfg->jog_margin_mm, cfg->jog_distance_mm,
+                                (uint16_t)value, cfg->move_to_duration_ms);
+      break;
+    case UI_MOTION_MOVE_MS:
+      ok = config_store_set_jog(cfg->jog_margin_mm, cfg->jog_distance_mm,
+                                cfg->jog_speed_mm_s, (uint16_t)value);
+      break;
+    default:
+      break;
+  }
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (!ok) {
+    SS_LOGW("config", "motion field %d value %d rejected", field, value);
+    return;
+  }
+  commission_sync_posmaps();
+  schedule_config_save();
+}
+
 void action_config_save(void) {
   commission_poll(); /* flush newly assigned board IDs into the config */
   s_cfg_save_pending = false;
@@ -991,6 +1071,37 @@ void build_snapshot(ui_snapshot_t *snap) {
   snap->test_step_delay_ms = cfg->test_step_delay_ms;
   snap->test_serpentine = cfg->test_serpentine != 0;
   snap->drum_circumference_0p1mm = cfg->drum_circumference_0p1mm;
+  snap->v_max_mm_s = cfg->v_max_mm_s;
+  snap->a_max_0p01m_s2 = cfg->a_max_0p01m_s2;
+  snap->max_steps_s = cfg->max_steps_s;
+  snap->home_pre_down_mm = cfg->home_pre_down_mm;
+  snap->home_crawl_mm = cfg->home_crawl_mm;
+  snap->home_crawl_speed_0p1mm_s = cfg->home_crawl_speed_0p1mm_s;
+  snap->home_post_down_mm = cfg->home_post_down_mm;
+  snap->home_pos0_mm = cfg->home_pos0_mm;
+  snap->jog_margin_mm = cfg->jog_margin_mm;
+  snap->jog_distance_mm = cfg->jog_distance_mm;
+  snap->jog_speed_mm_s = cfg->jog_speed_mm_s;
+  snap->move_to_duration_ms = cfg->move_to_duration_ms;
+  {
+    mc_axis_motion_t m;
+    if (mc_derive_axis_motion(cfg->drum_circumference_0p1mm,
+                              MC_DEFAULT_MICROSTEPS, cfg->max_steps_s,
+                              (int32_t)cfg->v_max_mm_s * 1000,
+                              (int32_t)cfg->a_max_0p01m_s2 * 10000,
+                              &m) == 0) {
+      snap->motion_steps_per_mm_x100 = (uint32_t)(
+          ((int64_t)m.steps_per_mm_q16 * 100 + 32768) / 65536);
+      snap->motion_v_eff_mm_s = (uint32_t)(m.max_speed_um_s / 1000);
+      snap->motion_a_steps_s2 = (uint32_t)m.max_accel_steps_s2;
+      snap->motion_stroke_steps = (uint32_t)m.max_stroke_steps;
+    } else {
+      snap->motion_steps_per_mm_x100 = 0;
+      snap->motion_v_eff_mm_s = 0;
+      snap->motion_a_steps_s2 = 0;
+      snap->motion_stroke_steps = 0;
+    }
+  }
   snap->test_run_active = commission_test_run_active();
   snap->test_run_remaining = commission_test_run_remaining();
   snap->config_dirty = config_store_dirty();
@@ -1190,6 +1301,7 @@ void setup() {
   actions.config_grid = action_config_grid;
   actions.config_test = action_config_test;
   actions.config_drum = action_config_drum;
+  actions.config_motion = action_config_motion;
   actions.config_save = action_config_save;
   actions.config_reset = action_config_reset;
   actions.config_clear_map = action_config_clear_map;

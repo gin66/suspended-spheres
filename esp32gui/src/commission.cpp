@@ -292,6 +292,63 @@ void send_drum(int board_id, const uint8_t uuid[SS_UUID_LEN]) {
           circ[1], circ[2], circ[3]);
 }
 
+void send_motion_cfg(int board_id) {
+  const ss_config_t *cfg = config_store_get();
+  mc_motion_param_t m;
+  m.a_max_0p01m_s2 = cfg->a_max_0p01m_s2;
+  m.v_max_mm_s = cfg->v_max_mm_s;
+  m.max_steps_s = cfg->max_steps_s;
+  m.seq = s_cmd_seq++;
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)id;
+  f.len = 8;
+  if (mc_pack_param_motion(&m, f.data) != 0) return;
+  if (!can_transport_send_timeout(&f, 5)) s_stats.tx_errors++;
+}
+
+void send_home_cfg(int board_id) {
+  const ss_config_t *cfg = config_store_get();
+  mc_home_a_t a;
+  a.pre_down_mm = cfg->home_pre_down_mm;
+  a.crawl_mm = cfg->home_crawl_mm;
+  a.crawl_speed_0p1mm_s = cfg->home_crawl_speed_0p1mm_s;
+  a.seq = s_cmd_seq++;
+  mc_home_b_t b;
+  b.post_down_mm = cfg->home_post_down_mm;
+  b.pos0_mm = cfg->home_pos0_mm;
+  b.seq = s_cmd_seq++;
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)id;
+  f.len = 8;
+  if (mc_pack_param_home_a(&a, f.data) == 0 &&
+      !can_transport_send_timeout(&f, 5)) s_stats.tx_errors++;
+  if (mc_pack_param_home_b(&b, f.data) == 0 &&
+      !can_transport_send_timeout(&f, 5)) s_stats.tx_errors++;
+}
+
+void send_jog_cfg(int board_id) {
+  const ss_config_t *cfg = config_store_get();
+  mc_jog_param_t j;
+  j.jog_margin_mm = cfg->jog_margin_mm;
+  j.jog_distance_mm = cfg->jog_distance_mm;
+  j.jog_speed_mm_s = cfg->jog_speed_mm_s;
+  j.move_to_duration_ms = cfg->move_to_duration_ms;
+  const int id = mc_id_make(board_id, kTypeParam);
+  if (id < 0) return;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.id = (uint32_t)id;
+  f.len = 8;
+  if (mc_pack_param_jog(&j, f.data) != 0) return;
+  if (!can_transport_send_timeout(&f, 5)) s_stats.tx_errors++;
+}
+
 /* Per-axis DIR-pin polarity (0 = normal, 1 = inverted) in one PARAM/DIRPOL
  * frame.  The polarity is a per-axis wiring fact stored by the panel.  The
  * node applies it at the stepper boundary.  Software positions increase
@@ -361,6 +418,9 @@ void handle_disc(const ss_can_frame_t *frame) {
     send_assign(assign_board, uuid);
     send_posmap(assign_board, uuid);
     send_drum(assign_board, uuid);
+    send_motion_cfg(assign_board);
+    send_home_cfg(assign_board);
+    send_jog_cfg(assign_board);
     send_dirpol(assign_board);
     commission_send_geometry(assign_board);
   } else {
@@ -608,6 +668,9 @@ bool commission_send_posmap(int board_id) {
   if (!found) return false;
   send_posmap(board_id, uuid);
   send_drum(board_id, uuid);
+  send_motion_cfg(board_id);
+  send_home_cfg(board_id);
+  send_jog_cfg(board_id);
   send_dirpol(board_id);
   commission_send_geometry(board_id);
   return true;
@@ -686,6 +749,9 @@ void commission_sync_posmaps(void) {
   for (int i = 0; i < count; ++i) {
     send_posmap(ids[i], uuids[i]);
     send_drum(ids[i], uuids[i]);
+    send_motion_cfg(ids[i]);
+    send_home_cfg(ids[i]);
+    send_jog_cfg(ids[i]);
     send_dirpol(ids[i]);
     commission_send_geometry(ids[i]);
   }

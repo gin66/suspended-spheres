@@ -24,6 +24,18 @@ void pc_config_v2_defaults(pc_config_v2_t *cfg) {
     cfg->test_step_delay_ms = 300;
     cfg->test_serpentine = 1;
     cfg->brightness = 100;
+    cfg->v_max_mm_s = 300;
+    cfg->a_max_0p01m_s2 = 150;        /* 1.50 m/s² */
+    cfg->max_steps_s = 51800;         /* 0.7 × measured NEMA-17 74 kstep/s */
+    cfg->home_pre_down_mm = 50;
+    cfg->home_crawl_mm = 10;
+    cfg->home_crawl_speed_0p1mm_s = 11;  /* 1.1 mm/s */
+    cfg->home_post_down_mm = 40;
+    cfg->home_pos0_mm = 60;
+    cfg->jog_margin_mm = 5;
+    cfg->jog_distance_mm = 10;
+    cfg->jog_speed_mm_s = 20;
+    cfg->move_to_duration_ms = 2000;
     for (int i = 0; i < PC_MAX_BOARDS; ++i)
         cfg->boards[i].board_id = -1;
 }
@@ -65,6 +77,20 @@ int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out) {
         if (tmp.axis_dir_inverted[i] > 1)
             return -1;
     }
+    if (!pc_v_max_valid(tmp.v_max_mm_s) ||
+        !pc_a_max_valid(tmp.a_max_0p01m_s2) ||
+        !pc_max_steps_valid(tmp.max_steps_s) ||
+        !pc_home_distance_valid(tmp.home_pre_down_mm, true) ||
+        !pc_home_distance_valid(tmp.home_crawl_mm, true) ||
+        tmp.home_crawl_speed_0p1mm_s == 0 ||
+        tmp.home_crawl_speed_0p1mm_s > 5000 ||
+        !pc_home_distance_valid(tmp.home_post_down_mm, true) ||
+        !pc_home_distance_valid(tmp.home_pos0_mm, false) ||
+        tmp.jog_margin_mm > 100 ||
+        !pc_jog_distance_valid(tmp.jog_distance_mm) ||
+        !pc_v_max_valid(tmp.jog_speed_mm_s) ||
+        !pc_move_duration_valid(tmp.move_to_duration_ms))
+        return -1;
     *out = tmp;
     return 0;
 }
@@ -72,6 +98,24 @@ int pc_config_v2_unpack(const uint8_t *blob, size_t len, pc_config_v2_t *out) {
 bool pc_drum_circumference_valid(uint16_t circumference_0p1mm) {
     return circumference_0p1mm == 0 ||
            (circumference_0p1mm >= 200 && circumference_0p1mm <= 4000);
+}
+bool pc_v_max_valid(uint16_t v_max_mm_s) {
+    return v_max_mm_s >= 10 && v_max_mm_s <= 1300;
+}
+bool pc_a_max_valid(uint16_t a_max_0p01m_s2) {
+    return a_max_0p01m_s2 >= 10 && a_max_0p01m_s2 <= 1000;
+}
+bool pc_max_steps_valid(uint16_t max_steps_s) {
+    return max_steps_s >= 1000 && max_steps_s <= 65000;
+}
+bool pc_home_distance_valid(uint16_t mm, bool zero_ok) {
+    return (zero_ok || mm > 0) && mm <= 500;
+}
+bool pc_jog_distance_valid(uint16_t mm) {
+    return mm >= 1 && mm <= 2000;
+}
+bool pc_move_duration_valid(uint16_t ms) {
+    return ms >= 100 && ms <= 60000;
 }
 
 bool pc_play_spans_complete(const uint8_t positions[4],
@@ -121,40 +165,39 @@ int pc_config_v2_migrate_legacy(const uint8_t *blob, size_t len,
     uint32_t magic = 0;
     uint16_t version = 0;
     if (len != PC_CONFIG_V2_LEGACY_SIZE && len != PC_CONFIG_V3_LEGACY_SIZE &&
-        len != sizeof(pc_config_v2_t))
+        len != PC_CONFIG_V4_LEGACY_SIZE && len != sizeof(pc_config_v2_t))
         return -1;
     uint32_t crc = 0;
     memcpy(&magic, blob, sizeof(magic));
     memcpy(&version, blob + sizeof(magic), sizeof(version));
-    if (magic != PC_CONFIG_MAGIC || version > 4u)
+    if (magic != PC_CONFIG_MAGIC || version > 5u)
         return -1;
     if ((version == 2u && len != PC_CONFIG_V2_LEGACY_SIZE) ||
         (version == 3u && len != PC_CONFIG_V3_LEGACY_SIZE) ||
-        (version == 4u && len != sizeof(pc_config_v2_t)))
+        (version == 4u && len != PC_CONFIG_V4_LEGACY_SIZE) ||
+        (version == 5u && len != PC_CONFIG_V5_LEGACY_SIZE))
         return -1;
     memcpy(&crc, blob + len - sizeof(crc), sizeof(crc));
     if (pc_crc32(blob, len - sizeof(crc)) != crc)
         return -1;
 
     pc_config_v2_defaults(out);
-    /* Copy the common prefix; a v3/v4 blob carries the fields up to its
-     * legacy crc, so stop at that crc either way. */
+    /* Copy the common prefix; a legacy blob carries its fields up to its
+     * old crc, so stop at that crc either way.  Missing new fields keep
+     * the documented defaults from pc_config_v2_defaults(). */
     memcpy(out, blob, len - sizeof(crc));
     out->version = PC_CONFIG_VERSION;
     if (len == PC_CONFIG_V2_LEGACY_SIZE) {
-        /* A v2 blob has no drum fields; default them. */
         out->drum_circumference_0p1mm = 0;
         for (int i = 0; i < PC_MAX_POSITIONS; ++i)
             out->drum_override_0p1mm[i] = 0;
     }
     if (version == 4u) {
-        /* A v4 blob stored the direction code; remap it to polarity. */
         uint8_t code[PC_MAX_AXES];
         memcpy(code, out->axis_dir_inverted, sizeof(code));
         for (int i = 0; i < PC_MAX_AXES; ++i)
             out->axis_dir_inverted[i] = migrate_v4_direction(code[i]);
-    } else {
-        /* v2/v3 carried no direction field. Every axis is normal. */
+    } else if (version <= 3u) {
         for (int i = 0; i < PC_MAX_AXES; ++i)
             out->axis_dir_inverted[i] = 0;
     }

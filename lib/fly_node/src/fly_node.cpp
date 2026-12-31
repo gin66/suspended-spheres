@@ -15,6 +15,20 @@ int32_t steps_per_mm_or_default(int32_t q16) {
     return q16 <= 0 ? MC_STEPS_PER_MM_Q16 : q16;
 }
 
+mc_axis_motion_t motion_for(const AxisFacts& f) {
+    mc_axis_motion_t m = {};
+    const int32_t q = steps_per_mm_or_default(f.steps_per_mm_q16);
+    if (mc_derive_motion_from_q16(q, MC_DEFAULT_MAX_STEPS_S,
+                                  MC_DEFAULT_V_MAX_UM_S,
+                                  MC_DEFAULT_A_MAX_UM_S2, &m) != 0) {
+        m.steps_per_mm_q16 = q;
+        m.max_speed_steps_s = 0x7FFFFFFF;
+        m.max_accel_steps_s2 = 0x7FFFFFFF;
+        m.max_stroke_steps = 0;
+    }
+    return m;
+}
+
 /* FR-MOT-017: a command that moves more than one motor is refused when any
  * motor it would move has no stored range (span_steps == 0).  The one
  * exception is a manual command to a single motor, which runs as requested
@@ -30,7 +44,15 @@ bool multi_motor_range_ok(uint8_t mask, const AxisFacts facts[MC_AXIS_COUNT]) {
     return true;
 }
 
+PanelMotionConfig s_panel_cfg;
+
 }  // namespace
+
+void set_panel_motion_config(const PanelMotionConfig& cfg) {
+    s_panel_cfg = cfg;
+}
+
+const PanelMotionConfig& panel_motion_config(void) { return s_panel_cfg; }
 
 Incoming classify(const FrameInput& in) {
     if (mc_id_valid(in.id) <= 0) {
@@ -116,10 +138,10 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
         return 0;  // FR-MOT-017: multi-motor run, a motor has no range
     }
     if (distance_mm == 0) {
-        distance_mm = kDefaultJogMm;
+        distance_mm = s_panel_cfg.jog_distance_mm;
     }
     if (speed_mm_s == 0) {
-        speed_mm_s = kDefaultSpeedMmS;
+        speed_mm_s = s_panel_cfg.jog_speed_mm_s;
     }
     const int64_t um = (int64_t)distance_mm * 1000;
 
@@ -139,7 +161,7 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
         // Homed jogs keep kJogSafetyMarginMm short of an endstop. down is
         // the distance below the top stop. Top is 0; downward is positive.
         if (facts[i].homed) {
-            const int64_t m_um = (int64_t)kJogSafetyMarginMm * 1000LL;
+            const int64_t m_um = (int64_t)s_panel_cfg.jog_margin_mm * 1000LL;
             const int32_t margin = (int32_t)mc_um_to_steps_q16(m_um, q);
             const int32_t down = facts[i].current_steps;
             if (down < 0) {
@@ -169,15 +191,21 @@ uint8_t plan_jog(bool up, uint8_t mask, uint16_t distance_mm,
         /* hz = speed_mm_s · steps_per_mm = speed_mm_s · q16 / 65536, rounded.
          * Speed is already per millimetre, so there is no µm factor and no
          * /1000 here (the inline copy once carried a spurious ×1000). */
+        const mc_axis_motion_t lim = motion_for(facts[i]);
         uint32_t hz =
             (uint32_t)(((uint64_t)speed_mm_s * (uint64_t)q + 32768u) >> 16);
+        if (hz > (uint32_t)lim.max_speed_steps_s)
+            hz = (uint32_t)lim.max_speed_steps_s;
         if (hz < 32u) {
             hz = 32u;
         }
+        uint32_t accel = (uint32_t)kJogAccelStepsS2;
+        if (accel > (uint32_t)lim.max_accel_steps_s2)
+            accel = (uint32_t)lim.max_accel_steps_s2;
         out[n].axis = i;
         out[n].steps = up ? -steps : steps;
         out[n].speed_hz = hz;
-        out[n].accel_hz2 = kJogAccelStepsS2;
+        out[n].accel_hz2 = accel;
         ++n;
     }
     return n;
@@ -205,16 +233,24 @@ uint8_t plan_move_to(uint8_t mask, uint16_t target_mm,
             continue;
         }
         const int32_t q = steps_per_mm_or_default(facts[i].steps_per_mm_q16);
+        const mc_axis_motion_t lim = motion_for(facts[i]);
+        int32_t span = facts[i].span_steps;
+        if (span > 0 && lim.max_stroke_steps > 0 &&
+            span > lim.max_stroke_steps)
+            span = lim.max_stroke_steps;
         /* FR-MOT-017: with a stored range the manual move-to is held at the
          * motor's stroke; without one it runs as requested under
          * supervision.  The hold is the stroke, not a fault. */
         const int32_t delta = mc_move_to_delta_steps_span(
-            facts[i].current_steps, (int32_t)target_mm * 1000, q,
-            facts[i].span_steps);
+            facts[i].current_steps, (int32_t)target_mm * 1000, q, span);
         uint32_t speed_hz = 0;
         uint32_t accel_hz2 = 0;
-        mc_transition_speed_accel(delta, kMoveToDurationMs, &speed_hz,
-                                  &accel_hz2);
+        mc_transition_speed_accel(delta, s_panel_cfg.move_to_duration_ms,
+                                  &speed_hz, &accel_hz2);
+        if (speed_hz > (uint32_t)lim.max_speed_steps_s)
+            speed_hz = (uint32_t)lim.max_speed_steps_s;
+        if (accel_hz2 > (uint32_t)lim.max_accel_steps_s2)
+            accel_hz2 = (uint32_t)lim.max_accel_steps_s2;
         out[n].axis = i;
         out[n].steps = delta;
         out[n].speed_hz = speed_hz;
@@ -246,8 +282,11 @@ HomePlan plan_home(const mc_home_t& home,
         plan.kind = HomeKind::Span;
         plan.span_axis = axis;
         plan.span_turns = home.max_turns > 0 ? home.max_turns : 200;
-        if (plan.span_turns < MC_HOME_MIN_TURNS) {
-            plan.span_turns = MC_HOME_MIN_TURNS;
+        const uint16_t min_turns = mc_home_min_turns(
+            steps_per_mm_or_default(steps_per_mm_q16[axis]),
+            microsteps[axis]);
+        if (plan.span_turns < min_turns) {
+            plan.span_turns = min_turns;
         }
         return plan;
     }
@@ -264,8 +303,10 @@ HomePlan plan_home(const mc_home_t& home,
     if (home.max_turns > 0) {
         const uint16_t micro = microsteps[first_axis];
         uint16_t turns = home.max_turns;
-        if (turns < MC_HOME_MIN_TURNS) {
-            turns = MC_HOME_MIN_TURNS;
+        const uint16_t min_turns = mc_home_min_turns(
+            steps_per_mm_or_default(steps_per_mm_q16[first_axis]), micro);
+        if (turns < min_turns) {
+            turns = min_turns;
         }
         uint64_t cap = (uint64_t)(turns + 1u) * 200u *
                        (micro == 0 ? 1u : micro);

@@ -317,10 +317,9 @@ typedef struct {
     uint8_t  flags;       /* MC_HOME_FLAG_* */
 } mc_home_t;
 
-/* Minimum search cap for ANY homing, in drum turns.  Worst case the search
- * must unwind the full stroke and then wind the full stroke:
- * 2 * 2 m / (40 mm * pi) = 31.8 turns, rounded up (todo/37).  A cap derived
- * from a stored span may never fall below this. */
+/* Fallback minimum homing search cap in drum turns while no axis
+ * calibration is known.  With a calibration the cap is derived from the
+ * drum/microsteps by mc_home_min_turns(). */
 #define MC_HOME_MIN_TURNS 35u
 
 int mc_pack_home(uint8_t axis_mask, uint8_t buf[8]);
@@ -531,6 +530,49 @@ int mc_unpack_geometry(const uint8_t buf[8], int len, mc_geometry_t *g);
 int mc_pack_param_take(uint32_t take_max_um, uint8_t seq, uint8_t buf[8]);
 int mc_unpack_param_take(const uint8_t buf[8], int len, uint32_t *take_max_um,
                          uint8_t *seq);
+/* Panel motion configuration frames, master → node, PARAM sub-commands
+ * 9..12.  They travel beside DRUM: DRUM carries the circumference per axis,
+ * these carry the linear envelope and the installation homing/jog facts.
+ * A node that has no frame keeps its documented fallbacks. */
+#define MC_PARAM_MOTION 9
+typedef struct {
+    uint16_t a_max_0p01m_s2;   /* acceleration, 0.01 m/s² */
+    uint16_t v_max_mm_s;       /* configured linear speed cap */
+    uint16_t max_steps_s;      /* measured motor-class step-rate cap */
+    uint8_t seq;
+} mc_motion_param_t;
+int mc_pack_param_motion(const mc_motion_param_t *m, uint8_t buf[8]);
+int mc_unpack_param_motion(const uint8_t buf[8], int len,
+                           mc_motion_param_t *m);
+
+#define MC_PARAM_HOME_A 10
+typedef struct {
+    uint16_t pre_down_mm;
+    uint16_t crawl_mm;
+    uint16_t crawl_speed_0p1mm_s;
+    uint8_t seq;
+} mc_home_a_t;
+int mc_pack_param_home_a(const mc_home_a_t *h, uint8_t buf[8]);
+int mc_unpack_param_home_a(const uint8_t buf[8], int len, mc_home_a_t *h);
+
+#define MC_PARAM_HOME_B 11
+typedef struct {
+    uint16_t post_down_mm;     /* settle distance after the stop */
+    uint16_t pos0_mm;          /* distance of pos 0 below the endstop */
+    uint8_t seq;
+} mc_home_b_t;
+int mc_pack_param_home_b(const mc_home_b_t *h, uint8_t buf[8]);
+int mc_unpack_param_home_b(const uint8_t buf[8], int len, mc_home_b_t *h);
+
+#define MC_PARAM_JOG 12
+typedef struct {
+    uint16_t jog_margin_mm;
+    uint16_t jog_distance_mm;
+    uint16_t jog_speed_mm_s;
+    uint16_t move_to_duration_ms;
+} mc_jog_param_t;
+int mc_pack_param_jog(const mc_jog_param_t *j, uint8_t buf[8]);
+int mc_unpack_param_jog(const uint8_t buf[8], int len, mc_jog_param_t *j);
 
 /* HBP value (µm; 0 = 0 mm, 2,000,000 = the 2000 mm wire full scale) mapped
  * into the physical position from the endstop: T + HBP · L_min / 2000 mm. */
@@ -749,25 +791,26 @@ void mc_core_reset(void);
  * appears only where the house already uses it: the show clock and the
  * staged scratch of the Horner evaluation (µm·µs products exceed 2³¹ —
  * the same trick seg_eval_um uses). */
-#define MC_TRANSITION_D_US        4000000   /* 4 s target duration   */
+#define MC_TRANSITION_D_US        4000000   /* 4 s tracking policy   */
 #define MC_TRANSITION_D_MAX_US    30000000  /* stretch ceiling: 30 s */
-#define MC_TRANSITION_V_MAX_UM_S  300000    /* 300 mm/s, ordinary tier */
-#define MC_TRANSITION_A_MAX_UM_S2 1500000   /* +1.5 m/s², nominal tier;
-                                             * the floor is MC_ACCEL_FLOOR_UM */
+/* Fallback linear limits used only while no panel/drum limit is known. */
+#define MC_TRANSITION_V_MAX_UM_S  300000    /* 300 mm/s fallback      */
+#define MC_TRANSITION_A_MAX_UM_S2 1500000   /* +1.5 m/s² fallback     */
 
-/* Cubic profile in the normalised-time basis: with s = τ/d ∈ [0, 1],
- *   p(τ) = p0 + c1·s + c2·s² + c3·s³   [µm],
- *   c1 = v0·d/10⁶,  c2 = 3Δp − (4v0+2v1)·d/2·10⁻⁶,  c3 = (v0+v1)·d/10⁶ − 2Δp.
+/* Polynomial profile in the normalised-time basis: with s = τ/d ∈ [0, 1],
+ *   p(τ) = p0 + c1·s + c2·s² + c3·s³ + c4·s⁴ + c5·s⁵   [µm].
+ * The transition planner sets c4 = c5 = 0 (cubic); the correction planner
+ * uses the quintic so acceleration is continuous at both ends.
  * Normalising at plan time keeps the evaluation error below 3 µm for any
- * duration (a raw-τ Horner amplifies its rounding residual by τ², which
- * would break the join tolerance once d passes ~8 s) and keeps every
- * coefficient inside int32. */
+ * duration and keeps every coefficient inside int32. */
 typedef struct {
     int32_t p0_um;    /* start position, µm            */
     int32_t v0_ums;   /* start speed, µm/s             */
     int32_t c1_um;    /* basis coefficients, µm        */
     int32_t c2_um;
     int32_t c3_um;
+    int32_t c4_um;
+    int32_t c5_um;
     int32_t d_us;     /* duration, µs                  */
 } mc_transition_t;
 
@@ -860,29 +903,36 @@ int mc_transition_push(int axis_id, int64_t t_start_us,
  * (FR-MOT-017) — the endstop guarantee lives there, not here. */
 
 /* Plan the correction profile (dp_um, dv_ums) -> (0, 0) over exactly
- * d_us.  Same Hermite basis as mc_transition_plan (its coefficients are
- * shift-invariant); the ends are exact by construction and verified with
- * the join tolerance.  Returns 0, -1 on a bad input. */
+ * d_us (zero initial acceleration).  Returns 0, -1 on a bad input. */
 int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
                        mc_transition_t *out);
 
+/* Quintic correction profile: (dp, dv, da) -> (0, 0, 0) over exactly d_us.
+ * Matching the acceleration delta da makes the composite acceleration
+ * continuous when a correction starts or is re-referenced; the end has zero
+ * position, speed and acceleration so landing on the animation has no
+ * acceleration step.  Returns 0, -1 on a bad input. */
+int mc_correction_plan_ex(int32_t dp_um, int32_t dv_ums, int32_t da_ums2,
+                          int32_t d_us, mc_transition_t *out);
+
 /* Policy duration for the correction: D = max(MC_TRANSITION_D_US, T_a,
- * T_v), capped at MC_TRANSITION_D_MAX_US — the same closed form as
- * mc_transition_duration, verified at the one candidate.  Returns 0 with
- * *d_us, or -1 when no duration inside the ceiling keeps the profile
- * inside the limits. */
+ * T_v), capped at MC_TRANSITION_D_MAX_US, using the axis's derived limits.
+ * Returns 0 with *d_us, or -1 when no duration inside the ceiling keeps the
+ * profile inside the limits. */
 int mc_correction_duration(int32_t dp_um, int32_t dv_ums, int32_t *d_us);
+int mc_correction_duration_ex(int32_t dp_um, int32_t dv_ums,
+                              int32_t da_ums2, int32_t *d_us);
 
 /* Start (or re-reference) the axis's correction: plan at the policy
- * duration from the current delta (dp_um, dv_ums) — the axis position and
- * speed minus the animation's — and run it from t_start_us.  mc_eval and
- * the chunk path add it to the active animation segment; the join is the
- * caller's: the frame plays, the delta is reduced.  A re-reference
- * replaces a running correction: the difference is the new one and the
- * motor reduces that.  PLAYING or HOLD -> 0 with *d_us_out; IDLE -> -1
- * (position unknown; seed first). */
+ * duration from the current delta (dp, dv, da) — axis minus animation —
+ * and run it from t_start_us.  The extended form matches acceleration so a
+ * re-reference does not jump it; the plain form uses da = 0.  PLAYING or
+ * HOLD -> 0 with *d_us_out; IDLE -> -1 (position unknown; seed first). */
 int mc_correction_start(int axis_id, int64_t t_start_us, int32_t dp_um,
                         int32_t dv_ums, int32_t *d_us_out);
+int mc_correction_start_ex(int axis_id, int64_t t_start_us, int32_t dp_um,
+                           int32_t dv_ums, int32_t da_ums2,
+                           int32_t *d_us_out);
 
 /* Retire the correction (stop, reset, fault, fresh seed): the axis keeps
  * its segment/hold state; mc_eval returns the animation alone. */
@@ -891,6 +941,10 @@ void mc_correction_stop(int axis_id);
 /* The axis speed at t_us in µm/s: the active segment's speed plus the
  * running correction's.  PLAYING -> 0; HOLD -> 0 at rest; IDLE -> -1. */
 int mc_axis_speed_um_s(int axis_id, int64_t t_us, int32_t *v_ums);
+
+/* The axis acceleration at t_us in µm/s²: the active segment's acceleration
+ * plus the running correction's.  PLAYING -> 0; HOLD -> 0; IDLE -> -1. */
+int mc_axis_accel_um_s2(int axis_id, int64_t t_us, int32_t *a_ums2);
 
 /* The show path's push: identical checks to mc_trajectory_push — type,
  * range, acceleration floor, the step-remainder rule — except the join.
@@ -905,12 +959,62 @@ int mc_trajectory_push_managed(int axis_id, int type, int64_t t_start_us,
 /*  Steps and chunks (whitepaper §4.7, §5.3, §5.4; TDD §7)             */
 /* ------------------------------------------------------------------ */
 
-/* Q16.16 steps/mm for a 40 mm drum, 200 steps/rev.
- * Microstepping is TBD; this constant is the 1/16 worked case
- * (25.4648 steps/mm). One payout revolution moves the load by the
- * drum circumference (mechanical_analysis.md, Doubled drive). */
+/* Q16.16 steps/mm for the fallback 40 mm diameter drum, 200 steps/rev at
+ * 1/16 microstepping (25.4648 steps/mm). One payout revolution moves the
+ * load by the drum circumference (mechanical_analysis.md, Doubled drive). */
 #define MC_STEPS_PER_MM_Q16 1668861
 int32_t mc_steps_per_mm_q16(void);
+
+/* Motion-limit inputs and their derivation (all per axis):
+ *   steps/rev = 200 × microsteps
+ *   steps/mm  = steps/rev / (circumference_0p1mm / 10)
+ *   max speed = min(configured v_max, physical step-rate cap × linear step)
+ *   max accel = configured a_max
+ *   max stroke = 2000 mm × steps/mm (load travel; one payout turn = C)
+ * The inputs are the installation facts: drum, microsteps, the measured
+ * motor-class step ceiling, and the panel's chosen linear envelope.  The
+ * constants below are explicit fallbacks only until the panel supplies a
+ * value. */
+#define MC_DEFAULT_MICROSTEPS 16
+#define MC_DEFAULT_MAX_STEPS_S 51800   /* 0.7 × measured 74 kstep/s NEMA-17 */
+#define MC_DEFAULT_V_MAX_UM_S 300000
+#define MC_DEFAULT_A_MAX_UM_S2 1500000
+#define MC_AUTHORING_STROKE_UM 2000000
+typedef struct {
+    int32_t steps_per_mm_q16;
+    int32_t max_speed_um_s;      /* effective linear speed cap          */
+    int32_t max_accel_um_s2;     /* configured linear acceleration cap  */
+    int32_t max_speed_steps_s;   /* effective step-rate cap, steps/s    */
+    int32_t max_accel_steps_s2;  /* acceleration in steps/s²            */
+    int32_t max_stroke_steps;    /* 2000 mm of load travel in steps     */
+    int32_t physical_speed_um_s; /* step-rate cap converted with the drum */
+} mc_axis_motion_t;
+
+/* Pure derivation from the installation facts.  circumference 0 or
+ * out-of-range falls back to the default drum/steps-mm explicitly; a zero
+ * microsteps / max_steps / v_max / a_max takes the documented fallback. */
+int mc_derive_axis_motion(uint16_t circumference_0p1mm, uint16_t microsteps,
+                          uint32_t max_steps_s, int32_t v_max_um_s,
+                          int32_t a_max_um_s2, mc_axis_motion_t *out);
+
+/* Same derivation from an already-known Q16 steps/mm calibration (the
+ * movement planners hold per-axis facts in that form). */
+int mc_derive_motion_from_q16(int32_t steps_per_mm_q16, uint32_t max_steps_s,
+                              int32_t v_max_um_s, int32_t a_max_um_s2,
+                              mc_axis_motion_t *out);
+
+/* Apply the drum-derived calibration and limits for one axis in one call:
+ * a new drum value cannot leave the old speed/acceleration/stroke limits
+ * behind.  steps/mm and the three limits move together. */
+int mc_set_axis_motion(int axis, uint16_t circumference_0p1mm,
+                       uint16_t microsteps, uint32_t max_steps_s,
+                       int32_t v_max_um_s, int32_t a_max_um_s2);
+/* Update only the linear/step-rate envelope, keeping the axis's drum
+ * calibration.  A panel MOTION frame uses this beside DRUM. */
+int mc_set_axis_motion_limits(int axis, uint32_t max_steps_s,
+                              int32_t v_max_um_s, int32_t a_max_um_s2);
+int mc_axis_motion(int axis, mc_axis_motion_t *out);
+uint16_t mc_axis_microsteps(int axis);
 
 /* Per-axis calibration: Q16.16 microsteps per millimetre from the drum
  * circumference and microstepping.  The default is MC_STEPS_PER_MM_Q16.
@@ -936,18 +1040,25 @@ int32_t mc_axis_floor_um(int axis);
  * MC_STEPS_PER_MM_Q16. Pure; the caller has already read the axis value. */
 int32_t mc_steps_per_mm_or_default_q16(int32_t axis_q16);
 
-/* Stop deceleration cap for a lost master/frame, in steps/s². The shared
- * limit is MC_STOP_DECEL_UM_S2 converted with the axis calibration, so the
- * driver's decelerating stop is bounded by the configured mechanical limit.
- */
-#define MC_STOP_DECEL_UM_S2 1500000
+/* Stop deceleration cap for a lost master/frame, in steps/s².  Derived
+ * from the axis's configured max acceleration and its drum calibration. */
+#define MC_STOP_DECEL_UM_S2 MC_DEFAULT_A_MAX_UM_S2
 int32_t mc_stop_decel_steps_s2(int axis);
 
 /* Convert a drum circumference (0.1 mm) to Q16.16 steps/mm at 200 steps/rev
- * and 1/16 microstepping.  0 returns the firmware default; an out-of-range
- * circumference returns 0 so the caller can fall back. */
+ * and an explicit microstep count (0 uses the fallback).  0 circumference
+ * returns the fallback default; an out-of-range circumference returns 0 so
+ * the caller can fall back. */
+int32_t mc_steps_per_mm_q16_from_drum(uint16_t circumference_0p1mm,
+                                      uint16_t microsteps);
 int32_t mc_steps_per_mm_q16_from_circumference_0p1mm(
     uint16_t circumference_0p1mm);
+
+/* Worst-case homing search cap in drum turns: unwind + wind of the full
+ * 6 m worst-case travel (mechanical_analysis.md §4), derived from the
+ * axis calibration and microsteps.  q16 <= 0 or microsteps 0 falls back to
+ * the documented baseline MC_HOME_MIN_TURNS. */
+uint16_t mc_home_min_turns(int32_t steps_per_mm_q16, uint16_t microsteps);
 
 /* Round a micrometre position to the nearest whole step. */
 int32_t mc_um_to_steps(int32_t um);

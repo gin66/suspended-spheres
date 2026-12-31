@@ -327,6 +327,7 @@ add_executable(motion_core_tests
     test_bsp_contract.cpp
     test_diag_latch.cpp
     test_motion_edges.cpp
+    test_motion_limits.cpp
     test_uart_sim.cpp
     test_tmc_init.cpp
     test_tmc_wire.cpp

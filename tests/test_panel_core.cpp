@@ -184,9 +184,11 @@ static int test_g4b_v4_direction_migration(void) {
     cfg.axis_dir_inverted[2] = 2;  /* old code: - */
     cfg.axis_dir_inverted[3] = 1;
 
-    uint8_t blob[sizeof(pc_config_v2_t)];
-    ASSERT(pc_config_v2_pack(&cfg, blob, sizeof(blob)) == 0);
-    /* Stamp version 4 and re-crc: this is exactly a stored v4 file. */
+    /* A v4 blob is the v4 layout (no motion fields): its crc sits right
+     * after the polarity field. */
+    uint8_t blob[PC_CONFIG_V4_LEGACY_SIZE];
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, &cfg, sizeof(blob) - 4);
     uint16_t v4 = 4;
     memcpy(blob + 4, &v4, sizeof(v4));
     const uint32_t crc = pc_crc32(blob, sizeof(blob) - 4);
@@ -231,11 +233,74 @@ static int test_g5_play_spans(void) {
     return 0;
 }
 
+/* G4c — version 5 (polarity, no motion fields) migrates with the motion
+ * fields defaulted and the polarity preserved. */
+static int test_g4c_v5_migration(void) {
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    cfg.axis_dir_inverted[1] = 1;
+    cfg.drum_circumference_0p1mm = 800;
+    uint8_t blob[PC_CONFIG_V5_LEGACY_SIZE];
+    memset(blob, 0, sizeof(blob));
+    memcpy(blob, &cfg, sizeof(blob) - 4);
+    uint16_t v5 = 5;
+    memcpy(blob + 4, &v5, sizeof(v5));
+    const uint32_t crc = pc_crc32(blob, sizeof(blob) - 4);
+    memcpy(blob + sizeof(blob) - 4, &crc, sizeof(crc));
+    pc_config_v2_t out;
+    ASSERT(pc_config_v2_migrate_legacy(blob, sizeof(blob), &out) == 0);
+    ASSERT(out.version == PC_CONFIG_VERSION);
+    ASSERT(out.drum_circumference_0p1mm == 800);
+    ASSERT(out.axis_dir_inverted[1] == 1);
+    ASSERT(out.v_max_mm_s == 300);
+    ASSERT(out.a_max_0p01m_s2 == 150);
+    ASSERT(out.max_steps_s == 51800);
+    ASSERT(out.home_pre_down_mm == 50);
+    ASSERT(out.home_pos0_mm == 60);
+    ASSERT(out.jog_distance_mm == 10);
+    ASSERT(out.move_to_duration_ms == 2000);
+    /* v6 round-trip keeps the new fields. */
+    pc_config_v2_t set;
+    pc_config_v2_defaults(&set);
+    set.v_max_mm_s = 400;
+    set.a_max_0p01m_s2 = 200;
+    set.max_steps_s = 60000;
+    uint8_t b2[sizeof(pc_config_v2_t)];
+    ASSERT(pc_config_v2_pack(&set, b2, sizeof(b2)) == 0);
+    pc_config_v2_t back;
+    ASSERT(pc_config_v2_unpack(b2, sizeof(b2), &back) == 0);
+    ASSERT(back.v_max_mm_s == 400 && back.a_max_0p01m_s2 == 200 &&
+           back.max_steps_s == 60000);
+    return 0;
+}
+
 static int reg_g1 = add_test("R6-G1", test_g1_config_v2);
 static int reg_g2 = add_test("R6-G2", test_g2_version_query);
 static int reg_g3 = add_test("R6-G3", test_g3_config_migrate);
 static int reg_g4 = add_test("R6-G4", test_g4_axis_direction);
 static int reg_g4b = add_test("R6-G4b", test_g4b_v4_direction_migration);
+static int test_g4d_motion_validation(void) {
+    ASSERT(pc_v_max_valid(300));
+    ASSERT(!pc_v_max_valid(0) && !pc_v_max_valid(1301));
+    ASSERT(pc_a_max_valid(150) && pc_a_max_valid(200));
+    ASSERT(!pc_a_max_valid(0) && !pc_a_max_valid(1001));
+    ASSERT(pc_max_steps_valid(51800));
+    ASSERT(!pc_max_steps_valid(999) && !pc_max_steps_valid(65001));
+    ASSERT(pc_home_distance_valid(0, true));
+    ASSERT(!pc_home_distance_valid(0, false));
+    ASSERT(!pc_home_distance_valid(501, true));
+    ASSERT(pc_jog_distance_valid(1) && !pc_jog_distance_valid(0));
+    ASSERT(pc_move_duration_valid(2000) && !pc_move_duration_valid(99));
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    ASSERT(cfg.v_max_mm_s == 300 && cfg.a_max_0p01m_s2 == 150 &&
+           cfg.max_steps_s == 51800 && cfg.home_pre_down_mm == 50 &&
+           cfg.home_crawl_speed_0p1mm_s == 11 && cfg.home_pos0_mm == 60);
+    return 0;
+}
+static int reg_g4d = add_test("R6-G4d motion config validation",
+                              test_g4d_motion_validation);
+static int reg_g4c = add_test("R6-G4c", test_g4c_v5_migration);
 static int reg_g5 = add_test("R6-G5", test_g5_play_spans);
 
 /* G6 — the geometry push carries 0 = "no range" for an axis with no stored
