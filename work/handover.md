@@ -30,11 +30,11 @@ v0.1.125; todo/62 open)._
   (v_max/a_max/max steps, homing pre/crawl/speed/post/pos0, jog/move),
   PARAM/MOTION+HOME_A+HOME_B+JOG frames, node apply (motion_core, homing,
   fly_node), new MOTION screen with derived readout; host PNGs regenerated
-  (layout clean, EN/IT; output_motion.png) for operator verification.
-  Host 725/725, pio fly + esp32usb build OK.
-- Open: operator PNG review of MOTION/setup screens, physical envelope
-  measurements/bench, smooth reversal specialized bench case, commit/tag/
-  flash decision.  Bench rig still at v0.1.125 (fly).
+  (layout clean, EN/IT; output_motion.png) and operator-reviewed after the
+  pane-margin fix.
+- Open: physical envelope measurements/bench, smooth reversal specialized
+  bench case, push decision.  Bench rig at v0.1.126 (fly + panel); the fly
+  needs a re-home before a show.
 
 ## 1. Versions and flash state
 
