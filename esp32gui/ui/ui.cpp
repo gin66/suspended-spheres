@@ -2174,29 +2174,32 @@ void build_motor(void) {
   }
 
   /* The jog panel carries no title: the buttons say what they do, and the
-   * freed vertical space lets the three button rows sit fully inside the
-   * border (the panel keeps its 344x128 geometry at (356, 80), aligned
-   * with the axis panel and 8 px above the assign panel at y=216).
-   * pad_all 6 puts every child 7 px from the panel edge.  Row 1 carries
-   * the span-count clear next to the home commands: CLEAR retires the
-   * selected axis's stored turn count (thread exchange, NFR-MAINT-002) —
-   * the node then holds the axis at no range until a new double home.
-   * Row 2 is weight-direction motion: UP and DOWN name the direction the
-   * sphere actually moves, not an arbitrary forward/back.  Row 3 is
-   * DISENGAGE: it de-energises the selected axis so the sphere can be
-   * turned by hand while aligning the grid, and retires the stored zero
-   * behind it — a hand-turned axis has no range until a new HOME / HOME x2. */
+   * freed vertical space lets every button sit fully inside the border (the
+   * panel keeps its 344x128 geometry at (356, 80), aligned with the axis
+   * panel and 8 px above the assign panel at y=216).  pad_all 6 puts every
+   * child 7 px from the panel edge.  The six actions keep their 100x34 size
+   * in a three-row, two-column grid: column 1 is the span-count clear and
+   * the home commands (CLEAR retires the selected axis's stored turn count,
+   * thread exchange NFR-MAINT-002 — the node then holds the axis at no
+   * range until a new double home), column 2 is weight-direction motion
+   * (UP and DOWN name the direction the sphere actually moves, not an
+   * arbitrary forward/back, and STOP ends it).  DISENGAGE is the third
+   * column across all three rows: it de-energises the selected axis so the
+   * sphere can be turned by hand while aligning the grid, and retires the
+   * stored zero behind it — a hand-turned axis has no range until a new
+   * HOME / HOME x2.  Kept out of the motion column on purpose: reaching
+   * for UP/DOWN must never brush the axis free. */
   lv_obj_t *jog = make_panel(s, 356, 80, 344, 128);
   lv_obj_set_style_pad_all(jog, 6, 0);
   lv_obj_t *clear_span =
       make_button(jog, lang.clear_span, 100, 34, on_motor, (void *)6);
   lv_obj_set_pos(clear_span, 0, 0);
   lv_obj_t *home = make_button(jog, lang.home, 100, 34, on_motor, (void *)0);
-  lv_obj_set_pos(home, 115, 0);
+  lv_obj_set_pos(home, 0, 40);
   lv_obj_t *span = make_button(jog, lang.home_x2, 100, 34, on_motor, (void *)4);
-  lv_obj_set_pos(span, 230, 0);
+  lv_obj_set_pos(span, 0, 80);
   lv_obj_t *up = make_button(jog, lang.up, 100, 34, nullptr, nullptr);
-  lv_obj_set_pos(up, 0, 40);
+  lv_obj_set_pos(up, 115, 0);
   lv_obj_add_event_cb(up, on_jog, LV_EVENT_PRESSED, (void *)1);
   lv_obj_add_event_cb(up, on_jog, LV_EVENT_RELEASED, (void *)1);
   lv_obj_add_event_cb(up, on_jog, LV_EVENT_PRESS_LOST, (void *)1);
@@ -2206,10 +2209,10 @@ void build_motor(void) {
   lv_obj_add_event_cb(down, on_jog, LV_EVENT_RELEASED, (void *)2);
   lv_obj_add_event_cb(down, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
   lv_obj_t *stop = make_button(jog, lang.stop, 100, 34, on_motor, (void *)3);
-  lv_obj_set_pos(stop, 230, 40);
+  lv_obj_set_pos(stop, 115, 80);
   lv_obj_t *disengage =
-      make_button(jog, lang.disengage, 330, 34, on_motor, (void *)7);
-  lv_obj_set_pos(disengage, 0, 80);
+      make_button(jog, lang.disengage, 100, 114, on_motor, (void *)7);
+  lv_obj_set_pos(disengage, 230, 0);
 
   lv_obj_t *assign = make_panel(s, 12, 216, 688, 236);
   make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);
