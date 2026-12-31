@@ -389,6 +389,7 @@ void handle_disc(const ss_can_frame_t *frame) {
     std::memset(&s_nodes[idx], 0, sizeof(s_nodes[idx]));
     s_nodes[idx].used = true;
     s_nodes[idx].board_id = -1;
+    s_nodes[idx].axis_active = 0xFF;
     std::memcpy(s_nodes[idx].uuid, uuid, SS_UUID_LEN);
   }
   if (idx < 0) {
@@ -765,6 +766,7 @@ void commission_init(void) {
   portENTER_CRITICAL(&s_lock);
   std::memset(s_nodes, 0, sizeof(s_nodes));
   s_count = 0;
+  for (int i = 0; i < SS_MAX_BOARDS; ++i) s_nodes[i].axis_active = 0xFF;
   for (auto &k : s_known) k.board_id = -1;
   portEXIT_CRITICAL(&s_lock);
 

@@ -210,3 +210,17 @@ static int test_ps6_effective_l_min_source(void) {
 static int reg_ps6 = add_test(
     "PS6 effective L_min derived and shown from the pushed value",
     test_ps6_effective_l_min_source);
+/* PS7 — todo 39: a node with no HOME ALL session must not claim an axis is
+ * actively homing.  axis_active is 0xFF ("none") for every node at init and
+ * when a node is discovered; otherwise axis 0 looks yellow (HOMING) and
+ * masks a green homed tile after a serial double-home. */
+static int test_ps7_axis_active_defaults_none(void) {
+    const std::string comm = read_file(COMMISSION_CPP);
+    ASSERT(!comm.empty());
+    ASSERT(has(comm, "s_nodes[idx].board_id = -1;\n    s_nodes[idx].axis_active = 0xFF;"));
+    ASSERT(has(comm, "std::memset(s_nodes, 0, sizeof(s_nodes));\n  s_count = 0;\n  for (int i = 0; i < SS_MAX_BOARDS; ++i) s_nodes[i].axis_active = 0xFF;"));
+    return 0;
+}
+static int reg_ps7 = add_test(
+    "PS7 axis_active defaults to none outside a HOME ALL session",
+    test_ps7_axis_active_defaults_none);
