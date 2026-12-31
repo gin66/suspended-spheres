@@ -297,8 +297,12 @@ bool make_wire_frames(const AnimFile &file, const Trajectory &traj,
     return true;
 }
 
-bool write_hbp(const std::string &path, const AnimFile &file,
-               const Trajectory &traj, std::string *error) {
+bool encode_hbp(const AnimFile &file, const Trajectory &traj,
+                std::vector<uint8_t> *out_bytes, std::string *error) {
+    if (!out_bytes) {
+        if (error) *error = "null output";
+        return false;
+    }
     CheckResult r = check(file, traj);
     if (!r.ok()) {
         if (error) *error = "report is not clean";
@@ -388,7 +392,15 @@ bool write_hbp(const std::string &path, const AnimFile &file,
         data_offset += raw_size;
     }
     out.insert(out.end(), raw.begin(), raw.end());
+    *out_bytes = std::move(out);
+    return true;
+}
 
+bool write_hbp(const std::string &path, const AnimFile &file,
+               const Trajectory &traj, std::string *error) {
+    std::vector<uint8_t> out;
+    if (!encode_hbp(file, traj, &out, error))
+        return false;
     std::ofstream f(path, std::ios::binary);
     if (!f) {
         if (error) *error = "cannot open output";

@@ -24,7 +24,20 @@ enum Op {
     OP_SPIRAL,
     OP_RIPPLE,
     OP_CASCADE,
-    OP_RANDOM_WALK
+    OP_RANDOM_WALK,
+    OP_POSE
+};
+
+/* Static position fields over the grid (todo 43 amendment).  A pose layer
+ * is time-independent: its value is an absolute position on the 2000 mm
+ * authoring scale, in micrometres, with 0 = top and 2000000 = end. */
+enum PoseKind {
+    POSE_ALL_ZERO = 0,
+    POSE_ALL_MID,
+    POSE_ALL_END,
+    POSE_TILTED_PLANE,
+    POSE_CENTRE_PEAK,
+    POSE_SINE_XY
 };
 
 enum GroupKind {
@@ -61,6 +74,8 @@ struct Layer {
     int axis = 0;            /* 0 = col, 1 = row */
     int direction = 1;
     uint32_t seed = 0;
+    int pose = POSE_ALL_ZERO;          /* OP_POSE */
+    int32_t sigma_q8 = 512;            /* OP_POSE peak sigma in cells (Q8) */
 
     /* interference: second wave */
     int32_t amplitude2_um = 0;

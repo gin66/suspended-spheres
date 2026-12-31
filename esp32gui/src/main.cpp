@@ -17,6 +17,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "animation_store.h"
 #include "app_log.h"
@@ -28,6 +30,8 @@
 #include "config_store.h"
 #include "firmware_image.h"
 #include "motion_core.h"
+#include "panel_core.h"
+#include "pattern_core/pattern_core.h"
 #include "net_manager.h"
 #include <esp_heap_caps.h>
 #include "katapult_client.h"
@@ -74,6 +78,7 @@ uint32_t s_render_ts = 0;
 uint32_t s_render_flush_before = 0;
 bool s_action_active = false;
 uint32_t s_action_ts = 0;
+pc_touch_sim_t s_touch_sim;
 #else
 bool s_ui_refresh_now = false;
 #endif
@@ -96,6 +101,8 @@ char s_panel_status[64] = "";
 ss_can_id_entry_t *s_can_scratch = nullptr;
 bool s_cfg_save_pending = false;
 uint32_t s_cfg_save_due_ms = 0;
+char s_pose_status[64] = "";
+int s_pose_selected = 0;
 
 #if defined(SS_BENCH_CONSOLE)
 void mark_render_start(const char *label) {
@@ -256,6 +263,15 @@ void action_motor(int action, int axis) {
       s_ui_refresh_now = true;
       return;
     }
+    case 10:
+      commission_test_motor_all(node.uuid, true, distance, speed);
+      return;
+    case 11:
+      commission_test_motor_all(node.uuid, false, distance, speed);
+      return;
+    case 12:
+      commission_test_motor_all_stop(node.uuid);
+      return;
     default:
       commission_test_motor(node.uuid, (uint8_t)axis, SS_MOTOR_STOP, 0, 0);
       return;
@@ -555,6 +571,16 @@ void display_power_poll(void) {
  * tap cannot activate the control underneath the finger. */
 void panel_touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
   board_ws7_touch_read_cb(indev, data);
+#if defined(SS_BENCH_CONSOLE)
+  {
+    int sx = 0, sy = 0;
+    if (pc_touch_sim_read(&s_touch_sim, millis(), &sx, &sy)) {
+      data->state = LV_INDEV_STATE_PRESSED;
+      data->point.x = sx;
+      data->point.y = sy;
+    }
+  }
+#endif
   const bool pressed = data->state == LV_INDEV_STATE_PRESSED;
   if (s_display_wake_lock) {
     data->state = LV_INDEV_STATE_RELEASED;
@@ -770,6 +796,150 @@ void action_home_all(int mode) {
 
 void action_home_all_stop(void) { commission_home_all_stop(); }
 
+static const char *pose_ascii_name(int index) {
+  switch (index) {
+    case 0: return "POSE ALL ZERO";
+    case 1: return "POSE ALL MID";
+    case 2: return "POSE ALL END";
+    case 3: return "POSE TILTED PLANE";
+    case 4: return "POSE CENTRE PEAK";
+    case 5: return "POSE SINE XY";
+    default: return "POSE";
+  }
+}
+
+/* Bake a static pose in the shared pattern core and stream it through the
+ * normal show path (todo 43 amendment).  Positions are per-position
+ * millimetres of each motor's stored stroke, so ALL MID / ALL END / the
+ * plane are relative to the motor's own stroke; a pose that exceeds a
+ * stroke is scaled down by the node exactly like any other take. */
+void action_pose_run(int index, int transition_ms) {
+  if (index < 0 || index > 5) index = 0;
+  s_pose_selected = index;
+  if (!can_transport_running()) {
+    std::snprintf(s_pose_status, sizeof(s_pose_status), "CAN is off");
+    s_ui_refresh_now = true;
+    return;
+  }
+  const ss_config_t *cfg = config_store_get();
+  const int cap = config_store_capacity();
+  for (int p = 0; p < cap; ++p) {
+    const ss_position_map_t *pm = &cfg->positions[p];
+    if (!pm->assigned) continue;
+    const int idx = commission_find_node(pm->uuid);
+    ss_node_t n;
+    const bool node_ok = idx >= 0 && commission_get_node(idx, &n) &&
+                         n.board_id >= 0;
+    const bool fresh = node_ok && n.health_seen &&
+                       (uint32_t)(millis() - n.last_health_ms) <= 3000u;
+    if (!fresh || (n.homed_mask & (uint8_t)(1u << pm->axis)) == 0) {
+      std::snprintf(s_pose_status, sizeof(s_pose_status),
+                    "HOME required: board %d axis %u",
+                    node_ok ? n.board_id : -1, (unsigned)pm->axis);
+      s_ui_refresh_now = true;
+      return;
+    }
+    if (span_store_get(n.board_id, pm->axis) == 0) {
+      std::snprintf(s_pose_status, sizeof(s_pose_status),
+                    "board %d axis %u has no stored range", n.board_id,
+                    (unsigned)pm->axis);
+      s_ui_refresh_now = true;
+      return;
+    }
+  }
+  if (transition_ms < 100) transition_ms = 4000;
+
+  pc::AnimFile f;
+  f.version = 1;
+  f.cols = cfg->grid_cols;
+  f.rows = cfg->grid_rows;
+  f.dt_ms = 10;
+  f.n = 3;
+  f.duration_ms = transition_ms + (int)PC_POSE_GAP_CLOSING_MS;
+  f.tier = pc::TIER_ORDINARY;
+  f.base_um = 0;
+  pc::Layer layer;
+  layer.op = pc::OP_POSE;
+  layer.pose = index;
+  layer.amplitude_um = 200000;   /* 0.20 m peak / sine amplitude */
+  layer.sigma_q8 = 512;          /* 2.0 cells */
+  f.layers.push_back(layer);
+
+  pc::Trajectory traj = pc::bake(f);
+  const int balls = f.cols * f.rows;
+  const uint16_t top_01 = (uint16_t)(span_store_margin_mm() * 10u);
+  const uint16_t bot_01 = (uint16_t)(span_store_bottom_margin_mm() * 10u);
+  uint32_t take_max_um = 0;
+  const bool stroke_relative = (index != 4);
+  for (int p = 0; p < balls && p < cap; ++p) {
+    const ss_position_map_t *pm = &cfg->positions[p];
+    uint32_t target = 0;
+    const int32_t nominal = traj.frame_count > 0 ? traj.at(0, p) : 0;
+    if (pm->assigned) {
+      const int idx = commission_find_node(pm->uuid);
+      ss_node_t n;
+      int32_t stroke_01 = 0;
+      if (idx >= 0 && commission_get_node(idx, &n) && n.board_id >= 0) {
+        const uint16_t circ = config_store_drum_circumference((uint8_t)p);
+        stroke_01 = pc_axis_range_0p1mm(
+            span_store_get(n.board_id, pm->axis),
+            circ >= 200 && circ <= 4000 ? circ : 1257, top_01, bot_01);
+      }
+      const int64_t stroke_um = (int64_t)stroke_01 * 100;
+      const int64_t v = stroke_relative && stroke_um > 0
+                            ? ((int64_t)nominal * stroke_um) / 2000000
+                            : (int64_t)nominal;
+      target = v < 0 ? 0u : (v > 2000000 ? 2000000u : (uint32_t)v);
+    } else {
+      target = nominal < 0 ? 0u
+             : (nominal > 2000000 ? 2000000u : (uint32_t)nominal);
+    }
+    if (pm->assigned && target > take_max_um) take_max_um = target;
+    for (int fr = 0; fr < traj.frame_count; ++fr) {
+      traj.samples[(size_t)fr * balls + p] = (int32_t)target;
+    }
+  }
+
+  std::vector<uint8_t> bytes;
+  std::string err;
+  if (!pc::encode_hbp(f, traj, &bytes, &err)) {
+    std::snprintf(s_pose_status, sizeof(s_pose_status), "bake failed: %s",
+                  err.c_str());
+    s_ui_refresh_now = true;
+    return;
+  }
+  uint8_t *buf = (uint8_t *)heap_caps_malloc(
+      bytes.size(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (buf == nullptr) buf = (uint8_t *)std::malloc(bytes.size());
+  if (buf == nullptr) {
+    std::snprintf(s_pose_status, sizeof(s_pose_status), "no memory");
+    s_ui_refresh_now = true;
+    return;
+  }
+  std::memcpy(buf, bytes.data(), bytes.size());
+  commission_sync_posmaps();
+  const char *name = pose_ascii_name(index);
+  if (!show_player_start_buffer(buf, bytes.size(), name, false, take_max_um)) {
+    heap_caps_free(buf);
+    std::snprintf(s_pose_status, sizeof(s_pose_status), "pose refused");
+    s_ui_refresh_now = true;
+    return;
+  }
+  std::snprintf(s_pose_status, sizeof(s_pose_status),
+                "running %s (%d + %u ms)", name, transition_ms,
+                PC_POSE_GAP_CLOSING_MS);
+  SS_LOGI("pose", "run %s %d ms take_max=%lu", name, transition_ms,
+          (unsigned long)take_max_um);
+  s_ui_refresh_now = true;
+}
+
+void action_pose_stop(void) {
+  show_player_stop();
+  commission_stop_all();
+  std::snprintf(s_pose_status, sizeof(s_pose_status), "stop sent");
+  s_ui_refresh_now = true;
+}
+
 void action_upgrade_selected(void) {
   if (!upgrade_manager_start_selected())
     SS_LOGW("upgrade", "UPGRADE SELECTED refused");
@@ -939,6 +1109,10 @@ void build_snapshot(ui_snapshot_t *snap) {
   snap->home_all_active = commission_home_all_active();
   snap->home_all_axis = commission_home_all_axis();
   snap->home_all_mode = commission_home_all_mode();
+  snap->pose_selected = s_pose_selected;
+  snap->pose_transition_ms = 4000;
+  std::snprintf(snap->pose_status, sizeof(snap->pose_status), "%s",
+                s_pose_status);
   for (int i = 0; i < snap->node_count; ++i) {
     ss_node_t n;
     if (!commission_get_node(i, &n)) continue;
@@ -1189,6 +1363,35 @@ extern "C" void bench_ui_press(const char *name) {
   s_press_ts = millis();
   s_press_pending = true;
 }
+
+/* Bench hook for the serial `touch` command: feeds the same simulated
+ * pointer state panel_touch_read_cb samples, never a second UI action path. */
+extern "C" void bench_ui_touch_cmd(const pc_touch_cmd_t *cmd) {
+  if (cmd == nullptr) return;
+  const uint32_t now = millis();
+  const bool ok = pc_touch_sim_apply(&s_touch_sim, cmd, now);
+  if (cmd->kind == PC_TOUCH_CMD_PRESS) {
+    SS_LOGI("bench", "touch press x=%d y=%d ms=%lu", cmd->x, cmd->y,
+            (unsigned long)cmd->duration_ms);
+    mark_render_start("touch");
+  } else if (cmd->kind == PC_TOUCH_CMD_RELEASE) {
+    SS_LOGI("bench", "touch release ok=%d", ok ? 1 : 0);
+    mark_render_start("touch");
+  } else if (cmd->kind == PC_TOUCH_CMD_CANCEL) {
+    SS_LOGI("bench", "touch cancel ok=%d", ok ? 1 : 0);
+    mark_render_start("touch");
+  }
+  (void)ok;
+}
+
+void bench_touch_poll(void) {
+  int x = 0, y = 0;
+  (void)pc_touch_sim_read(&s_touch_sim, millis(), &x, &y);
+  if (pc_touch_sim_take_release(&s_touch_sim)) {
+    SS_LOGI("bench", "touch release after duration");
+    mark_render_start("touch");
+  }
+}
 #endif
 
 void setup() {
@@ -1329,6 +1532,8 @@ void setup() {
   actions.animation_cycle = action_animation_cycle;
   actions.home_all = action_home_all;
   actions.home_all_stop = action_home_all_stop;
+  actions.pose_run = action_pose_run;
+  actions.pose_stop = action_pose_stop;
   actions.motor_power = action_motor_power;
   actions.version_query_all = action_version_query_all;
   actions.upgrade_selected = action_upgrade_selected;
@@ -1386,6 +1591,7 @@ void loop() {
   panel_console_poll();
 
 #if defined(SS_BENCH_CONSOLE)
+  bench_touch_poll();
   if (s_press_pending) {
     s_press_pending = false;
     s_action_active = true;

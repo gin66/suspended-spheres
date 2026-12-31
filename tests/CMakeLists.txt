@@ -372,6 +372,8 @@ add_executable(motion_core_tests
     test_fly_stroke.cpp
     test_panel_stroke.cpp
     test_e2e_stroke.cpp
+    fleet_sim_engine.cpp
+    test_pose_fleet.cpp
     abi_c.c
 )
 
@@ -394,6 +396,28 @@ add_executable(pattern_check
     "${CMAKE_CURRENT_SOURCE_DIR}/../tools/pattern_check.cpp"
 )
 target_link_libraries(pattern_check PRIVATE pattern_core)
+
+# Host fleet simulation / JSON-lines publisher for the webapp's simulated
+# installation mode (todo 43 amendment).
+add_executable(fleet_sim
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/fleet_sim.cpp"
+    fleet_sim_engine.cpp
+    fly_bsp_stub.cpp
+    playback_bsp_pc.cpp
+    sine_bsp_pc.cpp
+    span_measure_bsp_pc.cpp
+    span_world.cpp
+    bsp_pc.cpp
+    status_led_bsp_pc.cpp
+    uart_sim.cpp
+)
+target_include_directories(fleet_sim PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/include
+)
+target_link_libraries(fleet_sim PRIVATE motion_core show_core pattern_core
+    tmc_uart_bits homing_core homing release_core fleet_core panel_core net_core lang_core
+    tmc_regs fly_safety fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
 
 # H3: forbid float and double in the core directory.  The scan covers the
 # public headers and the sources; comments are stripped first.

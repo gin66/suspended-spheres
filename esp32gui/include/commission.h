@@ -143,6 +143,14 @@ bool commission_test_motor(const uint8_t uuid[SS_UUID_LEN], uint8_t axis,
                            ss_motor_action_t action, uint16_t distance_mm,
                            uint16_t speed_mm_s);
 
+/* All-motors jog of one board (todo 43): every assigned axis in one COMMAND
+ * frame.  Refused unless every used axis is homed and has a stored range and
+ * the node is not homing/faulted/waiting for its driver (FR-MOT-017). */
+bool commission_test_motor_all(const uint8_t uuid[SS_UUID_LEN], bool up,
+                               uint16_t distance_mm, uint16_t speed_mm_s);
+/* Stop every axis of one board (always available, even without a range). */
+bool commission_test_motor_all_stop(const uint8_t uuid[SS_UUID_LEN]);
+
 /* Home one axis with an explicit search cap (spool turns).  The panel sends
  * the stored span from the last double-home test so a full excursion cannot
  * hit the firmware's default cap.  0 keeps the firmware default. */

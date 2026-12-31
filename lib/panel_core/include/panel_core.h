@@ -193,6 +193,124 @@ int  pc_vquery_missing_count(const pc_vquery_t *q);
 bool pc_vquery_is_missing(const pc_vquery_t *q, int board_id);
 
 /* ------------------------------------------------------------------ */
+/*  Bench touch simulation                                             */
+/* ------------------------------------------------------------------ */
+
+/* Pose takes stream the static field for the configured transition time
+ * plus the gap-closing bound (about four 4 s tracking time constants), so
+ * every motor lands on the field before the stream ends. */
+#define PC_POSE_GAP_CLOSING_MS 16000u
+
+#define PC_TOUCH_MAX_X 799
+#define PC_TOUCH_MAX_Y 479
+#define PC_TOUCH_MAX_MS 60000u
+
+typedef enum {
+    PC_TOUCH_CMD_NONE = 0,
+    PC_TOUCH_CMD_PRESS,
+    PC_TOUCH_CMD_RELEASE,
+    PC_TOUCH_CMD_CANCEL
+} pc_touch_kind_t;
+
+typedef struct {
+    pc_touch_kind_t kind;
+    int x;
+    int y;
+    uint32_t duration_ms;
+} pc_touch_cmd_t;
+
+/* Parse the argument text of the bench command:
+ *   "<x> <y> <ms>"  -> PRESS (coordinates in the 800x480 panel space)
+ *   "release"       -> immediate release
+ *   "cancel"        -> clear a stuck press (same effect, logged as cancel)
+ * Returns false on malformed input or out-of-range values. */
+bool pc_touch_parse(const char *args, pc_touch_cmd_t *out);
+
+typedef struct {
+    bool active;
+    bool release_pending;
+    int x;
+    int y;
+    uint32_t start_ms;
+    uint32_t duration_ms;
+} pc_touch_sim_t;
+
+void pc_touch_sim_init(pc_touch_sim_t *sim);
+/* Apply a parsed command at now_ms.  Returns true when a press started or a
+ * press was released/cancelled. */
+bool pc_touch_sim_apply(pc_touch_sim_t *sim, const pc_touch_cmd_t *cmd,
+                        uint32_t now_ms);
+/* Sample the simulated pointer: true while pressed, false when released or
+ * when the timed duration has elapsed (which also latches the release
+ * event).  x/y are only updated while pressed. */
+bool pc_touch_sim_read(pc_touch_sim_t *sim, uint32_t now_ms, int *x, int *y);
+/* True once after a timed or explicit release/expiry. */
+bool pc_touch_sim_take_release(pc_touch_sim_t *sim);
+
+/* ------------------------------------------------------------------ */
+/*  Numeric entry fields (panel keypad)                                */
+/* ------------------------------------------------------------------ */
+
+/* Scaled integers: the same units the config stores (0.1 mm for drum and
+ * crawl speed, 0.01 m/s² for a_max, plain mm/ms/steps elsewhere). */
+typedef enum {
+    PC_NUM_DRUM = 0,
+    PC_NUM_V_MAX,
+    PC_NUM_A_MAX,
+    PC_NUM_MAX_STEPS,
+    PC_NUM_HOME_PRE,
+    PC_NUM_HOME_CRAWL,
+    PC_NUM_HOME_CRAWL_SPEED,
+    PC_NUM_HOME_POST,
+    PC_NUM_HOME_POS0,
+    PC_NUM_JOG_MARGIN,
+    PC_NUM_JOG_DIST,
+    PC_NUM_JOG_SPEED,
+    PC_NUM_MOVE_MS,
+    PC_NUM_TEST_DROP,
+    PC_NUM_TEST_SPEED,
+    PC_NUM_TEST_GAP,
+    PC_NUM_GRID_COLS,
+    PC_NUM_GRID_ROWS,
+    PC_NUM_POSE_MS,
+    PC_NUM_FIELD_COUNT
+} pc_num_field_t;
+
+/* Digits shown after the decimal point when the stored value is formatted. */
+int pc_num_field_decimals(pc_num_field_t field);
+/* Inclusive stored-value range. */
+bool pc_num_field_range(pc_num_field_t field, int *lo, int *hi);
+bool pc_num_field_valid(pc_num_field_t field, int scaled);
+/* Parse user text ("80.0", "1.5") into the scaled stored value and validate
+ * it against the field range.  Rejects empty/non-digit input, more decimals
+ * than the field allows, overflow and out-of-range values. */
+bool pc_num_parse(pc_num_field_t field, const char *text, int *out_scaled);
+/* Keypad DONE: write *out only when text parses and validates.  On refusal
+ * the caller leaves the current value untouched. */
+bool pc_num_commit(int current_value, pc_num_field_t field,
+                   const char *text, int *out_scaled);
+/* Format a stored value for the keypad's initial text (no trailing spaces). */
+void pc_num_format(pc_num_field_t field, int scaled, char *out, size_t cap);
+
+/* ------------------------------------------------------------------ */
+/*  All-motors jog policy                                              */
+/* ------------------------------------------------------------------ */
+
+/* One board's facts for an all-motors jog.  used_mask is the set of axes
+ * the board drives; every used axis must have a stored span and be homed,
+ * and the board must not be homing, faulted or waiting for its driver. */
+typedef struct {
+    uint8_t used_mask;
+    uint8_t homed_mask;
+    uint8_t state;                 /* MC_STATUS_* */
+    uint8_t span_ok_mask;          /* axes with stored span > 0 */
+} pc_all_jog_facts_t;
+
+/* Returns the command axis mask (== used_mask) when an all-motors jog is
+ * allowed, 0 when it must be refused. */
+uint8_t pc_all_jog_mask(const pc_all_jog_facts_t *facts);
+
+/* ------------------------------------------------------------------ */
 /*  SD listing and panel OTA policy                                    */
 /* ------------------------------------------------------------------ */
 

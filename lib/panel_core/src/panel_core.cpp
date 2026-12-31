@@ -1,5 +1,6 @@
 #include "panel_core.h"
 
+#include <stdio.h>
 #include <string.h>
 
 uint32_t pc_crc32(const void *data, size_t len) {
@@ -422,6 +423,244 @@ const rc_manifest_t *pc_image_find_factory(const pc_image_list_t *list) {
             return m;
     }
     return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Bench touch simulation                                             */
+/* ------------------------------------------------------------------ */
+
+static bool pc_parse_uint(const char **p, uint32_t *out, int *digits) {
+    const char *s = *p;
+    while (*s == ' ' || *s == '\t') ++s;
+    if (*s < '0' || *s > '9') return false;
+    uint32_t v = 0;
+    int n = 0;
+    while (*s >= '0' && *s <= '9') {
+        if (n >= 9) return false;
+        v = v * 10u + (uint32_t)(*s - '0');
+        ++s;
+        ++n;
+    }
+    if (digits) *digits = n;
+    *out = v;
+    *p = s;
+    return true;
+}
+
+static bool pc_at_end(const char *p) {
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    return *p == '\0';
+}
+
+bool pc_touch_parse(const char *args, pc_touch_cmd_t *out) {
+    if (out == 0) return false;
+    out->kind = PC_TOUCH_CMD_NONE;
+    out->x = 0;
+    out->y = 0;
+    out->duration_ms = 0;
+    if (args == 0) return false;
+    const char *p = args;
+    while (*p == ' ' || *p == '\t') ++p;
+    if (strncmp(p, "release", 7) == 0 && pc_at_end(p + 7)) {
+        out->kind = PC_TOUCH_CMD_RELEASE;
+        return true;
+    }
+    if (strncmp(p, "cancel", 6) == 0 && pc_at_end(p + 6)) {
+        out->kind = PC_TOUCH_CMD_CANCEL;
+        return true;
+    }
+    uint32_t x = 0, y = 0, ms = 0;
+    if (!pc_parse_uint(&p, &x, 0)) return false;
+    if (!pc_parse_uint(&p, &y, 0)) return false;
+    if (!pc_parse_uint(&p, &ms, 0)) return false;
+    if (!pc_at_end(p)) return false;
+    if (x > PC_TOUCH_MAX_X || y > PC_TOUCH_MAX_Y) return false;
+    if (ms == 0 || ms > PC_TOUCH_MAX_MS) return false;
+    out->kind = PC_TOUCH_CMD_PRESS;
+    out->x = (int)x;
+    out->y = (int)y;
+    out->duration_ms = ms;
+    return true;
+}
+
+void pc_touch_sim_init(pc_touch_sim_t *sim) {
+    if (sim == 0) return;
+    memset(sim, 0, sizeof(*sim));
+}
+
+bool pc_touch_sim_apply(pc_touch_sim_t *sim, const pc_touch_cmd_t *cmd,
+                        uint32_t now_ms) {
+    if (sim == 0 || cmd == 0) return false;
+    switch (cmd->kind) {
+    case PC_TOUCH_CMD_PRESS:
+        sim->active = true;
+        sim->release_pending = false;
+        sim->x = cmd->x;
+        sim->y = cmd->y;
+        sim->start_ms = now_ms;
+        sim->duration_ms = cmd->duration_ms;
+        return true;
+    case PC_TOUCH_CMD_RELEASE:
+    case PC_TOUCH_CMD_CANCEL:
+        if (!sim->active) return false;
+        sim->active = false;
+        sim->release_pending = true;
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool pc_touch_sim_read(pc_touch_sim_t *sim, uint32_t now_ms, int *x, int *y) {
+    if (sim == 0) return false;
+    if (!sim->active) return false;
+    if ((uint32_t)(now_ms - sim->start_ms) >= sim->duration_ms) {
+        sim->active = false;
+        sim->release_pending = true;
+        return false;
+    }
+    if (x != 0) *x = sim->x;
+    if (y != 0) *y = sim->y;
+    return true;
+}
+
+bool pc_touch_sim_take_release(pc_touch_sim_t *sim) {
+    if (sim == 0 || !sim->release_pending) return false;
+    sim->release_pending = false;
+    return true;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Numeric entry fields                                               */
+/* ------------------------------------------------------------------ */
+
+int pc_num_field_decimals(pc_num_field_t field) {
+    switch (field) {
+    case PC_NUM_DRUM: return 1;
+    case PC_NUM_A_MAX: return 2;
+    case PC_NUM_HOME_CRAWL_SPEED: return 1;
+    default: return 0;
+    }
+}
+
+bool pc_num_field_range(pc_num_field_t field, int *lo, int *hi) {
+    int l = 0, h = 0;
+    switch (field) {
+    case PC_NUM_DRUM: l = 200; h = 4000; break;
+    case PC_NUM_V_MAX: l = 10; h = 1300; break;
+    case PC_NUM_A_MAX: l = 10; h = 1000; break;
+    case PC_NUM_MAX_STEPS: l = 1000; h = 65000; break;
+    case PC_NUM_HOME_PRE: l = 0; h = 500; break;
+    case PC_NUM_HOME_CRAWL: l = 0; h = 500; break;
+    case PC_NUM_HOME_CRAWL_SPEED: l = 1; h = 500; break;
+    case PC_NUM_HOME_POST: l = 0; h = 500; break;
+    case PC_NUM_HOME_POS0: l = 5; h = 500; break;
+    case PC_NUM_JOG_MARGIN: l = 0; h = 100; break;
+    case PC_NUM_JOG_DIST: l = 1; h = 2000; break;
+    case PC_NUM_JOG_SPEED: l = 10; h = 1300; break;
+    case PC_NUM_MOVE_MS: l = 100; h = 60000; break;
+    case PC_NUM_TEST_DROP: l = 1; h = 2000; break;
+    case PC_NUM_TEST_SPEED: l = 1; h = 1000; break;
+    case PC_NUM_TEST_GAP: l = 1; h = 60000; break;
+    case PC_NUM_GRID_COLS: l = 1; h = 12; break;
+    case PC_NUM_GRID_ROWS: l = 1; h = 12; break;
+    case PC_NUM_POSE_MS: l = 100; h = 60000; break;
+    default: return false;
+    }
+    if (lo != 0) *lo = l;
+    if (hi != 0) *hi = h;
+    return true;
+}
+
+bool pc_num_field_valid(pc_num_field_t field, int scaled) {
+    int lo = 0, hi = 0;
+    if (!pc_num_field_range(field, &lo, &hi)) return false;
+    return scaled >= lo && scaled <= hi;
+}
+
+bool pc_num_parse(pc_num_field_t field, const char *text, int *out_scaled) {
+    if (text == 0 || out_scaled == 0) return false;
+    const char *p = text;
+    while (*p == ' ' || *p == '\t') ++p;
+    if (*p < '0' || *p > '9') return false;
+    const int dec = pc_num_field_decimals(field);
+    int64_t whole = 0;
+    int digits = 0;
+    while (*p >= '0' && *p <= '9') {
+        if (digits >= 9) return false;
+        whole = whole * 10 + (*p - '0');
+        ++p;
+        ++digits;
+    }
+    int64_t frac = 0;
+    int frac_digits = 0;
+    if (*p == '.') {
+        if (dec == 0) return false;
+        ++p;
+        if (*p < '0' || *p > '9') return false;
+        while (*p >= '0' && *p <= '9') {
+            if (frac_digits >= dec) return false;
+            frac = frac * 10 + (*p - '0');
+            ++frac_digits;
+            ++p;
+        }
+    }
+    while (frac_digits < dec) {
+        frac *= 10;
+        ++frac_digits;
+    }
+    if (!pc_at_end(p)) return false;
+    int64_t scale = 1;
+    for (int i = 0; i < dec; ++i) scale *= 10;
+    int64_t value = whole * scale + frac;
+    if (value > 100000000LL) return false;
+    if (!pc_num_field_valid(field, (int)value)) return false;
+    *out_scaled = (int)value;
+    return true;
+}
+
+bool pc_num_commit(int current_value, pc_num_field_t field,
+                   const char *text, int *out_scaled) {
+    int v = 0;
+    if (!pc_num_parse(field, text, &v)) {
+        if (out_scaled != 0) *out_scaled = current_value;
+        return false;
+    }
+    if (out_scaled != 0) *out_scaled = v;
+    return true;
+}
+
+void pc_num_format(pc_num_field_t field, int scaled, char *out, size_t cap) {
+    if (out == 0 || cap == 0) return;
+    const int dec = pc_num_field_decimals(field);
+    if (dec == 0) {
+        snprintf(out, cap, "%d", scaled);
+        return;
+    }
+    int sign = scaled < 0 ? -1 : 1;
+    int v = scaled < 0 ? -scaled : scaled;
+    int scale = 1;
+    for (int i = 0; i < dec; ++i) scale *= 10;
+    snprintf(out, cap, "%s%d.%0*d", sign < 0 ? "-" : "", v / scale, dec,
+             v % scale);
+}
+
+/* ------------------------------------------------------------------ */
+/*  All-motors jog policy                                              */
+/* ------------------------------------------------------------------ */
+
+uint8_t pc_all_jog_mask(const pc_all_jog_facts_t *facts) {
+    if (facts == 0) return 0;
+    if (facts->used_mask == 0) return 0;
+    if ((facts->used_mask & (uint8_t)~0x0Fu) != 0) return 0;
+    /* MC_STATUS_HOMING = 1, MC_STATUS_FAULT = 5, MC_STATUS_WAIT_DRIVER = 6. */
+    if (facts->state == 1 || facts->state == 5 || facts->state == 6)
+        return 0;
+    /* FR-MOT-017: a multi-motor command is refused when any motor it would
+     * move has no stored range.  All used axes must also be homed. */
+    if ((facts->used_mask & (uint8_t)~facts->span_ok_mask) != 0) return 0;
+    if ((facts->used_mask & (uint8_t)~facts->homed_mask) != 0) return 0;
+    return facts->used_mask;
 }
 
 pc_ota_result_t pc_ota_check(const pc_ota_request_t *req,

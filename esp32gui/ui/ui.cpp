@@ -10,6 +10,7 @@
 
 #include "lang.h"
 #include "motion_core.h"
+#include "panel_core.h"
 
 #ifdef BOARD_HAS_PSRAM
 #include <esp_heap_caps.h>
@@ -236,6 +237,26 @@ bool s_motor_dir_valid[4] = {};
  * STOP, so the move runs while the finger stays down. */
 int s_jog_dir = 0;
 int s_jog_axis = 0;
+int s_jog_all_dir = 0;
+
+/* Numeric entry keypad modal (todo 66). */
+lv_obj_t *s_num_modal;
+lv_obj_t *s_num_title;
+lv_obj_t *s_num_status;
+lv_obj_t *s_num_ta;
+lv_obj_t *s_num_kb;
+pc_num_field_t s_num_field = PC_NUM_DRUM;
+
+/* POSE screen (todo 43 amendment). */
+lv_obj_t *s_pose_list;
+lv_obj_t *s_pose_row_btn[6];
+lv_obj_t *s_pose_val;
+lv_obj_t *s_pose_status;
+lv_obj_t *s_pose_run_btn;
+lv_obj_t *s_pose_stop_btn;
+uint32_t s_pose_shown_hash = 0;
+int s_pose_selected = 0;
+uint16_t s_pose_transition_ms = 4000;
 
 /* Config screen */
 lv_obj_t *s_cfg_cols;
@@ -585,6 +606,30 @@ void on_jog(lv_event_t *e) {
   }
 }
 
+void on_jog_all(lv_event_t *e) {
+  const int dir = (int)(intptr_t)lv_event_get_user_data(e);
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (s_actions.motor_action == nullptr) return;
+  if (code == LV_EVENT_PRESSED) {
+    s_jog_all_dir = dir;
+    s_actions.motor_action(dir, s_selected_axis);
+    return;
+  }
+  if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    if (s_jog_all_dir == dir) {
+      s_actions.motor_action(12, s_selected_axis);
+      s_jog_all_dir = 0;
+    }
+  }
+}
+
+void on_jog_all_stop(lv_event_t *e) {
+  (void)e;
+  if (s_actions.motor_action != nullptr)
+    s_actions.motor_action(12, s_selected_axis);
+  s_jog_all_dir = 0;
+}
+
 void on_assign(lv_event_t *e) {
   (void)e;
   if (s_actions.assign_position != nullptr) {
@@ -743,6 +788,246 @@ static void motion_field_step(int field, int *step, int *lo, int *hi) {
     case UI_MOTION_MOVE_MS: *step = 100; *lo = 100; *hi = 60000; break;
     default: *step = 1; *lo = 0; *hi = 0; break;
   }
+}
+
+static const char *num_field_label(pc_num_field_t field) {
+  switch (field) {
+    case PC_NUM_DRUM: return lang.drum_circ_mm;
+    case PC_NUM_V_MAX: return lang.v_max;
+    case PC_NUM_A_MAX: return lang.a_max;
+    case PC_NUM_MAX_STEPS: return lang.max_steps;
+    case PC_NUM_HOME_PRE: return lang.pre_down;
+    case PC_NUM_HOME_CRAWL: return lang.crawl;
+    case PC_NUM_HOME_CRAWL_SPEED: return lang.crawl_speed;
+    case PC_NUM_HOME_POST: return lang.post_down;
+    case PC_NUM_HOME_POS0: return lang.pos0;
+    case PC_NUM_JOG_MARGIN: return lang.jog_margin;
+    case PC_NUM_JOG_DIST: return lang.jog_dist;
+    case PC_NUM_JOG_SPEED: return lang.jog_speed;
+    case PC_NUM_MOVE_MS: return lang.move_ms;
+    case PC_NUM_TEST_DROP: return lang.drop_mm;
+    case PC_NUM_TEST_SPEED: return lang.speed_mm_s;
+    case PC_NUM_TEST_GAP: return lang.gap_ms;
+    case PC_NUM_GRID_COLS: return lang.columns;
+    case PC_NUM_GRID_ROWS: return lang.rows;
+    case PC_NUM_POSE_MS: return lang.pose_transition;
+    default: return lang.edit_value;
+  }
+}
+
+static int num_field_value(pc_num_field_t field) {
+  if (s_snap == nullptr) return 0;
+  switch (field) {
+    case PC_NUM_DRUM:
+      return s_snap->drum_circumference_0p1mm
+                 ? s_snap->drum_circumference_0p1mm
+                 : 1257;
+    case PC_NUM_V_MAX: return s_snap->v_max_mm_s;
+    case PC_NUM_A_MAX: return s_snap->a_max_0p01m_s2;
+    case PC_NUM_MAX_STEPS: return s_snap->max_steps_s;
+    case PC_NUM_HOME_PRE: return s_snap->home_pre_down_mm;
+    case PC_NUM_HOME_CRAWL: return s_snap->home_crawl_mm;
+    case PC_NUM_HOME_CRAWL_SPEED: return s_snap->home_crawl_speed_0p1mm_s;
+    case PC_NUM_HOME_POST: return s_snap->home_post_down_mm;
+    case PC_NUM_HOME_POS0: return s_snap->home_pos0_mm;
+    case PC_NUM_JOG_MARGIN: return s_snap->jog_margin_mm;
+    case PC_NUM_JOG_DIST: return s_snap->jog_distance_mm;
+    case PC_NUM_JOG_SPEED: return s_snap->jog_speed_mm_s;
+    case PC_NUM_MOVE_MS: return s_snap->move_to_duration_ms;
+    case PC_NUM_TEST_DROP: return s_snap->test_drop_mm;
+    case PC_NUM_TEST_SPEED: return s_snap->test_speed_mm_s;
+    case PC_NUM_TEST_GAP: return s_snap->test_step_delay_ms;
+    case PC_NUM_GRID_COLS: return s_snap->grid_cols;
+    case PC_NUM_GRID_ROWS: return s_snap->grid_rows;
+    case PC_NUM_POSE_MS: return s_pose_transition_ms;
+    default: return 0;
+  }
+}
+
+static void num_apply(pc_num_field_t field, int value) {
+  if ((int)field < UI_MOTION_FIELD_COUNT) {
+    if ((int)field == UI_MOTION_DRUM) {
+      if (s_actions.config_drum != nullptr)
+        s_actions.config_drum((uint16_t)value);
+    } else if (s_actions.config_motion != nullptr) {
+      s_actions.config_motion((int)field, value);
+    }
+    return;
+  }
+  (void)0;
+  switch (field) {
+    case PC_NUM_TEST_DROP:
+      if (s_actions.config_test != nullptr && s_snap != nullptr)
+        s_actions.config_test(value, s_snap->test_speed_mm_s,
+                              s_snap->test_step_delay_ms,
+                              s_snap->test_serpentine);
+      break;
+    case PC_NUM_TEST_SPEED:
+      if (s_actions.config_test != nullptr && s_snap != nullptr)
+        s_actions.config_test(s_snap->test_drop_mm, value,
+                              s_snap->test_step_delay_ms,
+                              s_snap->test_serpentine);
+      break;
+    case PC_NUM_TEST_GAP:
+      if (s_actions.config_test != nullptr && s_snap != nullptr)
+        s_actions.config_test(s_snap->test_drop_mm,
+                              s_snap->test_speed_mm_s, value,
+                              s_snap->test_serpentine);
+      break;
+    case PC_NUM_GRID_COLS:
+      if (s_actions.config_grid != nullptr && s_snap != nullptr)
+        s_actions.config_grid(value, s_snap->grid_rows);
+      break;
+    case PC_NUM_GRID_ROWS:
+      if (s_actions.config_grid != nullptr && s_snap != nullptr)
+        s_actions.config_grid(s_snap->grid_cols, value);
+      break;
+    case PC_NUM_POSE_MS:
+      s_pose_transition_ms = (uint16_t)value;
+      if (s_snap != nullptr) ui_update(s_snap);
+      break;
+    default:
+      break;
+  }
+}
+
+void num_close_modal(void) {
+  if (s_num_modal != nullptr)
+    lv_obj_add_flag(s_num_modal, LV_OBJ_FLAG_HIDDEN);
+}
+
+void num_open_modal(pc_num_field_t field) {
+  if (s_num_modal == nullptr) return;
+  s_num_field = field;
+  char text[32];
+  pc_num_format(field, num_field_value(field), text, sizeof(text));
+  lv_textarea_set_text(s_num_ta, text);
+  char title[80];
+  std::snprintf(title, sizeof(title), "%s: %s", lang.edit_value,
+                num_field_label(field));
+  set_label_text(s_num_title, title);
+  set_label_text(s_num_status, "");
+  set_text_color(s_num_ta, C_TEXT, 0);
+  lv_obj_clear_flag(s_num_modal, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(s_num_modal);
+}
+
+void on_num_value_click(lv_event_t *e) {
+  const int field = (int)(intptr_t)lv_event_get_user_data(e);
+  if (field < 0 || field >= PC_NUM_FIELD_COUNT) return;
+  num_open_modal((pc_num_field_t)field);
+}
+
+void make_value_editable(lv_obj_t *label, pc_num_field_t field) {
+  if (label == nullptr) return;
+  lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(label, on_num_value_click, LV_EVENT_CLICKED,
+                      (void *)(intptr_t)field);
+}
+
+constexpr int kNumDel = -1;
+constexpr int kNumCancel = -2;
+constexpr int kNumDone = -3;
+constexpr int kNumDot = -4;
+
+void on_num_key(lv_event_t *e) {
+  const int code = (int)(intptr_t)lv_event_get_user_data(e);
+  if (code == kNumCancel) {
+    num_close_modal();
+    return;
+  }
+  if (code == kNumDone) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%s", lv_textarea_get_text(s_num_ta));
+    int current = num_field_value(s_num_field);
+    int value = current;
+    if (pc_num_commit(current, s_num_field, text, &value)) {
+      num_apply(s_num_field, value);
+      num_close_modal();
+    } else {
+      set_label_text(s_num_status, lang.invalid);
+      set_text_color(s_num_status, C_ERR, 0);
+      set_text_color(s_num_ta, C_ERR, 0);
+    }
+    return;
+  }
+  if (code == kNumDel) {
+    lv_textarea_delete_char(s_num_ta);
+    return;
+  }
+  if (code == kNumDot) {
+    if (pc_num_field_decimals(s_num_field) <= 0) return;
+    const char *cur = lv_textarea_get_text(s_num_ta);
+    if (std::strchr(cur, '.') != nullptr) return;
+    lv_textarea_add_char(s_num_ta, '.');
+    return;
+  }
+  if (code >= 0 && code <= 9) {
+    char buf[2] = {(char)('0' + code), '\0'};
+    const char *cur = lv_textarea_get_text(s_num_ta);
+    if (cur != nullptr && std::strlen(cur) >= 12) return;
+    lv_textarea_add_char(s_num_ta, buf[0]);
+  }
+}
+
+lv_obj_t *num_button(lv_obj_t *parent, const char *label, int x, int y,
+                     int w, int h, int code) {
+  lv_obj_t *b = make_button(parent, label, w, h, on_num_key,
+                            (void *)(intptr_t)code);
+  lv_obj_set_pos(b, x, y);
+  lv_obj_set_style_text_font(b, &lv_font_ss_montserrat_20, 0);
+  return b;
+}
+
+void build_num_modal(void) {
+  s_num_modal = lv_obj_create(lv_screen_active());
+  lv_obj_remove_style_all(s_num_modal);
+  lv_obj_set_pos(s_num_modal, 0, 0);
+  lv_obj_set_size(s_num_modal, kWidth, kHeight);
+  set_bg_color(s_num_modal, C_BG, 0);
+  lv_obj_set_style_bg_opa(s_num_modal, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(s_num_modal, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(s_num_modal, LV_OBJ_FLAG_HIDDEN);
+
+  s_num_title = make_label(s_num_modal, lang.edit_value,
+                           &lv_font_ss_montserrat_20, C_TEXT);
+  lv_obj_set_pos(s_num_title, 16, 10);
+  s_num_status = make_label(s_num_modal, "", &lv_font_ss_montserrat_16, C_ERR);
+  lv_obj_set_width(s_num_status, 240);
+  lv_obj_set_style_text_align(s_num_status, LV_TEXT_ALIGN_RIGHT, 0);
+  lv_obj_set_pos(s_num_status, 544, 14);
+
+  s_num_ta = lv_textarea_create(s_num_modal);
+  lv_obj_set_pos(s_num_ta, 12, 58);
+  lv_obj_set_size(s_num_ta, 776, 56);
+  lv_obj_set_style_text_font(s_num_ta, &lv_font_ss_montserrat_20, 0);
+  lv_textarea_set_one_line(s_num_ta, true);
+  lv_textarea_set_max_length(s_num_ta, 12);
+
+  s_num_kb = lv_obj_create(s_num_modal);
+  lv_obj_remove_style_all(s_num_kb);
+  lv_obj_set_pos(s_num_kb, 12, 126);
+  lv_obj_set_size(s_num_kb, 776, 344);
+  lv_obj_set_style_bg_opa(s_num_kb, LV_OPA_TRANSP, 0);
+  lv_obj_clear_flag(s_num_kb, LV_OBJ_FLAG_SCROLLABLE);
+  const int bw = 184, bh = 80, gap = 8;
+  const char *r0[4] = {"7", "8", "9", "DEL"};
+  const int c0[4] = {7, 8, 9, kNumDel};
+  const char *r1[4] = {"4", "5", "6", "CANCEL"};
+  const int c1[4] = {4, 5, 6, kNumCancel};
+  const char *r2[4] = {"1", "2", "3", "DONE"};
+  const int c2[4] = {1, 2, 3, kNumDone};
+  for (int i = 0; i < 4; ++i) {
+    num_button(s_num_kb, r0[i], i * (bw + gap), 0, bw, bh, c0[i]);
+    num_button(s_num_kb, r1[i], i * (bw + gap), bh + gap, bw, bh, c1[i]);
+    num_button(s_num_kb, r2[i], i * (bw + gap), 2 * (bh + gap), bw, bh,
+               c2[i]);
+  }
+  lv_obj_t *zero = make_button(s_num_kb, "0", bw * 2 + gap, bh, on_num_key,
+                               (void *)(intptr_t)0);
+  lv_obj_set_pos(zero, 0, 3 * (bh + gap));
+  lv_obj_set_style_text_font(zero, &lv_font_ss_montserrat_20, 0);
+  num_button(s_num_kb, ".", 2 * (bw + gap), 3 * (bh + gap), bw, bh, kNumDot);
 }
 
 void on_motion_step(lv_event_t *e) {
@@ -1524,6 +1809,7 @@ int section_for_screen(int screen) {
     case UI_SCREEN_CONFIG:
     case UI_SCREEN_MOTION:
     case UI_SCREEN_HOME_ALL:
+    case UI_SCREEN_POSE:
       return 1;
     case UI_SCREEN_WIFI:
       return 2;
@@ -1750,31 +2036,53 @@ void build_show(void) {
   lv_obj_set_style_radius(s_show_progress, 3, 0);
   lv_obj_set_style_radius(s_show_progress, 3, LV_PART_INDICATOR);
 
-  lv_obj_t *transport = make_panel(s, 12, 112, 688, 64);
-  s_show_play = make_button(transport, lang.play, 92, 40, on_anim_load, nullptr);
-  lv_obj_set_pos(s_show_play, 8, 0);
-  s_show_pause = make_button(transport, lang.pause, 96, 40, on_anim_pause,
+  lv_obj_t *transport = make_panel(s, 12, 112, 688, 92);
+  lv_obj_set_style_pad_all(transport, 8, 0);
+  s_show_play = make_button(transport, lang.play, 80, 36, on_anim_load, nullptr);
+  lv_obj_set_pos(s_show_play, 0, 0);
+  s_show_pause = make_button(transport, lang.pause, 84, 36, on_anim_pause,
                              nullptr);
-  lv_obj_set_pos(s_show_pause, 108, 0);
-  s_show_stop = make_button(transport, lang.stop, 84, 40, on_anim_stop,
+  lv_obj_set_pos(s_show_pause, 86, 0);
+  s_show_stop = make_button(transport, lang.stop, 68, 36, on_anim_stop,
                             nullptr);
-  lv_obj_set_pos(s_show_stop, 212, 0);
+  lv_obj_set_pos(s_show_stop, 176, 0);
   /* A single circular-arrow icon: accent when the cycle is on, muted when
    * it is off.  No ON/OFF wording, so the label can never be read as the
    * action instead of the state. */
-  s_show_cycle = make_button(transport, LV_SYMBOL_REFRESH, 48, 40,
+  s_show_cycle = make_button(transport, LV_SYMBOL_REFRESH, 44, 36,
                              on_anim_cycle, nullptr);
   lv_obj_t *cycle_icon = lv_obj_get_child(s_show_cycle, 0);
   if (cycle_icon != nullptr)
     lv_obj_set_style_text_font(cycle_icon, &lv_font_ss_montserrat_20, 0);
-  lv_obj_set_pos(s_show_cycle, 304, 0);
+  lv_obj_set_pos(s_show_cycle, 250, 0);
   s_show_transport = make_label(transport, lang.state_idle, &lv_font_ss_montserrat_12,
                                 C_MUTED);
-  lv_obj_set_pos(s_show_transport, 364, 12);
-  lv_obj_set_width(s_show_transport, 288);
+  lv_obj_set_pos(s_show_transport, 300, 6);
+  lv_obj_set_width(s_show_transport, 364);
   lv_label_set_long_mode(s_show_transport, LV_LABEL_LONG_WRAP);
+  lv_obj_t *all_up = make_button(transport, lang.all_up, 110, 30, nullptr,
+                                 nullptr);
+  lv_obj_set_pos(all_up, 0, 44);
+  lv_obj_set_style_text_font(lv_obj_get_child(all_up, 0),
+                             &lv_font_ss_montserrat_12, 0);
+  lv_obj_add_event_cb(all_up, on_jog_all, LV_EVENT_PRESSED, (void *)10);
+  lv_obj_add_event_cb(all_up, on_jog_all, LV_EVENT_RELEASED, (void *)10);
+  lv_obj_add_event_cb(all_up, on_jog_all, LV_EVENT_PRESS_LOST, (void *)10);
+  lv_obj_t *all_down = make_button(transport, lang.all_down, 120, 30, nullptr,
+                                   nullptr);
+  lv_obj_set_pos(all_down, 118, 44);
+  lv_obj_set_style_text_font(lv_obj_get_child(all_down, 0),
+                             &lv_font_ss_montserrat_12, 0);
+  lv_obj_add_event_cb(all_down, on_jog_all, LV_EVENT_PRESSED, (void *)11);
+  lv_obj_add_event_cb(all_down, on_jog_all, LV_EVENT_RELEASED, (void *)11);
+  lv_obj_add_event_cb(all_down, on_jog_all, LV_EVENT_PRESS_LOST, (void *)11);
+  lv_obj_t *all_stop = make_button(transport, lang.stop, 90, 30,
+                                   on_jog_all_stop, nullptr);
+  lv_obj_set_pos(all_stop, 246, 44);
+  lv_obj_set_style_text_font(lv_obj_get_child(all_stop, 0),
+                             &lv_font_ss_montserrat_12, 0);
 
-  lv_obj_t *playlist = make_panel(s, 12, 184, 332, 220);
+  lv_obj_t *playlist = make_panel(s, 12, 212, 332, 192);
   make_label(playlist, lang.playlist, &lv_font_ss_montserrat_14, C_MUTED);
   s_show_anim_summary = make_label(playlist, "", &lv_font_ss_montserrat_12,
                                    C_MUTED);
@@ -1782,7 +2090,7 @@ void build_show(void) {
   s_show_list = lv_obj_create(playlist);
   lv_obj_remove_style_all(s_show_list);
   lv_obj_set_pos(s_show_list, 0, 30);
-  lv_obj_set_size(s_show_list, 260, 154);
+  lv_obj_set_size(s_show_list, 260, 126);
   lv_obj_set_style_bg_opa(s_show_list, LV_OPA_TRANSP, 0);
   lv_obj_set_style_pad_row(s_show_list, 4, 0);
   lv_obj_set_flex_flow(s_show_list, LV_FLEX_FLOW_COLUMN);
@@ -1796,7 +2104,7 @@ void build_show(void) {
    * it for the playlist, and REFRESH rescans the SD in place.  A file
    * that fails HBP2 validation is shown but never queueable.  While the
    * show runs this panel yields to the safety STOP, as before. */
-  lv_obj_t *library = make_panel(s, 356, 184, 344, 220);
+  lv_obj_t *library = make_panel(s, 356, 212, 344, 192);
   lv_obj_t *library_title = make_label(library, lang.library,
                                        &lv_font_ss_montserrat_14, C_MUTED);
   lv_obj_set_pos(library_title, 0, 4);
@@ -1811,7 +2119,7 @@ void build_show(void) {
   s_show_library_list = lv_obj_create(library);
   lv_obj_remove_style_all(s_show_library_list);
   lv_obj_set_pos(s_show_library_list, 0, 34);
-  lv_obj_set_size(s_show_library_list, 274, 158);
+  lv_obj_set_size(s_show_library_list, 274, 130);
   lv_obj_set_style_bg_opa(s_show_library_list, LV_OPA_TRANSP, 0);
   lv_obj_set_style_pad_row(s_show_library_list, 4, 0);
   lv_obj_set_flex_flow(s_show_library_list, LV_FLEX_FLOW_COLUMN);
@@ -1826,8 +2134,8 @@ void build_show(void) {
    * playlist on the left never moves, so the selected animation stays
    * visible and the target is still large and square. */
   s_show_big_stop = lv_button_create(s);
-  lv_obj_set_pos(s_show_big_stop, 356, 184);
-  lv_obj_set_size(s_show_big_stop, 344, 220);
+  lv_obj_set_pos(s_show_big_stop, 356, 212);
+  lv_obj_set_size(s_show_big_stop, 344, 192);
   set_bg_color(s_show_big_stop, C_ERR, 0);
   lv_obj_set_style_bg_opa(s_show_big_stop, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(s_show_big_stop, 0, 0);
@@ -2274,9 +2582,20 @@ void build_motor(void) {
   lv_obj_add_event_cb(down, on_jog, LV_EVENT_PRESS_LOST, (void *)2);
   lv_obj_t *stop = make_button(jog, lang.stop, 100, 34, on_motor, (void *)3);
   lv_obj_set_pos(stop, 115, 80);
+  lv_obj_t *all_up = make_button(jog, lang.all_up, 100, 34, nullptr, nullptr);
+  lv_obj_set_pos(all_up, 230, 0);
+  lv_obj_add_event_cb(all_up, on_jog_all, LV_EVENT_PRESSED, (void *)10);
+  lv_obj_add_event_cb(all_up, on_jog_all, LV_EVENT_RELEASED, (void *)10);
+  lv_obj_add_event_cb(all_up, on_jog_all, LV_EVENT_PRESS_LOST, (void *)10);
+  lv_obj_t *all_down = make_button(jog, lang.all_down, 100, 34, nullptr,
+                                   nullptr);
+  lv_obj_set_pos(all_down, 230, 40);
+  lv_obj_add_event_cb(all_down, on_jog_all, LV_EVENT_PRESSED, (void *)11);
+  lv_obj_add_event_cb(all_down, on_jog_all, LV_EVENT_RELEASED, (void *)11);
+  lv_obj_add_event_cb(all_down, on_jog_all, LV_EVENT_PRESS_LOST, (void *)11);
   lv_obj_t *disengage =
-      make_button(jog, lang.disengage, 100, 114, on_motor, (void *)7);
-  lv_obj_set_pos(disengage, 230, 0);
+      make_button(jog, lang.disengage, 100, 34, on_motor, (void *)7);
+  lv_obj_set_pos(disengage, 230, 80);
 
   lv_obj_t *assign = make_panel(s, 12, 216, 688, 236);
   make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);
@@ -2404,6 +2723,7 @@ void build_config(void) {
   lv_obj_set_width(s_cfg_cols, 88);
   lv_obj_set_style_text_align(s_cfg_cols, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_cols, 150, 32);
+  make_value_editable(s_cfg_cols, PC_NUM_GRID_COLS);
   lv_obj_t *cp = make_button(grid, "+", 42, 36, on_grid_plus, nullptr);
   lv_obj_set_pos(cp, 250, 30);
 
@@ -2416,6 +2736,7 @@ void build_config(void) {
   lv_obj_set_width(s_cfg_rows, 88);
   lv_obj_set_style_text_align(s_cfg_rows, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_rows, 150, 70);
+  make_value_editable(s_cfg_rows, PC_NUM_GRID_ROWS);
   lv_obj_t *rp = make_button(grid, "+", 42, 36, on_rows_plus, nullptr);
   lv_obj_set_pos(rp, 250, 68);
 
@@ -2444,6 +2765,7 @@ void build_config(void) {
   lv_obj_set_width(s_cfg_drop, 88);
   lv_obj_set_style_text_align(s_cfg_drop, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_drop, 144, rows_ui[0].y + 2);
+  make_value_editable(s_cfg_drop, PC_NUM_TEST_DROP);
   lv_obj_t *dp = make_button(test, "+", 40, 30, on_drop_plus, nullptr);
   lv_obj_set_pos(dp, 240, rows_ui[0].y);
 
@@ -2456,6 +2778,7 @@ void build_config(void) {
   lv_obj_set_width(s_cfg_speed, 88);
   lv_obj_set_style_text_align(s_cfg_speed, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_speed, 144, rows_ui[1].y + 2);
+  make_value_editable(s_cfg_speed, PC_NUM_TEST_SPEED);
   lv_obj_t *sp = make_button(test, "+", 40, 30, on_speed_plus, nullptr);
   lv_obj_set_pos(sp, 240, rows_ui[1].y);
 
@@ -2468,6 +2791,7 @@ void build_config(void) {
   lv_obj_set_width(s_cfg_delay, 88);
   lv_obj_set_style_text_align(s_cfg_delay, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_delay, 144, rows_ui[2].y + 2);
+  make_value_editable(s_cfg_delay, PC_NUM_TEST_GAP);
   lv_obj_t *gp = make_button(test, "+", 40, 30, on_delay_plus, nullptr);
   lv_obj_set_pos(gp, 240, rows_ui[2].y);
 
@@ -2507,6 +2831,7 @@ void build_config(void) {
   lv_obj_set_width(s_cfg_drum, 96);
   lv_obj_set_style_text_align(s_cfg_drum, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_cfg_drum, 196, 134);
+  make_value_editable(s_cfg_drum, PC_NUM_DRUM);
   lv_obj_t *drp = make_button(actions, "+", 40, 30, on_drum_plus, nullptr);
   lv_obj_set_pos(drp, 300, 132);
   /* Mixed spools are common (c30/c50/c80); typing 30.0 with 1 mm steps from
@@ -2535,6 +2860,7 @@ static lv_obj_t *motion_row(lv_obj_t *parent, int y, const char *label,
   lv_obj_set_width(s_motion_val[field], 76);
   lv_obj_set_style_text_align(s_motion_val[field], LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(s_motion_val[field], 144, y + 3);
+  make_value_editable(s_motion_val[field], (pc_num_field_t)field);
   lv_obj_t *plus = make_button(parent, "+", 34, 26, on_motion_step,
                                (void *)(intptr_t)((field << 1) | 1));
   lv_obj_set_pos(plus, 224, y);
@@ -2775,6 +3101,96 @@ void build_upgrade(void) {
 
 /* Board overview: 30 tiles, four per-axis flags. The panel drives HOME ALL
  * one axis at a time; the Fly never homes a mask by itself. */
+static const char *pose_name(int index) {
+  switch (index) {
+    case 0: return lang.pose_all_zero;
+    case 1: return lang.pose_all_mid;
+    case 2: return lang.pose_all_end;
+    case 3: return lang.pose_tilted_plane;
+    case 4: return lang.pose_centre_peak;
+    case 5: return lang.pose_sine_xy;
+    default: return "";
+  }
+}
+
+void on_pose_row(lv_event_t *e) {
+  const int index = (int)(intptr_t)lv_event_get_user_data(e);
+  if (index < 0 || index >= 6) return;
+  s_pose_selected = index;
+  if (s_snap != nullptr) ui_update(s_snap);
+}
+
+void on_pose_run(lv_event_t *e) {
+  (void)e;
+  if (s_actions.pose_run != nullptr)
+    s_actions.pose_run(s_pose_selected, s_pose_transition_ms);
+}
+
+void on_pose_stop(lv_event_t *e) {
+  (void)e;
+  if (s_actions.pose_stop != nullptr) s_actions.pose_stop();
+}
+
+void on_pose_step(lv_event_t *e) {
+  const int dir = (int)(intptr_t)lv_event_get_user_data(e);
+  int v = (int)s_pose_transition_ms + dir * 100;
+  if (v < 100) v = 100;
+  if (v > 60000) v = 60000;
+  s_pose_transition_ms = (uint16_t)v;
+  if (s_snap != nullptr) ui_update(s_snap);
+}
+
+void build_pose(void) {
+  lv_obj_t *s = s_screens[UI_SCREEN_POSE];
+  lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
+  make_back_button(head, UI_SCREEN_SETUP);
+  lv_obj_t *title = make_label(head, lang.pose_title,
+                               &lv_font_ss_montserrat_20, C_TEXT);
+  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
+  lv_obj_t *hint = make_label(head, lang.hint_pose,
+                              &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -12, 0);
+
+  lv_obj_t *list = make_panel(s, 12, 64, 332, 320);
+  lv_obj_set_style_pad_all(list, 8, 0);
+  for (int i = 0; i < 6; ++i) {
+    lv_obj_t *b = make_button(list, pose_name(i), 316, 44, on_pose_row,
+                              (void *)(intptr_t)i);
+    s_pose_row_btn[i] = b;
+    lv_obj_set_pos(b, 0, i * 50);
+    lv_obj_set_style_text_font(lv_obj_get_child(b, 0),
+                               &lv_font_ss_montserrat_14, 0);
+  }
+
+  lv_obj_t *right = make_panel(s, 356, 64, 344, 320);
+  lv_obj_t *tr = make_label(right, lang.pose_transition,
+                            &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_set_pos(tr, 0, 0);
+  lv_obj_t *minus = make_button(right, "-", 40, 34, on_pose_step, (void *)-1);
+  lv_obj_set_pos(minus, 0, 22);
+  s_pose_val = make_label(right, "4000", &lv_font_ss_montserrat_16, C_TEXT);
+  lv_obj_set_width(s_pose_val, 120);
+  lv_obj_set_style_text_align(s_pose_val, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(s_pose_val, 48, 28);
+  make_value_editable(s_pose_val, PC_NUM_POSE_MS);
+  lv_obj_t *plus = make_button(right, "+", 40, 34, on_pose_step, (void *)1);
+  lv_obj_set_pos(plus, 176, 22);
+  s_pose_run_btn = make_button(right, lang.pose_run, 160, 44, on_pose_run,
+                               nullptr);
+  set_bg_color(s_pose_run_btn, C_ACCENT, 0);
+  set_border_color(s_pose_run_btn, C_ACCENT, 0);
+  lv_obj_set_pos(s_pose_run_btn, 0, 76);
+  s_pose_stop_btn = make_button(right, lang.stop, 120, 44, on_pose_stop,
+                                nullptr);
+  set_bg_color(s_pose_stop_btn, C_ERR, 0);
+  set_border_color(s_pose_stop_btn, C_ERR, 0);
+  lv_obj_set_pos(s_pose_stop_btn, 176, 76);
+  s_pose_status = make_label(right, "", &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_set_pos(s_pose_status, 0, 140);
+  lv_obj_set_width(s_pose_status, 316);
+  lv_label_set_long_mode(s_pose_status, LV_LABEL_LONG_WRAP);
+}
+
 void build_home_all(void) {
   lv_obj_t *s = s_screens[UI_SCREEN_HOME_ALL];
   lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
@@ -3213,7 +3629,7 @@ void build_setup_hub(void) {
     const char *desc;
     int target;
   };
-  static const setup_item items[6] = {
+  static const setup_item items[7] = {
       {lang.grid_layout, lang.hint_grid_size,
        UI_SCREEN_GRID},
       {lang.boards_title, lang.hint_boards, UI_SCREEN_NODES},
@@ -3223,11 +3639,12 @@ void build_setup_hub(void) {
       {lang.test_config, lang.hint_test_config,
        UI_SCREEN_CONFIG},
       {lang.motion_title, lang.hint_motion, UI_SCREEN_MOTION},
+      {lang.pose_title, lang.hint_pose, UI_SCREEN_POSE},
   };
   const int first_y = 56;
-  const int row_h = 46;
-  const int step = 50;
-  for (int i = 0; i < 6; ++i) {
+  const int row_h = 38;
+  const int step = 42;
+  for (int i = 0; i < 7; ++i) {
     lv_obj_t *row = lv_obj_create(s);
     lv_obj_remove_style_all(row);
     lv_obj_set_pos(row, 12, first_y + i * step);
@@ -3380,6 +3797,8 @@ void ui_init(const ui_actions_t *actions) {
   build_setup_hub();
   build_service_hub();
   build_home_all();
+  build_pose();
+  if (s_num_modal == nullptr) build_num_modal();
   build_update_overlay();
   build_home_overlay();
 
@@ -3402,6 +3821,8 @@ void ui_show_screen(int index) {
   }
   if (s_wifi_modal != nullptr)
     lv_obj_add_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
+  if (s_num_modal != nullptr)
+    lv_obj_add_flag(s_num_modal, LV_OBJ_FLAG_HIDDEN);
   /* The rail only changes when the active section changes.  Rebuilding it
    * for every screen in the same section needlessly invalidates the rail. */
   const int section = section_for_screen(index);
@@ -3426,6 +3847,11 @@ int ui_selected_axis(void) { return s_selected_axis; }
 int ui_assign_position(void) { return s_assign_position; }
 
 void ui_debug_open_wifi_modal(int target) { wifi_open_modal(target); }
+
+void ui_debug_open_num_modal(int field) {
+  if (field < 0 || field >= PC_NUM_FIELD_COUNT) return;
+  num_open_modal((pc_num_field_t)field);
+}
 
 void ui_update(const ui_snapshot_t *snapshot) {
   if (snapshot == nullptr || s_snap == nullptr) return;
@@ -4582,6 +5008,19 @@ draw_motor_canvas();
     }
   }
 
+  }
+  if (s_screen == UI_SCREEN_POSE) {
+    for (int i = 0; i < 6; ++i) {
+      const bool selected = (i == s_pose_selected);
+      if (s_pose_row_btn[i] != nullptr) {
+        set_bg_color(s_pose_row_btn[i], selected ? C_ACCENT : C_PANEL2, 0);
+        set_border_color(s_pose_row_btn[i], selected ? C_ACCENT : C_LINE, 0);
+      }
+    }
+    set_label_text_fmt(s_pose_val, "%u", (unsigned)s_pose_transition_ms);
+    set_label_text(s_pose_status,
+                   s_snap->pose_status[0] ? s_snap->pose_status : "");
+    set_text_color(s_pose_status, C_MUTED, 0);
   }
   if (s_screen == UI_SCREEN_WIFI) {
   /* Network screen */

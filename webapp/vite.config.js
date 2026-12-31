@@ -62,6 +62,23 @@ function patternApi() {
           return;
         }
 
+        if (url.pathname === '/api/sim' && req.method === 'GET') {
+          const simFile = process.env.SS_SIM_FILE ||
+            path.resolve(process.cwd(), '../work/fleet_sim.jsonl');
+          try {
+            const text = fs.readFileSync(simFile, 'utf8');
+            const lines = text.split('\n').filter((l) => l.trim().length > 0);
+            if (lines.length === 0) {
+              sendJson(res, 404, { error: 'simulation stream is empty' });
+              return;
+            }
+            sendJson(res, 200, JSON.parse(lines[lines.length - 1]));
+          } catch {
+            sendJson(res, 404, { error: 'no simulation stream' });
+          }
+          return;
+        }
+
         if (url.pathname === '/api/report' && req.method === 'POST') {
           let body = '';
           req.on('data', (chunk) => { body += chunk; });

@@ -31,6 +31,7 @@ enum : uint8_t {
   kCmdPlaylistAdd,
   kCmdPlaylistRemove,
   kCmdStartPlaylist,
+  kCmdStartBuffer,
 };
 
 struct ShowCommand {
@@ -42,6 +43,9 @@ struct ShowCommand {
   uint16_t miss_mask[MC_AXES_PER_NODE];
   uint8_t miss_group;
   int8_t miss_board;
+  const uint8_t *buf;
+  size_t size;
+  uint32_t take_max_um;
 };
 
 constexpr int kQueueDepth = 32;
@@ -170,6 +174,10 @@ bool stop_and_confirm(void) {
   return false;
 }
 
+static bool accept_buffer(const uint8_t *buf, size_t size, const char *name,
+                          bool have_take_override, uint32_t take_override_um,
+                          bool from_file, char *error, size_t error_cap);
+
 bool load_file(const char *path, const char *name, char *error,
                size_t error_cap) {
   FILE *f = std::fopen(path, "rb");
@@ -205,25 +213,30 @@ bool load_file(const char *path, const char *name, char *error,
     return false;
   }
 
+  if (!accept_buffer(buf, (size_t)size, name, false, 0, true, error,
+                     error_cap)) {
+    heap_caps_free(buf);
+    return false;
+  }
+  return true;
+}
+
+static bool accept_buffer(const uint8_t *buf, size_t size, const char *name,
+                          bool have_take_override, uint32_t take_override_um,
+                          bool from_file, char *error, size_t error_cap) {
   show_hbp_t hbp;
   char parse_error[64];
-  if (show_hbp_open(buf, (size_t)size, &hbp, parse_error,
-                     sizeof(parse_error)) != 0) {
-    heap_caps_free(buf);
+  if (show_hbp_open(buf, size, &hbp, parse_error, sizeof(parse_error)) != 0) {
     std::snprintf(error, error_cap, "%s", parse_error);
     return false;
   }
   const ss_config_t *cfg = config_store_get();
   if (cfg != nullptr &&
       (hbp.cols != cfg->grid_cols || hbp.rows != cfg->grid_rows)) {
-    heap_caps_free(buf);
     std::snprintf(error, error_cap, "grid %dx%d, config is %dx%d", hbp.cols,
                   hbp.rows, cfg->grid_cols, cfg->grid_rows);
     return false;
   }
-  /* Pre-play span gate (todo/18): every assigned motor needs the span the
-   * last double-home stored.  Without it the node cannot clamp the show
-   * band and the pattern would run into the endstop, so refuse the load. */
   for (int n = 0; n < commission_node_count(); ++n) {
     ss_node_t node;
     if (!commission_get_node(n, &node)) continue;
@@ -234,32 +247,27 @@ bool load_file(const char *path, const char *name, char *error,
     for (int a = 0; a < 4; ++a)
       spans[a] = span_store_get(node.board_id, (uint8_t)a);
     if (!pc_play_spans_complete(pos, spans)) {
-      heap_caps_free(buf);
       std::snprintf(error, error_cap,
                     "board %d: assigned axis without stored span; "
                     "run HOME x2 (double-home) before play", node.board_id);
       return false;
     }
   }
-
-  /* todo/41 (FR-MOT-017): a too-large take is no longer refused.  The fly
-   * owns the scale: the panel computes the take's true extent
-   * (show_hbp_position_range) and reports it as PARAM/TAKE to every board.
-   * A take that fits L_min then plays its authored millimetres; a larger
-   * take is scaled down, speeds included, so its maximum lands on the
-   * stroke.  The HBP file stays as authored. */
-  int32_t lo_um = 0, hi_um = 0;
-  if (show_hbp_position_range(&hbp, &lo_um, &hi_um) == 0 && hi_um > 0) {
-    commission_send_take_extent_all((uint32_t)hi_um);
+  if (have_take_override && take_override_um > 0) {
+    commission_send_take_extent_all(take_override_um);
+  } else {
+    int32_t lo_um = 0, hi_um = 0;
+    if (show_hbp_position_range(&hbp, &lo_um, &hi_um) == 0 && hi_um > 0) {
+      commission_send_take_extent_all((uint32_t)hi_um);
+    }
   }
-
+  (void)from_file;
   release_buffer();
-  s_buf = buf;
-  s_buf_size = (size_t)size;
+  s_buf = const_cast<uint8_t *>(buf);
+  s_buf_size = size;
   s_hbp = hbp;
   s_hbp_valid = true;
   s_window_us = (int64_t)hbp.window_ms * 1000;
-
   portENTER_CRITICAL(&s_lock);
   std::snprintf(s_status.name, sizeof(s_status.name), "%s", name);
   s_status.error[0] = '\0';
@@ -272,6 +280,7 @@ bool load_file(const char *path, const char *name, char *error,
           hbp.window_count, (unsigned)hbp.duration_ms);
   return true;
 }
+
 
 /* START confirms the grid is homed and begins streaming.  The Fly seeds each
  * homed axis from its step counter at the first sync (todo/20 D5); the first
@@ -303,10 +312,9 @@ bool start_transitions(void) {
  * the playlist start and the playlist advance.  The node is expected to be
  * clean (STOP acknowledged or just broadcast); the 5 s lookahead settles it
  * before the first sync, so a just-broadcast STOP needs no extra wait. */
-bool begin_take(const char *path, const char *name, bool cycle,
-                int64_t gap_us) {
-  char error[64];
-  if (!load_file(path, name, error, sizeof(error))) {
+static bool begin_take_common(bool loaded, const char *name, bool cycle,
+                              int64_t gap_us, const char *error) {
+  if (!loaded) {
     release_buffer();
     set_error(error);
     return false;
@@ -332,15 +340,36 @@ bool begin_take(const char *path, const char *name, bool cycle,
   return true;
 }
 
+bool begin_take(const char *path, const char *name, bool cycle,
+                int64_t gap_us) {
+  char error[64];
+  const bool loaded = load_file(path, name, error, sizeof(error));
+  return begin_take_common(loaded, name, cycle, gap_us, error);
+}
+
+bool begin_take_buffer(const ShowCommand &cmd) {
+  char error[64];
+  const bool loaded = accept_buffer(cmd.buf, cmd.size, cmd.name, true,
+                                    cmd.take_max_um, false, error,
+                                    sizeof(error));
+  if (!loaded) heap_caps_free(const_cast<uint8_t *>(cmd.buf));
+  return begin_take_common(loaded, cmd.name, cmd.cycle, 0, error);
+}
+
 void start_show(const ShowCommand &cmd) {
   /* A node that did not acknowledge STOP is still on an old sync epoch.  Do
    * not start a new take underneath it. */
   if (!stop_and_confirm()) {
+    if (cmd.cmd == kCmdStartBuffer && cmd.buf != nullptr)
+      heap_caps_free(const_cast<uint8_t *>(cmd.buf));
     set_error("STOP not confirmed");
     return;
   }
   set_state(SS_SHOW_LOADING);
-  begin_take(cmd.path, cmd.name, cmd.cycle, 0);
+  if (cmd.cmd == kCmdStartBuffer)
+    begin_take_buffer(cmd);
+  else
+    begin_take(cmd.path, cmd.name, cmd.cycle, 0);
 }
 
 /* Start the playlist from the head (todo/20 D3). */
@@ -584,6 +613,7 @@ void resend_miss(uint8_t group, const uint16_t mask[MC_AXES_PER_NODE],
 void handle_command(const ShowCommand &cmd) {
   switch (cmd.cmd) {
     case kCmdStart:
+    case kCmdStartBuffer:
       start_show(cmd);
       break;
     case kCmdStartPlaylist:
@@ -707,6 +737,26 @@ bool show_player_start(const char *path, const char *name, bool cycle) {
   /* The task sets LOADING when it receives the command.  Setting it here
    * would race the task's own transition to PLAYING on the other core. */
   return queue_command(kCmdStart, path, name, cycle);
+}
+
+bool show_player_start_buffer(const uint8_t *data, size_t size,
+                              const char *name, bool cycle,
+                              uint32_t take_max_um) {
+  if (!can_transport_running()) {
+    SS_LOGW("show", "start refused: CAN is not running");
+    return false;
+  }
+  if (s_queue == nullptr || data == nullptr || size == 0) return false;
+  ShowCommand c;
+  std::memset(&c, 0, sizeof(c));
+  c.cmd = kCmdStartBuffer;
+  c.cycle = cycle;
+  c.buf = data;
+  c.size = size;
+  c.take_max_um = take_max_um;
+  if (name != nullptr) std::snprintf(c.name, sizeof(c.name), "%s", name);
+  if (xQueueSend(s_queue, &c, 0) != pdTRUE) return false;
+  return true;
 }
 
 bool show_player_playlist_add(int anim) {

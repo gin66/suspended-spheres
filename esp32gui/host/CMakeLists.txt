@@ -49,6 +49,8 @@ add_executable(esp32gui_host
   ${CMAKE_SOURCE_DIR}/../src/fonts/lv_font_ss_montserrat_28.c
   ${CMAKE_SOURCE_DIR}/../src/fonts/lv_font_ss_montserrat_48.c
   ${CMAKE_SOURCE_DIR}/../../lib/lang_core/src/lang_core.cpp
+  ${CMAKE_SOURCE_DIR}/../../lib/panel_core/src/panel_core.cpp
+  ${CMAKE_SOURCE_DIR}/../../lib/release_core/src/release_core.cpp
 )
 
 target_compile_definitions(esp32gui_host PRIVATE ESP32GUI_HOST=1)
@@ -60,6 +62,8 @@ target_include_directories(esp32gui_host PRIVATE
   ${CMAKE_SOURCE_DIR}/../include
   ${CMAKE_SOURCE_DIR}/../../lib/motion_core/include
   ${CMAKE_SOURCE_DIR}/../../lib/lang_core/include
+  ${CMAKE_SOURCE_DIR}/../../lib/panel_core/include
+  ${CMAKE_SOURCE_DIR}/../../lib/release_core/include
 )
 
 target_link_libraries(esp32gui_host PRIVATE lvgl)

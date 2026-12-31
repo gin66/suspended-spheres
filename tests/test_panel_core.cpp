@@ -2,6 +2,8 @@
 
 #include "assert.h"
 #include "panel_core.h"
+#include "fly_node.h"
+#include "motion_core.h"
 #include "test_list.h"
 
 #include <string.h>
@@ -321,3 +323,177 @@ static int test_g6_axis_range(void) {
     return 0;
 }
 static int reg_g6 = add_test("R6-G6", test_g6_axis_range);
+
+/* T67 — bench touch command parser and simulated press/release state. */
+static int test_panel_touch_sim(void) {
+    pc_touch_cmd_t c;
+    ASSERT(pc_touch_parse("100 200 50", &c));
+    ASSERT(c.kind == PC_TOUCH_CMD_PRESS && c.x == 100 && c.y == 200 &&
+           c.duration_ms == 50);
+    ASSERT(pc_touch_parse("799 479 60000", &c));
+    ASSERT(pc_touch_parse("release", &c) && c.kind == PC_TOUCH_CMD_RELEASE);
+    ASSERT(pc_touch_parse("cancel", &c) && c.kind == PC_TOUCH_CMD_CANCEL);
+    ASSERT(!pc_touch_parse("", &c));
+    ASSERT(!pc_touch_parse("800 0 10", &c));
+    ASSERT(!pc_touch_parse("0 480 10", &c));
+    ASSERT(!pc_touch_parse("0 0 0", &c));
+    ASSERT(!pc_touch_parse("0 0 60001", &c));
+    ASSERT(!pc_touch_parse("1 2", &c));
+    ASSERT(!pc_touch_parse("1 2 3 4", &c));
+    ASSERT(!pc_touch_parse("x 2 3", &c));
+
+    pc_touch_sim_t sim;
+    pc_touch_sim_init(&sim);
+    ASSERT(pc_touch_parse("10 20 50", &c));
+    ASSERT(pc_touch_sim_apply(&sim, &c, 1000));
+    int x = -1, y = -1;
+    ASSERT(pc_touch_sim_read(&sim, 1000, &x, &y));
+    ASSERT(x == 10 && y == 20);
+    ASSERT(pc_touch_sim_read(&sim, 1049, &x, &y));
+    /* Duration expiry releases and latches the release event once. */
+    ASSERT(!pc_touch_sim_read(&sim, 1050, &x, &y));
+    ASSERT(pc_touch_sim_take_release(&sim));
+    ASSERT(!pc_touch_sim_take_release(&sim));
+    ASSERT(!pc_touch_sim_read(&sim, 1060, &x, &y));
+
+    /* Explicit release and cancel recover a stuck press. */
+    ASSERT(pc_touch_sim_apply(&sim, &c, 2000));
+    ASSERT(pc_touch_parse("release", &c));
+    ASSERT(pc_touch_sim_apply(&sim, &c, 2010));
+    ASSERT(!pc_touch_sim_read(&sim, 2011, &x, &y));
+    ASSERT(pc_touch_sim_take_release(&sim));
+    ASSERT(!pc_touch_sim_apply(&sim, &c, 2012));
+
+    ASSERT(pc_touch_parse("5 6 1000", &c));
+    ASSERT(pc_touch_sim_apply(&sim, &c, 3000));
+    ASSERT(pc_touch_parse("cancel", &c));
+    ASSERT(pc_touch_sim_apply(&sim, &c, 3010));
+    ASSERT(!pc_touch_sim_read(&sim, 3011, &x, &y));
+    ASSERT(pc_touch_sim_take_release(&sim));
+    return 0;
+}
+
+/* T66 — numeric keypad parse, range validation and field apply. */
+static int test_panel_numeric_fields(void) {
+    int v = -1;
+    ASSERT(pc_num_field_decimals(PC_NUM_DRUM) == 1);
+    ASSERT(pc_num_field_decimals(PC_NUM_A_MAX) == 2);
+    ASSERT(pc_num_field_decimals(PC_NUM_V_MAX) == 0);
+    ASSERT(pc_num_field_decimals(PC_NUM_HOME_CRAWL_SPEED) == 1);
+
+    ASSERT(pc_num_parse(PC_NUM_DRUM, "80.0", &v) && v == 800);
+    ASSERT(pc_num_parse(PC_NUM_DRUM, "80", &v) && v == 800);
+    ASSERT(pc_num_parse(PC_NUM_DRUM, "125.7", &v) && v == 1257);
+    ASSERT(!pc_num_parse(PC_NUM_DRUM, "19.9", &v));
+    ASSERT(!pc_num_parse(PC_NUM_DRUM, "400.1", &v));
+    ASSERT(!pc_num_parse(PC_NUM_DRUM, "80.00", &v));
+    ASSERT(!pc_num_parse(PC_NUM_DRUM, "  ", &v));
+    ASSERT(!pc_num_parse(PC_NUM_DRUM, "-5", &v));
+    ASSERT(pc_num_parse(PC_NUM_A_MAX, "1.50", &v) && v == 150);
+    ASSERT(pc_num_parse(PC_NUM_A_MAX, "1.5", &v) && v == 150);
+    ASSERT(!pc_num_parse(PC_NUM_A_MAX, "1.555", &v));
+    ASSERT(pc_num_parse(PC_NUM_HOME_CRAWL_SPEED, "1.1", &v) && v == 11);
+    ASSERT(pc_num_parse(PC_NUM_V_MAX, "300", &v) && v == 300);
+    ASSERT(!pc_num_parse(PC_NUM_V_MAX, "9", &v));
+    ASSERT(!pc_num_parse(PC_NUM_TEST_DROP, "2001", &v));
+    ASSERT(pc_num_parse(PC_NUM_TEST_DROP, "120", &v) && v == 120);
+    ASSERT(pc_num_parse(PC_NUM_POSE_MS, "4000", &v) && v == 4000);
+    ASSERT(!pc_num_parse(PC_NUM_POSE_MS, "50", &v));
+
+    /* DONE refuses invalid input and leaves the value unchanged. */
+    int out = 1257;
+    ASSERT(!pc_num_commit(1257, PC_NUM_DRUM, "999.9", &out));
+    ASSERT(out == 1257);
+    ASSERT(pc_num_commit(1257, PC_NUM_DRUM, "80.0", &out));
+    ASSERT(out == 800);
+    int out2 = 150;
+    ASSERT(!pc_num_commit(150, PC_NUM_A_MAX, "0.0", &out2));
+    ASSERT(out2 == 150);
+    ASSERT(pc_num_commit(150, PC_NUM_A_MAX, "2.25", &out2));
+    ASSERT(out2 == 225);
+
+    char txt[16];
+    pc_num_format(PC_NUM_DRUM, 800, txt, sizeof(txt));
+    ASSERT(strcmp(txt, "80.0") == 0);
+    pc_num_format(PC_NUM_A_MAX, 150, txt, sizeof(txt));
+    ASSERT(strcmp(txt, "1.50") == 0);
+    pc_num_format(PC_NUM_V_MAX, 300, txt, sizeof(txt));
+    ASSERT(strcmp(txt, "300") == 0);
+    return 0;
+}
+
+/* T43 — all-motors jog: policy mask, production command frame reaches every
+ * used axis, and STOP with the same mask stops all of them. */
+static int test_panel_all_motor_jog(void) {
+    pc_all_jog_facts_t f = {};
+    f.used_mask = 0x0F;
+    f.homed_mask = 0x0F;
+    f.span_ok_mask = 0x0F;
+    f.state = MC_STATUS_IDLE;
+    uint8_t mask = pc_all_jog_mask(&f);
+    ASSERT(mask == 0x0F);
+
+    f.used_mask = 0x05;
+    ASSERT(pc_all_jog_mask(&f) == 0x05);
+    f.used_mask = 0x0F;
+
+    /* Any used motor without a stored range refuses the whole command. */
+    f.span_ok_mask = 0x0E;
+    ASSERT(pc_all_jog_mask(&f) == 0);
+    f.span_ok_mask = 0x0F;
+    f.homed_mask = 0x0D;
+    ASSERT(pc_all_jog_mask(&f) == 0);
+    f.homed_mask = 0x0F;
+    f.state = MC_STATUS_HOMING;
+    ASSERT(pc_all_jog_mask(&f) == 0);
+    f.state = MC_STATUS_FAULT;
+    ASSERT(pc_all_jog_mask(&f) == 0);
+    f.state = MC_STATUS_WAIT_DRIVER;
+    ASSERT(pc_all_jog_mask(&f) == 0);
+    f.state = MC_STATUS_IDLE;
+    f.used_mask = 0;
+    ASSERT(pc_all_jog_mask(&f) == 0);
+
+    /* Production frame + node planner: UP with the mask reaches all four
+     * axes; STOP with the same mask cancels all four. */
+    f.used_mask = 0x0F;
+    mask = pc_all_jog_mask(&f);
+    mc_command_t cmd = {};
+    cmd.action = MC_CMD_UP;
+    cmd.axis_mask = mask;
+    cmd.distance_mm = 10;
+    cmd.speed_mm_s = 20;
+    uint8_t payload[8];
+    ASSERT(mc_pack_command(&cmd, payload) == 0);
+    mc_command_t back = {};
+    ASSERT(mc_unpack_command(payload, 8, &back) == 0);
+    ASSERT(back.axis_mask == 0x0F);
+
+    fly_node::AxisFacts af[MC_AXIS_COUNT] = {};
+    for (int i = 0; i < 4; ++i) {
+        af[i].driver_ready = true;
+        af[i].homed = true;
+        af[i].steps_per_mm_q16 = 256 * 1000;
+        af[i].current_steps = 10000;
+        af[i].span_steps = 30000;
+    }
+    fly_node::AxisPlan plan[MC_AXIS_COUNT] = {};
+    const uint8_t n = fly_node::plan_jog(true, back.axis_mask, 10, 20, af,
+                                         plan);
+    ASSERT(n == 4);
+    for (int i = 0; i < 4; ++i) ASSERT(plan[i].axis == (uint8_t)i);
+    const fly_node::StopPlan sp = fly_node::plan_stop(back.axis_mask);
+    ASSERT(sp.axis_mask == 0x0F);
+
+    /* Missing span in the planner is refused (no motion). */
+    af[3].span_steps = 0;
+    ASSERT(fly_node::plan_jog(true, 0x0F, 10, 20, af, plan) == 0);
+    return 0;
+}
+
+static int reg_touch = add_test("T67 touch simulator parser and state",
+                                test_panel_touch_sim);
+static int reg_numeric = add_test("T66 numeric keypad parse/validate/apply",
+                                  test_panel_numeric_fields);
+static int reg_all_jog = add_test("T43 all-motors jog mask and stop",
+                                  test_panel_all_motor_jog);

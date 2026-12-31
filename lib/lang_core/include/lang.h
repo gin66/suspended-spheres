@@ -266,6 +266,19 @@ typedef struct {
     const char *move_ms;
     const char *motion_derived;
     const char *hint_motion;
+    const char *all_up;
+    const char *all_down;
+    const char *edit_value;
+    const char *pose_title;
+    const char *pose_transition;
+    const char *pose_run;
+    const char *hint_pose;
+    const char *pose_all_zero;
+    const char *pose_all_mid;
+    const char *pose_all_end;
+    const char *pose_tilted_plane;
+    const char *pose_centre_peak;
+    const char *pose_sine_xy;
 } lang_strings_t;
 
 /* The two languages. */

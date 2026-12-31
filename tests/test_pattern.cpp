@@ -747,3 +747,112 @@ static int test_a12_optional_defaults(void) {
 
 static int reg_a12 = add_test("A12 optional missing keys keep defaults",
                               test_a12_optional_defaults);
+
+/* A13 — static pose fields (todo 43 amendment): hand-checked millimetre
+ * values over a 10 x 12 grid, plane equation, peak and one-period sine. */
+static int test_a13_pose_fields(void) {
+    const int cols = 10, rows = 12;
+    /* ALL ZERO / MID / END on the 2000 mm authoring scale. */
+    for (int b = 0; b < cols * rows; ++b) {
+        ASSERT(pc::pose_value_um(pc::POSE_ALL_ZERO, b % cols, b / cols,
+                                 cols, rows, 200000, 512) == 0);
+        ASSERT(pc::pose_value_um(pc::POSE_ALL_MID, b % cols, b / cols,
+                                 cols, rows, 200000, 512) == 1000000);
+        ASSERT(pc::pose_value_um(pc::POSE_ALL_END, b % cols, b / cols,
+                                 cols, rows, 200000, 512) == 2000000);
+    }
+
+    /* Tilted plane: (0,0) at the end, (9,11) at 0, every value on the plane
+     * z/2000mm + c/(2*(cols-1)) + r/(2*(rows-1)) = 1. */
+    ASSERT(pc::pose_value_um(pc::POSE_TILTED_PLANE, 0, 0, cols, rows,
+                             200000, 512) == 2000000);
+    ASSERT(pc::pose_value_um(pc::POSE_TILTED_PLANE, 9, 11, cols, rows,
+                             200000, 512) == 0);
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            const int32_t z = pc::pose_value_um(pc::POSE_TILTED_PLANE, c, r,
+                                                cols, rows, 200000, 512);
+            const int64_t den = 2LL * (cols - 1) * (rows - 1);
+            const int64_t num = 2000000LL *
+                (2LL * (cols - 1) * (rows - 1) -
+                 (int64_t)c * (rows - 1) - (int64_t)r * (cols - 1));
+            const int64_t expected = num / den;
+            ASSERT(abs_i32((int32_t)(z - expected)) <= 1);
+        }
+    }
+    const int32_t mid = pc::pose_value_um(pc::POSE_TILTED_PLANE, 4, 5,
+                                          cols, rows, 200000, 512);
+    ASSERT(mid > 0 && mid < 2000000);
+
+    /* Centre peak: A = 0.20 m, sigma = 2 cells, zero at the corners. */
+    const int32_t near = pc::pose_value_um(pc::POSE_CENTRE_PEAK, 4, 5,
+                                           cols, rows, 200000, 512);
+    const int32_t near2 = pc::pose_value_um(pc::POSE_CENTRE_PEAK, 5, 5,
+                                            cols, rows, 200000, 512);
+    ASSERT(near > 180000 && near <= 200000);
+    ASSERT(near2 > 150000 && near2 <= 200000);
+    ASSERT(pc::pose_value_um(pc::POSE_CENTRE_PEAK, 0, 0, cols, rows,
+                             200000, 512) == 0);
+    ASSERT(pc::pose_value_um(pc::POSE_CENTRE_PEAK, 9, 11, cols, rows,
+                             200000, 512) == 0);
+    const int32_t close = pc::pose_value_um(pc::POSE_CENTRE_PEAK, 4, 5,
+                                            cols, rows, 200000, 1024);
+    ASSERT(close > near);  /* wider sigma raises the same off-centre point */
+    ASSERT(pc::pose_value_um(pc::POSE_CENTRE_PEAK, 0, 0, cols, rows,
+                             200000, 512) == 0);
+
+    /* SINE XY: one period across x and y, diagonal ridges, A = 0.20 m. */
+    const int32_t s00 = pc::pose_value_um(pc::POSE_SINE_XY, 0, 0, cols,
+                                          rows, 200000, 512);
+    const int32_t s20 = pc::pose_value_um(pc::POSE_SINE_XY, 2, 0, cols,
+                                          rows, 200000, 512);
+    const int32_t s03 = pc::pose_value_um(pc::POSE_SINE_XY, 0, 3, cols,
+                                          rows, 200000, 512);
+    ASSERT(s00 == 1000000);
+    ASSERT(abs_i32(s20 - 1190211) < 1000);   /* 1.0m + 0.2m*sin(72 deg) */
+    ASSERT(abs_i32(s03 - 1200000) < 1000);   /* quarter period in y */
+    int peaks = 0, troughs = 0;
+    int32_t prev = s00;
+    for (int c = 1; c < cols; ++c) {
+        const int32_t v = pc::pose_value_um(pc::POSE_SINE_XY, c, 0, cols,
+                                            rows, 200000, 512);
+        if (v > prev && v > 1000000) ++peaks;
+        if (v < 1000000) ++troughs;
+        prev = v;
+    }
+    ASSERT(peaks > 0 && troughs > 0);
+    ASSERT(abs_i32(pc::pose_value_um(pc::POSE_SINE_XY, 10 % cols, 0, cols,
+                                     rows, 200000, 512) - s00) == 0);
+
+    /* A baked pose is clean in pattern_check, and the JSON op parses. */
+    pc::AnimFile f = base_file();
+    f.rows = 12;
+    f.base_um = 0;
+    f.layers.clear();
+    pc::Layer l;
+    l.op = pc::OP_POSE;
+    l.pose = pc::POSE_TILTED_PLANE;
+    f.layers.push_back(l);
+    pc::Trajectory traj;
+    ASSERT(pc::bake_and_check(f, &traj).ok());
+    ASSERT(traj.at(0, 0) == 2000000);
+    ASSERT(traj.at(0, 119) == 0);
+
+    const char *json =
+        "{\"version\":1,\"grid\":[10,12],\"dt_ms\":10,\"n\":3,"
+        "\"duration_ms\":1000,\"tier\":\"ordinary\",\"base_um\":0,"
+        "\"layers\":[{\"op\":\"pose\",\"pose\":\"centre_peak\","
+        "\"amplitude_um\":200000,\"sigma_q8\":512}]}";
+    pc::AnimFile parsed;
+    std::string err;
+    ASSERT(pc::parse_anim_json(json, &parsed, &err));
+    ASSERT(parsed.layers.size() == 1);
+    ASSERT(parsed.layers[0].op == pc::OP_POSE);
+    ASSERT(parsed.layers[0].pose == pc::POSE_CENTRE_PEAK);
+    ASSERT(pc::evaluate(parsed, 0, 0) == 0);
+    ASSERT(pc::evaluate(parsed, 5 * 12 + 5, 0) > 150000);
+    return 0;
+}
+
+static int reg_a13 = add_test("A13 pose fields (plane, peak, sine)",
+                              test_a13_pose_fields);

@@ -1187,6 +1187,90 @@ bool commission_test_motor(const uint8_t uuid[8], uint8_t axis,
   return ok;
 }
 
+static uint8_t all_jog_used_mask(int board_id) {
+  uint8_t pos[4];
+  uint8_t mask = 0;
+  if (!commission_positions_for_board(board_id, pos)) return 0;
+  for (int a = 0; a < SS_AXES_PER_BOARD; ++a) {
+    if (pos[a] != 0xFF) mask |= (uint8_t)(1u << a);
+  }
+  return mask;
+}
+
+bool commission_test_motor_all(const uint8_t uuid[8], bool up,
+                               uint16_t distance_mm, uint16_t speed_mm_s) {
+  if (uuid == nullptr) return false;
+  const int idx = commission_find_node(uuid);
+  if (idx < 0) return false;
+  ss_node_t node;
+  if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
+  if ((uint32_t)(millis() - node.last_seen_ms) > kOnlineWindowMs) return false;
+  const uint8_t used = all_jog_used_mask(node.board_id);
+  pc_all_jog_facts_t facts = {};
+  facts.used_mask = used;
+  facts.homed_mask = node.homed_mask;
+  facts.state = node.state;
+  for (int a = 0; a < SS_AXES_PER_BOARD; ++a) {
+    if (span_store_get(node.board_id, (uint8_t)a) > 0)
+      facts.span_ok_mask |= (uint8_t)(1u << a);
+  }
+  const uint8_t mask = pc_all_jog_mask(&facts);
+  if (mask == 0) {
+    SS_LOGW("motor", "all-motors jog refused board %d (used=0x%02x homed=0x%02x "
+            "span=0x%02x state=%u)",
+            node.board_id, (unsigned)used, (unsigned)node.homed_mask,
+            (unsigned)facts.span_ok_mask, (unsigned)node.state);
+    return false;
+  }
+
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  mc_command_t cmd = {};
+  cmd.action = up ? MC_CMD_UP : MC_CMD_DOWN;
+  cmd.axis_mask = mask;
+  cmd.distance_mm = distance_mm;
+  cmd.speed_mm_s = speed_mm_s;
+  cmd.seq = s_cmd_seq++;
+  f.id = (uint32_t)mc_id_make(node.board_id, kTypeCommand);
+  mc_pack_command(&cmd, f.data);
+  const bool ok = can_transport_send(&f);
+  if (!ok) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "motor ALL %s board %d mask 0x%02x send failed",
+            up ? "UP" : "DOWN", node.board_id, (unsigned)mask);
+  } else {
+    commission_clear_disengaged(idx, mask);
+  }
+  return ok;
+}
+
+bool commission_test_motor_all_stop(const uint8_t uuid[8]) {
+  if (uuid == nullptr) return false;
+  const int idx = commission_find_node(uuid);
+  if (idx < 0) return false;
+  ss_node_t node;
+  if (!commission_get_node(idx, &node) || node.board_id < 0) return false;
+  uint8_t mask = all_jog_used_mask(node.board_id);
+  if (mask == 0) mask = MC_AXIS_MASK_ALL;
+  ss_can_frame_t f;
+  std::memset(&f, 0, sizeof(f));
+  f.len = 8;
+  mc_command_t cmd = {};
+  cmd.action = MC_CMD_STOP;
+  cmd.axis_mask = mask;
+  cmd.seq = s_cmd_seq++;
+  f.id = (uint32_t)mc_id_make(node.board_id, kTypeCommand);
+  mc_pack_command(&cmd, f.data);
+  const bool ok = can_transport_send(&f);
+  if (!ok) {
+    s_stats.tx_errors++;
+    SS_LOGW("commission", "motor ALL STOP board %d send failed",
+            node.board_id);
+  }
+  return ok;
+}
+
 bool commission_home(const uint8_t uuid[8], uint8_t axis,
                      uint16_t max_turns, uint16_t backoff_mm) {
   if (uuid == nullptr || axis >= SS_AXES_PER_BOARD) return false;

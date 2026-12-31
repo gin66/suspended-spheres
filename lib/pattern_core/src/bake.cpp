@@ -145,6 +145,75 @@ bool in_group(const Group &g, int ball, int cols, int rows) {
     return true;
 }
 
+/* exp(-x) in Q16 for x >= 0, integer only: reduce by 256, 6-term Taylor,
+ * then square eight times.  Accurate enough for a millimetre-scale field. */
+int32_t exp_neg_q16(int64_t x_q16) {
+    if (x_q16 <= 0) return 65536;
+    if (x_q16 >= 8 * 65536) return 0;
+    const int64_t y = x_q16 / 256;  /* x / 256 <= 1/32 */
+    int64_t term = 65536;
+    int64_t sum = 65536;
+    for (int k = 1; k <= 6; ++k) {
+        term = -(term * y) / (65536 * k);
+        sum += term;
+    }
+    for (int k = 0; k < 8; ++k) {
+        sum = (sum * sum) / 65536;
+    }
+    if (sum < 0) sum = 0;
+    return (int32_t)sum;
+}
+
+int32_t pose_field_um(int pose, int col, int row, int cols, int rows,
+                      int32_t amplitude_um, int32_t sigma_q8) {
+    if (cols <= 0 || rows <= 0) return 0;
+    int32_t amp = amplitude_um > 0 ? amplitude_um : 200000;
+    switch (pose) {
+    case POSE_ALL_ZERO:
+        return 0;
+    case POSE_ALL_MID:
+        return 1000000;
+    case POSE_ALL_END:
+        return 2000000;
+    case POSE_TILTED_PLANE: {
+        if (cols <= 1 || rows <= 1) return 0;
+        /* Linear plane through (0,0) = 2000 mm and (cols-1, rows-1) = 0:
+         * z/H = 1 - (c/(cols-1) + r/(rows-1))/2. */
+        int64_t t = (int64_t)col * (rows - 1) +
+                    (int64_t)row * (cols - 1);
+        int64_t den = 2LL * (cols - 1) * (rows - 1);
+        int64_t v = 2000000LL - (2000000LL * t) / den;
+        return (int32_t)v;
+    }
+    case POSE_CENTRE_PEAK: {
+        const int64_t cx2 = cols - 1;
+        const int64_t cy2 = rows - 1;
+        const int64_t dx2 = 2LL * col - cx2;
+        const int64_t dy2 = 2LL * row - cy2;
+        const int64_t cell2 = dx2 * dx2 + dy2 * dy2;   /* 4 r^2 */
+        const int64_t sig = sigma_q8 > 0 ? sigma_q8 : 512;
+        /* r^2/(2 sigma^2) in Q16: cell2/4 / (2 sig^2/65536). */
+        const int64_t den = 8LL * sig * sig;
+        int64_t xq = (cell2 * 65536LL * 65536LL) / den;
+        if (xq >= 4 * 65536 + 32768) return 0;  /* r >= 3 sigma: zero */
+        const int64_t e = exp_neg_q16(xq);
+        return (int32_t)(((int64_t)amp * e) / 65536);
+    }
+    case POSE_SINE_XY: {
+        /* One period across the grid in x and in y: diagonal ridges
+         * (A*sin(2*pi*(col/cols + row/rows)) around the mid position). */
+        const uint32_t pcol =
+            (uint32_t)(((int64_t)col * PHASE_FULL) / cols);
+        const uint32_t prow =
+            (uint32_t)(((int64_t)row * PHASE_FULL) / rows);
+        const uint32_t ph = pcol + prow;
+        return 1000000 + wave(amp, ph);
+    }
+    default:
+        return 0;
+    }
+}
+
 int32_t layer_offset(const Layer &layer, int col, int row, int64_t t_ms,
                      int cols, int rows, int ball) {
     switch (layer.op) {
@@ -196,6 +265,9 @@ int32_t layer_offset(const Layer &layer, int col, int row, int64_t t_ms,
     case OP_RANDOM_WALK:
         return random_walk_offset(layer.seed, ball, t_ms, layer.period_ms,
                                   layer.amplitude_um);
+    case OP_POSE:
+        return pose_field_um(layer.pose, col, row, cols, rows,
+                             layer.amplitude_um, layer.sigma_q8);
     }
     (void)cols;
     (void)rows;
@@ -205,6 +277,11 @@ int32_t layer_offset(const Layer &layer, int col, int row, int64_t t_ms,
 
 }  // namespace
 
+int32_t pose_value_um(int pose, int col, int row, int cols, int rows,
+                      int32_t amplitude_um, int32_t sigma_q8) {
+    return pose_field_um(pose, col, row, cols, rows, amplitude_um, sigma_q8);
+}
+
 int32_t evaluate(const AnimFile &file, int ball, int64_t t_ms) {
     int col = file.cols > 0 ? ball % file.cols : 0;
     int row = file.cols > 0 ? ball / file.cols : 0;
@@ -212,6 +289,14 @@ int32_t evaluate(const AnimFile &file, int ball, int64_t t_ms) {
     for (const auto &layer : file.layers) {
         if (!in_group(layer.group, ball, file.cols, file.rows))
             continue;
+        if (layer.op == OP_POSE) {
+            /* A pose is an absolute position field, not an offset from the
+             * file's base position: one definition for panel, checker and
+             * viewer. */
+            pos = pose_field_um(layer.pose, col, row, file.cols, file.rows,
+                                layer.amplitude_um, layer.sigma_q8);
+            continue;
+        }
         pos += layer_offset(layer, col, row, t_ms, file.cols, file.rows,
                             ball);
     }

@@ -57,6 +57,10 @@ bool make_wire_frames(const AnimFile &file, const Trajectory &traj,
  * once for metadata, then returns a direct pointer into the body. */
 bool write_hbp(const std::string &path, const AnimFile &file,
                const Trajectory &traj, std::string *error);
+/* Same encoder as write_hbp, returning the complete HBP3 bytes in memory
+ * (the panel uses this for a baked pose without touching the SD card). */
+bool encode_hbp(const AnimFile &file, const Trajectory &traj,
+                std::vector<uint8_t> *out, std::string *error);
 int  read_hbp_stream(const std::string &path, HbpPlayback *out,
                      std::string *error);
 bool read_hbp(const std::string &path, Playback *playback, std::string *error);

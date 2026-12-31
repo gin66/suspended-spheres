@@ -52,6 +52,13 @@ void show_player_init(void);
  * Returns false only when the request could not be queued. */
 bool show_player_start(const char *path, const char *name, bool cycle);
 
+/* Start a take already encoded as HBP3 bytes (a baked pose).  Takes
+ * ownership of `data` only when it returns true.  take_max_um > 0 overrides
+ * the PARAM/TAKE extent sent to the boards (0 = use the file range). */
+bool show_player_start_buffer(const uint8_t *data, size_t size,
+                              const char *name, bool cycle,
+                              uint32_t take_max_um);
+
 /* Playlist (todo/20 D3).  The queue is an ordered list of animation-store
  * indexes owned by the show task.  PLAY starts the queue from the head when
  * it is non-empty; otherwise the single selected animation plays.  The queue

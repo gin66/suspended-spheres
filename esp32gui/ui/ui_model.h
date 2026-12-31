@@ -226,6 +226,11 @@ typedef struct {
   uint8_t home_all_axis;   /* 0…3, 0xFF idle */
   uint8_t home_all_mode;   /* 0 normal, 1 double-home span */
 
+  /* Static pose screen (todo 43 amendment). */
+  int pose_selected;
+  uint16_t pose_transition_ms;
+  char pose_status[64];
+
   /* Node software upgrade */
   bool upgrade_active;
   uint8_t upgrade_progress;  /* 0…100 */
@@ -313,7 +318,11 @@ typedef struct {
                                                 *   count (thread exchange)
                                                 * 7 disengage the axis
                                                 *   (de-energise + retire
-                                                *   the stored zero) */
+                                                *   the stored zero)
+                                                * 10 all-motors UP,
+                                                * 11 all-motors DOWN,
+                                                * 12 stop all motors of
+                                                *   the selected board */
   void (*assign_position)(int position, int axis);
   void (*unassign_position)(int position);
   void (*grid_select)(int position);
@@ -342,6 +351,8 @@ typedef struct {
   void (*animation_cycle)(bool on);
   void (*home_all)(int mode);   /* 0 normal, 1 double-home span */
   void (*home_all_stop)(void);
+  void (*pose_run)(int index, int transition_ms);
+  void (*pose_stop)(void);
   /* enable != 0 powers the drivers; board_id < 0 = every board. */
   void (*motor_power)(int enable, int board_id);
   void (*version_query_all)(void);

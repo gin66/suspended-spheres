@@ -91,3 +91,16 @@ static int reg_pc1 = add_test("PC1 serial show control: play/stop/cycle",
 static int reg_pc2 = add_test("PC2 replay script runner", test_pc2_replay_runner);
 static int reg_pc3 = add_test("PC3 console stays bench-only", test_pc3_bench_only_gate);
 static int reg_pc4 = add_test("PC4 put host-provided script transfer", test_pc4_put_transfer);
+
+/* PC5 — the bench touch command parses its coordinates/duration and feeds
+ * the simulated pointer path (todo 67); it stays inside the bench gate. */
+static int test_pc5_touch_command(void) {
+    const std::string src = read_panel_console();
+    ASSERT(has(src, "strcmp(cmd, \"touch\")"));
+    ASSERT(has(src, "pc_touch_parse("));
+    ASSERT(has(src, "bench_ui_touch_cmd("));
+    ASSERT(has(src, "touch <x> <y> <ms>|release|cancel"));
+    return 0;
+}
+static int reg_pc5 = add_test("PC5 touch simulation command",
+                              test_pc5_touch_command);

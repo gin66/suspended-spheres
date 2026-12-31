@@ -10,7 +10,7 @@ import { loadHbpInfo, getWindowFrames, segmentEvalUm } from './hbp_loader.js';
 const TIER_NAMES = ['ordinary', 'nominal', 'optional'];
 const OP_NAMES = [
   'keyframes', 'sine', 'travelling_wave', 'interference',
-  'spiral', 'ripple', 'cascade', 'random_walk',
+  'spiral', 'ripple', 'cascade', 'random_walk', 'pose',
 ];
 
 let core = null;
@@ -426,6 +426,12 @@ const FIDELITY_ERROR_SCALE = 1000;
 let blendStartWall = 0;
 const BLEND_MS = 1600;
 
+// Simulated installation stream (tools/fleet_sim -> work/fleet_sim.jsonl ->
+// vite /api/sim).  Positions are the nodes' actual reported positions.
+let simMode = false;
+let simData = null;
+let simTimer = null;
+
 // ---------------------------------------------------------------------------
 // Sphere mesh management
 // ---------------------------------------------------------------------------
@@ -512,6 +518,92 @@ function updateSpherePositions(time_ms, now_ms) {
   if (sphereMesh.instanceColor) sphereMesh.instanceColor.needsUpdate = true;
 
   if (prevShow && s >= 1) prevShow = null;
+}
+
+function updateSpherePositionsFromSim() {
+  if (!simData || !simData.grid) return;
+  const cols = simData.grid[0];
+  const rows = simData.grid[1];
+  const totalBalls = cols * rows;
+  ensureSpheres(totalBalls);
+  const spacingX = BOX_W / Math.max(1, cols - 1);
+  const spacingZ = BOX_D / Math.max(1, rows - 1);
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const color = new THREE.Color();
+  for (let i = 0; i < totalBalls; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const ball = (simData.balls && simData.balls[i]) || {};
+    const um = Math.max(0, Math.min(2000000, ball.pos_um || 0));
+    const heightM = (um / 2000000) * BOX_H;
+    const x = (col - (cols - 1) / 2) * spacingX;
+    const z = (row - (rows - 1) / 2) * spacingZ;
+    position.set(x, heightM, z);
+    matrix.setPosition(position);
+    sphereMesh.setMatrixAt(i, matrix);
+    if (ball.fault) color.setHex(0xff4444);
+    else if (ball.homed === false) color.setHex(0xffcc44);
+    else if (ball.assigned === false) color.setHex(0x555555);
+    else color.setHex(0xcccccc);
+    sphereMesh.setColorAt(i, color);
+  }
+  sphereMesh.instanceMatrix.needsUpdate = true;
+  if (sphereMesh.instanceColor) sphereMesh.instanceColor.needsUpdate = true;
+}
+
+function updateSimInfo() {
+  if (!simData || !simData.grid) return;
+  const cols = simData.grid[0];
+  const rows = simData.grid[1];
+  let faults = 0;
+  let unhomed = 0;
+  for (const b of simData.balls || []) {
+    if (b.fault) faults++;
+    if (b.homed === false) unhomed++;
+  }
+  document.getElementById('grid-info').textContent = `${cols}×${rows}`;
+  document.getElementById('ball-count').textContent = cols * rows;
+  document.getElementById('duration-info').textContent = `${simData.t_ms || 0} ms`;
+  document.getElementById('layer-info').textContent =
+    `SIM ${simData.pose_name || ''}`.trim();
+  document.getElementById('fidelity-info').textContent = 'node reported';
+  const status = document.getElementById('pattern-status');
+  if (status) {
+    status.textContent = faults || unhomed
+      ? `sim ${simData.pose_name}: ${faults} fault, ${unhomed} unhomed`
+      : `sim ${simData.pose_name}: ${simData.t_ms} ms, all reported`;
+  }
+}
+
+async function pollSim() {
+  if (!simMode) return;
+  try {
+    const res = await fetch('/api/sim', { cache: 'no-store' });
+    if (!res.ok) {
+      setPatternStatus('simulated stream: run tools/fleet_sim');
+      return;
+    }
+    simData = await res.json();
+    updateSimInfo();
+  } catch {
+    setPatternStatus('simulated stream unavailable');
+  }
+}
+
+function setSimMode(on) {
+  simMode = on;
+  if (simTimer !== null) {
+    clearInterval(simTimer);
+    simTimer = null;
+  }
+  if (on) {
+    pollSim();
+    simTimer = setInterval(pollSim, 150);
+  } else {
+    simData = null;
+    updateInfoPanel();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -641,7 +733,8 @@ function animate(now) {
   const progress = ((simTimeMs % cycle) + cycle) % cycle / cycle;
   document.getElementById('timeline-progress').style.width = `${progress * 100}%`;
 
-  updateSpherePositions(simTimeMs, now);
+  if (simMode) updateSpherePositionsFromSim();
+  else updateSpherePositions(simTimeMs, now);
   renderer.render(scene, camera);
 }
 
@@ -686,6 +779,10 @@ document.getElementById('fidelity-exaggerate').addEventListener('change', (e) =>
   fidelityExaggerate = e.target.checked;
   updateInfoPanel();
   updateSpherePositions(simTimeMs, performance.now());
+});
+
+document.getElementById('sim-mode').addEventListener('change', (e) => {
+  setSimMode(e.target.checked);
 });
 
 document.getElementById('timeline').addEventListener('click', (e) => {

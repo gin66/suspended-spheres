@@ -16,6 +16,7 @@
 #include "github_client.h"
 #include "katapult_client.h"
 #include "motion_core.h"
+#include "panel_core.h"
 #include "net_manager.h"
 #include "panel_ota.h"
 #include "show_player.h"
@@ -24,6 +25,7 @@
 #ifdef SS_BENCH_CONSOLE
 
 extern "C" void bench_ui_press(const char *name);
+extern "C" void bench_ui_touch_cmd(const pc_touch_cmd_t *cmd);
 
 namespace {
 
@@ -129,6 +131,7 @@ void print_help(void) {
   Serial.println("  canstop                     stop TWAI and route USB_SEL to USB");
   Serial.println("  cantiming [tseg1 tseg2 sjw triple]  show/set 1 Mbit TWAI timing");
   Serial.println("  press <name>                simulate a UI press and time it");
+  Serial.println("  touch <x> <y> <ms>|release|cancel  simulate a pointer press at (x,y) in 800x480");
   Serial.println("  play <file> [cycle|on|off]  start an animation from /sdcard/animations");
   Serial.println("  stop                        stop the running animation");
   Serial.println("  cycle on|off                set the loop (CYCLE) mode");
@@ -272,6 +275,20 @@ void execute(char *line) {
       Serial.println("press grid|motor|setup|show|config|assign|unassign|home|span|up|down|stop|disengage|play [file]");
     } else {
       bench_ui_press(name);
+    }
+  } else if (strcmp(cmd, "touch") == 0) {
+    char *args = strtok(nullptr, "");
+    pc_touch_cmd_t tc;
+    if (!pc_touch_parse(args != nullptr ? args : "", &tc)) {
+      Serial.println("usage: touch <x> <y> <ms>|release|cancel  (800x480, 1..60000 ms)");
+    } else {
+      bench_ui_touch_cmd(&tc);
+      if (tc.kind == PC_TOUCH_CMD_PRESS)
+        Serial.printf("touch %d %d %lu ms queued\n", tc.x, tc.y,
+                      (unsigned long)tc.duration_ms);
+      else
+        Serial.println(tc.kind == PC_TOUCH_CMD_RELEASE ? "touch release"
+                                                      : "touch cancel");
     }
   } else if (strcmp(cmd, "canstop") == 0) {
     can_transport_stop();

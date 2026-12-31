@@ -34,6 +34,19 @@ bool parse_op(const std::string &s, Op *op) {
     if (s == "ripple") { *op = OP_RIPPLE; return true; }
     if (s == "cascade") { *op = OP_CASCADE; return true; }
     if (s == "random_walk") { *op = OP_RANDOM_WALK; return true; }
+    if (s == "pose") { *op = OP_POSE; return true; }
+    return false;
+}
+
+bool parse_pose(const std::string &s, int *pose) {
+    if (s == "all_zero") { *pose = POSE_ALL_ZERO; return true; }
+    if (s == "all_mid") { *pose = POSE_ALL_MID; return true; }
+    if (s == "all_end") { *pose = POSE_ALL_END; return true; }
+    if (s == "tilted_plane") { *pose = POSE_TILTED_PLANE; return true; }
+    if (s == "centre_peak" || s == "center_peak") {
+        *pose = POSE_CENTRE_PEAK; return true;
+    }
+    if (s == "sine_xy") { *pose = POSE_SINE_XY; return true; }
     return false;
 }
 
@@ -91,6 +104,13 @@ bool parse_layer(const JValue &v, Layer *layer, std::string *error) {
         layer->axis = (axis == "row") ? 1 : 0;
     if (get_string(v, "axis2", &axis, nullptr, false))
         layer->axis2 = (axis == "row") ? 1 : 0;
+    std::string pose_name;
+    if (get_string(v, "pose", &pose_name, nullptr, false)) {
+        int p = POSE_ALL_ZERO;
+        if (parse_pose(pose_name, &p)) layer->pose = p;
+    }
+    if (get_int(v, "sigma_q8", &i, nullptr, false))
+        layer->sigma_q8 = (int32_t)i;
 
     const JValue *keys = v.get("keys");
     if (keys) {

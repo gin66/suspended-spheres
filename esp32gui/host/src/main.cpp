@@ -583,7 +583,7 @@ int main(int argc, char **argv) {
   static const char *names[UI_SCREEN_COUNT] = {
       "show", "grid", "nodes", "motor", "config", "motion",
       "log", "can", "upgrade", "settings", "wifi", "setup", "service",
-      "home_all"};
+      "home_all", "pose"};
   ui_snapshot_t upgrade_snap = make_upgrade_snapshot(snap);
   for (int i = 0; i < UI_SCREEN_COUNT; ++i) {
     ui_show_screen(i);
@@ -653,6 +653,19 @@ int main(int argc, char **argv) {
                 "%s/output_wifi_keyboard%s.png", output_dir, suffix);
   render_to_png(keyboard_png);
   if (audit_layout("wifi_keyboard") != 0) audit_failures++;
+
+  /* Numeric entry keypad modal (todo 66), both languages. */
+  ui_show_screen(UI_SCREEN_MOTION);
+  ui_update(&snap);
+  ui_debug_open_num_modal(0);
+  clear_background();
+  lv_obj_invalidate(lv_screen_active());
+  lv_refr_now(s_disp);
+  char numeric_png[512];
+  std::snprintf(numeric_png, sizeof(numeric_png),
+                "%s/output_numeric_keypad%s.png", output_dir, suffix);
+  render_to_png(numeric_png);
+  if (audit_layout("numeric_keypad") != 0) audit_failures++;
 
   ui_show_screen(UI_SCREEN_SHOW);
   ui_update(&snap);

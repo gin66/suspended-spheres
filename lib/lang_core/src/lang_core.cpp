@@ -253,6 +253,19 @@ const lang_strings_t lang_en = {
     "move ms",  /* move_ms */
     "DERIVED",  /* motion_derived */
     "Drum, limits, homing and jog; pushed to every board.",  /* hint_motion */
+    "ALL UP",  /* all_up */
+    "ALL DOWN",  /* all_down */
+    "EDIT VALUE",  /* edit_value */
+    "POSE",  /* pose_title */
+    "transition ms",  /* pose_transition */
+    "RUN POSE",  /* pose_run */
+    "Drive every weight into a static pattern.",  /* hint_pose */
+    "ALL ZERO",  /* pose_all_zero */
+    "ALL MID",  /* pose_all_mid */
+    "ALL END",  /* pose_all_end */
+    "TILTED PLANE",  /* pose_tilted_plane */
+    "CENTRE PEAK",  /* pose_centre_peak */
+    "SINE XY",  /* pose_sine_xy */
 };
 
 const lang_strings_t lang_it = {
@@ -500,6 +513,19 @@ const lang_strings_t lang_it = {
     "sposta ms",  /* move_ms */
     "DERIVATI",  /* motion_derived */
     "Tamburo, limiti, riferimento e jog; inviati a ogni scheda.",  /* hint_motion */
+    "TUTTI SU",  /* all_up */
+    "TUTTI GIÙ",  /* all_down */
+    "MODIFICA VALORE",  /* edit_value */
+    "POSE",  /* pose_title */
+    "transizione ms",  /* pose_transition */
+    "AVVIA POSA",  /* pose_run */
+    "Porta tutti i pesi in una posa statica.",  /* hint_pose */
+    "TUTTI ZERO",  /* pose_all_zero */
+    "TUTTI MEDIO",  /* pose_all_mid */
+    "TUTTI FINE",  /* pose_all_end */
+    "PIANO INCLINATO",  /* pose_tilted_plane */
+    "PICCO CENTRALE",  /* pose_centre_peak */
+    "SINE XY",  /* pose_sine_xy */
 };
 
 /* The running language starts as English.  The global is a copy of
@@ -760,6 +786,19 @@ static const struct {
     {lang_en.move_ms, lang_it.move_ms},
     {lang_en.motion_derived, lang_it.motion_derived},
     {lang_en.hint_motion, lang_it.hint_motion},
+    {lang_en.all_up, lang_it.all_up},
+    {lang_en.all_down, lang_it.all_down},
+    {lang_en.edit_value, lang_it.edit_value},
+    {lang_en.pose_title, lang_it.pose_title},
+    {lang_en.pose_transition, lang_it.pose_transition},
+    {lang_en.pose_run, lang_it.pose_run},
+    {lang_en.hint_pose, lang_it.hint_pose},
+    {lang_en.pose_all_zero, lang_it.pose_all_zero},
+    {lang_en.pose_all_mid, lang_it.pose_all_mid},
+    {lang_en.pose_all_end, lang_it.pose_all_end},
+    {lang_en.pose_tilted_plane, lang_it.pose_tilted_plane},
+    {lang_en.pose_centre_peak, lang_it.pose_centre_peak},
+    {lang_en.pose_sine_xy, lang_it.pose_sine_xy},
 };
 
 static int lang_eq(const char *a, const char *b) {
