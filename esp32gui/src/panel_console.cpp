@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -45,6 +46,17 @@ bool s_bench_cycle = false;
  * `replay` verb back into the runner, so both are declared up front. */
 void execute(char *line);
 void command_replay(char *arg);
+
+/* `put <name>` receives a script from the host over serial: every following
+ * line is appended to /sdcard/scripts/<name> until a lone '.' line ends the
+ * transfer.  This is the host-provided transfer the replay path needs when
+ * the SD card cannot be opened; the checked-in script under tools/
+ * bench_scripts/ is pushed verbatim and then replayed, so one file drives
+ * the session. */
+bool s_put_active = false;
+FILE *s_put_file = nullptr;
+char s_put_name[64];
+size_t s_put_bytes = 0;
 
 int node_index_for_board(int board_id) {
   ss_node_t n;
@@ -120,6 +132,7 @@ void print_help(void) {
   Serial.println("  play <file> [cycle|on|off]  start an animation from /sdcard/animations");
   Serial.println("  stop                        stop the running animation");
   Serial.println("  cycle on|off                set the loop (CYCLE) mode");
+  Serial.println("  put <name>                  receive a script over serial, end with a lone '.'");
   Serial.println("  replay <file>               run a script of console commands from the SD");
 }
 
@@ -450,6 +463,35 @@ void execute(char *line) {
       Serial.printf("cycle is %s; usage: cycle on|off\n",
                     s_bench_cycle ? "on" : "off");
     }
+  } else if (strcmp(cmd, "put") == 0) {
+    char *name = strtok(nullptr, " ");
+    if (name == nullptr || name[0] == '\0' || strlen(name) >= sizeof(s_put_name)) {
+      Serial.println("usage: put <name>   (then the script lines; end with a lone '.' line)");
+    } else {
+      bool ok = true;
+      for (size_t i = 0; name[i] != '\0'; ++i) {
+        const char c = name[i];
+        const bool good = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!good) ok = false;
+      }
+      if (!ok) {
+        Serial.println("put: bad name (letters, digits, . _ - only)");
+      } else {
+        mkdir("/sdcard/scripts", 0777);
+        char path[160];
+        snprintf(path, sizeof(path), "/sdcard/scripts/%s", name);
+        s_put_file = fopen(path, "w");
+        if (s_put_file == nullptr) {
+          Serial.printf("put: cannot open %s\n", path);
+        } else {
+          snprintf(s_put_name, sizeof(s_put_name), "%s", name);
+          s_put_bytes = 0;
+          s_put_active = true;
+          Serial.printf("receiving %s; end with a lone '.' line\n", path);
+        }
+      }
+    }
   } else if (strcmp(cmd, "replay") == 0) {
     char *arg = strtok(nullptr, " ");
     command_replay(arg);
@@ -476,7 +518,25 @@ extern "C" void panel_console_poll(void) {
      * buffered and dropped without executing. */
     if (c == '\n') {
       s_line[s_len] = '\0';
-      if (!s_armed) {
+      if (s_put_active) {
+        /* Receive mode: the line is file content, not a command.  A lone '.'
+         * line ends the transfer; anything else is appended and echoed so the
+         * serial log reconstructs what landed on the SD. */
+        if (s_len == 1 && s_line[0] == '.') {
+          fflush(s_put_file);
+          fclose(s_put_file);
+          s_put_file = nullptr;
+          s_put_active = false;
+          Serial.printf("put %s done (%u bytes)\n", s_put_name,
+                        (unsigned)s_put_bytes);
+        } else {
+          fwrite(s_line, 1, s_len, s_put_file);
+          fputc('\n', s_put_file);
+          s_put_bytes += s_len + 1;
+          Serial.printf("> %s\n", s_line);
+        }
+        s_len = 0;
+      } else if (!s_armed) {
         /* "enable" or a bare Enter arms the console. */
         if (s_len == 0 || strcmp(s_line, "enable") == 0) {
           s_armed = true;

@@ -1,0 +1,14 @@
+# sine_30s CYCLE bench — a take that does not end where it starts.
+#
+# CYCLE repeats it smoothly across the loop boundary: the node absorbs the
+# end->start gap with its adjustment rule, so there is no STOP, no pause and
+# no fault.  The panel never waits — after this script runs, let several loops
+# play, then send `stop` over serial (honoured even while the console is
+# unarmed).
+#
+# On the panel (host-provided transfer, no card opening):
+#   put sine30s_cycle.txt   <- then this file's command lines, then a lone '.'
+#   replay sine30s_cycle.txt
+# A card reader works too: copy this file to /sdcard/scripts/.
+cycle on
+play sine_30s.hbp

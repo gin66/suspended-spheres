@@ -55,6 +55,23 @@ static int test_pc2_replay_runner(void) {
     return 0;
 }
 
+/* PC4 — the host-provided transfer: `put <name>` receives script lines over
+ * serial into /sdcard/scripts/<name> until a lone '.' line, so a checked-in
+ * script (tools/bench_scripts/) can be pushed verbatim and replayed without
+ * opening the SD card. */
+static int test_pc4_put_transfer(void) {
+    const std::string src = read_panel_console();
+    ASSERT(has(src, "strcmp(cmd, \"put\")"));
+    ASSERT(has(src, "s_put_active"));
+    ASSERT(has(src, "s_put_file"));
+    ASSERT(has(src, "/sdcard/scripts/%s"));
+    /* The terminator is a lone '.' line, and the received bytes are echoed
+     * so the serial log reconstructs the transfer. */
+    ASSERT(has(src, "s_line[0] == '.'"));
+    ASSERT(has(src, "put %s done"));
+    return 0;
+}
+
 /* PC3 — the entire console, bench verbs included, is behind SS_BENCH_CONSOLE:
  * the production build compiles only the no-op stubs, so the release image
  * carries no replay/stop/cycle code.  release_gate.h keeps the bench+release
@@ -73,3 +90,4 @@ static int reg_pc1 = add_test("PC1 serial show control: play/stop/cycle",
                               test_pc1_show_control_verbs);
 static int reg_pc2 = add_test("PC2 replay script runner", test_pc2_replay_runner);
 static int reg_pc3 = add_test("PC3 console stays bench-only", test_pc3_bench_only_gate);
+static int reg_pc4 = add_test("PC4 put host-provided script transfer", test_pc4_put_transfer);
