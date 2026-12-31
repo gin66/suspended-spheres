@@ -9,7 +9,9 @@ until a new HOME / HOME x2 (FR-MOT-017). The axis row shows OFF (red) while
 disengaged; a re-energising command (HOME, HOME x2, jog, move-to, board
 PWR ON) clears the record. Host tests (PS5 wiring, FT3 single-axis, lang
 key), PNG harness + layout audit clean in both languages, ./tests/run.sh
-green, esp32can_bench build clean. Awaiting HW check on the panel.
+green, esp32can_bench build clean. HW-verified 2026-12-31 on the bench
+(v0.1.121); the placement tweak — DISENGAGE as a full-height third column
+beside the 3x2 jog grid — is v0.1.122, operator-confirmed. Closed.
 
 Group: esp32gui-ui (ALIGN MOTORS / commissioning screen)
 

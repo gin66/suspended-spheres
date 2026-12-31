@@ -6,8 +6,8 @@ invalid files shown but not queueable), the UI_SCREEN_ANIMATIONS subscreen
 and its summary card are removed, and the safety STOP still takes the
 library slot while the show runs. Host PNG harness audits clean in idle,
 paused and playing states (en + it); 708 host tests pass; esp32can_bench
-builds. Awaiting the HW check (tag + flash + verification next); the item
-stays in todo/ until then.
+builds. HW-verified 2026-12-31 on the bench (v0.1.121, operator-confirmed;
+todo/42 and todo/43 now land on this inline SHOW layout). Closed.
 
 Group: esp32gui-ui (SHOW / animation library)
 

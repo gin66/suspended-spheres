@@ -4,9 +4,10 @@ Status: host-verified 2026-12-30 — implemented: the title is removed and the
 jog rows sit fully inside the 344×128 border (panel geometry kept, pad 6);
 lang.jog_home is dropped from the struct and all tables (the DISENGAGE key
 took its slot). Host PNG harness + layout audit clean in both languages,
-./tests/run.sh green, esp32can_bench build clean. Awaiting HW check on the
-panel. Note: the sibling DISENGAGE task sets the button rows to 100×34 —
-three rows do not fit at 100×46 inside the 128 px border.
+./tests/run.sh green, esp32can_bench build clean. HW-verified 2026-12-31 on the bench
+(v0.1.121). Closed. Note: the sibling DISENGAGE task rearranged the rows into a 3x2 grid plus
+a full-height DISENGAGE column (v0.1.122) — three 100x46 rows never fit
+inside the 128 px border.
 
 Group: esp32gui-ui (ALIGN MOTORS / commissioning screen)
 
