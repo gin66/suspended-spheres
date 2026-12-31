@@ -1,4 +1,13 @@
-# 45 — Derive max speed, max acceleration and max stroke from the DRUM parameter
+Status: done (host + HW verified 2026-12-31, v0.1.127)
+
+Close-out:
+- Core derivation (`mc_derive_axis_motion`, `mc_set_axis_motion`,
+  `mc_set_axis_motion_limits`, `mc_axis_motion`) and node wiring in
+  v0.1.126/v0.1.127; host ML1–ML3/ML6.
+- HW: drum 80 readout steps/mm 40.00, stroke 80000; drum 30/80 timed jog
+  step ratio 3298/1233 = 2.675 vs 80/30 = 2.667; homing/limit path clean.
+- Panel config fields split to 64 (closed).
+
 
 Status: core implemented and host-green 2026-12-31 (721 tests);
 `pio run -e fly_micro4_katapult` builds. Panel fields are tracked in the

@@ -1,4 +1,11 @@
-# 62 — The tracking-loop composite can exceed the speed limit
+Status: done (host + HW verified 2026-12-31, v0.1.126/v0.1.127)
+
+Close-out:
+- Composite limiter in the managed chunk path keeps animation + correction
+  inside derived speed/a_max/−g; ML4 repro (was 322.5 mm/s) passes.
+- HW: v0.1.126/v0.1.127 sine_30s CYCLE 100 s clean; no fault/MISS/[E],
+  fly CAN err=0 drop=0.
+
 
 Status: limiter implemented and host-green 2026-12-31 (ML4 in
 tests/test_motion_limits.cpp); bench verification pending. Found in review

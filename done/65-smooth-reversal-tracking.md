@@ -1,4 +1,15 @@
-# 65 — Tracking loop: acceleration-continuous reversal and physical limits
+Status: done (host + HW verified 2026-12-31, v0.1.126/v0.1.127)
+
+Close-out:
+- Quintic correction matches position, speed and acceleration at start,
+  re-reference and landing; node derives da from composite vs new frame;
+  host ML5 covers up-while-animation-down, B8/TR10–12 updated.
+- HW: sine_30s CYCLE 100 s visually judged ok by operator; no acceleration
+  jump/fault.  Host cross-check of brief stillness: sine natural |v|<3 mm/s
+  at crests 130–180 ms; boundary correction extends some columns to
+  212–273 ms (ball7 455 ms, ball5 791 ms), expected by the 4 s model.
+  Dedicated touch-driven bench scripting is tracked in 67.
+
 
 Status: quintic acceleration-continuous correction and composite physical
 limits implemented and host-green 2026-12-31 (ML5/ML4, 721 tests); the

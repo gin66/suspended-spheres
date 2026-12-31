@@ -1,4 +1,17 @@
-# 64 — Panel motion configuration and removal of Fly hardcoded values
+Status: done (host + PNG + HW verified 2026-12-31, v0.1.126/v0.1.127)
+
+Close-out:
+- Config v6 + v2–v5 migration, PARAM/MOTION+HOME_A+HOME_B+JOG frames,
+  node apply (motion_core, homing, fly_node), MOTION screen with derived
+  readout; host 725/725 and host PNGs EN/IT layout clean (operator reviewed
+  and approved after pane-margin fix).
+- HW: Save to SPIFFS + panel reset retained v_max 250 / a_max 1.80 /
+  jog speed 30, 4 grid assignments and board entry; panel CAN err=0,
+  board 0 answers 0.1.126/127, fly err=0.
+- Jog speed change reached the node (command hz 1200 at 80 mm, 3200 at
+  30 mm for 1 s), and homing pos0 60→80 gave fly pos ≈3200, restored 60
+  gave ≈2343.  Jog accel hardcode removed in v0.1.127 (derived from a_max).
+
 
 Status: host implemented and PNG-reviewed 2026-12-31 (725 tests, pio fly +
 esp32usb build, host PNG layout clean, operator approved after margin fix);
