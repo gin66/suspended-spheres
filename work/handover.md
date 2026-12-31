@@ -10,7 +10,7 @@ v0.1.125; todo/62 open)._
 
 ---
 
-## 0. Current uncommitted work (45 / 62 / 65, 2026-12-31)
+## 0. Committed v0.1.126 work (45 / 62 / 64 / 65, 2026-12-31)
 
 - `motion_core`: drum-derived axes limits (`mc_derive_axis_motion`,
   `mc_set_axis_motion`, `mc_axis_motion`: steps/mm, min(configured v_max,
@@ -23,11 +23,10 @@ v0.1.125; todo/62 open)._
 - `fly_node` clamps jog/move-to to the derived limits, caps the stroke at
   the drum-derived 2 m figure and derives the homing search floor.
   `can_node` applies DRUM with the driver microstep count.
-- Host: 721/721 (`./tests/run.sh`), new `tests/test_motion_limits.cpp`
-  ML1–ML5.  `pio run -e fly_micro4_katapult` succeeds.  `esp32gui`
-  `esp32usb` builds (the first attempt failed while PlatformIO was still
-  downloading the Arduino framework; the retry is clean).
-- Panel config (64) added in the working tree: config v6 fields
+- Host: 725/725 (`./tests/run.sh`), new `tests/test_motion_limits.cpp`
+  ML1–ML7.  `pio run -e fly_micro4_katapult` and
+  `pio run -d esp32gui -e esp32usb` build clean.
+- Panel config (64) is in v0.1.126: config v6 fields
   (v_max/a_max/max steps, homing pre/crawl/speed/post/pos0, jog/move),
   PARAM/MOTION+HOME_A+HOME_B+JOG frames, node apply (motion_core, homing,
   fly_node), new MOTION screen with derived readout; host PNGs regenerated
@@ -41,11 +40,11 @@ v0.1.125; todo/62 open)._
 
 | Item | Version | State |
 |---|---|---|
-| Panel (Waveshare 7", `esp32can_bench`) | **v0.1.124** (87a33ac, build 1798715887) | flashed to `/dev/cu.usbmodem5C930881801`, boot verified (`esp32gui v0.1.124 starting`, `Fly v0.1.124 build 1798715887 embedded`, CAN st=1 err=0) |
-| Fly board (Fly-Micro4, `fly_micro4_katapult`) | **v0.1.125** (6ff78f2, build 1798725795) | flashed 2026-12-31 via `bootsel` + `picotool load`; console `version v0.1.125 build 1798725795 dirty 0`; re-homed via `span run` 26/25/24/25 turns |
-| Embedded Fly image in the panel image | v0.1.124 (stamp only) | a fleet update from this panel would push v0.1.124 to the fly |
+| Panel (Waveshare 7", `esp32can_bench`) | **v0.1.126** (bba8d20, build 1798729030) | flashed to `/dev/cu.usbmodem5C930881801` via `pio -t upload`; `status` image=156224, board 0 answers `0.1.126 build 1798729030`, CAN st=1 err=0 |
+| Fly board (Fly-Micro4, `fly_micro4_katapult`) | **v0.1.126** (bba8d20, build 1798729030) | flashed 2026-12-31 via `bootsel` + `picotool load`; console `version v0.1.126 build 1798729030 dirty 0`; **not re-homed after this flash** |
+| Embedded Fly image in the panel image | v0.1.126 (156224 bytes) | matched the fly image at build time |
 
-- Tags **v0.1.121 … v0.1.125 are LOCAL — not pushed.** Pushing a tag
+- Tags **v0.1.121 … v0.1.126 are LOCAL — not pushed.** Pushing a tag
   publishes the GitHub Release (`.github/workflows/release.yml`). The push
   decision is the operator's.
 - Version discipline: a tag maps one-to-one to a commit; the tree must be
