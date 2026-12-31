@@ -209,7 +209,6 @@ uint32_t s_nodes_shown_hash = 0;
 /* Motor screen */
 lv_obj_t *s_motor_node;
 lv_obj_t *s_motor_flash;
-lv_obj_t *s_motor_board;
 lv_obj_t *s_motor_axis_btn[4];
 lv_obj_t *s_motor_dir_btn[4];  /* [axis]: DIR-pin polarity toggle; the label
                                 * is the confirmed state (NORMAL / REVERT) */
@@ -2166,10 +2165,10 @@ void build_motor(void) {
   lv_obj_set_pos(title, 44, 0);
   s_motor_node = make_label(head, lang.no_board, &lv_font_ss_montserrat_16, C_TEXT);
   lv_obj_set_pos(s_motor_node, 56, 26);
+  /* The uuid sits right of the longest identity line ("board unassigned
+   *  online" / "scheda non assegnata  online" at font 16 ends near x=306). */
   s_motor_flash = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_motor_flash, 220, 31);
-  s_motor_board = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_motor_board, 450, 31);
+  lv_obj_set_pos(s_motor_flash, 330, 31);
   lv_obj_t *prev = make_button(head, "<", 36, 36, on_node_prev, nullptr);
   lv_obj_set_pos(prev, 580, 8);
   lv_obj_t *next = make_button(head, ">", 36, 36, on_node_next, nullptr);
@@ -3891,14 +3890,19 @@ void ui_update(const ui_snapshot_t *snapshot) {
     std::snprintf(flash, sizeof(flash), "%02x%02x%02x%02x%02x%02x",
                   sel->uuid[0], sel->uuid[1], sel->uuid[2],
                   sel->uuid[3], sel->uuid[4], sel->uuid[5]);
-    set_label_text_fmt(s_motor_node, "#%d  %s", s_snap->selected_node,
+    /* The board ID is this screen's identity: the Nodes rows and the bus
+     * commands use it, while the registry index the old "#N" showed appears
+     * on no other screen — and the old separate "board %d" label repeated
+     * the same number beside it.  One line now carries board + link state. */
+    char ident[64];
+    if (sel->board_id >= 0) {
+      std::snprintf(ident, sizeof(ident), lang.fmt_board_d, sel->board_id);
+    } else {
+      std::snprintf(ident, sizeof(ident), "%s", lang.board_unassigned);
+    }
+    set_label_text_fmt(s_motor_node, "%s  %s", ident,
                           sel->online ? lang.online : lang.offline);
     set_label_text(s_motor_flash, flash);
-    if (sel->board_id >= 0) {
-      set_label_text_fmt(s_motor_board, lang.fmt_board_d, sel->board_id);
-    } else {
-      set_label_text(s_motor_board, lang.board_unassigned);
-    }
     char health[72];
     if (!sel->health_seen) {
       std::snprintf(health, sizeof(health), "%s", lang.no_health_frame);
@@ -3965,7 +3969,6 @@ void ui_update(const ui_snapshot_t *snapshot) {
   } else {
     set_label_text(s_motor_node, lang.no_board_selected);
     set_label_text(s_motor_flash, "");
-    set_label_text(s_motor_board, "");
     set_label_text(s_motor_result, lang.boards_discover_first);
   }
   rebuild_motor_grid(s_snap->grid_cols, s_snap->grid_rows);
