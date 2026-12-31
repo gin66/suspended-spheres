@@ -247,8 +247,6 @@ typedef struct {
     const char *scope_all;
     const char *scope_board;
     const char *fmt_time;
-    const char *mode_normal;
-    const char *mode_expert;
     /* ALIGN MOTORS DIR-pin polarity toggle: the label of each axis button
      * is the confirmed state, so the two states name the toggle. */
     const char *dir_normal;

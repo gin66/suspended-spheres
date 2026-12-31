@@ -152,8 +152,6 @@ lv_obj_t *s_show_anim_summary;
 lv_obj_t *s_show_library_summary;
 lv_obj_t *s_show_lang_lbl;
 lv_obj_t *s_show_lang_btn[LANG_COUNT];
-lv_obj_t *s_show_mode_btn;
-bool s_expert_mode = false;
 lv_obj_t *s_show_progress;
 lv_obj_t *s_show_play;
 lv_obj_t *s_show_pause;
@@ -1329,12 +1327,6 @@ void on_language_pick(lv_event_t *e) {
   if (s_snap != nullptr) ui_update(s_snap);
 }
 
-void on_mode_toggle(lv_event_t *e) {
-  (void)e;
-  s_expert_mode = !s_expert_mode;
-  if (s_snap != nullptr) ui_update(s_snap);
-}
-
 void on_panel_update(lv_event_t *e) {
   (void)e;
   if (s_actions.panel_update != nullptr) s_actions.panel_update();
@@ -1795,10 +1787,6 @@ void build_show(void) {
   lv_label_set_long_mode(s_show_hold, LV_LABEL_LONG_CLIP);
   lv_obj_align(s_show_hold, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_add_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
-  s_show_mode_btn = make_button(status, lang.mode_normal, 90, 28,
-                                on_mode_toggle, nullptr);
-  lv_obj_align(s_show_mode_btn, LV_ALIGN_LEFT_MID, 320, 0);
-  center_small_button_label(s_show_mode_btn, 90, 28);
   s_show_lang_lbl = make_label(status, lang.language,
                                &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_align(s_show_lang_lbl, LV_ALIGN_LEFT_MID, 430, 0);
@@ -3330,8 +3318,6 @@ void ui_show_screen(int index) {
   if (s_actions.screen_changed != nullptr) s_actions.screen_changed(index);
 }
 
-void ui_debug_set_expert_mode(bool expert) { s_expert_mode = expert; }
-
 int ui_current_screen(void) { return s_screen; }
 int ui_selected_axis(void) { return s_selected_axis; }
 int ui_assign_position(void) { return s_assign_position; }
@@ -3535,10 +3521,6 @@ void ui_update(const ui_snapshot_t *snapshot) {
                     s_snap->animation_status[0] ? s_snap->animation_status
                                                 : (loading ? lang.state_loading : lang.state_idle));
   set_text_color(s_show_transport, loading ? C_WARN : C_MUTED, 0);
-  lv_obj_t *mode_lbl = lv_obj_get_child(s_show_mode_btn, 0);
-  if (mode_lbl != nullptr)
-    set_label_text(mode_lbl, s_expert_mode ? lang.mode_expert : lang.mode_normal);
-  set_border_color(s_show_mode_btn, s_expert_mode ? C_ACCENT : C_LINE, 0);
 
   /* The playlist stays; only the library yields to the safety target. */
   set_hidden(s_show_playlist_panel, false);
@@ -3622,7 +3604,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
     lv_obj_add_flag(s_show_status, LV_OBJ_FLAG_HIDDEN);
   } else {
     lv_obj_add_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
-    set_hidden(s_show_status, !s_expert_mode);
+    /* The health line is always visible: SHOW carries no mode switch. */
+    set_hidden(s_show_status, false);
   }
   const lang_t active_lang = lang_current();
   for (int i = 0; i < LANG_COUNT; ++i) {

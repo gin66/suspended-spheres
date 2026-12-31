@@ -21,10 +21,9 @@ unchanged.
    playlist and are still counted by the existing validation logic.
 4. **BUILD** retains the numbered commissioning cards. **CONNECT** and
    **SERVICE** retain their existing expert workflows.
-5. **NORMAL / EXPERT** is a visible UI-only toggle on SHOW. NORMAL hides the
-   diagnostic line; EXPERT shows it. The expert BUILD, CONNECT, SERVICE, and
-   LIBRARY screens remain available. The mode is not persisted and does not
-   change motion or release behavior.
+5. **NORMAL / EXPERT — withdrawn (operator, 30 Dec 2026).** The toggle only
+   revealed a diagnostic line on SHOW; that is not a mode.  SHOW keeps the
+   health line always visible and carries no mode switch.
 6. **LANGUAGE** and the EN/IT buttons are available directly on SHOW. The
    selector uses the existing `language_set` action and the existing persisted
    `ssui` / `lang` preference; no new storage or motion behavior is added.
@@ -47,6 +46,6 @@ unchanged.
 ## Preview artifacts
 
 The host harness writes `output_*.png` in `esp32gui/host/png/`, including SHOW,
-SHOW playing, SHOW expert, LIBRARY, BUILD, SERVICE, SYSTEM, and the network
+SHOW playing, LIBRARY, BUILD, SERVICE, SYSTEM, and the network
 screens. English and Italian previews use the existing filename suffix
 convention. The small EN/IT buttons use explicitly centered labels.

@@ -583,19 +583,6 @@ int main(int argc, char **argv) {
     if (audit_layout(names[i]) != 0) audit_failures++;
   }
 
-  ui_debug_set_expert_mode(true);
-  ui_show_screen(UI_SCREEN_SHOW);
-  ui_update(&snap);
-  clear_background();
-  lv_obj_invalidate(lv_screen_active());
-  lv_refr_now(s_disp);
-  char expert_png[512];
-  std::snprintf(expert_png, sizeof(expert_png),
-                "%s/output_show_expert%s.png", output_dir, suffix);
-  render_to_png(expert_png);
-  if (audit_layout("show_expert") != 0) audit_failures++;
-  ui_debug_set_expert_mode(false);
-
   ui_snapshot_t wifi_snap = snap;
   std::snprintf(wifi_snap.wifi_state, sizeof(wifi_snap.wifi_state), "%s",
                 "CONNECTED");

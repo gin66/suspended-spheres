@@ -68,7 +68,7 @@ LANG_TEST(test_lang_fields_present) {
         lang.done, lang.cancel, lang.play, lang.pause, lang.stop,
         lang.home_required, lang.updating_panel, lang.dismiss,
         lang.key_firmware, lang.key_backlight_off_after, lang.fmt_can_status,
-        lang.fmt_fw_info, lang.fmt_time, lang.mode_normal, lang.mode_expert,
+        lang.fmt_fw_info, lang.fmt_time,
     };
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
         ASSERT(fields[i] != nullptr);
@@ -147,8 +147,9 @@ LANG_TEST(test_lang_other) {
     ASSERT(strcmp(lang_other("HOME REQUIRED"), "HOME NECESSARIO") == 0);
     ASSERT(strcmp(lang_other("DISMISS"), "CHIUDI") == 0);
     ASSERT(strcmp(lang_other("CHIUDI"), "DISMISS") == 0);
-    ASSERT(strcmp(lang_other("NORMAL"), "NORMA") == 0);
-    ASSERT(strcmp(lang_other("ESPERTO"), "EXPERT") == 0);
+    ASSERT(strcmp(lang_other("NORMAL"), "NORMALE") == 0);
+    /* The withdrawn NORMAL/EXPERT mode pair is no longer a table string. */
+    ASSERT(lang_other("ESPERTO") == nullptr);
     /* Dynamic text, symbols and numbers are not table strings. */
     ASSERT(lang_other(nullptr) == nullptr);
     ASSERT(lang_other("") == nullptr);
