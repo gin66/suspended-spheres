@@ -1,6 +1,22 @@
 # Bench console: push SD-installed commands/images over serial without re-typing
 
-Status: open
+Status: done (host + HW verified 2026-12-31, v0.1.124)
+
+Close-out:
+- Bench console verbs: `play <file> [cycle|on|off]`, `stop`, `cycle
+  on|off` and `replay <file>` (script from /sdcard/scripts/, no nesting),
+  plus `put <name>` — the host-provided transfer that receives a checked-in
+  script over serial (lines echoed, a lone '.' ends it), so the SD card
+  never has to be opened. `stop` is honoured even while the console is
+  unarmed (stopping is the safe direction).
+- Checked-in script: tools/bench_scripts/sine30s_cycle.txt (cycle on +
+  play sine_30s.hbp), pushed with `put` and replayed verbatim.
+- Host: test_panel_console.cpp PC1-PC4 assert the verbs, the runner and
+  the bench-only gate (release_gate.h unchanged); 712 tests pass.
+- HW (v0.1.124): put transferred 647 bytes with per-line echo; replay ran
+  both script lines; play/stop/cycle exercised across four motion sessions
+  (one 122 s CYCLE run + three controlled runs), all started/stopped
+  cleanly with zero [E] lines.
 Group: bench tooling
 
 ## Observed

@@ -1,8 +1,23 @@
 # 59 — CYCLE must work for takes that do not end where they start
 
-Status: open (operator, 30 Dec 2026: "sine_30s does not end where it starts.
-This may be valid for nearly all animations, so the 4 s transition kicks in.
-=> CYCLE ignored is wrong.")
+Status: done (host + HW verified 2026-12-31, v0.1.124)
+
+Close-out:
+- show_player drops the loopability gate entirely (no show_hbp_loopable,
+  no "CYCLE ignored", no "loop boundary re-adjusts" warning): a repeating
+  take streams with absolute window indices and wraps the file index; a
+  take that does not end where it starts crosses the boundary through the
+  node's adjustment rule (TR suite + VC4-VC6 cover the correction).
+- Host: D3 asserts the gate is gone and the stream crosses the boundary
+  without STOP; 712 tests pass.
+- HW (v0.1.124, board 0 double-homed first: 26/25/24/25 turns stored):
+  sine_30s CYCLE ran a 122 s session (~3.5 loops) plus two controlled
+  runs; no halt, no STOP, no fault, no MISS storm, zero [E] lines in all
+  logs, fly can err=0 drop=0 throughout. Position determinism: stops at
+  the same post-boundary phase in loop 2 vs loop 4 agree within 5 steps
+  (run C vs D); all four runs sit in one ~100-step band with no monotonic
+  drift — consistent with host stop-phase jitter, not boundary drift.
+  "CYCLE ignored" appears nowhere in the logs.
 
 Group: esp32gui-show (CYCLE / loop boundary)
 
