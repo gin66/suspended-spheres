@@ -96,7 +96,10 @@ SHOW is the performance console, not a commissioning dashboard.  It owns the
 animation playlist and the transport: `PLAY`, `PAUSE`, `STOP`, `CYCLE`.  The
 playlist lists only playable animations.  A file that fails HBP2 validation
 is not a playlist entry; it is counted as invalid and kept out of the list.
-Health moves to a single status line at the bottom.
+Health moves to a single status line at the bottom.  The transport also shows
+the effective max range `L_min` in millimetres — the same derived value the
+panel pushes in the geometry frame — with a visible `cap clamped` marker
+when the operator cap sits above the shortest usable stroke.
 
 `CYCLE` is an icon-only circular-arrow toggle, not an ON/OFF caption: the
 icon and its border are blue when the show repeats and muted when it does

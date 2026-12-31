@@ -293,6 +293,20 @@ bool pc_num_commit(int current_value, pc_num_field_t field,
 void pc_num_format(pc_num_field_t field, int scaled, char *out, size_t cap);
 
 /* ------------------------------------------------------------------ */
+/*  Effective max range L_min (todo 42)                                */
+/* ------------------------------------------------------------------ */
+
+/* Effective L_min in 0.1 mm for the panel geometry push and SHOW display.
+ * usable_0p1mm lists the usable strokes of commissioned axes that have a
+ * measured span; the operator cap_mm may only sit below that minimum and is
+ * clamped down to it.  Returns 0 when no usable stroke is known, or when any
+ * listed axis has no positive usable stroke.  *cap_clamped is set when the
+ * cap had to be clamped. */
+int32_t pc_effective_l_min_0p1mm(uint16_t cap_mm,
+                                 const int32_t *usable_0p1mm, int count,
+                                 bool *cap_clamped);
+
+/* ------------------------------------------------------------------ */
 /*  Paired known-board missing detection (todo 28)                     */
 /* ------------------------------------------------------------------ */
 

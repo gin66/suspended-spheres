@@ -193,3 +193,20 @@ static int reg_ps4 = add_test(
 static int reg_ps5 = add_test(
     "PS5 disengage de-energises one axis and clears its stored zero",
     test_ps5_disengage_clears_zero);
+
+/* PS6 — todo 42: the global L_min pushed in geometry and shown on SHOW is
+ * the derived effective minimum, never the raw configured cap. */
+static int test_ps6_effective_l_min_source(void) {
+    const std::string comm = read_file(COMMISSION_CPP);
+    ASSERT(!comm.empty());
+    ASSERT(has(comm, "commission_effective_l_min_0p1mm"));
+    ASSERT(has(comm, "pc_effective_l_min_0p1mm"));
+    ASSERT(!has(comm, "g.l_min_0p1mm = (uint16_t)(span_store_span_mm()"));
+    const std::string main_cpp = read_file(MAIN_CPP);
+    ASSERT(has(main_cpp, "commission_effective_l_min_0p1mm"));
+    ASSERT(has(main_cpp, "effective_l_min_cap_clamped"));
+    return 0;
+}
+static int reg_ps6 = add_test(
+    "PS6 effective L_min derived and shown from the pushed value",
+    test_ps6_effective_l_min_source);

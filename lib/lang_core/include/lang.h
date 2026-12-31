@@ -59,6 +59,9 @@ typedef struct {
     const char *library_none;
     const char *boards_none;
     const char *missing;
+    const char *fmt_max_range;
+    const char *fmt_max_range_cap;
+    const char *max_range_unknown;
     const char *boards_discover_first;
     const char *can_no_frames;
     const char *home_required;

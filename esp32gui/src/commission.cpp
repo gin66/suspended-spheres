@@ -807,11 +807,36 @@ void handle_position(const ss_can_frame_t *frame) {
   portEXIT_CRITICAL(&s_lock);
 }
 
+int32_t commission_effective_l_min_0p1mm(bool *cap_clamped) {
+  const ss_config_t *cfg = config_store_get();
+  const int cap_n = config_store_capacity();
+  int32_t usable[PC_MAX_POSITIONS];
+  int n = 0;
+  const uint16_t top = (uint16_t)(span_store_margin_mm() * 10u);
+  const uint16_t bottom = (uint16_t)(span_store_bottom_margin_mm() * 10u);
+  for (int p = 0; p < cap_n && p < PC_MAX_POSITIONS; ++p) {
+    const pc_position_t *pm = &cfg->positions[p];
+    if (!pm->assigned) continue;
+    const int idx = commission_find_node(pm->uuid);
+    ss_node_t node;
+    if (idx < 0 || !commission_get_node(idx, &node) || node.board_id < 0)
+      continue;
+    const uint16_t turns = span_store_get(node.board_id, pm->axis);
+    if (turns == 0) continue;   /* not measured: no range fact */
+    uint16_t circ = config_store_drum_circumference((uint8_t)p);
+    if (circ < 200 || circ > 4000) circ = 1257;
+    usable[n++] = pc_axis_range_0p1mm(turns, circ, top, bottom);
+  }
+  return pc_effective_l_min_0p1mm(span_store_span_mm(), usable, n,
+                                  cap_clamped);
+}
+
 bool commission_send_geometry(int board_id) {
   if (board_id < 0 || board_id >= SS_MAX_BOARDS) return false;
   mc_geometry_t g = {};
   g.top_margin_0p1mm = (uint16_t)(span_store_margin_mm() * 10u);
-  g.l_min_0p1mm = (uint16_t)(span_store_span_mm() * 10u);
+  const int32_t l_min = commission_effective_l_min_0p1mm(nullptr);
+  g.l_min_0p1mm = l_min > 0 ? (uint16_t)l_min : 0;
   g.bottom_margin_0p1mm = (uint16_t)(span_store_bottom_margin_mm() * 10u);
   uint8_t pos[4] = {MC_POS_UNASSIGNED, MC_POS_UNASSIGNED,
                     MC_POS_UNASSIGNED, MC_POS_UNASSIGNED};

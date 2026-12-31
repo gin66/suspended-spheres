@@ -646,6 +646,29 @@ void pc_num_format(pc_num_field_t field, int scaled, char *out, size_t cap) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Effective max range L_min (todo 42)                                */
+/* ------------------------------------------------------------------ */
+
+int32_t pc_effective_l_min_0p1mm(uint16_t cap_mm,
+                                 const int32_t *usable_0p1mm, int count,
+                                 bool *cap_clamped) {
+    if (cap_clamped != 0) *cap_clamped = false;
+    if (usable_0p1mm == 0 || count <= 0) return 0;
+    int32_t min_usable = -1;
+    for (int i = 0; i < count; ++i) {
+        const int32_t u = usable_0p1mm[i];
+        if (u <= 0) return 0;   /* a measured axis with no usable stroke */
+        if (min_usable < 0 || u < min_usable) min_usable = u;
+    }
+    const int32_t cap_0p1 = (int32_t)cap_mm * 10;
+    if (cap_0p1 > 0 && cap_0p1 < min_usable) return cap_0p1;
+    if (cap_0p1 > 0 && cap_0p1 > min_usable) {
+        if (cap_clamped != 0) *cap_clamped = true;
+    }
+    return min_usable;
+}
+
+/* ------------------------------------------------------------------ */
 /*  Paired known-board missing detection (todo 28)                     */
 /* ------------------------------------------------------------------ */
 

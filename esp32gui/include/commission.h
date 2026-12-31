@@ -191,6 +191,11 @@ bool commission_send_posmap(int board_id);
 bool commission_positions_for_board(int board_id, uint8_t position[4]);
 void commission_sync_posmaps(void);
 
+/* Effective L_min in 0.1 mm: min(operator cap, shortest usable stroke over
+ * all commissioned axes with a measured span).  0 when unknown.  This is
+ * the value commission_send_geometry pushes and the SHOW screen displays. */
+int32_t commission_effective_l_min_0p1mm(bool *cap_clamped);
+
 /* Send the global geometry (T/L_min/B) and the four per-axis L_i to one
  * board or every assigned board.  The node applies it to the HBP mapping and
  * the folded position frame.  Call after a span report, a drum or geometry

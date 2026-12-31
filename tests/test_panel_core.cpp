@@ -570,6 +570,33 @@ static int test_panel_paired_missing(void) {
     return 0;
 }
 
+/* T42 — effective L_min: min(operator cap, shortest usable stroke over
+ * commissioned axes with a measured span); cap above the minimum clamps. */
+static int test_panel_effective_l_min(void) {
+    const int32_t usable[2] = {14500, 23000};
+    bool clamped = false;
+    ASSERT(pc_effective_l_min_0p1mm(2000, usable, 2, &clamped) == 14500);
+    ASSERT(clamped);
+    clamped = true;
+    ASSERT(pc_effective_l_min_0p1mm(1450, usable, 2, &clamped) == 14500);
+    ASSERT(!clamped);  /* equal to the minimum is allowed, not clamped */
+    clamped = true;
+    ASSERT(pc_effective_l_min_0p1mm(1000, usable, 2, &clamped) == 10000);
+    ASSERT(!clamped);
+    const int32_t longer[1] = {23000};
+    ASSERT(pc_effective_l_min_0p1mm(2000, longer, 1, &clamped) == 20000);
+    ASSERT(!clamped);
+    const int32_t with_unknown[2] = {14500, 0};
+    ASSERT(pc_effective_l_min_0p1mm(2000, with_unknown, 2, &clamped) == 0);
+    ASSERT(!clamped);
+    ASSERT(pc_effective_l_min_0p1mm(2000, usable, 0, &clamped) == 0);
+    ASSERT(pc_effective_l_min_0p1mm(2000, nullptr, 2, &clamped) == 0);
+    return 0;
+}
+
+static int reg_effective_lmin = add_test("T42 effective L_min cap and minimum",
+                                         test_panel_effective_l_min);
+
 static int reg_paired_missing = add_test("T28 paired board missing window and removal",
                                          test_panel_paired_missing);
 

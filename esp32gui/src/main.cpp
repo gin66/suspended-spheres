@@ -1302,6 +1302,13 @@ void build_snapshot(ui_snapshot_t *snap) {
   snap->jog_speed_mm_s = cfg->jog_speed_mm_s;
   snap->move_to_duration_ms = cfg->move_to_duration_ms;
   {
+    bool clamped = false;
+    const int32_t l_min = commission_effective_l_min_0p1mm(&clamped);
+    snap->effective_l_min_0p1mm = l_min > 0 ? (uint32_t)l_min : 0u;
+    snap->effective_l_min_known = l_min > 0;
+    snap->effective_l_min_cap_clamped = clamped;
+  }
+  {
     mc_axis_motion_t m;
     if (mc_derive_axis_motion(cfg->drum_circumference_0p1mm,
                               MC_DEFAULT_MICROSTEPS, cfg->max_steps_s,

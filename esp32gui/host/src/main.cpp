@@ -261,6 +261,9 @@ ui_snapshot_t make_snapshot() {
   s.jog_distance_mm = 10;
   s.jog_speed_mm_s = 20;
   s.move_to_duration_ms = 2000;
+  s.effective_l_min_0p1mm = 14500;
+  s.effective_l_min_known = true;
+  s.effective_l_min_cap_clamped = true;
   s.motion_steps_per_mm_x100 = 2546;
   s.motion_v_eff_mm_s = 300;
   s.motion_a_steps_s2 = 38197;

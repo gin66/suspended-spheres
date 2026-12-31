@@ -203,6 +203,10 @@ typedef struct {
   uint16_t jog_distance_mm;
   uint16_t jog_speed_mm_s;
   uint16_t move_to_duration_ms;
+  /* Effective max range L_min shown on SHOW and pushed in geometry. */
+  uint32_t effective_l_min_0p1mm;
+  bool effective_l_min_known;
+  bool effective_l_min_cap_clamped;
   uint32_t motion_steps_per_mm_x100;
   uint32_t motion_v_eff_mm_s;
   uint32_t motion_a_steps_s2;

@@ -160,6 +160,7 @@ lv_obj_t *s_show_pause;
 lv_obj_t *s_show_stop;
 lv_obj_t *s_show_cycle;
 lv_obj_t *s_show_transport;
+lv_obj_t *s_show_range;
 lv_obj_t *s_show_playlist_panel;
 lv_obj_t *s_show_library_panel;
 lv_obj_t *s_show_big_stop;
@@ -2086,6 +2087,11 @@ void build_show(void) {
   lv_obj_set_pos(all_stop, 246, 44);
   lv_obj_set_style_text_font(lv_obj_get_child(all_stop, 0),
                              &lv_font_ss_montserrat_12, 0);
+  s_show_range = make_label(transport, lang.max_range_unknown,
+                            &lv_font_ss_montserrat_12, C_MUTED);
+  lv_obj_set_pos(s_show_range, 348, 50);
+  lv_obj_set_width(s_show_range, 320);
+  lv_label_set_long_mode(s_show_range, LV_LABEL_LONG_CLIP);
 
   lv_obj_t *playlist = make_panel(s, 12, 212, 332, 192);
   make_label(playlist, lang.playlist, &lv_font_ss_montserrat_14, C_MUTED);
@@ -4055,6 +4061,19 @@ void ui_update(const ui_snapshot_t *snapshot) {
                     s_snap->animation_status[0] ? s_snap->animation_status
                                                 : (loading ? lang.state_loading : lang.state_idle));
   set_text_color(s_show_transport, loading ? C_WARN : C_MUTED, 0);
+  if (s_snap->effective_l_min_known && s_snap->effective_l_min_0p1mm > 0) {
+    set_label_text_fmt(s_show_range,
+                       s_snap->effective_l_min_cap_clamped
+                           ? lang.fmt_max_range_cap
+                           : lang.fmt_max_range,
+                       (unsigned long)(s_snap->effective_l_min_0p1mm / 10u),
+                       (unsigned long)(s_snap->effective_l_min_0p1mm % 10u));
+    set_text_color(s_show_range,
+                   s_snap->effective_l_min_cap_clamped ? C_WARN : C_MUTED, 0);
+  } else {
+    set_label_text(s_show_range, lang.max_range_unknown);
+    set_text_color(s_show_range, C_MUTED, 0);
+  }
 
   /* The playlist stays; only the library yields to the precaution target. */
   set_hidden(s_show_playlist_panel, false);

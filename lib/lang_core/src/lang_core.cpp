@@ -48,6 +48,9 @@ const lang_strings_t lang_en = {
     "No animations found. Insert an SD card with .hbp files.",  /* library_none */
     "No boards discovered yet.",  /* boards_none */
     "MISSING",  /* missing */
+    "max range %lu.%lu mm",  /* fmt_max_range */
+    "max range %lu.%lu mm (cap clamped)",  /* fmt_max_range_cap */
+    "max range --",  /* max_range_unknown */
     "Discover boards on the Nodes screen first.",  /* boards_discover_first */
     "no CAN frames yet",  /* can_no_frames */
     "HOME REQUIRED",  /* home_required */
@@ -309,6 +312,9 @@ const lang_strings_t lang_it = {
     "Nessuna animazione trovata. Inserisci una scheda SD con file .hbp.",  /* library_none */
     "Nessuna scheda individuata.",  /* boards_none */
     "MANCANTE",  /* missing */
+    "corsa max %lu.%lu mm",  /* fmt_max_range */
+    "corsa max %lu.%lu mm (tetto limitato)",  /* fmt_max_range_cap */
+    "corsa max --",  /* max_range_unknown */
     "Individua prima le schede nella schermata SCHEDE.",  /* boards_discover_first */
     "nessun frame CAN",  /* can_no_frames */
     "HOME NECESSARIO",  /* home_required */
@@ -583,6 +589,9 @@ static const struct {
     {lang_en.library_none, lang_it.library_none},
     {lang_en.boards_none, lang_it.boards_none},
     {lang_en.missing, lang_it.missing},
+    {lang_en.fmt_max_range, lang_it.fmt_max_range},
+    {lang_en.fmt_max_range_cap, lang_it.fmt_max_range_cap},
+    {lang_en.max_range_unknown, lang_it.max_range_unknown},
     {lang_en.boards_discover_first, lang_it.boards_discover_first},
     {lang_en.can_no_frames, lang_it.can_no_frames},
     {lang_en.home_required, lang_it.home_required},

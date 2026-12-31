@@ -555,14 +555,18 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   (`FR-MOT-017`). The node never picks a new search cap by itself; an
   unmeasured axis homes with the firmware default. The panel pushes the
   no-range geometry behind this frame: `L_i` is 0 when no span is stored,
-  and the global span setting is the authoring scale, never a stroke.
+  and the global span setting is only an operator cap below the derived
+  minimum, never a substitute stroke.
 
   The **mechanical endstop is the precise common origin**; thread lengths
   differ per motor. Homing has no range and no valid stroke. A single home
   sets the zero. A double home measures the range. `T` is the unusable top
   (default 10 mm), `B` the unusable bottom (default 20 mm). `L_i` is that
   motor's usable stroke (`turns × C / 2 − T − B`), and `L_min` is the
-  shortest stored `L_i` among the motors the show will run. The valid
+  shortest stored `L_i` among the commissioned axes with a measured span,
+  clamped down by the operator cap (the cap may only sit below that
+  minimum, never above). The panel pushes that effective `L_min` (0 when
+  unknown) and displays the same value on SHOW in millimetres. The valid
   stroke is the zero plus the stored range.
 
   The **HBP stays as authored**, in millimetres on the 0–2000 mm scale.
