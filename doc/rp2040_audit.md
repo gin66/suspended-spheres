@@ -12,13 +12,13 @@
 
 503 tests are registered (`add_test(` occurs 505 times under `tests/`; two are the declaration and the definition in `test_list.h` / `test_list.cpp`). They certify `lib/` against host doubles. They never compile the program that runs on the Fly.
 
-`motion_core_tests` links the shared libraries and the doubles in `tests/`. Every file under `rp2040/src/hw_untested/` is absent from that executable. The node program is `loop()` in `main.cpp`: frame dispatch, the DIAG guard, the VM-loss guard, which subsystem may poll, and the order of cancel versus start. `FN1`–`FN24` and `FS1`–`FS5` test the pure planners `loop()` calls. They never run one iteration, so they cannot see two planners disagree, or a step that exists only in `main.cpp`.
+`motion_core_tests` links the shared libraries and the doubles in `tests/`. Every file under `rp2040/src/hw_untested/` is absent from that executable. The node program is `loop()` in `main.cpp`: frame dispatch, the DIAG guard, the VM-loss guard, which subsystem may poll, and the order of cancel versus start. `FN1`–`FN24` and `PR1`–`PR5` test the pure planners `loop()` calls. They never run one iteration, so they cannot see two planners disagree, or a step that exists only in `main.cpp`.
 
 The freezes and the dropped backoff lived one layer down, in `homing.cpp`, `fly_bsp_hw.cpp`, and FastAccelStepper, which the same binary also omits. A green `./tests/run.sh` means the libraries match the oracles in the tests, including oracles edited in the same commit as the formula.
 
 ## 2. What the harness links
 
-`tests/CMakeLists.txt` builds `motion_core_tests` from `tests/test_*.cpp` and the doubles `fly_bsp_stub.cpp`, `uart_sim.cpp`, `bsp_pc.cpp`, `span_measure_bsp_pc.cpp`, `sine_bsp_pc.cpp`, `playback_bsp_pc.cpp`, `status_led_bsp_pc.cpp`. The link is `homing_core`, `span_measure`, `tmc_wire`, `tmc2209`, `diag_latch`, `stepper_core`, `fly_node`, `fly_safety`, and the show and release libraries. No path under `rp2040/` appears. `stepper_core` classifies `moveTimed` codes. It is not FastAccelStepper. `lib/fly_bsp/src/fly_bsp.cpp` is empty. The firmware BSP is `fly_hw_bsp()` in `fly_bsp_hw.cpp`.
+`tests/CMakeLists.txt` builds `motion_core_tests` from `tests/test_*.cpp` and the doubles `fly_bsp_stub.cpp`, `uart_sim.cpp`, `bsp_pc.cpp`, `span_measure_bsp_pc.cpp`, `sine_bsp_pc.cpp`, `playback_bsp_pc.cpp`, `status_led_bsp_pc.cpp`. The link is `homing_core`, `span_measure`, `tmc_wire`, `tmc2209`, `diag_latch`, `stepper_core`, `fly_node`, `fly_precaution`, and the show and release libraries. No path under `rp2040/` appears. `stepper_core` classifies `moveTimed` codes. It is not FastAccelStepper. `lib/fly_bsp/src/fly_bsp.cpp` is empty. The firmware BSP is `fly_hw_bsp()` in `fly_bsp_hw.cpp`.
 
 Shipped on the Fly and absent from that link:
 
@@ -57,7 +57,7 @@ Counted from the registrations at `b91b62f`:
 
 These policies exist only in `handle_frame`, `guard_endstop`, `apply_stop`, and `loop()`:
 
-- A DIAG edge is taken only while homing is idle, and it is taken before `playback::poll()`. On a hit the loop reads position, aborts the stepper, stops playback, sine, and span, invalidates the home, and forces `FAULT`. `fly_safety::guard_on_diag` returns the mask. The rest is untested.
+- A DIAG edge is taken only while homing is idle, and it is taken before `playback::poll()`. On a hit the loop reads position, aborts the stepper, stops playback, sine, and span, invalidates the home, and forces `FAULT`. `fly_precaution::guard_on_diag` returns the mask. The rest is untested.
 - `tmc2209::poll()` is skipped for the whole homing search.
 - A HOME frame stops playback and sine, then starts either span or homing, and sets `HOMING` only when `start` returns true. A rejected home leaves the previous state.
 - `MOTOR_DISABLE` cancels homing, span, playback, and sine, then disables the mask. `MOTOR_ENABLE` does not cancel anything.

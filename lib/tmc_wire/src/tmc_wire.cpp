@@ -427,7 +427,7 @@ bool BSP_RAM(read_reply)(const uint8_t* request, size_t len, const Config& cfg,
     }
 
     // All eight stops were high; the TMC is still driving its (high) postamble,
-    // so taking the line now is safe.
+    // so taking the line now is protected.
     o.gpio_pull_up(o.ctx, o.tmc_uart_pin);
     o.gpio_drive(o.ctx, o.tmc_uart_pin, true, true);
     const uint32_t finish_us = timing ? o.us_now32(o.ctx) : 0;

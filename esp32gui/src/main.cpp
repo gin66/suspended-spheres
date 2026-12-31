@@ -146,8 +146,8 @@ void can_rx_callback(const ss_can_frame_t *frame, void *ctx) {
   commission_on_frame(frame, nullptr);
 }
 
-void on_safe_hold(const char *reason) {
-  SS_LOGE("main", "safe hold: %s", reason != nullptr ? reason : "?");
+void on_precaution_hold(const char *reason) {
+  SS_LOGE("main", "precaution hold: %s", reason != nullptr ? reason : "?");
   commission_stop_all();
 }
 
@@ -159,6 +159,20 @@ const ss_node_t *selected_node(ss_node_t *out) {
 
 void action_node_select(int index) {
   commission_select(index);
+}
+
+void action_forget_board(int board_id) {
+  if (s_cfg_mux != nullptr) xSemaphoreTake(s_cfg_mux, portMAX_DELAY);
+  const bool ok = config_store_remove_board(board_id);
+  if (s_cfg_mux != nullptr) xSemaphoreGive(s_cfg_mux);
+  if (!ok) {
+    SS_LOGW("config", "board %d is not in the paired list", board_id);
+    return;
+  }
+  commission_reload_config();
+  schedule_config_save();
+  s_ui_refresh_now = true;
+  SS_LOGI("config", "board %d removed from paired list", board_id);
 }
 
 void action_motor(int action, int axis) {
@@ -991,7 +1005,7 @@ void action_can_start(void) {
 
 void action_can_stop(void) {
   /* Drop the link requirement first: the stop deliberately silences the bus
-   * for >150 ms and must not trip the "CAN link silent" safe hold. */
+   * for >150 ms and must not trip the "CAN link silent" precaution hold. */
   app_watchdog_set_can_expected(false);
   can_transport_stop();
 }
@@ -1068,7 +1082,7 @@ void build_snapshot(ui_snapshot_t *snap) {
   const bool show_fault = show.state == SS_SHOW_FAULT;
   const bool show_active = show_loading || show_playing || show_paused;
 
-  snap->safe_hold = wd->safe_hold;
+  snap->precaution_hold = wd->precaution_hold;
   snap->show_playing = show_playing;
   snap->show_cycle = (show_active || show_fault) ? show.cycle : s_show_cycle_on;
   snap->playlist_count = show.playlist_count;
@@ -1088,7 +1102,7 @@ void build_snapshot(ui_snapshot_t *snap) {
     snap->elapsed_ms = 0;
   } else {
     std::snprintf(snap->run_state, sizeof(snap->run_state), "%s",
-                  test_run ? "TEST RUN" : (wd->safe_hold ? "SAFE HOLD" : "IDLE"));
+                  test_run ? "TEST RUN" : (wd->precaution_hold ? "PRECAUTION HOLD" : "IDLE"));
     std::snprintf(snap->pattern_name, sizeof(snap->pattern_name), "%s",
                   test_run ? "COMMISSIONING TEST" : "NO ANIMATION");
     snap->elapsed_ms = test_run ? (millis() - s_test_run_started_ms) : 0;
@@ -1106,6 +1120,14 @@ void build_snapshot(ui_snapshot_t *snap) {
 
   snap->node_count = commission_node_count();
   if (snap->node_count > UI_MAX_NODES) snap->node_count = UI_MAX_NODES;
+  bool paired_recent[PC_MAX_BOARDS] = {};
+  static pc_paired_watch_t s_paired_watch[PC_MAX_BOARDS];
+  static bool s_paired_watch_ready = false;
+  if (!s_paired_watch_ready) {
+    for (int i = 0; i < PC_MAX_BOARDS; ++i)
+      pc_paired_watch_init(&s_paired_watch[i]);
+    s_paired_watch_ready = true;
+  }
   snap->home_all_active = commission_home_all_active();
   snap->home_all_axis = commission_home_all_axis();
   snap->home_all_mode = commission_home_all_mode();
@@ -1120,7 +1142,12 @@ void build_snapshot(ui_snapshot_t *snap) {
     u->used = n.used;
     std::memcpy(u->uuid, n.uuid, sizeof(u->uuid));
     u->board_id = n.board_id;
-    u->online = (uint32_t)(millis() - n.last_seen_ms) <= 10000u;
+    const uint32_t seen_age = (uint32_t)(millis() - n.last_seen_ms);
+    u->online = seen_age <= 10000u;
+    if (n.used && n.board_id >= 0 && n.board_id < PC_MAX_BOARDS &&
+        seen_age <= PC_PAIRED_ONLINE_WINDOW_MS) {
+      paired_recent[n.board_id] = true;
+    }
     u->status_seen = n.status_seen;
     u->state = n.state;
     u->fault_flags = n.fault_flags;
@@ -1184,6 +1211,23 @@ void build_snapshot(ui_snapshot_t *snap) {
         u->axis_pos_valid |= (uint8_t)(1u << a);
       }
     }
+  }
+  snap->missing_paired_count = 0;
+  for (int id = 0; id < PC_MAX_BOARDS; ++id) {
+    bool paired = false;
+    for (int i = 0; i < PC_MAX_BOARDS; ++i) {
+      if (cfg->boards[i].board_id == id) {
+        paired = true;
+        break;
+      }
+    }
+    const bool was_missing = s_paired_watch[id].missing;
+    const bool missing = pc_paired_watch_update(
+        &s_paired_watch[id], paired, paired_recent[id], millis());
+    if (missing && !was_missing)
+      SS_LOGW("commission", "paired board %d missing from CAN", id);
+    if (missing && snap->missing_paired_count < UI_MAX_NODES)
+      snap->missing_paired_ids[snap->missing_paired_count++] = (uint8_t)id;
   }
   upgrade_manager_snapshot(snap);
   net_manager_snapshot(snap);
@@ -1420,7 +1464,7 @@ void setup() {
     SS_LOGE("boot", "CAN scratch allocation failed");
   SS_LOGI("boot", "esp32gui %s starting (no WiFi/secrets)", SS_FW_VERSION);
   app_watchdog_init();
-  app_watchdog_set_hold_callback(on_safe_hold);
+  app_watchdog_set_hold_callback(on_precaution_hold);
   WATCH(1);
 
   config_store_init();
@@ -1497,6 +1541,7 @@ void setup() {
   ui_actions_t actions;
   std::memset(&actions, 0, sizeof(actions));
   actions.node_select = action_node_select;
+  actions.forget_board = action_forget_board;
   actions.motor_action = action_motor;
   actions.assign_position = action_assign_position;
   actions.unassign_position = action_unassign_position;

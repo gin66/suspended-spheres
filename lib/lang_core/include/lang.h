@@ -49,7 +49,7 @@ typedef struct {
     const char *status_playing;
     const char *paused;
     const char *test_run;
-    const char *safe_hold;
+    const char *precaution_hold;
     const char *status_fault;
     const char *refresh;
     const char *commissioning_test_run;
@@ -58,6 +58,7 @@ typedef struct {
     const char *playlist_all_added;
     const char *library_none;
     const char *boards_none;
+    const char *missing;
     const char *boards_discover_first;
     const char *can_no_frames;
     const char *home_required;

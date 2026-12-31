@@ -413,7 +413,7 @@ static void toStopWaitSettled(PhaseState* st, PhaseConfig c, uint32_t accept_ms)
     // settle_ms=0 in these configs; not needed
 }
 
-// Continue on a quiet poll + no-progress safe + PreDown not stopped.
+// Continue on a quiet poll + no-progress stable + PreDown not stopped.
 static int test_phase_continue_noop(void) {
     PhaseState st;
     homing_core::startPhase(&st, cfg(false), 0, 300);

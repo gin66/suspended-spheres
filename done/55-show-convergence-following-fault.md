@@ -33,7 +33,7 @@ todo/56).
 Background CAN behaviour (present in every run, storm-era runs included —
 pre-existing bench characteristic): fly can2040 RX stalls (`err`, ~2% of
 frames), panel TWAI bus errors (~4–6% of frames). The show miss/resend net
-is the safety net for such losses.
+is the precaution net for such losses.
 
 ## Candidate causes
 
@@ -45,7 +45,7 @@ is the safety net for such losses.
   — a slow adjustment could still be running at finish or diverge.
 - CAN frame loss (RX stall / bus error) at an unlucky moment — run 2's
   fault and run 1's axis 0/1 finishes could both be that.
-- Fault path: B6 stuck-adjustment safety (`lib/show_core/src/show_node.cpp`
+- Fault path: B6 stuck-adjustment precaution (`lib/show_core/src/show_node.cpp`
   ~line 306: `transition_end_us != 0 && now > transition_safety_us`) vs
   `mc_trajectory_push` failure (~line 393 → FOLLOWING status). The
   axis-internal MC_FAULT_JOIN/RANGE/ACCEL bits are not visible to the

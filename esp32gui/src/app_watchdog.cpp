@@ -29,12 +29,12 @@ void raise_hold(const char *reason) {
   /* The poll runs every few ms while a condition stays true. Fire the log and
    * the hold callback once per episode; the callback stops the fleet, and
    * repeating it would broadcast a STOP frame on every loop. */
-  if (s_status.safe_hold) return;
-  s_status.safe_hold = true;
-  s_status.safe_hold_count++;
+  if (s_status.precaution_hold) return;
+  s_status.precaution_hold = true;
+  s_status.precaution_hold_count++;
   std::snprintf(s_status.hold_reason, sizeof(s_status.hold_reason), "%s",
                 reason != nullptr ? reason : "unspecified");
-  SS_LOGE("watchdog", "SAFE HOLD: %s", s_status.hold_reason);
+  SS_LOGE("watchdog", "PRECAUTION HOLD: %s", s_status.hold_reason);
   if (s_hold_fn != nullptr) s_hold_fn(s_status.hold_reason);
 }
 
@@ -142,8 +142,8 @@ void app_watchdog_poll(void) {
     raise_hold("CAN link silent");
   }
 
-  if (all_alive && s_status.safe_hold) {
-    s_status.safe_hold = false;
+  if (all_alive && s_status.precaution_hold) {
+    s_status.precaution_hold = false;
     s_status.hold_reason[0] = '\0';
     SS_LOGI("watchdog", "all supervised tasks alive; hold cleared");
   }

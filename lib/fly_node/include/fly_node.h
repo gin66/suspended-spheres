@@ -140,7 +140,7 @@ constexpr uint8_t kTmcAllAxes = (uint8_t)((1u << MC_AXES_PER_NODE) - 1u);
 // last allowed retry.
 bool tmc_boot_retry(uint8_t attempt, uint8_t ready);
 
-// Wrap-safe CAN boot timeout: elapsed >= kCanBootWaitMs.
+// Wrap-correct CAN boot timeout: elapsed >= kCanBootWaitMs.
 bool can_boot_timed_out(uint32_t start_ms, uint32_t now_ms);
 
 // Node state after CAN bring-up and after TMC bring-up. IDLE on success;

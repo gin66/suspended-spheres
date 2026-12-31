@@ -548,7 +548,7 @@ extern "C" bool upgrade_manager_active(void) {
 extern "C" void upgrade_manager_poll(void) {
   drain_pending();
 
-  /* Post-flash verify, on the main loop task where CAN and config are safe. */
+  /* Post-flash verify, on the main loop task where CAN and config are protected. */
   lock();
   int widx = s_wait_idx;
   int wboard = s_wait_board;

@@ -13,7 +13,7 @@ extern int enable_calls;
 extern int timed_calls;
 extern int timed_rc;
 extern int16_t last_steps;
-/* Cumulative commanded steps per axis (todo/40-41 stroke repro): the safety
+/* Cumulative commanded steps per axis (todo/40-41 stroke repro): the precaution
  * property is about where the show commands the steppers to, not one chunk. */
 extern int32_t total_steps[4];
 extern uint8_t last_axis;

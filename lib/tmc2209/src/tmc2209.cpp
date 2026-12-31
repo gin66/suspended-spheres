@@ -412,7 +412,7 @@ bool configureDriver(uint8_t index) {
     Serial.print("SGTHRS=");
     Serial.println(cfg.sgthrs);
 
-    // DRV_STATUS is telemetry, not part of the enable safety check. A missing
+    // DRV_STATUS is telemetry, not part of the enable precaution check. A missing
     // motor supply can make this read fail; configuration is still valid and
     // the DIAG path retries later. valid_mask bit 3 stays clear until then.
     if (refreshDrvStatus(index)) {
@@ -865,7 +865,7 @@ bool setSpreadCycle(uint8_t index, bool enable) {
     }
     const uint32_t gconf = tmc_regs::initGconf(enable);
     // GCONF is readable. IFCNT only proves that a frame landed; confirm the
-    // chopper mode and the safety bits actually took, because a homing fault
+    // chopper mode and the precaution bits actually took, because a homing fault
     // that leaves the axis in StealthChop is not visible from IFCNT.
     uint32_t readback = 0;
     if (tmc_regs::write_gconf(regOps(), driverAddress(index), gconf,
@@ -1103,7 +1103,7 @@ uint8_t supplyLostMask() {
         if ((s_ready_mask & bit) == 0) continue;
         /* The TMC2209 DRV_STATUS has no uv_cp bit (datasheet rev 1.09
          * §5.5.3); bit 1 is ot and belongs to the thermal path (otMask /
-         * fly_safety::thermal_step). A missing VM makes DRV_STATUS
+         * fly_precaution::thermal_step). A missing VM makes DRV_STATUS
          * unreadable on this port, so six *consecutive* failed polls (the
          * 250 ms round-robin) mean lost; one lost frame must not drop a
          * held ball. At >=3, a noisy UART during motor motion triggers
@@ -1663,7 +1663,7 @@ void printRegisters(uint8_t index) {
 // only in StealthChop, and idle drivers run SpreadCycle, so a healthy board
 // always read forced=0 and was misreported as pin/wiring (26-Dec finding).
 // The jumper case is covered honestly by the continuous held-DIAG suspect
-// classification (fly_safety::thermal_step: level held high with clean
+// classification (fly_precaution::thermal_step: level held high with clean
 // registers => suspect, no trip), reported on serial, CAN health and the
 // panel; homing validates the full SG/DIAG chain at sane thresholds.
 // diagPathReport reads only (IOIN, level, sticky) and returns false solely

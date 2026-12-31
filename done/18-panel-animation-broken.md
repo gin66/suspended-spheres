@@ -1,6 +1,6 @@
 # Panel animation playback is completely broken
 
-Status: resolved — safety fixes (9eba1f4/ac78134/aeffdd9) confirmed on HW, with
+Status: resolved — precaution fixes (9eba1f4/ac78134/aeffdd9) confirmed on HW, with
 later geometry-push (todo/36) and show-convergence (todo/55) fixes verified on
 v0.1.117 (full sine sweep, in-band, no endstop contact). Operator: fixed.
 Group: panel-animation (esp32gui SHOW / SD animation library)
@@ -27,7 +27,7 @@ and AX1/AX2 still drove into the endstop. Post-incident fly counters:
   `Jog`/`MoveTo` command frames only. A show is SYNC plus motion frames and
   never sends those, so the show path ran with default `hw_sign = +1` and
   `span = 0`: the `mc_step_chunk` clamp was inert and no sign correction
-  happened. The safety logic was correct and wired to a chokepoint the show
+  happened. The precaution logic was correct and wired to a chokepoint the show
   never passes through.
 - Contributing: the Fly is **stateless by design** — it has no persistent
   memory; the panel is the only persistent store (span NVS, config v2).
@@ -46,7 +46,7 @@ and AX1/AX2 still drove into the endstop. Post-incident fly counters:
 boot the production node loop, stream one show SYNC through the CAN path
 (no jog/move-to ever arrives), then drive the show's own primitives —
 `mc_hbp_segment_to_physical` with the playback module's production-default
-nominal geometry, `mc_trajectory_push`, `mc_step_chunk` — as 41 join-safe
+nominal geometry, `mc_trajectory_push`, `mc_step_chunk` — as 41 join-compatible
 windows climbing the wire scale toward ~1900 mm.
 
 - **Unmodified code: the test FAILS.** 41/41 windows accepted (no clamp),
@@ -58,7 +58,7 @@ windows climbing the wire scale toward ~1900 mm.
 
 ### Lessons
 
-1. **Safety invariants belong at a chokepoint every motion producer passes
+1. **Precaution invariants belong at a chokepoint every motion producer passes
    through, or on a periodic push inside the control loop** — not inside a
    command decoder that some producers skip. Per-frame pushes miss frame
    kinds; a per-`iterate()` push cannot.
@@ -73,14 +73,14 @@ windows climbing the wire scale toward ~1900 mm.
    facts that were never pushed. Each enforcing layer must be proven at its
    own layer.
 4. **658 green tests coexisted with a live endstop path** because no test
-   drove the show path with un-pushed facts. Every motion/safety fix must
+   drove the show path with un-pushed facts. Every motion/precaution fix must
    ship with a host repro that fails against the previous code. SE1 is the
    first such test; keep the pattern.
 5. **Reproduce at the layer where the property lives.** The show engine's
    join/adjust machinery made an end-to-end host run a maze of faults; the
    endstop property is at the `motion_core` boundary (push + step_chunk),
    and SE1 tests exactly that boundary.
-6. **A loaded show is not a safe show.** "loaded golden_sine.hbp …
+6. **A loaded show is not a protected show.** "loaded golden_sine.hbp …
    finished" said nothing about the band. Telemetry must report per-axis
    max commanded position against the band.
 

@@ -62,7 +62,7 @@ policy).
 todo/15's register-decides policy needs a trustworthy fault-bit source;
 `driverFaultMask()` (the s2g/s2vs bits) is independent of this bug, so
 todo/15 can close once its bench re-verification passes. This is a separate
-safety-relevant fix with its own test plan.
+precaution-relevant fix with its own test plan.
 
 ## Fix (implemented 28 Dec, TDD: TM20 red first)
 
@@ -82,7 +82,7 @@ safety-relevant fix with its own test plan.
   ("motor supply lost") stays accurate — the mask now means unreadable-only;
   the panel has no supply label (the health line carries OT/OTPW +
   DIAG-suspect only); OT is owned by `otMask()` (bit 1, correct) → health
-  frame → `fly_safety::thermal_step`.
+  frame → `fly_precaution::thermal_step`.
 - Evidence: 656 host tests green; `pio run -e fly_micro4_katapult` SUCCESS.
 
 ## Datasheet verification (28 Dec, boards/Fly-Micro4/TMC2209_datasheet_rev1.09.pdf)
@@ -133,7 +133,7 @@ upload`); verify the running version before testing.
    table). The old arm fired on bit 1 (OT), so the A/B needs real OT: heat
    one driver (controlled hot air, one axis, motor unloaded, watch the
    package). Expect after the fix: panel BOARDS health `TMC OT` (red) + LOG
-   `OT mask` line + fly serial `safety: emergency stop kind=thermal…` +
+   `OT mask` line + fly serial `precaution: emergency stop kind=thermal…` +
    thermal latch — and NO `motor supply lost` line, no WAIT_DRIVER. Pre-fix
    firmware showed the supply-lost line + WAIT_DRIVER for the same event.
    TM20 pins the logic; this is the A/B confirmation only.

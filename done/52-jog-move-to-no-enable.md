@@ -6,7 +6,7 @@ AX1 moves the ball (operator: "works"), direction toggle reverses it,
 release stops it. The enable never fires for an unready driver (host
 FT7). See the close-out below.
 
-Group: motion-safety (FR-MOT-017 single-motor exception)
+Group: motion-precaution (FR-MOT-017 single-motor exception)
 
 ## Observed
 

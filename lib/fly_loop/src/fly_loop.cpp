@@ -1,7 +1,7 @@
 #include "fly_loop.h"
 
 #include "fly_node.h"
-#include "fly_safety.h"
+#include "fly_precaution.h"
 
 namespace fly_loop {
 
@@ -33,10 +33,10 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
     // kThermalHoldMs stops the whole board and stays latched until a power
     // cycle. The per-edge DIAG guard below is unchanged; this escalation only
     // adds the held-level trip and its recovery rule.
-    const fly_safety::ThermalFacts thermal_facts = {
+    const fly_precaution::ThermalFacts thermal_facts = {
         now_ms, facts.diag_present_mask, facts.mcu_temp_c, facts.homing_busy};
-    const fly_safety::ThermalAction thermal =
-        fly_safety::thermal_step(thermal_facts, &state.thermal);
+    const fly_precaution::ThermalAction thermal =
+        fly_precaution::thermal_step(thermal_facts, &state.thermal);
     const bool thermal_lock = thermal.latched;
 
     // DIAG guard: considered only while homing is idle. A DIAG edge owned by
@@ -78,8 +78,8 @@ Effects poll(uint32_t now_ms, const Facts& facts, State& state,
         }
 
         if (!facts.homing_busy) {
-            const fly_safety::GuardAction guard =
-                fly_safety::guard_on_diag(facts.diag_latch_mask,
+            const fly_precaution::GuardAction guard =
+                fly_precaution::guard_on_diag(facts.diag_latch_mask,
                                           facts.axis_running_mask);
             if (guard.abort_mask != 0) {
                 add_effect(effects, EffectKind::DiagAbortAxes, guard.abort_mask);

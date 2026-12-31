@@ -8,7 +8,7 @@ Close-out:
   plus `put <name>` — the host-provided transfer that receives a checked-in
   script over serial (lines echoed, a lone '.' ends it), so the SD card
   never has to be opened. `stop` is honoured even while the console is
-  unarmed (stopping is the safe direction).
+  unarmed (stopping is the protecting direction).
 - Checked-in script: tools/bench_scripts/sine30s_cycle.txt (cycle on +
   play sine_30s.hbp), pushed with `put` and replayed verbatim.
 - Host: test_panel_console.cpp PC1-PC4 assert the verbs, the runner and

@@ -42,7 +42,7 @@ struct Ops {
     // Drops both the latch and the sticky bit.
     void (*diag_clear)(void* ctx, uint8_t axis);
     // The live DIAG pin level (1 = asserted). Read-only: it raises no edge,
-    // takes no latch and clears nothing, so it is safe on every poll. Policy
+    // takes no latch and clears nothing, so it is protected on every poll. Policy
     // that needs the level reads it here and nowhere else; there is no
     // side-channel accessor for it.
     bool (*diag_level)(void* ctx, uint8_t axis);

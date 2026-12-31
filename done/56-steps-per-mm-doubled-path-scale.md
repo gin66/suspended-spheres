@@ -61,7 +61,7 @@ reading.
   node-mm = 526 mm physical, no slip).
 - Homing geometry labels are halved too: backoff "60 mm" = 1528 steps =
   30 mm physical; pre-down "50 mm" = 25 mm physical.
-- Safety: the node's range clamp uses the node-mm domain, so the ball uses
+- Precaution: the node's range clamp uses the node-mm domain, so the ball uses
   half the physical stroke — no stroke violation observed, but the scale is
   wrong.
 

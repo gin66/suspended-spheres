@@ -109,7 +109,7 @@ struct crc_table_t {
     }
 };
 
-/* Function-local static: C++11 guarantees a single thread-safe init, so the
+/* Function-local static: C++11 guarantees a single init without a race, so the
  * table cannot race if two callers ever parse on different cores. */
 const crc_table_t &crc_table(void) {
     static const crc_table_t table;

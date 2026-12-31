@@ -389,7 +389,7 @@ Whitepaper §4.7, §5.3, §5.4, Appendix A.
 Whitepaper §4.8, §4.9, §5.5, and §12.1 for the show path that carries the
 same segments. The tests run production code only: `lib/show_core`
 (`show_node_*`) over the `lib/motion_core` trajectory (`mc_trajectory_push`,
-`mc_eval`, `mc_step_chunk`) plus `lib/fly_safety` for the stop/fault policy.
+`mc_eval`, `mc_step_chunk`) plus `lib/fly_precaution` for the stop/fault policy.
 `tests/test_node.cpp` passes explicit `local_us` values, so there is no host
 node model and no test clock type. The former `tests/node_sim.h` (a
 two-segment queue, a receive ring and a deceleration ramp that production
@@ -435,7 +435,7 @@ open part; `[ ]` means hardware-only, with the host-runnable part named.
 - [x] **N8** A CAN fault or a segment timeout decelerates to rest, holds,
   and reports. The hardwired E-stop is a separate input; a type-7 CAN
   frame does not clear it. **Host coverage:** the production stop/fault
-  policy is `fly_safety::guard_on_diag` (only a stepping axis is aborted,
+  policy is `fly_precaution::guard_on_diag` (only a stepping axis is aborted,
   its home reference is invalidated, the generators stop, the node
   faults), and type 7 is a reserved identifier that `mc_id_valid` rejects,
   so no CAN frame can reach a fault handler. A lost frame/master uses the

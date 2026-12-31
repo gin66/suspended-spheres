@@ -334,6 +334,12 @@ void config_store_clear_boards(void) {
   s_dirty = true;
 }
 
+bool config_store_remove_board(int board_id) {
+  if (!pc_config_v2_remove_board(&s_cfg, board_id)) return false;
+  s_dirty = true;
+  return true;
+}
+
 bool config_store_dirty(void) { return s_dirty; }
 
 bool config_store_save(void) {

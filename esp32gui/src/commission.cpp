@@ -528,6 +528,8 @@ void handle_span_report(const ss_can_frame_t *frame) {
     node->span_turns_x100 = report.turns_x100;
     node->span_accept_steps = report.accept_steps;
     node->last_span_ms = now;
+    node->axis_failed = pc_axis_failed_from_span(
+        node->axis_failed, report.axis, report.status);
   }
   s_span_pending = true;
   s_span_pending_board = board_id;
@@ -569,6 +571,8 @@ void handle_health(const ss_can_frame_t *frame) {
     node->health_valid = h.valid_mask;
     node->health_seq = h.seq;
     node->homed_mask = h.homed_mask;
+    node->axis_failed =
+        pc_axis_failed_from_homed(node->axis_failed, h.homed_mask);
     portEXIT_CRITICAL(&s_lock);
 
     if (h.otpw_mask != old_otpw) {

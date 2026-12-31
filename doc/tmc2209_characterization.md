@@ -504,7 +504,7 @@ again a few hundred step/s higher is a resonance band, not `f_stall`.
 `f_stall` remains the highest rate that stays synchronous for a 2 s dwell.
 Record the band (step rate, RPM, mode, microsteps) and continue the staircase.
 Stop climbing only when the shaft stays unsynchronous, a driver fault appears,
-or a safety limit fires. Crossing a band on purpose takes a higher
+or a precaution limit fires. Crossing a band on purpose takes a higher
 acceleration; that measurement is Phase 3, after a synchronous speed above
 the band is known. No accelerometer is added. The tach and the noise note are
 the instruments.
@@ -591,7 +591,7 @@ observation.
   nominal tier is the acceptance target. The optional tier is filled in with
   the same inequalities and reported as an extra; failure there lowers or drops
   the optional tier and does not fail the nominal tier.
-- **Safety limit**: a written set of maxima for the session — motor case and
+- **Precaution limit**: a written set of maxima for the session — motor case and
   driver temperature, supply current, tach RPM (1000 RPM is well above the
   optional tier on a 40 mm drum), and run time. On a loaded rig it adds a short
   travel and the catch. The log names which limit fired.
@@ -655,7 +655,7 @@ read COOLCONF: on this chip it is `0x42` and write-only (§3.7). The firmware
 never writes it, so SEMIN stays at the reset value 0; write that sentence in
 the header. `stats` on M0, M1 and M2; any IFCNT mismatch stops the session.
 `status` with one axis enabled and stationary. Record ambient and the supply.
-Confirm M3 is absent. Write the safety limits (§8) at the top of the note.
+Confirm M3 is absent. Write the precaution limits (§8) at the top of the note.
 500 mA and 800 mA are allowed on M0, M1, and M2, one axis at a time. Stop
 the run if `DRV_STATUS` shows `otpw` or `ot`.
 
@@ -725,7 +725,7 @@ STEP investigation, and it replaces the unclassified "stall/DIAG" row.
 
 **Session 2 — `f_stall` at 300 mA.** Only after G1 is filled. M0 and M2,
 StealthChop and SpreadCycle, tach, three repetitions, binary search to
-100 step/s as in Phase 2. Write the safety limits at the top of the note.
+100 step/s as in Phase 2. Write the precaution limits at the top of the note.
 `sg 0 0` has to print `ok`. Fill the StealthChop and SpreadCycle half of G2,
 and the speed half of G3. Leave the hybrid cell `not this session`. Attach
 the noise note to the mode. Record any resonance band and keep climbing
@@ -779,7 +779,7 @@ that names a gate is done only when `doc/bench/tmc2209/<run_id>/note.md` and
 - [ ] Photograph the board, or write "no solder, no added wire"
 - [ ] Copy §2 into the header. M2 is the US-17HS4023S row. M0/M1 stay "unknown" where the label is missing; that does not stop a 300 mA run
 - [ ] Record the supply setpoint, the open-circuit voltage, and the current limit
-- [ ] Write the safety limits at the top of the note (§8)
+- [ ] Write the precaution limits at the top of the note (§8)
 - [ ] `reinit`, then `scan`. Confirm M3 is absent
 - [ ] `read` M0, M1, and M2. Copy GCONF, CHOPCONF, and PWMCONF into the header
 - [ ] Write "COOLCONF 0x42 not read; firmware writes none; SEMIN reset = 0"
@@ -808,7 +808,7 @@ that names a gate is done only when `doc/bench/tmc2209/<run_id>/note.md` and
 
 **Session 2 — `f_stall`**
 
-- [ ] G1 is filled. Safety limits are at the top of this note
+- [ ] G1 is filled. Precaution limits are at the top of this note
 - [ ] M0, 300 mA, `sg 0 0` prints `ok`, StealthChop, Phase 2 steps 1–6
 - [ ] Same axis in SpreadCycle. The GCONF read-back matches before the staircase
 - [ ] Repeat both modes on M2
@@ -862,7 +862,7 @@ Each phase fills rows in the session record of §12. A phase that does not
 produce a one-page note of that shape is not finished. The session order in §7
 governs: later phases wait until the previous note names them.
 
-Safety limits, written at the top of every note before the first ramp: maximum
+Precaution limits, written at the top of every note before the first ramp: maximum
 motor case and driver temperature, maximum supply current, maximum tach RPM
 (1000 RPM is well above the optional tier on a 40 mm drum), and maximum run
 time. On a loaded rig the limit adds a short travel and the catch. The log names
@@ -872,14 +872,14 @@ staircase. A band the tach leaves and then re-enters is a resonance band
 
 ### Phase 0 — Preflight and identity
 
-No motion in this phase. The identity header and the safety limits are written
+No motion in this phase. The identity header and the precaution limits are written
 before the first ramp. The stop-source timings are the last part of session 1,
 after a tach-confirmed good speed exists.
 
 1. Fill the identity header (§12.2), ambient temperature, and the supply
    setpoint, measured open-circuit voltage, and current limit. An empty
    nameplate cell stops the session.
-2. Write the safety limits (above) at the top of the note.
+2. Write the precaution limits (above) at the top of the note.
 3. `reinit`; `scan`; confirm every fitted driver reports ready and `stats`
    shows no IFCNT mismatches and `wr_fail` is 0. Confirm M3 is absent. A
    mismatch here is a lost write (§3.7); do not continue.
@@ -943,7 +943,7 @@ For each configuration:
    temperatures, and the DIAG state.
 4. A loss the tach recovers from within a few hundred step/s is a resonance
    band (§3.8): record it and continue. Stop when the tach stays
-   unsynchronous, a driver fault occurs, or a safety limit is reached. Record
+   unsynchronous, a driver fault occurs, or a precaution limit is reached. Record
    `f_stall` as the highest rate that held a 2 s dwell. Do not continue above
    a loss that did not recover.
 5. Refine with a binary search between the last good and the first bad point
@@ -975,8 +975,8 @@ Search one target speed at a time. Start at 2000 step/s².
 1. Start from standstill. Command that acceleration and run forward.
 2. If the tach stays synchronous through the ramp and a 2 s dwell, the
    acceleration is good. The next candidate may be higher: add 2000 step/s²
-   or 25 %, whichever is larger, up to the safety limit.
-3. On the first tach loss, fault, or safety limit, stop climbing. Record the
+   or 25 %, whichever is larger, up to the precaution limit.
+3. On the first tach loss, fault, or precaution limit, stop climbing. Record the
    speed at which synchronism was lost. Binary-search between the last good
    acceleration and that first bad one, three repetitions at each candidate.
    Do not command an acceleration above the first bad point.
@@ -1209,7 +1209,7 @@ is a small effect from friction and ramps, not a 19.6 mNm signal.
 | Tach error | Measured RPM differs from commanded by more than a threshold, or drops to zero | True loss of synchronisation; stop |
 | Supply monitor | GSTAT `uv_cp`, supply below a threshold | Stop; check supply and wiring |
 | Operator, `stop`, `enable 0`, supply removed | The stops that exist today (§9.3). `abort` is not in this build | Record which one. `stop` is the deceleration ramp, not an immediate stop |
-| Safety limit | A written limit from §8 fired | Stop; record which limit |
+| Precaution limit | A written limit from §8 fired | Stop; record which limit |
 
 ### 9.2 Classification
 
@@ -1243,7 +1243,7 @@ and a scope trace is in the run directory, treat the stop as one of `operator`,
   approx. 20 ms" including queued work; that has not been measured on this
   board. `forceStopAndNewPosition()` keeps the position bookkeeping consistent
   if such a stop is added.
-- For a hanging load, an abrupt stop is not automatically safe: the ball may
+- For a hanging load, an abrupt stop does not automatically protect the installation: the ball may
   swing or the thread may go slack. Use a mechanical catch and decide whether
   to keep the driver enabled (hold current) or disable it. Never rely on the
   driver to hold a load after a stall.
@@ -1434,7 +1434,7 @@ tcoolthrs,drv_status,cs_actual,irun,pwm_scale,pwm_ofs,pwm_grad,event
 ```
 
 `event` is one of `none`, `diag`, `tach`, `otpw`, `ot`, `short`, `open`,
-`uv_cp`, `supply`, `operator`, `safety`. A DIAG line's `DRV_STATUS` is copied
+`uv_cp`, `supply`, `operator`, `precaution`. A DIAG line's `DRV_STATUS` is copied
 into the row. `stall` is not an event name. The cause is.
 
 `samples.csv` may be produced by saving `monitor` output for session 1. The

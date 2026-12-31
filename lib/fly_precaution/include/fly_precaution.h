@@ -4,11 +4,11 @@
 
 #include "fly_bsp.h"
 
-// Safety policy for the Fly node: the runtime endstop guard and the
+// Precaution policy for the Fly node: the runtime endstop guard and the
 // bootloader entry order. Pure over the BSP. No Arduino, no Pico SDK, no
 // FastAccelStepper.
 
-namespace fly_safety {
+namespace fly_precaution {
 
 struct GuardAction {
     uint8_t abort_mask;       // running axes whose DIAG latch is set
@@ -97,4 +97,4 @@ void thermal_sample(ThermalState* state, uint8_t ot_mask, uint8_t otpw_mask,
 // reset (the hardware does not return from the reset).
 bool bootloader_step(const fly_bsp::Ops& ops);
 
-}  // namespace fly_safety
+}  // namespace fly_precaution

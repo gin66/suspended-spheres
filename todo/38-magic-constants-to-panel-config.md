@@ -40,7 +40,7 @@ differs or are simply magic:
 - `MC_STEPS_PER_MM_Q16_MIN 100000`, `MC_STEPS_PER_MM_Q16_MAX 20000000`
   (`motion_core.h:784/785`) — sanity bounds on the steps/mm input.
 - `kJogSafetyMarginMm 5` (`fly_node.h:65`) — how far a homed jog stops
-  short of an endstop.  Installation/safety fact.
+  short of an endstop.  Installation/precaution fact.
 - `kDefaultJogMm 10`, `kDefaultSpeedMmS 20` (`fly_node.h:67/68`) — bench
   command defaults; arbitrary.
 - `kJogAccelStepsS2 2000` (`fly_node.h:69`) — jog accel.  Arbitrary.

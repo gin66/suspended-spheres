@@ -491,6 +491,88 @@ static int test_panel_all_motor_jog(void) {
     return 0;
 }
 
+/* T39 — a failed HOME ALL axis clears from node facts (HEALTH homed_mask /
+ * SPAN_REPORT) and the AXIS HOME tile colour follows the live state. */
+static int test_panel_axis_home_realtime(void) {
+    /* AX0 and AX1 failed in HOME ALL. */
+    uint8_t failed = 0x03;
+    /* HEALTH reports AX0 homed: the stale failure clears, AX1 stays failed. */
+    failed = pc_axis_failed_from_homed(failed, 0x01);
+    ASSERT(failed == 0x02);
+    ASSERT(pc_home_tile_state(failed, 0x01, 0x03, 0xFF, 0) ==
+           PC_HOME_TILE_HOMED);
+    ASSERT(pc_home_tile_state(failed, 0x01, 0x03, 0xFF, 1) ==
+           PC_HOME_TILE_FAILED);
+
+    /* A successful serial SPAN_REPORT on AX1 clears its failed bit too. */
+    failed = pc_axis_failed_from_span(failed, 1, 0);
+    ASSERT(failed == 0);
+    ASSERT(pc_home_tile_state(failed, 0x01, 0x03, 0xFF, 1) ==
+           PC_HOME_TILE_ASSIGNED);
+    failed = pc_axis_failed_from_homed(failed, 0x03);
+    ASSERT(pc_home_tile_state(failed, 0x03, 0x03, 0xFF, 1) ==
+           PC_HOME_TILE_HOMED);
+
+    /* A failed SPAN_REPORT sets the bit again. */
+    failed = pc_axis_failed_from_span(failed, 0, 1);
+    ASSERT(failed == 0x01);
+    ASSERT(pc_home_tile_state(failed, 0x03, 0x03, 0xFF, 0) ==
+           PC_HOME_TILE_FAILED);
+    /* Homing in progress and unassigned/unhomed states map as before. */
+    ASSERT(pc_home_tile_state(0, 0, 0x01, 0, 0) == PC_HOME_TILE_HOMING);
+    ASSERT(pc_home_tile_state(0, 0, 0x01, 0xFF, 0) == PC_HOME_TILE_ASSIGNED);
+    ASSERT(pc_home_tile_state(0, 0, 0, 0xFF, 0) == PC_HOME_TILE_OFF);
+    return 0;
+}
+
+static int reg_axis_home = add_test("T39 axis home colours follow node facts",
+                                    test_panel_axis_home_realtime);
+
+/* T28 — paired known board missing detection window and removal. */
+static int test_panel_paired_missing(void) {
+    pc_paired_watch_t w;
+    pc_paired_watch_init(&w);
+    /* Unpaired board absence is not an error. */
+    ASSERT(!pc_paired_watch_update(&w, false, false, 1000));
+    ASSERT(!pc_paired_watch_update(&w, false, false, 9000));
+    /* Paired but absent: not immediately, only after the 2 s window. */
+    ASSERT(!pc_paired_watch_update(&w, true, false, 10000));
+    ASSERT(!pc_paired_watch_update(&w, true, false, 11999));
+    ASSERT(pc_paired_watch_update(&w, true, false, 12000));
+    ASSERT(w.missing);
+    /* It returns and clears. */
+    ASSERT(!pc_paired_watch_update(&w, true, true, 12100));
+    ASSERT(!w.missing);
+    ASSERT(!pc_paired_watch_update(&w, true, false, 13000));
+    ASSERT(pc_paired_watch_update(&w, true, false, 15000));
+    /* Deleting the paired record clears the error. */
+    ASSERT(!pc_paired_watch_update(&w, false, false, 15100));
+    ASSERT(!w.missing);
+
+    pc_config_v2_t cfg;
+    pc_config_v2_defaults(&cfg);
+    const uint8_t u0[PC_UUID_LEN] = {1, 2, 3, 4, 5, 6};
+    const uint8_t u1[PC_UUID_LEN] = {7, 8, 9, 10, 11, 12};
+    ASSERT(pc_config_v2_set_board(&cfg, u0, 4, 123, 0, "ok"));
+    ASSERT(pc_config_v2_set_board(&cfg, u1, 5, 123, 0, "ok"));
+    cfg.positions[3].assigned = true;
+    memcpy(cfg.positions[3].uuid, u0, PC_UUID_LEN);
+    cfg.positions[3].axis = 2;
+    cfg.positions[9].assigned = true;
+    memcpy(cfg.positions[9].uuid, u1, PC_UUID_LEN);
+    cfg.positions[9].axis = 1;
+    ASSERT(pc_config_v2_remove_board(&cfg, 4));
+    ASSERT(!pc_config_v2_remove_board(&cfg, 4));
+    ASSERT(pc_config_v2_get_board_id(&cfg, u0) == -1);
+    ASSERT(pc_config_v2_get_board_id(&cfg, u1) == 5);
+    ASSERT(!cfg.positions[3].assigned);
+    ASSERT(cfg.positions[9].assigned);
+    return 0;
+}
+
+static int reg_paired_missing = add_test("T28 paired board missing window and removal",
+                                         test_panel_paired_missing);
+
 static int reg_touch = add_test("T67 touch simulator parser and state",
                                 test_panel_touch_sim);
 static int reg_numeric = add_test("T66 numeric keypad parse/validate/apply",

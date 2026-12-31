@@ -120,7 +120,7 @@ public:
 
     // First config: disable IDLE (pdn) and set SENDDELAY before any reply is
     // timed. With IDLE disabled the TMC takes the line high before the start
-    // bit; the gap is the safe output-release window.
+    // bit; the gap is the valid output-release window.
     void configure_tmc(bool disable_idle, uint32_t send_delay_bits);
 
     // Full TMC2209 responder: decode the request the RP2040 drives on the

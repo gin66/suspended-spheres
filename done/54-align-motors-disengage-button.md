@@ -68,7 +68,7 @@ Group: esp32gui-ui (ALIGN MOTORS / commissioning screen)
    currently holds exactly two rows of three buttons; extend it (third
    row or resize) so the host harness layout audit stays clean. New
    language string in `lib/lang_core` for every locale.
-4. **Safety/UX.** Refuse or STOP first while the axis is homing; after
+4. **Precaution/UX.** Refuse or STOP first while the axis is homing; after
    disengage the axis has no range, so animations and all-motor moves are
    refused until a double home (FR-MOT-017). Re-energising stays with PWR
    ON (board level) or the next HOME command. Show the disengaged state

@@ -3,7 +3,7 @@
 Status: host-verified 2026-12-30 — implemented: the library is an inline
 list on SHOW (rows select, +/− queues/retires, REFRESH rescans in place;
 invalid files shown but not queueable), the UI_SCREEN_ANIMATIONS subscreen
-and its summary card are removed, and the safety STOP still takes the
+and its summary card are removed, and the precaution STOP still takes the
 library slot while the show runs. Host PNG harness audits clean in idle,
 paused and playing states (en + it); 708 host tests pass; esp32can_bench
 builds. HW-verified 2026-12-31 on the bench (v0.1.121, operator-confirmed;
@@ -34,7 +34,7 @@ Group: esp32gui-ui (SHOW / animation library)
   separate `UI_SCREEN_ANIMATIONS` summary-card/back detour is removed or
   reduced to a secondary management view, not the only way to see the
   list.
-- Keep the show safety surface: while a take is playing, a large,
+- Keep the show precaution surface: while a take is playing, a large,
   immediate **STOP** stays available and the selected playlist/animation
   remains identifiable (decide whether the inline library is hidden in
   place or STOP takes its slot, and ensure the list is not the only way

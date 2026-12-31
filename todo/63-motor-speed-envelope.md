@@ -2,7 +2,7 @@
 
 Status: open (split from 45 / 62, 2026-12-31).
 
-Group: motion-safety (physical limits)
+Group: motion-precaution (physical limits)
 
 ## Rule (operator, 2026-12-31)
 

@@ -78,7 +78,7 @@ void posmap_fields(const mc_posmap_t& map,
 // when the value is 0 or out of range.
 int32_t drum_steps_per_mm_q16(uint16_t circumference_0p1mm);
 
-// Wrap-safe "now is at or past at_us" for a 32-bit microsecond clock.
+// Wrap-correct "now is at or past at_us" for a 32-bit microsecond clock.
 bool due(uint32_t now_us, uint32_t at_us);
 
 // Retry delay after a failed DISC/version transmit, in milliseconds. Policy,

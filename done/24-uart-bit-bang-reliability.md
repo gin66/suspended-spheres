@@ -36,7 +36,7 @@ clock modulation), which is what this todo hunts.
 
 Bench readout: `wiretime` prints `count/last/max/window/over` in us;
 `wiretime reset` clears. `time_us_32` is a pure 1 MHz hardware timer read
-(pico-sdk `timer_time_us_32`), so stamping inside the mask is safe.
+(pico-sdk `timer_time_us_32`), so stamping inside the mask is protected.
 
 Host: TW11 (clean read+send land inside the window, `over==0`) and TW12 (a
 wall stall from `bsp_pc::set_wait_stall` pushes the section past the window
@@ -156,7 +156,7 @@ sentences that bracket it:
 > transmission errors. Any pulse on an idle data line below 16 clock cycles will
 > be treated as a glitch and leads to a timeout of 12 bit times, for which the
 > data line must be idle. Other errors like wrong CRC are also treated the same
-> way. This allows a safe re-synchronization of the transmission after any error
+> way. This allows a protected re-synchronization of the transmission after any error
 > conditions. Remark, that due to this mechanism an abrupt reduction of the baud
 > rate to less than 15 percent of the previous value is not possible.
 

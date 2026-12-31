@@ -1304,7 +1304,7 @@ static int32_t g_axis_a_max_um_s2[MC_AXIS_COUNT] = {
 static int32_t g_axis_span_um[MC_AXIS_COUNT] = {0, 0, 0, 0};
 /* Playable floor in um (default 0).  The node sets the top margin so the
  * clamp band is exactly [top_margin, top_margin + l_axis] in the show's
- * from-endstop coordinates: the span end-to-end minus the bottom safety
+ * from-endstop coordinates: the span end-to-end minus the bottom precaution
  * margin, the persisted panel span until the next double home. */
 static int32_t g_axis_floor_um[MC_AXIS_COUNT] = {0, 0, 0, 0};
 
@@ -1619,7 +1619,7 @@ static int transition_duration_axis(int axis, int32_t p_from_um,
     /* Speed: the basis coefficients satisfy |c₀(s)|+|c₁(s)| ≤ 1, so
      * |v| ≤ max(|v₀|,|v₁|) + 1.5|Δp|/T.  Below the limit the Δp term
      * must fit the headroom; with the boundary at the limit it must fit
-     * the limit itself (3|Δp|/v_lim is a safe closed form). */
+     * the limit itself (3|Δp|/v_lim is a valid closed form). */
     const int64_t tv = v_lim > v_max ?
         div_round(3 * adp * 1000000, 2 * (v_lim - v_max)) :
         div_round(3 * adp * 1000000, v_lim);

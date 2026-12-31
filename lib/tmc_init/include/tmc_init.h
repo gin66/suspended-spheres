@@ -10,7 +10,7 @@
 // The first write sets SENDDELAY (SLAVECONF) so every later verified write
 // already sees a clean reply gap. It is raw because the reply delay it sets is
 // what verification needs. The GCONF write disables the PDN/idle function
-// (pdn_disable) and enables the safety bits; it is verified with a readback.
+// (pdn_disable) and enables the precaution bits; it is verified with a readback.
 
 namespace tmc_init {
 

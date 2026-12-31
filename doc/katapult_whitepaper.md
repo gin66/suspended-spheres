@@ -90,10 +90,10 @@ controller is the flasher, and it uses node byte 116 only.
 
 Entering Katapult resets the RP2040. The four TMC2209s on that board stop
 being stepped. Update one board at a time, with the show stopped, and with
-those four axes already disabled or mechanically safe.
+those four axes already disabled or mechanically free.
 
 The application does not disable the drivers while an axis is still
-stepping. `fly_safety::bootloader_step` stops any axis that is moving. Only
+stepping. `fly_precaution::bootloader_step` stops any axis that is moving. Only
 when every axis reports stopped does that same poll call
 `drivers_enable(false)` and then the Katapult request. The two calls are not
 split: hardware does not return from the reset. The watchdog write stays

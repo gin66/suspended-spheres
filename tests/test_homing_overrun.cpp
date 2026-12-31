@@ -199,7 +199,7 @@ static int test_ovr4_cap_below_window_faults(void) {
     return 0;
 }
 
-/* T7 — the 20 ms sample policy is wrap-safe and samples once per due window.
+/* T7 — the 20 ms sample policy is wrap-correct and samples once per due window.
  * Moving this decision into homing_core makes "the branch never runs" (sg
  * dashed, sg_fail 0) testable instead of hiding in the hw loop. */
 static int test_ovr7_sample_cadence(void) {

@@ -175,7 +175,7 @@ in the order written. Do not start a phase before the previous one is green.
   axis never runs a frame of the absorbed span, and after landing the
   activated window is the one covering the landing time (not window 0).
 - Impl: in `show_node_tick`, replace the 1 s FOLLOWING timeout with
-  "defer while any axis transition is active"; safety timeout =
+  "defer while any axis transition is active"; precaution timeout =
   `MC_TRANSITION_D_MAX_US + SHOW_SYNC_TIMEOUT_US` → fault (B6 test covers
   the stuck case). Stale frames die through the existing rolling-tag
   activation (verify, don't reinvent).
@@ -189,9 +189,9 @@ in the order written. Do not start a phase before the previous one is green.
 - Impl: whatever B2–B4 leave missing (likely: end-of-stream detection so
   the setpoint end-holds while animation 2's frames are still in flight).
 
-**B6. Stuck-adjustment safety.**
+**B6. Stuck-adjustment precaution.**
 - Test `S stuck adjustment faults after the cap`: an axis whose transition
-  never lands (simulate: abort/ignore) faults after the safety timeout
+  never lands (simulate: abort/ignore) faults after the precaution timeout
   instead of hanging the show.
 - Impl: the timeout from B4.
 

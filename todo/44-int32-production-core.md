@@ -6,7 +6,7 @@ Status: open. Independent of todo/40-41; the band-edge math is already int32 (`m
 
 Production code — everything that runs on a Fly (RP2040, Cortex-M0+) or on the panel (ESP32-S3) — uses no `int64_t`, `uint64_t`, `float` or `double` arithmetic. Both targets emulate 64-bit operations and floating point in software. (User instruction, 29 Dec 2026.)
 
-Millimetre precision is sufficient for the visual effect during movement; the µm-scale domain is over-engineering for the product. The safety band hold is the exception: it stays exact in step space (SE1), and `mc_edge_steps_q16` shows that exactness fits in int32.
+Millimetre precision is sufficient for the visual effect during movement; the µm-scale domain is over-engineering for the product. The precaution band hold is the exception: it stays exact in step space (SE1), and `mc_edge_steps_q16` shows that exactness fits in int32.
 
 ## Current state (29 Dec 2026 audit, partial)
 

@@ -249,7 +249,7 @@ int64_t mc_sync_time_unwrap(mc_sync_time_t *t, uint32_t low);
 #define MC_STATUS_FAULT_FOLLOWING       (1u << 5)
 #define MC_STATUS_FAULT_RESET           (1u << 6)
 /* A DIAG held past the thermal hold: the node stopped the whole board and
- * ignores motion/animation until a power cycle. See fly_safety thermal_step. */
+ * ignores motion/animation until a power cycle. See fly_precaution thermal_step. */
 #define MC_STATUS_FAULT_THERMAL         (1u << 7)
 
 typedef struct {
@@ -640,7 +640,7 @@ int mc_assign_board(int *board_id, int field, const uint8_t payload[8],
 
 /* Katapult enter request (katapult_whitepaper.md §6.2).  The application
  * checks the signature and both pointer alignments before writing the
- * request word.  Returns 1 when the write and reset are safe, 0 otherwise. */
+ * request word.  Returns 1 when the write and reset are protected, 0 otherwise. */
 #define MC_CANBOOT_SIG_OFFSET 9u
 #define MC_CANBOOT_SIGNATURE 0x21746f6f426e6143ULL  /* "CanBoot!" */
 
@@ -708,7 +708,7 @@ int mc_cadence_change(int n, int dt_ms, int segment_in_flight,
  * calibration: steps = um · q16 / (1000 · 65536), rounded.  The single source
  * of truth for distance→steps; move-to and jog share it so the two cannot
  * drift apart.  (The jog path once re-implemented this inline and dropped the
- * /1000, inflating every jog — and the 5 mm safety margin — by 1000×, which
+ * /1000, inflating every jog — and the 5 mm precaution margin — by 1000×, which
  * made every UP jog be rejected as "already at the top stop".) */
 int64_t mc_um_to_steps_q16(int64_t um, int32_t steps_per_mm_q16);
 

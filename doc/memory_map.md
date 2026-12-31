@@ -168,7 +168,7 @@ Proposed cache layout:
 | Total | 4 MiB |
 | Refill high-water mark | keep ≥ 4 chunks (≈ 32 s) queued |
 | Low-water warning | < 2 chunks (≈ 16 s) |
-| Underrun | safe hold |
+| Underrun | precaution hold |
 
 The cache is large enough to hide normal SD latency and a multi-second stall.
 A card that cannot sustain 32 KiB/s or that fails CRC repeatedly is a fault,
@@ -193,7 +193,7 @@ canvas buffers are what keep the screen entry under ~0.2 s.
   cache for longer than the refill window; the driver then restarts the scan
   and the panel flashes. The partial LVGL draw buffer stays in internal RAM.
 - The HBP2 cache is the first place to take PSRAM from. The framebuffers and
-  log ring are fixed; the remaining ~1.49 MiB is the safety margin.
+  log ring are fixed; the remaining ~1.49 MiB is the precaution margin.
 
 ---
 

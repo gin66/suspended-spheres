@@ -21,7 +21,7 @@
 
 One transient UART write-verification failure occurred on M0 during a
 `reinit`: after three attempts `wr_fail=1` and M0 stayed `ready=0` (outputs
-disabled), which is the intended fail-safe. A second `reinit` brought all four
+disabled), which is the intended failure-protection. A second `reinit` brought all four
 to `ready=0xF`; `mism` remained 0. This is the known bench UART reliability
 limit, not a regression from the change.
 

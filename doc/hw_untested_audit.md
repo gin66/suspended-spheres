@@ -269,7 +269,7 @@ the ordering and sign decisions are `stepper_core` and host tested.
 | `resume_call` | B | Library callback thunk for `resumeCommands`. |
 | `move_by_acceleration_call` | B | Library callback thunk for `moveByAcceleration`. |
 | `timed_attempt` | B | Library callback thunk for `moveTimed`, returning the result code. |
-| `begin` | H | `engine.init`, PIO claim, pin modes, `setDirectionPin`/`setEnablePin`, auto-enable off, initial speed/acceleration, outputs off. The constants are board/safety configuration with a named bench gate (§14). |
+| `begin` | H | `engine.init`, PIO claim, pin modes, `setDirectionPin`/`setEnablePin`, auto-enable off, initial speed/acceleration, outputs off. The constants are board/precaution configuration with a named bench gate (§14). |
 | `axis` | B | Bounds check and table lookup. |
 | `setAxisEnabled` | H | `enableOutputs`/`disableOutputs` and the `s_enabled` mirror. The mirror is the one state kept here; it is what `isAxisEnabled` answers. |
 | `isAxisEnabled` | B | Reads the mirror with a bounds check. |
@@ -361,7 +361,7 @@ built once and never written.
 | `tick` response sequence | Loop-side handoff | Stays. `due`, `pack` and `id_make` are tested; the pending flags are shared with the IRQ. The retry delay is `can_core::kSendRetryMs`; the "one response per request" is the flag clear. |
 | `rp_diag_pin`, `rp_uart_address` | Pure lookup | Accepted as board binding. The bounds check is exercised by every axis in the firmware; moving it to `board_pins.h` would not put it on the host gate (the host does not include `rp2040/include`). |
 | `op_sg_read` result mapping | Device-state mapping | Accepted as driver binding. It names `tmc2209`'s abort state; the homing sequencer that consumes it is tested. |
-| `stepper_axes::begin` constants | Board/safety config | Named bench gate, §14. |
+| `stepper_axes::begin` constants | Board/precaution config | Named bench gate, §14. |
 | Bench console sequencing | U-bench | Accepted bench risk: the console is inert until a completed USB line arms it, and an error is visible at the bench. This is not an exemption from the rule, but it is outside the field path. |
 
 ## 13. Why the field path has no U item

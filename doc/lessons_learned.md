@@ -33,7 +33,7 @@ nothing failed.
    by grabbing the line. The return value is not the contract; the post-state
    is.
 2. **Tests must assert observable invariants, not implementation returns.**
-   "It returned false" is not "the abort was electrically safe".
+   "It returned false" is not "the abort was electrically correct".
 3. **The oracle must be independent of the implementation.** I wrote the code
    and the simulator with the same assumption — that a direction switch is
    harmless — so the simulator could not falsify the code.
@@ -75,4 +75,4 @@ datagram and releases; the board pull-down then holds the line low. The next
 request drives high for its 12-bit pre-idle before the first start bit, so the
 line is re-acquired by the protocol, not by the error path. A DIAG trip during
 our own request is the other case: the TMC is not driving then, so stopping the
-request and driving high is safe.
+request and driving high is protected.

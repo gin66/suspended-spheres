@@ -38,7 +38,7 @@ const lang_strings_t lang_en = {
     "PLAYING",  /* status_playing */
     "PAUSED",  /* paused */
     "TEST RUN",  /* test_run */
-    "SAFE HOLD",  /* safe_hold */
+    "PRECAUTION HOLD",  /* precaution_hold */
     "FAULT",  /* status_fault */
     "REFRESH",  /* refresh */
     "COMMISSIONING TEST RUN",  /* commissioning_test_run */
@@ -47,6 +47,7 @@ const lang_strings_t lang_en = {
     "All animations are in the playlist.",  /* playlist_all_added */
     "No animations found. Insert an SD card with .hbp files.",  /* library_none */
     "No boards discovered yet.",  /* boards_none */
+    "MISSING",  /* missing */
     "Discover boards on the Nodes screen first.",  /* boards_discover_first */
     "no CAN frames yet",  /* can_no_frames */
     "HOME REQUIRED",  /* home_required */
@@ -298,7 +299,7 @@ const lang_strings_t lang_it = {
     "IN RIPRODUZIONE",  /* status_playing */
     "IN PAUSA",  /* paused */
     "TEST DI COMMISSIONAMENTO",  /* test_run */
-    "STOP DI SICUREZZA",  /* safe_hold */
+    "STOP PRECAUZIONE",  /* precaution_hold */
     "GUASTO",  /* status_fault */
     "AGGIORNA",  /* refresh */
     "TEST DI COMMISSIONAMENTO",  /* commissioning_test_run */
@@ -307,6 +308,7 @@ const lang_strings_t lang_it = {
     "Tutte le animazioni sono nella playlist.",  /* playlist_all_added */
     "Nessuna animazione trovata. Inserisci una scheda SD con file .hbp.",  /* library_none */
     "Nessuna scheda individuata.",  /* boards_none */
+    "MANCANTE",  /* missing */
     "Individua prima le schede nella schermata SCHEDE.",  /* boards_discover_first */
     "nessun frame CAN",  /* can_no_frames */
     "HOME NECESSARIO",  /* home_required */
@@ -571,7 +573,7 @@ static const struct {
     {lang_en.status_playing, lang_it.status_playing},
     {lang_en.paused, lang_it.paused},
     {lang_en.test_run, lang_it.test_run},
-    {lang_en.safe_hold, lang_it.safe_hold},
+    {lang_en.precaution_hold, lang_it.precaution_hold},
     {lang_en.status_fault, lang_it.status_fault},
     {lang_en.refresh, lang_it.refresh},
     {lang_en.commissioning_test_run, lang_it.commissioning_test_run},
@@ -580,6 +582,7 @@ static const struct {
     {lang_en.playlist_all_added, lang_it.playlist_all_added},
     {lang_en.library_none, lang_it.library_none},
     {lang_en.boards_none, lang_it.boards_none},
+    {lang_en.missing, lang_it.missing},
     {lang_en.boards_discover_first, lang_it.boards_discover_first},
     {lang_en.can_no_frames, lang_it.can_no_frames},
     {lang_en.home_required, lang_it.home_required},

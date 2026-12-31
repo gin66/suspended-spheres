@@ -430,7 +430,7 @@ field baseline and works without a network. The planned WiFi paths in
 §3.7–§3.9 reuse the same OTA writer; they do not add a second update
 mechanism.
 
-1. Stop the show. Confirm every node is in a safe hold or is holding position;
+1. Stop the show. Confirm every node is in a precaution hold or is holding position;
    the panel resets during this procedure.
 2. Insert the card with `/firmware/panel/` from section 1.5.
 3. On the Upgrade screen, select the panel row. The panel lists valid panel
@@ -579,7 +579,7 @@ says why; it does not hold an unbounded image in RAM.
 Error responses are explicit: `401` unauthenticated, `409` show or queue
 active, `413` too large, `422` wrong target/build/hash, `500` write failure.
 No request partially updates a slot. The web UI may show the board list, but
-the upgrade trigger uses the same queue and the same safety rules as the panel.
+the upgrade trigger uses the same queue and the same precaution rules as the panel.
 
 ### 3.9 GitHub release pull (planned client)
 
@@ -833,7 +833,7 @@ IDLE
        ├─ load and verify manifest + SHA-256 + target
        ├─ QUERY ALL, rebuild the outdated set
        ├─ show the 30 tiles and require confirmation
-       ├─ stop show, stop test run, confirm safe hold
+       ├─ stop show, stop test run, confirm precaution hold
        └─ for each board, ascending board ID:
             ENTERING    COMMAND opcode 4 to that board only. Tile turns yellow
             CONNECTING  SET_NODEID(uuid, 116), CONNECT, GET_CANBUS_ID == uuid
@@ -926,7 +926,7 @@ version. The rest wait in neutral `queued` tiles, so a pending board never
 reads as a failure. The operator watches the yellow tile move across the
 page.
 
-### 4.11 Bus and safety rules
+### 4.11 Bus and precaution rules
 
 - Stop the show and the test run before the first `ENTER_BOOTLOADER`.
 - One board at a time. One yellow tile. No second data pair and no

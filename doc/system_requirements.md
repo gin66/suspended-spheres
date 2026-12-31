@@ -56,7 +56,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MOT-006 | The system shall support S-curve (jerk-limited) motion profiles. | SHOULD |
 | FR-MOT-008 | The system shall hold each ball at rest against gravity without slipping, with a holding-force capability of at least 2× the ball weight (F ≥ 2mg ≈ 1.0 N). Drum torque is a design outcome (T = F × r). | MUST |
 | FR-MOT-009 | The system shall provide exactly one position-reference endstop. Its location (upper or lower) and detection method are design choices; it shall be detected on every homing attempt and shall not false-trigger during commanded motion. | MUST |
-| FR-MOT-010 | The system shall perform an automatic homing sequence on power-up: move to the reference endstop, record the home position, return to a safe offset. If the stop is not detected within the travel cap, the system shall stop and report a fault. With no stored turn count that cap is a doubled end-to-end run long enough for a one-way stroke of the 3 m ceiling (NFR-PHYS-002). The offset shall keep all balls clear of the stop and of the lower extreme of travel. | MUST |
+| FR-MOT-010 | The system shall perform an automatic homing sequence on power-up: move to the reference endstop, record the home position, return to a precaution offset. If the stop is not detected within the travel cap, the system shall stop and report a fault. With no stored turn count that cap is a doubled end-to-end run long enough for a one-way stroke of the 3 m ceiling (NFR-PHYS-002). The offset shall keep all balls clear of the stop and of the lower extreme of travel. | MUST |
 | FR-MOT-019 | Homing should complete within 60 s. That time is a target. A search that is still inside its travel cap is not a fault for taking longer. | SHOULD |
 | FR-MOT-011 | The red stop button shall remove power from the drives. After power removal the balls shall either be held by the drives' de-energised detent torque or descend to the lower limit of travel; no powered action is required. This is an operational stop, not a safety-rated function. | MUST |
 | FR-MOT-012 | During ordinary motion the thread shall remain in tension and shall not go slack, including through control transients. Across the operating envelope the commanded downward acceleration stays below g (ASM-015). | MUST |
@@ -64,6 +64,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MOT-017 | Homing uses no range and no valid stroke. A single home sets the zero point; with a stored range, that zero is the valid stroke. A double home measures the range, and that range is the valid stroke. Animation, sine and any command that moves more than one motor stay inside the stroke, and they are refused when any motor they would move has no range. The one exception is a manual command to a single motor (jog or move-to): with no range it runs as requested and a person supervises it; with a range it stays inside that motor's stroke. When every motor in a show has a range, the animation is playable: a take that fits the stroke plays as authored, and a take larger than the stroke is scaled down to the stroke. A motor whose range was measured by a double home accepts any streamed animation request, including an arbitrary one, and the commanded motion stays inside that range and inside the configured maximum speed and maximum acceleration (ASM-015). While an animation plays, each motor reduces its position and speed difference from the animation with a time constant of about 4 s. That time is not a deadline: if the animation ends or changes sooner, the new difference is reduced the same way. The 2000 mm authoring scale is never a stroke. | MUST |
 | FR-MOT-018 | The node shall be stateless: it carries no persistent memory. The show controller is the only persistent store and shall keep every node updated — position map, geometry and span facts — on node (re)boot/reconnect and before playback, so a node that rebooted never runs on defaults while a stored truth exists. | MUST |
 | FR-MOT-016 | A driver fault held for 1 s (DIAG asserted while not homing) shall decelerate every axis to a confirmed standstill, then disable the motor drivers to remove the heat, reject all further motion and animation until power is cycled, and report the fault to the show controller. Drivers shall not be disabled while an axis is still moving. This is an operational stop, not a safety-rated function. | MUST |
+| FR-MOT-020 | The direction polarity that defines UP motion shall be configurable per local motor axis (0–3) in persistent panel configuration and pushed to the node. Toggling it shall reverse that axis's DIR-pin polarity without changing the stored zero, stroke, position map, or the other axes. | MUST |
 
 <!-- Comment — panel/fly streaming contract (operator raw input, 2026-12-31):
      The panel reads continuously the playlist a1, a2, a3 and, for each frame,
@@ -122,6 +123,7 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MON-005 | The system shall indicate controller health locally with a visible OK/fault indication. | MUST |
 | FR-MON-006 | The system shall provide a global visual status indicator, visible to the operator, showing at least: operable/ready, error/fault, and preparation (homing/start-up) mode. | MUST |
 | FR-MON-007 | Each controller board shall have a locally actuable reset button that restarts that board without removing it from the installation and without affecting other controllers. | MUST |
+| FR-MON-008 | Each controller shall detect a missing or defective DIAG (StallGuard/endstop) connection. A DIAG line held asserted while the driver status registers report no fault shall be reported as a DIAG jumper/wiring suspect on serial, in the health frame and on the operator interface, without latching a driver fault or stopping motion. A genuine fault (over-temperature, power-stage short, or unreadable status) shall still trip per FR-MOT-016. The suspect shall clear when the line returns inactive. | MUST |
 
 ### 3.7 User Interface
 
@@ -271,6 +273,8 @@ This document states **behaviour and constraints**. Specific design choices — 
 | T-SMOOTH-001 | Run the fastest acceleration/deceleration transitions and observe visually that no jerk or stepping is perceived. | FR-MOT-002, FR-MOT-006, ASM-011 |
 | T-VISUAL-001 | Move a ball in 50 µm increments and observe from the closest viewing distance (0.5 m) whether the displacement is perceptible. | ASM-014, FR-MOT-002 |
 | T-THERMAL-001 | Host tests drive the held-DIAG state machine through classification, deceleration, driver disable and command lockout. The DIAG level cannot be produced on the bench, so this host evidence is the verification. | FR-MOT-016 |
+| T-DIAG-001 | Hold a DIAG line high while the driver registers are clean; assert the node reports a DIAG jumper/wiring suspect on serial, health frame and panel without a fault latch, clears when the line goes low, and still trips on OT/short/unreadable status. | FR-MON-008 |
+| T-MOTOR-DIR-001 | Toggle one axis's DIR-pin polarity, persist and reload the configuration, assert the DIRPOL frame reaches the node and that axis reverses while the other axes, zero, stroke and position map stay unchanged. | FR-MOT-020 |
 | T-MAINT-001 | Clear one motor's stored turn count and assert that motor has no range. Feed a double-home result that stopped on the turn-count cap and assert the operator interface reports that the endstop was not reached because of the turn-count limit. | NFR-MAINT-002, FR-MOT-017 |
 | T-MOTION-001 | Host repro of the stroke rule (todo/40, todo/41), in three separate states. A case starts in unhomed, range defined, or animating; it does not have to cross all three. Unhomed replays StallGuard and the endstop from a recorded trace or from synthetic data, and homing still runs. Range defined checks the single-motor bound and the panel refuse. Animating streams arbitrary requests to a double-homed motor and asserts every commanded sample stays inside the measured range, the maximum speed, and the maximum acceleration. The animating case also injects TMC UART error states, including overtemperature, because a bench run does not overheat. Animation, sine and a multi-motor command issue no steps when any motor they would move has no range. A single-motor manual command with no range runs as requested. A take that fits plays in authored millimetres; a larger take is scaled into the stroke. The repro must fail on the code that plays the 2000 mm scale as the stroke (todo/18 incident #2). The repro lives in three files: `tests/test_fly_stroke.cpp` (FS: node-level planner refusals and bounds), `tests/test_panel_stroke.cpp` (PS: the panel load path sends the take extent instead of refusing), `tests/test_e2e_stroke.cpp` (ES: end-to-end over a virtual CAN bus, including TMC overtemperature injection). `tests/test_show_endstop.cpp` (SE1) records that incident against the earlier clamp; it is not this oracle. | FR-MOT-017 |
 
@@ -283,11 +287,13 @@ This document states **behaviour and constraints**. Specific design choices — 
 | **Jerk** | Rate of change of acceleration; limited for visually smooth motion |
 | **Quantization** | Smallest commanded position increment at the drum |
 | **S-curve** | Jerk-limited motion profile with smooth acceleration transitions |
+| **Precaution** | Installation-protection mechanism (motion bounds, stops, DIAG gates, supply and thermal policy); "safety" is reserved for personal safety |
 
 ---
 
-*Document version: 5.9 — `FR-MOT-019` makes the 60 s homing time a target.
-A search inside its travel cap is not a fault for taking longer.
-`FR-MOT-010` no longer limits the search by that clock. With no stored
-turn count the cap is a doubled end-to-end run for a one-way stroke of
-the 3 m ceiling. `NFR-MAINT-002` is unchanged.*
+*Document version: 6.0 — `FR-MON-008` adds DIAG jumper/wiring suspect
+detection without a fault latch; `FR-MOT-020` specifies the per-axis DIR
+polarity switch. Terminology: installation-protection rules use
+"precaution"; "safety" is reserved for personal-safety requirements
+(§1, §4.2). Version 5.9 had made `FR-MOT-019` a 60 s homing target and
+removed the clock from `FR-MOT-010`.*

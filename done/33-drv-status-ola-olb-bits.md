@@ -1,6 +1,6 @@
 # DRV_STATUS "ola/olb" (bits 6-7) set on a healthy driver — verify bit mapping
 
-Status: open
+Status: resolved (2026-12-31: datasheet rev 1.09 §5.5.3 confirms decoder labels; ola/olb bits 6/7, stealth bit 30, stst bit 31; flags are informative and false-detect at standstill/fast motion; documented in doc/bring_up_test_spec.md).
 Group: tmc2209 (register observability)
 
 ## Observed
@@ -42,7 +42,7 @@ The firmware decodes ola=bit 6, olb=bit 7 of DRV_STATUS (0x6F)
 
 Scope check: ola/olb are print-only — no production code path consumes them
 (no fault gate, no panel health line). Cosmetic/diagnostic, not a motion
-safety issue.
+precaution issue.
 
 ## Next step
 

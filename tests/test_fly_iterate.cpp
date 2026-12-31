@@ -694,7 +694,7 @@ static int test_it8_thermal_emergency(void) {
     stub::set_now_ms(2001);
     fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
     ASSERT(s.loop_state.thermal.latched);
-    ASSERT(s.loop_state.thermal.kind == fly_safety::ThermalKind::Thermal);
+    ASSERT(s.loop_state.thermal.kind == fly_precaution::ThermalKind::Thermal);
     ASSERT(s.node_state == MC_STATUS_FAULT);
     for (uint8_t a = 0; a < 4; ++a) {
         ASSERT(stub::stepper_stop_calls(a) == 1);      // decelerating stop

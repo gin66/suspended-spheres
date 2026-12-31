@@ -635,7 +635,7 @@ static int test_correction_axis_composite(void) {
 }
 
 /* TR12 — the managed push skips the join check (the node owns the join)
- * but keeps the safety checks: type, range and the acceleration floor. */
+ * but keeps the precaution check: type, range and the acceleration floor. */
 static int test_push_managed_skips_join_keeps_safety(void) {
     mc_core_reset();
     mc_segment_t a = {};

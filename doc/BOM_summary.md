@@ -23,7 +23,7 @@ Detailed line items: [`BOM_priced.csv`](BOM_priced.csv).
 
 | Group | Parts | Share |
 |---|---:|---:|
-| Core (MCU, power, 12 drivers, CAN, USB, IO expander U23, motor connectors, safety) | €48.15 | 94.7% |
+| Core (MCU, power, 12 drivers, CAN, USB, IO expander U23, motor connectors, precaution) | €48.15 | 94.7% |
 | Thermal sensors (4 × TMP1075 + passives) | €1.62 | 3.2% |
 | RS485 (discrete SP3485, TVS, bias, termination) | €0.78 | 1.5% |
 | Expansion/service headers + test points | €0.32 | 0.6% |

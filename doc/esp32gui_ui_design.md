@@ -69,7 +69,8 @@ dead end.
    direction, not an arbitrary forward/back), HOME, double-home span test,
    CLEAR (retire that axis's stored turn count — the thread-exchange clear;
    the axis then has no range until a new double home), a Normal/Revert
-   toggle per axis whose label is the confirmed DIR-pin polarity, and
+   toggle per axis whose label is the confirmed DIR-pin polarity
+   (`FR-MOT-020`), and
    assign/unassign positions, with the current position from the endstop
    under each axis (one 15-bit PARAM frame carrying the folded physical
    position; the panel subtracts the global top margin).  The motion
@@ -112,7 +113,7 @@ The browser control page can upload a take to the same folder without
 removing the list.  `LOAD` starts the HBP2 show task, or resumes a paused
 show of the same file.  While an animation is playing the selected playlist
 stays visible and the library slot becomes the large square **STOP** target,
-so the choice is never hidden by the safety control.
+so the choice is never hidden by the precaution control.
 
 Firmware is deliberately not a top-level destination: it is a rare operation
 and it needs a network, so it lives in SERVICE where the reason and the image
@@ -190,7 +191,7 @@ make the screen jump and remove the explanation.
 - AP-specific fields (SSID, key and QR) are hidden outside AP mode.  The
   scan list and STA password form are hidden in AP mode; the rest of the
   layout stays fixed.  Hide the whole NETWORKS panel, not only its rows.
-- While playing, the library panel is hidden and replaced by the safety
+- While playing, the library panel is hidden and replaced by the precaution
   STOP.  The playlist remains visible.
 
 Disabled controls use the muted text colour and a disabled button style.
@@ -259,7 +260,7 @@ No WiFi mode is entered.
 - Panels: 8 px radius, 12 px padding, 1 px line border, 8 px between panels.
 - Type: 20 px screen title, 14 px section title, 12 px label, 14–16 px value.
 - Colour carries meaning: blue = active/primary, green = ok/done,
-  yellow = in progress/attention, red = fault or safety stop, muted grey =
+  yellow = in progress/attention, red = fault or precaution stop, muted grey =
   inactive or queued.  Red is never used for "queued".
 - One filled accent action per screen.  Everything else is a neutral button.
 - A detail screen has a 32 × 32 back chevron at the header's left edge and
@@ -308,7 +309,7 @@ failure, not a review note.
   a one-line health status.
 - Firmware tiles use the fleet-core colour contract but map `queued`
   (`FL_COLOR_RED`) to a neutral tile.  The panel reserves red for faults and
-  the safety stop, so a pending board never reads as a failure.
+  the precaution stop, so a pending board never reads as a failure.
 - The 30 firmware tiles use 6 × 5 at 107 × 44 px to keep both ID and phase
   text inside each tile and a 12 px bottom margin.
 - The panel/GitHub source row sits directly under the header, above the node

@@ -10,7 +10,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-#include "fly_safety.h"
+#include "fly_precaution.h"
 #include "playback.h"
 #include "sine.h"
 #include "span_measure.h"
@@ -147,7 +147,7 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
          * turnaround -> top; the homing cap uses (turns + 1) x 200 x
          * microsteps), so its one-way stroke is half of it — the same
          * halving the sine path does. The panel's pushed l_axis is already
-         * one-way (the stored span minus both safety margins, 0.1 mm
+         * one-way (the stored span minus both precaution margins, 0.1 mm
          * precision) and is the accurate one, so it wins over the node's
          * whole-turn rounded measurement. span_steps == 0 stays "no range":
          * the planners and the show gate read it as such. */
@@ -170,13 +170,13 @@ void axisFacts(const Runtime& rt, const homing::Controller& homing_ctrl,
          * the band edge instead of running into an endstop.
          *
          * Band: the panel's persisted geometry carries l_axis (the stored
-         * double-home span minus top+bottom safety margins, 0 when no span is
+         * double-home span minus top+bottom precaution margins, 0 when no span is
          * stored).  Without geometry, fall back to the node's own measured
          * spanTurns halved to the one-way stroke, minus the bottom margin;
          * without either, no range is stored (FR-MOT-017 refuses the run). */
         /* Coordinates: the node convention is 0 at the homed top-margin
          * position, negative inside the top endstop zone, playable
-         * downward.  l_axis (stored double-home span minus both safety
+         * downward.  l_axis (stored double-home span minus both precaution
          * margins) is therefore the whole playable band: [0, l_axis].  The
          * top margin belongs to the panel's wire-scale mapping, not to the
          * node floor; adding it here would double-count and hold a legal
@@ -267,7 +267,7 @@ void applyFrameEffect(const fly_bsp::Ops& bsp, const Runtime& rt,
         case FrameEffectKind::EnableAxes:
             for (uint8_t i = 0; i < fly_bsp::kAxisCount; ++i) {
                 if (fx.mask & (uint8_t)(1u << i)) {
-                    // Safety interlock: never enable an unready driver.
+                    // Precaution interlock: never enable an unready driver.
                     if (bsp.driver_ready(bsp.ctx, i)) {
                         bsp.stepper_enable(bsp.ctx, i, true);
                     }
@@ -659,7 +659,7 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
         const Effect& e = effects.effects[i];
         switch (e.kind) {
             case EffectKind::BootloaderStep:
-                if (fly_safety::bootloader_step(bsp)) {
+                if (fly_precaution::bootloader_step(bsp)) {
                     return 1000;  // the hardware reset follows
                 }
                 break;
@@ -685,7 +685,7 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
                     valid = rt.thermal_sample(rt.ctx, e.mask, &ot, &otpw,
                                               &fault);
                 }
-                fly_safety::thermal_sample(&state.loop_state.thermal, ot, otpw,
+                fly_precaution::thermal_sample(&state.loop_state.thermal, ot, otpw,
                                            valid, fault);
                 break;
             }
@@ -820,9 +820,9 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
     }
     if (effects.thermal_trip) {
         emit(rt,
-             "safety: emergency stop kind=%s; decelerating all axes, then "
+             "precaution: emergency stop kind=%s; decelerating all axes, then "
              "drivers off; power cycle required\n",
-             effects.thermal_kind == fly_safety::ThermalKind::Thermal
+             effects.thermal_kind == fly_precaution::ThermalKind::Thermal
                  ? "thermal"
                  : "driver-error");
     }

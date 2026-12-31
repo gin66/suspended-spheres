@@ -15,7 +15,7 @@ unchanged.
 1. The operator sees a labelled rail: **PLAY**, **BUILD**, **CONNECT**, and
    **SERVICE**. The labels use the existing English/Italian string table.
 2. **PLAY** opens the novice SHOW screen: now playing, Play/Pause/Stop, the
-   playlist, and a large safety STOP while a show runs.
+   playlist, and a large precaution STOP while a show runs.
 3. **LIBRARY — withdrawn (operator, 30 Dec 2026).** The library is an inline
    list on SHOW — two lists side by side — not a separate screen. Invalid
    files remain excluded from the playlist and are still counted by the

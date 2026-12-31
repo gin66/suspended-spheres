@@ -228,7 +228,7 @@ at every drum size, and this drive has the spool on the stepper shaft.
    speed and detent check out.
 3. **Cheapest direct drive:** NEMA-14 (3.5–9 €), verifying the small/weak
    variants.
-4. **NEMA-11** remains the safe, widely available baseline at ~6–7 €
+4. **NEMA-11** remains the established, widely available baseline at ~6–7 €
    generic, but verify ~900 RPM torque/noise before using it for the 1.2 m/s
    tier.
 5. **Drum:** 40 mm is the working diameter (573 RPM at 1.2 m/s, ~10 mm

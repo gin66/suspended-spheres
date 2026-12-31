@@ -4,7 +4,7 @@
 
 #include "fly_bsp.h"
 #include "fly_node.h"
-#include "fly_safety.h"
+#include "fly_precaution.h"
 #include "motion_core.h"
 
 // Loop composition for the Fly node: the policies the live loop runs every
@@ -43,7 +43,7 @@ inline constexpr uint8_t kTmcAll = (uint8_t)((1u << fly_bsp::kAxisCount) - 1u);
 struct State {
     uint32_t last_check_ms = 0;   // last time the supply guard ran
     bool supply_lost = false;     // the guard has latched a loss
-    fly_safety::ThermalState thermal;  // held-DIAG emergency latch
+    fly_precaution::ThermalState thermal;  // held-DIAG emergency latch
     uint32_t tmc_status_next_ms = 0;   // round-robin DRV_STATUS poll slot
     uint8_t tmc_status_axis = 0;       // next axis to poll
 };
@@ -120,7 +120,7 @@ struct Effects {
     // motion/animation command until a power cycle.
     bool thermal_latched = false;
     bool thermal_trip = false;   // true only in the iteration that latches
-    fly_safety::ThermalKind thermal_kind = fly_safety::ThermalKind::None;
+    fly_precaution::ThermalKind thermal_kind = fly_precaution::ThermalKind::None;
 };
 
 // The one-iteration policy. `status_beat`, `health_beat` and `position_beat`

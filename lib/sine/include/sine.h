@@ -40,7 +40,7 @@ void poll();
 bool active();
 uint8_t faultFlags();
 
-// Fill the caller's snapshot for the bench print. Safe when idle.
+// Fill the caller's snapshot for the bench print. Callable when idle.
 void snapshot(Snapshot* out);
 
 }  // namespace sine

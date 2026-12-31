@@ -5,7 +5,7 @@
  * playback + motion_core, over a queue of raw CAN frames. The only doubles
  * are the CAN queue, the BSP register file and the TMC UART simulator — the
  * overtemperature case (ES4) runs the production tmc2209 read path on the
- * uart_sim responder and the production fly_safety thermal policy, because a
+ * uart_sim responder and the production fly_precaution thermal policy, because a
  * bench run does not overheat and the fault exists only as a host injection.
  *
  * Separate starts (work/40-41-orchestration.md):
@@ -256,7 +256,7 @@ std::vector<uint8_t> load_golden(void) {
     return buf;
 }
 
-/* A join-safe ramp segment: p0 in µm, the window advance in codes. */
+/* A join-compatible ramp segment: p0 in µm, the window advance in codes. */
 mc_segment_t seg_ramp(int32_t p0_um, int32_t d_code, int64_t tseg_us) {
     mc_segment_t s = {};
     s.p0 = mc_um_to_code(p0_um);

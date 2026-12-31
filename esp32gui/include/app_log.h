@@ -31,7 +31,7 @@ extern "C" {
 #define APP_LOG_DEFAULT_BYTES (256u * 1024u)
 #endif
 
-/* Allocate the ring. Safe to call once from setup(). Returns false only when
+/* Allocate the ring. May be called once from setup(). Returns false only when
  * both the PSRAM and the internal-RAM fallback allocations fail; logging still
  * falls back to Serial in that case. */
 bool app_log_init(size_t bytes);

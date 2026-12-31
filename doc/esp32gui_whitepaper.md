@@ -70,7 +70,7 @@ frames           # 8-byte cubic wire frames, window-major
 - One second of frames is about 32 KB at `N=3`, `Δt=10 ms`. The 4 MiB cache
   target covers about 131 s of playback; the exact internal-RAM, flash and
   PSRAM budget is in `memory_map.md`.
-- Missing SD, a corrupt block or a short read stops the show with a safe
+- Missing SD, a corrupt block or a short read stops the show with a precaution
   hold and a log entry; it never continues with stale or partial frames.
   Every block CRC32 is checked at load. The header SHA-256 is stored but not
   yet verified by the firmware.
@@ -258,7 +258,7 @@ panel.
 | `show` | Pattern clock, `lib/motion_core`, sync and motion frames | LVGL objects |
 
 The show task is the master scheduler in `motion_streaming_whitepaper.md`
-§6.6: sample ticks at `1/Δt`, sync frames, buffering, and a safe stop. It
+§6.6: sample ticks at `1/Δt`, sync frames, buffering, and a precaution stop. It
 runs from a hardware timer or a pinned FreeRTOS task. LVGL's handler runs
 on the other core and never calls `twai_transmit`.
 
@@ -302,7 +302,7 @@ in `esp32gui/host/png/`, and the host harness renders both languages.
 | Service hub | Firmware, CAN scope, Log, System |
 | Firmware | Fly node image, panel image from SD, GitHub check/install, fleet upgrade; 30 tiles on one page in 6 × 5 order; board ID, neutral queued, the one yellow Katapult board, green verified, dim excluded; `QUERY ALL`, `UPGRADE ALL OUTDATED`, `UPGRADE SELECTED`, `STOP`, image version/build/source and `n / 30` |
 | CAN | Received-frame scope by identifier (raw ID, type, count, last data), TX sent/rejected, RX drops, bus-off state; clear |
-| Log | Recent PSRAM log ring, boot count, last watchpoint, last safe hold, thermal transitions |
+| Log | Recent PSRAM log ring, boot count, last watchpoint, last precaution hold, thermal transitions |
 | System | Running firmware/build, boot, uptime, capacity, last OTA boot-check result, CAN state, WiFi/IP, online boards, assigned positions, node image, SD counts/free, display timeout (OFF, 30 s, 60 s, 300 s, 1 h), display rotation (0° or 180°) |
 
 The Show player takes one file. The playlist is a staging list, not a gate:
@@ -502,7 +502,7 @@ apply to opcodes 1 and 2. The handler is `katapult_whitepaper.md` §6.2.
 
 `STOP` with board 31 and mask `0x0F` is the operational stop-all. It is not
 the hardwired E-stop of `FR-MOT-011`. A node must reject an axis mask outside
-`0x0F`, a speed outside its safe range, or a move that leaves the 0–2000 mm
+`0x0F`, a speed outside its precaution range, or a move that leaves the 0–2000 mm
 range; it must hold and report a fault rather than clamp.
 
 The panel stores the reported turns per board and axis in NVS. A later normal

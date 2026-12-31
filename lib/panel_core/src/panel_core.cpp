@@ -646,6 +646,94 @@ void pc_num_format(pc_num_field_t field, int scaled, char *out, size_t cap) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Paired known-board missing detection (todo 28)                     */
+/* ------------------------------------------------------------------ */
+
+void pc_paired_watch_init(pc_paired_watch_t *w) {
+    if (w == 0) return;
+    memset(w, 0, sizeof(*w));
+}
+
+bool pc_paired_watch_update(pc_paired_watch_t *w, bool paired, bool online,
+                            uint32_t now_ms) {
+    if (w == 0) return false;
+    if (!paired) {
+        w->timing = false;
+        w->missing = false;
+        w->absent_since_ms = 0;
+        return false;
+    }
+    if (online) {
+        w->timing = false;
+        w->missing = false;
+        w->absent_since_ms = 0;
+        return false;
+    }
+    if (!w->timing) {
+        w->timing = true;
+        w->absent_since_ms = now_ms;
+        w->missing = false;
+        return false;
+    }
+    if ((uint32_t)(now_ms - w->absent_since_ms) >=
+        PC_PAIRED_MISSING_WINDOW_MS) {
+        w->missing = true;
+    }
+    return w->missing;
+}
+
+bool pc_config_v2_remove_board(pc_config_v2_t *cfg, int board_id) {
+    if (cfg == 0 || board_id < 0 || board_id >= PC_MAX_BOARDS) return false;
+    for (int i = 0; i < PC_MAX_BOARDS; ++i) {
+        pc_board_t *b = &cfg->boards[i];
+        if (b->board_id != board_id) continue;
+        const uint8_t uuid[PC_UUID_LEN] = {
+            b->uuid[0], b->uuid[1], b->uuid[2],
+            b->uuid[3], b->uuid[4], b->uuid[5]};
+        memset(b, 0, sizeof(*b));
+        b->board_id = -1;
+        for (int p = 0; p < PC_MAX_POSITIONS; ++p) {
+            if (cfg->positions[p].assigned &&
+                memcmp(cfg->positions[p].uuid, uuid, PC_UUID_LEN) == 0) {
+                cfg->positions[p].assigned = false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+/* ------------------------------------------------------------------ */
+/*  AXIS HOME tile state (todo 39)                                     */
+/* ------------------------------------------------------------------ */
+
+uint8_t pc_axis_failed_from_homed(uint8_t axis_failed, uint8_t homed_mask) {
+    return (uint8_t)(axis_failed & (uint8_t)~homed_mask);
+}
+
+uint8_t pc_axis_failed_from_span(uint8_t axis_failed, uint8_t axis,
+                                 uint8_t status) {
+    if (axis >= 4) return axis_failed;
+    const uint8_t bit = (uint8_t)(1u << axis);
+    if (status != 0)
+        return (uint8_t)(axis_failed | bit);
+    return (uint8_t)(axis_failed & (uint8_t)~bit);
+}
+
+pc_home_tile_state_t pc_home_tile_state(uint8_t axis_failed,
+                                        uint8_t homed_mask,
+                                        uint8_t axis_assigned,
+                                        int axis_active, int axis) {
+    if (axis < 0 || axis >= 4) return PC_HOME_TILE_OFF;
+    const uint8_t bit = (uint8_t)(1u << axis);
+    if ((axis_failed & bit) != 0) return PC_HOME_TILE_FAILED;
+    if (axis_active == axis) return PC_HOME_TILE_HOMING;
+    if ((homed_mask & bit) != 0) return PC_HOME_TILE_HOMED;
+    if ((axis_assigned & bit) != 0) return PC_HOME_TILE_ASSIGNED;
+    return PC_HOME_TILE_OFF;
+}
+
+/* ------------------------------------------------------------------ */
 /*  All-motors jog policy                                              */
 /* ------------------------------------------------------------------ */
 

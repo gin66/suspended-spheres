@@ -122,7 +122,7 @@ framing, not a core violation.
   threshold -> DIAG edge -> immediate abort path stopped the move at
   -192 ("endstop: emergency stop mask=0x02; home invalidated") -> DIAG
   held (SGTHRS=255 makes every load a "stall") -> 1 s hold -> driver-error
-  latch, "power cycle required" (fly_safety: one-way, fresh state only).
+  latch, "power cycle required" (fly_precaution: one-way, fresh state only).
   **Verdict: correct policy on a correct comparator with a pathological
   bench setting — not a hardware false positive.** Lesson: never force
   SGTHRS=255 during a bench move (it guarantees the latch); the check
@@ -159,9 +159,9 @@ framing, not a core violation.
   cycle. DIAG high alone does not mean a thermal/driver issue — the
   registers must decide.
 
-## Fix (implemented 27 Dec, TDD: FS8/FS18/FS19 red first)
+## Fix (implemented 27 Dec, TDD: PR8/PR18/PR19 red first)
 
-**The registers decide.** `fly_safety::thermal_step` now classifies from the
+**The registers decide.** `fly_precaution::thermal_step` now classifies from the
 sampled DRV_STATUS only:
 
 - OT/OTPW on any trusted axis (or MCU ≥ 85 °C) → thermal trip (unchanged).
@@ -169,9 +169,9 @@ sampled DRV_STATUS only:
   driver; datasheet rev 1.09 §5.5.3) → driver-error trip.
 - **Clean, valid registers on every held axis → DIAG-suspect: reported, no
   trip, no latch.** The hold re-arms, so a real fault appearing while the
-  line stays high still upgrades to a trip (FS19). The suspect clears when
+  line stays high still upgrades to a trip (PR19). The suspect clears when
   the line goes low.
-- Unreadable sample → conservative driver-error trip (unchanged, FS21).
+- Unreadable sample → conservative driver-error trip (unchanged, PR21).
 - Open-load bits (ola/olb) deliberately excluded: the datasheet warns of
   false detection at standstill and the driver takes no action on them.
 
@@ -184,11 +184,11 @@ Reporting — serial AND CAN AND panel (27 Dec requirement):
   P12 pins the layout and the legacy byte).
 - Panel: motor-node health line appends `SUSPECT 0x%x`
   (`commission.cpp` → `main.cpp` snapshot → `ui.cpp`; host PNG audit clean).
-- Trip message prefix `thermal:` → `safety:` (it printed `kind=driver-error`
+- Trip message prefix `thermal:` → `precaution:` (it printed `kind=driver-error`
   under a "thermal:" label; no tool parses the old prefix).
 
-Tests: FS8 updated (OT on any trusted axis is thermal), FS10/FS13/FS15 use a
-real fault bit, FS18–FS21 new (suspect cycle, upgrade-to-trip, fault bits,
+Tests: PR8 updated (OT on any trusted axis is thermal), PR10/PR13/PR15 use a
+real fault bit, PR18–PR21 new (suspect cycle, upgrade-to-trip, fault bits,
 unreadable stays conservative), FL22 new (loop-level suspect effects, no
 trip), P12/FN20 extended. 656 host tests green; `rp2040 fly_micro4` and
 `esp32gui esp32usb` build clean.
@@ -208,11 +208,11 @@ re-inserted):
 - Jumper out: **one** `diag: tmc1 line held high, driver registers clean -
   DIAG jumper/wiring suspect`, then `lvl=0100` on the polls while held.
 - Jumper in: `diag: tmc1 line low - suspect cleared`, `lvl` back to `0000`.
-- **No** `safety:` / `emergency stop` / `driver-error` / `power cycle required`
+- **No** `precaution:` / `emergency stop` / `driver-error` / `power cycle required`
   line anywhere (grep count 0). The old firmware latched a one-way driver-error
   e-stop on exactly this signature; the registers-decide policy reports a
   suspect and keeps the node running — the intended behaviour, confirmed on HW.
-- "A real OT still trips" is covered by host test FS8 (OT on any trusted axis
+- "A real OT still trips" is covered by host test PR8 (OT on any trusted axis
   is a thermal trip); a live OT trip needs a heated driver and is not part of
   this bench pass.
 
@@ -261,7 +261,7 @@ open question.
 1. ~~**Bench re-verification after the next flash**~~ — **done 28 Dec** (see
    the bench re-verification section above): jumper pull → suspect on serial,
    NO e-stop; re-insert → suspect cleared. A real OT still trips is pinned by
-   FS8.
+   PR8.
 2. ~~**`diagPathCheck` redesign**~~ — **done 28 Dec** (option a): the forced
    comparator is dropped; `diagPathReport` is a descriptive IOIN/level/sticky
    snapshot (see the Redesign section above). Host-tested + firmware build

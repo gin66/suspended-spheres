@@ -1,6 +1,6 @@
-#include "fly_safety.h"
+#include "fly_precaution.h"
 
-namespace fly_safety {
+namespace fly_precaution {
 
 GuardAction guard_on_diag(uint8_t latch_mask, uint8_t running_mask) {
     GuardAction action = {};
@@ -93,7 +93,7 @@ ThermalAction thermal_step(const ThermalFacts& facts, ThermalState* state) {
         // DRV_STATUS stayed clean — the old policy latched a driver-error
         // emergency stop and demanded a power cycle for that). Re-arm the
         // hold: the registers keep being watched, and a real fault that
-        // appears while the line stays high still trips (FS19).
+        // appears while the line stays high still trips (PR19).
         action.suspect_set = (uint8_t)(diag & (uint8_t)~state->suspect_mask);
         state->suspect_mask |= diag;
         state->first_ms = facts.now_ms;
@@ -140,4 +140,4 @@ bool bootloader_step(const fly_bsp::Ops& ops) {
     return true;
 }
 
-}  // namespace fly_safety
+}  // namespace fly_precaution

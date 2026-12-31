@@ -9,7 +9,7 @@
  *   - the production node loop (fly_loop::iterate) consumes them and drives
  *     playback -> show_node -> mc_step_chunk.
  *
- * Safety property: the cumulative position the show commands to the steppers
+ * Precaution property: the cumulative position the show commands to the steppers
  * must never leave the physically playable band [top_margin, top_margin +
  * l_axis].  A command beyond it is an endstop hit.
  *
@@ -169,12 +169,12 @@ int test_show_stays_inside_real_band(void) {
      * cumulative wire position climbing toward 1900 mm. */
     int32_t cum[4] = {0, 0, 0, 0};
     int pushed = 0;
-    const int32_t d_code = 1554;  /* v0 * tseg in code units, join-safe */
+    const int32_t d_code = 1554;  /* v0 * tseg in code units, join-compatible */
     /* Window 0 joins from the held (homed) position: code 0. */
     for (int w = 0; w <= 40; ++w) {
         mc_segment_t seg = {};
         seg.p0 = (uint16_t)(d_code * w);
-        seg.v0 = 593;  /* 23.72 mm/s: p0 advance per window, join-safe */
+        seg.v0 = 593;  /* 23.72 mm/s: p0 advance per window, join-compatible */
         seg.a0 = 0;
         mc_hbp_segment_to_physical(&seg, 0, 20000);
         if (mc_trajectory_push(1, 0, t0 + (int64_t)w * tseg, tseg, &seg) != 0)
@@ -194,7 +194,7 @@ int test_show_stays_inside_real_band(void) {
 done:
     /* Not vacuous: the show must really have streamed. */
     ASSERT(pushed >= 5);
-    /* Safety property: the commanded travel never leaves the playable band
+    /* Precaution property: the commanded travel never leaves the playable band
      * [top_margin, top_margin + l_axis] of the stored bench geometry. */
     const mc_geometry_t *g = geometry(nullptr);
     for (int axis = 1; axis <= 2; ++axis) {

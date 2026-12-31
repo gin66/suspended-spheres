@@ -175,7 +175,7 @@ uint8_t startRejectAxis(const Controller& c);
 // Drive the state machine. Call from the main loop after the TMC poll.
 void poll(Controller& c, const fly_bsp::Ops& bsp, uint32_t now_ms);
 
-// Stop the search and restore the normal current/mode. Safe when idle.
+// Stop the search and restore the normal current/mode. Valid when idle.
 void cancel(Controller& c, const fly_bsp::Ops& bsp);
 
 // Emergency/reinit escape: abandon the search/restore state without touching

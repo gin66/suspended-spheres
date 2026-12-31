@@ -479,7 +479,7 @@ PhaseResult startSearch(PhaseState* st, uint32_t now_ms,
     return r;
 }
 
-// Bounded measurement run in the safe (pre-down) region. It is the search move
+// Bounded measurement run in the precaution (pre-down) region. It is the search move
 // at the current SGTHRS, capped at measure_steps, so a DIAG edge here is a
 // false trip (the band reaches the level) and is handled by startAdjust.
 PhaseResult startMeasure(PhaseState* st, uint32_t now_ms,
@@ -550,7 +550,7 @@ PhaseResult startAdjust(PhaseState* st, uint32_t now_ms, bool to_search) {
     return r;
 }
 
-// A clean Measure stopped at the top of the safe pre-down region. Back down to
+// A clean Measure stopped at the top of the precaution pre-down region. Back down to
 // the Measure start before searching: the endstop Search then has the whole
 // measured region below it for its acceleration ramp (a start at the top must
 // not accelerate into the stop) and for confirming the calibrated level.
@@ -737,7 +737,7 @@ PhaseResult pollMeasure(PhaseState* st, const PhaseInput& in) {
                  st->current_ma, cfg.run_ma);
 
     if (action == Action::Accept || action == Action::RaiseCurrent) {
-        // A usable edge in the bounded safe run is a false trip: adjust.
+        // A usable edge in the bounded precaution run is a false trip: adjust.
         st->measure_travel = traveled;
         return startAdjust(st, in.now_ms, /*to_search=*/false);
     }
@@ -1186,7 +1186,7 @@ FaultReason applyEffects(const fly_bsp::Ops& ops, uint8_t axis,
         ops.stepper_resume_commands(ops.ctx, axis);
     }
     if (fx.enable && ops.stepper_enable != nullptr) {
-        // Enabling is a safety interlock, not a blind driver call: never
+        // Enabling is a precaution interlock, not a blind driver call: never
         // enable an axis whose driver did not finish bring-up. Disabling is
         // always allowed.
         if (!fx.enable_value || ops.driver_ready == nullptr ||

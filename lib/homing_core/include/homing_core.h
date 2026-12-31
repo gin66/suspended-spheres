@@ -299,7 +299,7 @@ struct Config {
 enum class Phase : uint8_t {
     Idle,
     PreDown,
-    Measure,   // bounded short search in the safe (no-endstop) region
+    Measure,   // bounded short search in the precaution (no-endstop) region
     Adjust,    // back down + lower SGTHRS after a false trip
     Retract,   // back down to the Measure start after a clean Measure
     Search,
@@ -365,7 +365,7 @@ struct PhaseConfig {
     bool use_span_cap = true;    // derive the cap/timeout from span_turns
     uint16_t span_turns = 0;     // measured endstop-to-endstop span; 0 = none
     uint8_t sgthrs = 90;         // bootstrap SGTHRS for the search
-    // Band-calibrated homing: >0 runs a bounded Measure in the safe (pre-down)
+    // Band-calibrated homing: >0 runs a bounded Measure in the precaution (pre-down)
     // region, back down to its start (Retract) and only then run the endstop
     // Search. The Search prefix the Measure traversed is known free, so a DIAG
     // there is a false trip that lowers the level again. The trip level starts
@@ -541,7 +541,7 @@ PhaseResult stepPhase(PhaseState* state, const PhaseInput& input);
 // CancelWait.
 PhaseResult restoreApplied(PhaseState* state, bool restored_ok, uint32_t now_ms);
 
-// Stop the search and restore; safe in any phase.
+// Stop the search and restore; valid in any phase.
 PhaseResult cancelPhase(PhaseState* state, uint32_t now_ms);
 
 // Emergency escape: drop phase state without touching hardware.

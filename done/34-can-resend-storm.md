@@ -23,7 +23,7 @@ Group: bus (resilience)
   still finished, but the resend storm indicates the node missed or
   rejected sync/motion frames under load (todo/18 HW session,
   /tmp/panel_serial.log).
-- The same session also hit the safety incident (axis ran into the
+- The same session also hit the precaution incident (axis ran into the
   endstop); that part is fixed by the motion_core crossing/clamp work
   (commits 9eba1f4, ac78134) and the panel pre-play gate (aeffdd9). This
   todo is the residual bus-resilience question only.

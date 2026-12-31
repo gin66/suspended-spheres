@@ -159,7 +159,7 @@ void send_stop(void) {
 
 /* Operational stop: drop any stale queued motion, broadcast STOP, then wait
  * briefly for the nodes' status frames to report idle.  The hardwired E-stop
- * remains the safety function. */
+ * remains the precaution function. */
 bool stop_and_confirm(void) {
   /* Without this, a full TX queue from the previous take can swallow the
    * STOP.  The node then keeps its old sync epoch, rejects the new show's

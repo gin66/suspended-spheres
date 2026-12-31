@@ -1,6 +1,6 @@
 /* test_can_core.cpp — node CAN receive policy (lib/can_core). Pure host
  * tests: identifier classification, POSMAP/DISC/VERSION handling, posmap and
- * drum helpers, and the wrap-safe due() predicate. */
+ * drum helpers, and the wrap-correct due() predicate. */
 
 #include "assert.h"
 #include "can_core.h"
@@ -103,7 +103,7 @@ static int test_due(void) {
     ASSERT(can_core::due(100, 100));
     ASSERT(can_core::due(101, 100));
     ASSERT(!can_core::due(99, 100));
-    // Wrap-safe across 2^32.
+    // Wrap-correct across 2^32.
     ASSERT(can_core::due(5, 0xFFFFFFF0u));
     ASSERT(!can_core::due(0xFFFFFFF0u, 5));
     return 0;

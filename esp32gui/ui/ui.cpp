@@ -563,6 +563,11 @@ void on_node_row(lv_event_t *e) {
   ui_show_screen(UI_SCREEN_MOTOR);
 }
 
+void on_forget_board(lv_event_t *e) {
+  const int board_id = (int)(intptr_t)lv_event_get_user_data(e);
+  if (s_actions.forget_board != nullptr) s_actions.forget_board(board_id);
+}
+
 void on_axis(lv_event_t *e) {
   s_selected_axis = (int)(intptr_t)lv_event_get_user_data(e);
   ui_update(s_snap);
@@ -2103,7 +2108,7 @@ void build_show(void) {
    * now panel and the transport follow — its +/− button queues or retires
    * it for the playlist, and REFRESH rescans the SD in place.  A file
    * that fails HBP2 validation is shown but never queueable.  While the
-   * show runs this panel yields to the safety STOP, as before. */
+   * show runs this panel yields to the precaution STOP, as before. */
   lv_obj_t *library = make_panel(s, 356, 212, 344, 192);
   lv_obj_t *library_title = make_label(library, lang.library,
                                        &lv_font_ss_montserrat_14, C_MUTED);
@@ -2130,7 +2135,7 @@ void build_show(void) {
   s_show_playlist_panel = playlist;
   s_show_library_panel = library;
 
-  /* While the show runs, the safety stop takes the library slot.  The
+  /* While the show runs, the precaution stop takes the library slot.  The
    * playlist on the left never moves, so the selected animation stays
    * visible and the target is still large and square. */
   s_show_big_stop = lv_button_create(s);
@@ -3994,7 +3999,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
   if (std::strcmp(s_snap->run_state, "TEST RUN") == 0 ||
       std::strcmp(s_snap->run_state, "PLAYING") == 0)
     run_color = C_OK;
-  else if (std::strcmp(s_snap->run_state, "SAFE HOLD") == 0 ||
+  else if (std::strcmp(s_snap->run_state, "PRECAUTION HOLD") == 0 ||
            std::strcmp(s_snap->run_state, "FAULT") == 0)
     run_color = C_ERR;
   else if (std::strcmp(s_snap->run_state, "PAUSED") == 0 ||
@@ -4051,7 +4056,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                                 : (loading ? lang.state_loading : lang.state_idle));
   set_text_color(s_show_transport, loading ? C_WARN : C_MUTED, 0);
 
-  /* The playlist stays; only the library yields to the safety target. */
+  /* The playlist stays; only the library yields to the precaution target. */
   set_hidden(s_show_playlist_panel, false);
   set_hidden(s_show_library_panel, playing);
   set_hidden(s_show_big_stop, !playing);
@@ -4189,7 +4194,7 @@ void ui_update(const ui_snapshot_t *snapshot) {
                         (unsigned long)s_snap->capacity);
   set_text_color(s_show_status,
                               s_snap->bus_ok ? C_MUTED : C_ERR, 0);
-  if (s_snap->safe_hold) {
+  if (s_snap->precaution_hold) {
     set_label_text(s_show_hold, s_snap->hold_reason);
     lv_obj_clear_flag(s_show_hold, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_show_status, LV_OBJ_FLAG_HIDDEN);
@@ -4262,6 +4267,9 @@ void ui_update(const ui_snapshot_t *snapshot) {
       hash = (hash ^ (uint8_t)*p) * 16777619u;
   }
   hash = (hash ^ (uint32_t)s_snap->selected_node) * 16777619u;
+  hash = (hash ^ (uint32_t)s_snap->missing_paired_count) * 16777619u;
+  for (int i = 0; i < s_snap->missing_paired_count; ++i)
+    hash = (hash ^ (uint32_t)s_snap->missing_paired_ids[i]) * 16777619u;
   if (hash != s_nodes_shown_hash) {
     s_nodes_shown_hash = hash;
     lv_obj_clean(s_nodes_list);
@@ -4344,6 +4352,32 @@ void ui_update(const ui_snapshot_t *snapshot) {
                  n->version_seen ? C_TEXT : C_MUTED);
       make_label(row, pos, &lv_font_ss_montserrat_12, C_MUTED);
       make_label(row, health, &lv_font_ss_montserrat_12, health_color);
+    }
+    for (int m = 0; m < s_snap->missing_paired_count; ++m) {
+      const int bid = s_snap->missing_paired_ids[m];
+      lv_obj_t *row = lv_obj_create(s_nodes_list);
+      lv_obj_set_size(row, 664, 48);
+      lv_obj_set_style_radius(row, 6, 0);
+      set_bg_color(row, C_PANEL, 0);
+      lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+      lv_obj_set_style_border_width(row, 1, 0);
+      set_border_color(row, C_ERR, 0);
+      lv_obj_set_style_pad_left(row, 10, 0);
+      lv_obj_set_style_pad_right(row, 10, 0);
+      lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+      lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                            LV_FLEX_ALIGN_CENTER);
+      lv_obj_set_style_pad_column(row, 12, 0);
+      char board[24];
+      std::snprintf(board, sizeof(board), lang.fmt_board_d, bid);
+      make_label(row, board, &lv_font_ss_montserrat_14, C_ERR);
+      lv_obj_t *miss = make_label(row, lang.missing,
+                                  &lv_font_ss_montserrat_12, C_ERR);
+      lv_obj_set_width(miss, 180);
+      lv_obj_t *forget = make_button(row, lang.forget, 110, 30,
+                                     on_forget_board,
+                                     (void *)(intptr_t)bid);
+      lv_obj_set_style_text_font(forget, &lv_font_ss_montserrat_12, 0);
     }
   }
   set_label_text_fmt(s_nodes_summary, lang.fmt_fleet_summary,
@@ -4942,21 +4976,29 @@ draw_motor_canvas();
                                  n->online ? C_TEXT : C_MUTED);
       lv_obj_set_pos(idl, 6, 2);
       for (int a = 0; a < 4; ++a) {
-        const uint8_t bit = (uint8_t)(1u << a);
         lv_color_t bg = C_OFF;
         lv_color_t fg = C_MUTED;
-        if ((n->axis_failed & bit) != 0) {
-          bg = C_ERR;
-          fg = lv_color_white();
-        } else if (n->axis_active == a) {
-          bg = C_WARN;
-          fg = C_BG;
-        } else if ((n->homed_mask & bit) != 0) {
-          bg = C_OK;
-          fg = C_BG;
-        } else if ((n->axis_assigned & bit) != 0) {
-          bg = C_ACCENT;
-          fg = C_BG;
+        switch (pc_home_tile_state(n->axis_failed, n->homed_mask,
+                                   n->axis_assigned, n->axis_active, a)) {
+          case PC_HOME_TILE_FAILED:
+            bg = C_ERR;
+            fg = lv_color_white();
+            break;
+          case PC_HOME_TILE_HOMING:
+            bg = C_WARN;
+            fg = C_BG;
+            break;
+          case PC_HOME_TILE_HOMED:
+            bg = C_OK;
+            fg = C_BG;
+            break;
+          case PC_HOME_TILE_ASSIGNED:
+            bg = C_ACCENT;
+            fg = C_BG;
+            break;
+          case PC_HOME_TILE_OFF:
+          default:
+            break;
         }
         lv_obj_t *sq = lv_obj_create(tile);
         lv_obj_remove_style_all(sq);

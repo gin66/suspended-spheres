@@ -293,6 +293,59 @@ bool pc_num_commit(int current_value, pc_num_field_t field,
 void pc_num_format(pc_num_field_t field, int scaled, char *out, size_t cap);
 
 /* ------------------------------------------------------------------ */
+/*  Paired known-board missing detection (todo 28)                     */
+/* ------------------------------------------------------------------ */
+
+#define PC_PAIRED_MISSING_WINDOW_MS 2000u
+#define PC_PAIRED_ONLINE_WINDOW_MS  2000u
+
+/* A paired known board (cfg->boards entry with board_id >= 0) that is not
+ * heard on CAN for the missing window is an error; a paired board that has
+ * simply never been paired is not. */
+typedef struct {
+    bool timing;
+    bool missing;
+    uint32_t absent_since_ms;
+} pc_paired_watch_t;
+
+void pc_paired_watch_init(pc_paired_watch_t *w);
+/* Update one paired board at now_ms.  Returns true while it is missing. */
+bool pc_paired_watch_update(pc_paired_watch_t *w, bool paired, bool online,
+                            uint32_t now_ms);
+
+/* Remove the paired board with this board_id from the config (and unassign
+ * any grid positions that belonged to its UUID).  Returns false when no
+ * such paired board exists. */
+bool pc_config_v2_remove_board(pc_config_v2_t *cfg, int board_id);
+
+/* ------------------------------------------------------------------ */
+/*  AXIS HOME tile state (todo 39)                                     */
+/* ------------------------------------------------------------------ */
+
+/* Clear the HOME ALL failed flag for every axis the node reports homed.
+ * Node facts (HEALTH homed_mask) win over the panel's session flag. */
+uint8_t pc_axis_failed_from_homed(uint8_t axis_failed, uint8_t homed_mask);
+/* Apply one SPAN_REPORT for axis: status != 0 sets the failed bit, status 0
+ * clears it for that axis. */
+uint8_t pc_axis_failed_from_span(uint8_t axis_failed, uint8_t axis,
+                                 uint8_t status);
+
+typedef enum {
+    PC_HOME_TILE_OFF = 0,
+    PC_HOME_TILE_ASSIGNED,
+    PC_HOME_TILE_HOMED,
+    PC_HOME_TILE_HOMING,
+    PC_HOME_TILE_FAILED
+} pc_home_tile_state_t;
+
+/* Priority matches the AXIS HOME screen: current failure, active homing,
+ * live homed fact, assigned, never homed. */
+pc_home_tile_state_t pc_home_tile_state(uint8_t axis_failed,
+                                        uint8_t homed_mask,
+                                        uint8_t axis_assigned,
+                                        int axis_active, int axis);
+
+/* ------------------------------------------------------------------ */
 /*  All-motors jog policy                                              */
 /* ------------------------------------------------------------------ */
 

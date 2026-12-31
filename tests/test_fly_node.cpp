@@ -611,7 +611,7 @@ static int reg_fn25 = add_test("FN25", test_boot_policy);
 
 /* FN26 — regression: jog distance/speed must equal mm × steps_per_mm.  The
  * old inline Q16 math dropped the /1000 (µm→mm), so every jog — and the 5 mm
- * safety margin — came out 1000× too large.  The inflated margin (127,323
+ * precaution margin — came out 1000× too large.  The inflated margin (127,323
  * steps ≈ 5000 mm, larger than the whole stroke) made every UP jog be
  * rejected as "already at the top stop": the "FWD does not work" bug. */
 static int test_plan_jog_default_q16_mm_accuracy(void) {

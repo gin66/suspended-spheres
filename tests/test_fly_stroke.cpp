@@ -228,7 +228,7 @@ void reset_all(uint32_t now_ms) {
     set_posmap_all();
 }
 
-/* A join-safe ramp: one window of d_code per step, v0 matching the advance. */
+/* A join-compatible ramp: one window of d_code per step, v0 matching the advance. */
 mc_segment_t seg_ramp(int32_t p0_um, int32_t d_code, int64_t tseg_us) {
     mc_segment_t s = {};
     s.p0 = mc_um_to_code(p0_um);

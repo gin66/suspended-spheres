@@ -33,7 +33,7 @@ motor UP/DOWN."
    STOP) so a pattern can be nudged while it is loaded without leaving the
    screen.  Keep the layout inside the existing panels; the host harness
    layout audit must stay clean.
-3. Safety: refuse all-motors motion while any axis is homing, in fault, or
+3. Precaution: refuse all-motors motion while any axis is homing, in fault, or
    `wait driver`; no motion when any motor has no stored range
    (FR-MOT-017/FR-MOT-018). All-motors is not the single-motor exception.
    With a range, the fly keeps each motor inside its stroke. STOP must

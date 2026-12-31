@@ -57,7 +57,7 @@ Classification:
 - (a) translatable: titles, button labels, hub card titles/descriptions, Settings
   BUILD/RUNTIME/DISPLAY keys and hints, hints, status-strip words, overlays,
   WiFi modal labels, hub/screen header hints.
-- (b) language-independent: numbers, IDs, CAN hex, symbols, log lines (whitepaper: English-only), preset seconds text (could be adapted, but "OFF"/"30 s" etc. are numeric-ish and safe to keep).
+- (b) language-independent: numbers, IDs, CAN hex, symbols, log lines (whitepaper: English-only), preset seconds text (could be adapted, but "OFF"/"30 s" etc. are numeric-ish and harmless to keep).
 
 ## Options
 

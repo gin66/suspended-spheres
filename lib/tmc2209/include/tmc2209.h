@@ -5,7 +5,7 @@
 // TMC2209 configuration over the shared single-wire UART (GPIO9). The wire is
 // bit-banged end to end through SIO; no UART peripheral or TMC library is used.
 // Register semantics and the current calculation are in
-// doc/motion_streaming_whitepaper.md §5.6; the current-sense safety rule is in
+// doc/motion_streaming_whitepaper.md §5.6; the current-sense precaution rule is in
 // doc/controller_analysis.md §6.1.
 
 namespace tmc2209 {
@@ -20,7 +20,7 @@ struct Config {
 };
 
 struct DriverStatus {
-    bool     ready;       // configured at boot; safe to enable
+    bool     ready;       // configured at boot; ready to enable
     bool     online;      // last UART transaction succeeded
     uint32_t gconf;
     uint32_t drv_status;
@@ -66,7 +66,7 @@ struct UartStats {
 };
 
 // Drives EN high first, then configures every driver over UART. Returns a
-// bitmask of drivers that passed the GCONF/OTP safety check and register
+// bitmask of drivers that passed the GCONF/OTP precaution check and register
 // verification. A driver that fails is left disabled.
 uint8_t begin();
 
@@ -115,7 +115,7 @@ uint8_t takeDiagEvents();
 // idle) could never pass, because StallGuard DIAG is StealthChop-only while
 // idle drivers run SpreadCycle, so a healthy board always read forced=0 and
 // was misreported as pin/wiring. The jumper case is covered honestly by the
-// continuous held-DIAG suspect classification (fly_safety::thermal_step).
+// continuous held-DIAG suspect classification (fly_precaution::thermal_step).
 // Returns false only when IOIN cannot be read (a genuine comm fault);
 // diagPathFaultMask() accumulates those axes.
 bool diagPathReport(uint8_t index);

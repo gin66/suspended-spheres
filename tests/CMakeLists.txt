@@ -26,7 +26,7 @@ set(LANG_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/lang_core")
 set(SHOW_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/show_core")
 set(FLY_BSP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_bsp")
 set(TMC_REGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/tmc_regs")
-set(FLY_SAFETY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_safety")
+set(FLY_PRECAUTION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_precaution")
 set(FLY_LOOP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_loop")
 set(BENCH_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/bench_core")
 set(FLY_NODE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/fly_node")
@@ -135,11 +135,11 @@ target_include_directories(bench_core PUBLIC
 target_link_libraries(bench_core PUBLIC homing_core homing playback sine
     span_measure fly_bsp)
 
-add_library(fly_safety STATIC
-    "${FLY_SAFETY_DIR}/src/fly_safety.cpp"
+add_library(fly_precaution STATIC
+    "${FLY_PRECAUTION_DIR}/src/fly_precaution.cpp"
 )
-target_include_directories(fly_safety PUBLIC
-    "${FLY_SAFETY_DIR}/include"
+target_include_directories(fly_precaution PUBLIC
+    "${FLY_PRECAUTION_DIR}/include"
     "${FLY_BSP_DIR}/include"
 )
 
@@ -159,7 +159,7 @@ target_include_directories(fly_node PUBLIC
     "${FLY_NODE_DIR}/include"
 )
 target_link_libraries(fly_node PUBLIC motion_core homing_core)
-target_link_libraries(fly_loop PUBLIC fly_node fly_safety homing playback
+target_link_libraries(fly_loop PUBLIC fly_node fly_precaution homing playback
     span_measure sine status_led tmc2209)
 
 add_library(can_core STATIC
@@ -310,7 +310,7 @@ add_executable(motion_core_tests
     test_tmc_uart_bits.cpp
     test_tmc_regs.cpp
     test_sg_ring.cpp
-    test_fly_safety.cpp
+    test_fly_precaution.cpp
     test_fly_loop.cpp
     test_fly_iterate.cpp
     test_show_endstop.cpp
@@ -379,7 +379,7 @@ add_executable(motion_core_tests
 
 target_link_libraries(motion_core_tests PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core homing release_core fleet_core panel_core net_core lang_core
-    tmc_regs fly_safety fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
+    tmc_regs fly_precaution fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
 target_include_directories(motion_core_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/include
@@ -417,7 +417,7 @@ target_include_directories(fleet_sim PRIVATE
 )
 target_link_libraries(fleet_sim PRIVATE motion_core show_core pattern_core
     tmc_uart_bits homing_core homing release_core fleet_core panel_core net_core lang_core
-    tmc_regs fly_safety fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
+    tmc_regs fly_precaution fly_loop fly_node can_core homing_trace stepper_core tmc_init tmc_wire tmc2209 status_led span_measure sine playback bench_core diag_latch bus_sweep)
 
 # H3: forbid float and double in the core directory.  The scan covers the
 # public headers and the sources; comments are stripped first.

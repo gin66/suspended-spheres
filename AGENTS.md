@@ -9,7 +9,7 @@
 
 Suspended Spheres is a real-time kinetic art installation: 100–120 hollow chrome-finished plastic spheres (Ø 60–80 mm, ≤ 50 g) suspended in a grid (10 × 10 or 10 × 12, layout a proposal), each independently driven vertically over ~2 m, very slowly and smoothly, together producing travelling waves, interference patterns, and choreographed sequences. The system is delivered as a PC pattern-development/3D-simulation environment plus the physical installation. The installation occupies roughly 3 × 3 m (possibly 3 × 3.5 m) under a 3 m ceiling; the supporting steel structure is the designer's responsibility.
 
-The visual result is the product. Motion must look smooth, stay synchronized across the grid, and remain safe when something fails.
+The visual result is the product. Motion must look smooth, stay synchronized across the grid, and remain protected when something fails.
 
 ---
 
@@ -214,7 +214,7 @@ All technical Markdown belongs in `doc/`. Only `README.md`, `AGENTS.md` and the 
 - **Source of truth:** requirements in `doc/system_requirements.md`; physics in `doc/mechanical_analysis.md`; platform and bus decisions in `doc/controller_analysis.md`; motion payloads in `doc/motion_streaming_whitepaper.md`; node identity and CAN-ID allocation in `doc/Fly_Micro4_addressing.md`; CAN bootloader and in-place update in `doc/katapult_whitepaper.md`; image identity, the tag-triggered GitHub Release, panel image loading and the fleet upgrade queue in `doc/firmware_release_whitepaper.md`; the host test order for that contract in `doc/firmware_release_tdd.md`; the internal-RAM, flash and PSRAM budget in `doc/memory_map.md`; the host test plan in `doc/motion_streaming_tdd.md`; the gated bench bring-up order in `doc/bring_up_test_spec.md`; the TMC2209/stepper characterization and StallGuard test plan in `doc/tmc2209_characterization.md`, with measured results and per-session evidence in `doc/bench/tmc2209/`; risks in `doc/RISK.md`.
 - **No duplicated calculations outside `doc/`.** `AGENTS.md` and `README.md` describe the project; they do not carry datasheets, torque tables, or protocol frames.
 - **Verification.** Run the host tests for every core change; cross-check any changed number against the derivation in the relevant analysis document.
-- **Motion-safety rules (lessons of todo/18, two endstop incidents).**
+- **Motion-precaution rules (lessons of todo/18, two endstop incidents).**
   The Fly is stateless; the panel is the only persistent memory and must
   keep the node updated (geometry, posmap, span) on node boot/reconnect
   and before play (`FR-MOT-018`, todo/36). Homing needs no range. A single

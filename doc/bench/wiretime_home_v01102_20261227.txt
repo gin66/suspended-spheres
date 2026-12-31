@@ -43,7 +43,7 @@ spacing min=69 | ok, 0 failures | armed=0
   Hypothesis: the TMC starts/clocks its reply slightly differently while StallGuard
   computation is active (chip-side), not master-side stretching (the section is
   IRQ-masked, so step interrupts cannot inflate it).
-- Spacing stays safe under homing: min 72 us, thr=48, under=0.
+- Spacing stays protected under homing: min 72 us, thr=48, under=0.
 - DIAG-abort path (Fail::Diag -> idle_after_reply) NOT exercised: the stall was
   detected from the SG_RESULT value between reads, not a DIAG pulse mid-read.
   Forcing it needs a synthetic SGTHRS (e.g. 255, as diagPathCheck does) so DIAG

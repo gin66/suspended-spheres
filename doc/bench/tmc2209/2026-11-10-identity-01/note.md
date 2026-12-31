@@ -31,7 +31,7 @@
 
 `unloaded`, torque = 0.
 
-## Safety limits (written before the first ramp)
+## Precaution limits (written before the first ramp)
 
 Session 0 has no motion. No temperature, supply-current or tach limit can be
 armed because the bench has no meter, scope or tach. This is recorded as a

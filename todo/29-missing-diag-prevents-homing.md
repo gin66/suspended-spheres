@@ -2,7 +2,7 @@
 
 Status: open (report 28 Dec; HW repro pending)
 
-Group: system-requirements / motion safety (fly_loop / fly_safety)
+Group: system-requirements / motion precaution (fly_loop / fly_precaution)
 
 ## Observed
 

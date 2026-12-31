@@ -3,7 +3,7 @@
  * These tests run the production node: `lib/show_core` (`show_node_*`) over
  * `lib/motion_core` trajectories (`mc_trajectory_push`, `mc_eval`,
  * `mc_step_chunk`) and the production stop/fault policy in
- * `lib/fly_safety`.  There is no host double: a former `tests/node_sim.h`
+ * `lib/fly_precaution`.  There is no host double: a former `tests/node_sim.h`
  * modelled a two-segment queue, a receive ring and a deceleration ramp that
  * the production code does not contain, so its results said nothing about
  * the shipped node.
@@ -20,7 +20,7 @@
  *   N5  show_node_tick + mc_trajectory_push range check: rejected, held
  *   N6  show_node_sync: 35 ppm corrected without adding a position step
  *   N7  show_node_tick: sync timeout faults; a finished show does not
- *   N8  fly_safety::guard_on_diag + reserved type 7 (no CAN fault frame can
+ *   N8  fly_precaution::guard_on_diag + reserved type 7 (no CAN fault frame can
  *       reach the node, so it cannot clear a hardwired E-stop)
  *   N9  REMOVED — the receive ring and its timestamp are can2040/PIO hardware;
  *       the only host-runnable production part is the receive policy
@@ -51,7 +51,7 @@
  */
 
 #include "assert.h"
-#include "fly_safety.h"
+#include "fly_precaution.h"
 #include "motion_core.h"
 #include "show_core/show_core.h"
 #include "test_list.h"
@@ -431,21 +431,21 @@ static int test_n7_sync_timeout(void) {
 /* ------------------------------------------------------------------ */
 
 static int test_n8_fault_paths(void) {
-    /* The production stop/fault policy is fly_safety::guard_on_diag over the
+    /* The production stop/fault policy is fly_precaution::guard_on_diag over the
      * BSP: only an axis that is actually stepping can be aborted, and the
      * abort invalidates its home reference and stops the generators. */
-    fly_safety::GuardAction a = fly_safety::guard_on_diag(0x02, 0x02);
+    fly_precaution::GuardAction a = fly_precaution::guard_on_diag(0x02, 0x02);
     ASSERT(a.abort_mask == 0x02);
     ASSERT(a.invalidate_mask == 0x02);
     ASSERT(a.stop_generators && a.fault);
 
     /* A latch on a stopped axis is not an abort. */
-    a = fly_safety::guard_on_diag(0x02, 0x00);
+    a = fly_precaution::guard_on_diag(0x02, 0x00);
     ASSERT(a.abort_mask == 0 && a.invalidate_mask == 0);
     ASSERT(!a.stop_generators && !a.fault);
 
     /* The mask is four axes, whatever the caller passes. */
-    a = fly_safety::guard_on_diag(0xFF, 0xFF);
+    a = fly_precaution::guard_on_diag(0xFF, 0xFF);
     ASSERT(a.abort_mask == 0x0F && a.invalidate_mask == 0x0F);
 
     /* Type 7 is a reserved identifier, so there is no CAN "fault" frame that

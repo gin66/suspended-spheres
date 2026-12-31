@@ -21,10 +21,10 @@ Group: precaution / motion gate
 
 ## Gate source
 
-`thermal.suspect_mask` (fly_safety → fly_precaution after todo/32;
-fly_safety.cpp:90-98): set per axis when DIAG is held HIGH with clean, valid
+`thermal.suspect_mask` (fly_precaution → fly_precaution after todo/32;
+fly_precaution.cpp:90-98): set per axis when DIAG is held HIGH with clean, valid
 registers after the 1 s hold (`kThermalHoldMs = 1000`); cleared when the line
-goes LOW (jumper re-inserted, fly_safety.cpp:25-27). Healthy idle boards read
+goes LOW (jumper re-inserted, fly_precaution.cpp:25-27). Healthy idle boards read
 LOW (todo/15: `diag=0000` at idle), so there is no false gate. The same mask
 already rides the health frame (byte[2] high nibble) and shows as SUSPECT on
 the panel (todo/15; prominent alert per todo/31).
@@ -64,7 +64,7 @@ whole-command refusal. Recommendation: skip + name.
 ## Recovery
 
 Jumper re-inserted → line LOW → thermal_step clears suspect
-(fly_safety.cpp:25-27) → motion allowed again. No power cycle — unlike the
+(fly_precaution.cpp:25-27) → motion allowed again. No power cycle — unlike the
 thermal latch, which the latched state already enforces globally
 (fly_iterate.cpp:491-508).
 

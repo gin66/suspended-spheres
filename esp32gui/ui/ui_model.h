@@ -138,7 +138,7 @@ typedef struct {
   bool can_running;
   bool can_mock;
   bool bus_ok;
-  bool safe_hold;
+  bool precaution_hold;
   bool show_playing;
   bool show_cycle;
   int playlist_count;   /* todo/20 D3: animations queued for the playlist */
@@ -231,6 +231,10 @@ typedef struct {
   uint16_t pose_transition_ms;
   char pose_status[64];
 
+  /* Paired known boards missing from CAN (todo 28). */
+  int missing_paired_count;
+  uint8_t missing_paired_ids[UI_MAX_NODES];
+
   /* Node software upgrade */
   bool upgrade_active;
   uint8_t upgrade_progress;  /* 0…100 */
@@ -310,6 +314,7 @@ enum {
 
 typedef struct {
   void (*node_select)(int index);
+  void (*forget_board)(int board_id);
   void (*motor_action)(int action, int axis);  /* 0 home, 1 up, 2 down,
                                                 * 3 stop, 4 double home,
                                                 * 5 toggle DIR-pin polarity

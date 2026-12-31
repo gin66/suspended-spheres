@@ -1502,7 +1502,7 @@ static int test_s_playlist_boundary_readjusts_once(void) {
 
 /* B6 — a stuck correction faults after the cap instead of hanging the show
  * simulate an aborted/ignored correction by pushing the
- * bookkeeping past any real landing; the safety deadline (production: the
+ * bookkeeping past any real landing; the precaution deadline (production: the
  * fire + D_MAX + the sync timeout, asserted in B2/B4) then faults the axis. */
 static int test_s_stuck_correction_faults(void) {
     show_node_t node;

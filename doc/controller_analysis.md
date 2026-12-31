@@ -467,7 +467,7 @@ At 40 mm, 1/32 halves the linear step to 19.6 µm and doubles the step rate:
 
 So 1/32 at 40 mm is usable only for the slow and nominal tiers, not for the
 1.2 m/s optional effects. The 2 s tier requires 1/16 at 40 mm (or 1/8 at
-20–25 mm). For margin, **1/16 with a 40 mm drum is the safe default**; 1/32 is
+20–25 mm). For margin, **1/16 with a 40 mm drum is the precaution default**; 1/32 is
 a slow-tier refinement after the 74HC595 bring-up shows no additional losses.
 
 ### 8.7 PIO (Pico 2) Comparison
@@ -535,7 +535,7 @@ The earlier analysis assumed **120 per-ball WiFi nodes and immediate commands**.
 | **Node density** | 8–30 nodes, not 120. A dedicated router AP handles them. |
 | **Determinism** | Only the timebase must be real-time, not packet delivery. |
 | **E-stop** | Hardwired power removal (`FR-MOT-011`). A WiFi stop is operational only. |
-| **Failure** | Nodes finish the buffer, then hold/stop on heartbeat loss. No safety function depends on the network. |
+| **Failure** | Nodes finish the buffer, then hold/stop on heartbeat loss. No precaution function depends on the network. |
 
 ### 9.2 Timebase: three options, simplest first
 
@@ -573,7 +573,7 @@ A wired PPS/sync line is not required. If in-situ measurement ever shows otherwi
 | WiFi congestion / EMI | Dedicated channel, 8–30 nodes, external antennas, retries; the buffer absorbs jitter. |
 | Clock offset / drift | FTM clock model; §10 correction; verify before each pattern. |
 | Node reset | Re-home (`FR-MOT-010`). This is not a link-layer issue. |
-| Safety | No safety function depends on WiFi. |
+| Installation protection | No precaution function depends on WiFi. |
 
 ### 9.5 Local motion planners
 
@@ -1096,7 +1096,7 @@ The `Expansion` schematic page carries the following optional and service circui
 | Enclosure interlock | `INTERLOCK` loop → 74LVC1G32 OR gate, output `TMC_EN` | fitted | NC loop through all panels; 10 kΩ pull-up, 100 nF filter. Gate also takes `TMC_EN_CTRL` from GPIO30. Opening the loop forces `TMC_EN` high (all drivers off) even if the MCU is hung; a dead gate leaves the bus pull-up to disable the drivers. Fulfils `NFR-SAFE-005` without relying on firmware. |
 | 24 V rail sense | 100 kΩ / 10 kΩ divider → `VIN_24V_SENSE` (ADC0) | fitted | 2.18 V at 24 V, 100 nF filter; detects brown-out before motion. |
 | WiFi bridge | 1×5 `5V / 3V3 / GND / TX / RX` → `WIFI_TX/RX` | DNP header | ESP32-C3 SuperMini (or equivalent) as a UART↔WiFi bridge. The host RP2354B forwards to CAN if it is the network master. No per-node ESP32-CAM. |
-| RS-485 | SP3485 + SM712 + 3P terminal, `RS485_TX/RX/DE`, jumperable 120 Ω | fitted (optional function) | 3.3 V half-duplex; DE//RE on one GPIO; fail-safe bias fitted — fit bias at **one** RS485 node only (DNP on the others); A/B follow the SP3485 convention (silkscreen warning). |
+| RS-485 | SP3485 + SM712 + 3P terminal, `RS485_TX/RX/DE`, jumperable 120 Ω | fitted (optional function) | 3.3 V half-duplex; DE//RE on one GPIO; failure-protection bias fitted — fit bias at **one** RS485 node only (DNP on the others); A/B follow the SP3485 convention (silkscreen warning). |
 | SPI display | 1×7 `3V3 / GND / SCK / MOSI / CS / DC / RST` | DNP header | Shares `SPI0_SCK/MOSI` with the MCP2518FD; `CS`/`DC` use GPIO41/44. RST and backlight to 3V3. |
 | Fan | 1×4 `GND / +5V_SYS / TACH / PWM` | DNP header | 4-pin 5 V fan. `JP2`/`JP3` (1×3 shunts) route GPIO46/47 to the fan or to the future-use header. |
 | Future use | 1×5 `3V3 / +5V_SYS / GND / EXP_IO1 / EXP_IO2` | fitted | `EXP_IO1/2` are the alternate JP2/JP3 positions. |
@@ -1125,7 +1125,7 @@ The `Expansion` schematic page carries the following optional and service circui
 | TP1–TP8 | 1×1 2.54 mm test points | C492400 | yes |
 | U25 | SP3485EN RS-485, SOIC-8 | C8963 | yes |
 | D7 | PSM712 TVS, SOT-23 | C32677 | yes |
-| R18, R19 | 680 Ω 0402 fail-safe bias | C25130 | yes (fit at one node only; DNP on the others) |
+| R18, R19 | 680 Ω 0402 failure-protection bias | C25130 | yes (fit at one node only; DNP on the others) |
 | R20 | 120 Ω 1206 termination | C17909 | via J31 shunt |
 | R24 | 10 kΩ 0402 DE pull-down | C25744 | yes |
 | C118 | 100 nF 0402 | C1525 | yes |

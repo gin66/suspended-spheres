@@ -27,16 +27,16 @@ User-visible strings (exactly one):
 
 Code identifiers:
 
-- `lib/fly_safety/` → `lib/fly_precaution/` (fly_safety.h/.cpp,
-  `namespace fly_safety` → `fly_precaution`).
+- `lib/fly_precaution/` → `lib/fly_precaution/` (fly_precaution.h/.cpp,
+  `namespace fly_precaution` → `fly_precaution`).
 - Includes + target: fly_loop.h/.cpp, fly_iterate.cpp, motion_core.h,
-  tmc2209.cpp, tests/CMakeLists.txt, tests/test_fly_safety.cpp →
+  tmc2209.cpp, tests/CMakeLists.txt, tests/test_fly_precaution.cpp →
   test_fly_precaution.cpp, test_fly_iterate.cpp.
 - Test-ID prefix FS* → PR* (check the prefix is free first).
 
 esp32gui (per-hit judgement):
 
-- "SAFE HOLD" state (app_watchdog.cpp:37, main.cpp:143/806, ui.cpp:3451) →
+- "PRECAUTION HOLD" state (app_watchdog.cpp:37, main.cpp:143/806, ui.cpp:3451) →
   "PRECAUTION HOLD"? or keep as an internal panel state name — confirm.
 - show_player.cpp:154 "remains the safety function"; ui.cpp:1752/3512
   "safety stop"/"safety target" → precaution.

@@ -559,9 +559,9 @@ extern "C" void panel_console_poll(void) {
           s_armed = true;
           Serial.println("panel console enabled");
         } else if (strcmp(s_line, "stop") == 0) {
-          /* Safety: halting a running show is honoured even while the console
+          /* Precaution: halting a running show is honoured even while the console
            * is unarmed, so a bench session never traps a motion behind the
-           * arming gate.  Stopping is the safe direction. */
+           * arming gate.  Stopping is the protecting direction. */
           show_player_stop();
           Serial.println("show stop requested");
         }

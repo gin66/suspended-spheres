@@ -32,7 +32,7 @@ note and CSV (see `doc/bench/tmc2209/README.md`).
 120 Ω ends are the panel and the last node; a bus with only one termination
 may pass at room temperature and fail later, so verify before gate 2.
 
-**Safety rule:** the hardwired power removal is the only safety function
+**Precaution rule:** the hardwired power removal is the only precaution function
 (`FR-MOT-011`). A CAN STOP is operational. Keep hands clear during homing and
 the stress run.
 
@@ -296,7 +296,7 @@ sine delta is a random walk over five un-referenced cycles (per-cycle
 cycle for a trend.
 
 If a tighter reference is needed, shorten `stall_hold_ms` (150 → 50 ms is
-safe here: `ev = 0` throughout free travel at `thr = 180`) and/or use a
+precaution here: `ev = 0` throughout free travel at `thr = 180`) and/or use a
 more repeatable compliant stop. `FR-MOT-009`/`FR-MOT-010` set no absolute
 repeatability, and 2 mm is well below the 60–80 mm sphere scale.
 
@@ -419,7 +419,7 @@ The centred start (crest 596 mm, lower 1,996 mm) crossed the bottom, so the
 | 500 mA | +7.0 mm | −3.0 mm | −2.0 mm | +1.9 mm; **a repeat dropped the weight** |
 | 800 mA | −2.2 mm | −4.0 mm | +2.0 mm | **+792 mm** |
 
-The 4 s / 70k cycle is **not safe**: one 500 mA pass gave +1.9 mm, but a
+The 4 s / 70k cycle is **not acceptable**: one 500 mA pass gave +1.9 mm, but a
 repeat lost sync and the weight fell; at 800 mA the cycle completed with
 ~0.8 m of lost motion. The current is not the lever: at 70k the phase
 current is limited by supply voltage, winding inductance and back-EMF, so
@@ -627,7 +627,7 @@ termination. A PC CAN analyzer is optional.
 4. Controlled fault, one real node at a time: unplug its CAN, then power
    cycle it. Expect one reported fault/offline, the show stops (any known
    fault is a show fault), and recovery after reconnect/re-identify.
-5. Safety: bus-off (disconnect CAN) → nodes stop and the panel holds;
+5. Precaution: bus-off (disconnect CAN) → nodes stop and the panel holds;
    E-stop power removal → all motion stops; panel OTA during a show →
    refused.
 
@@ -705,6 +705,12 @@ Goal: the mechanical reference and the update path.
   CANH/CANL wiring.
 - **TMC `ola`/`olb` are unreliable at standstill and low current.** A motor
   that holds and turns has connected coils even if both flags are set.
+  Datasheet cross-check (rev 1.09 §5.5.3): `DRV_STATUS` bit 0 otpw, 1 ot,
+  2/3 s2ga/s2gb, 4/5 s2vsa/s2vsb, 6 ola, 7 olb, 8–11 t120–t157, 16–20
+  CS_ACTUAL, 30 stealth, 31 stst. Thus `0x800800c0` is stst=1, stealth=0,
+  ola=olb=1; the flags are informative only and may false-detect at
+  standstill/fast motion. Check them only after a slow SpreadCycle move of
+  at least four fullsteps in one direction.
 - **Power-cycle the motor supply, not only USB, when the TMC UART is
   marginal.** The drivers keep their UART state while VM stays up.
 - **"3200 steps = one turn"** at 1/16 for every drum here; the travel is the

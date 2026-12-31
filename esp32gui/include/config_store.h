@@ -96,6 +96,8 @@ bool config_store_set_board_version(const uint8_t uuid[6], int board_id,
 const ss_board_map_t *config_store_get_board(const uint8_t uuid[6]);
 int config_store_free_board_id(void);
 void config_store_clear_boards(void);
+/* Remove one paired board record and its grid positions (todo 28). */
+bool config_store_remove_board(int board_id);
 
 bool config_store_dirty(void);
 bool config_store_save(void);

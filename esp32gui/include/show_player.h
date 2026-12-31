@@ -45,7 +45,7 @@ typedef struct {
   int playlist_pos;     /* 1-based position of the current item; 0 none */
 } ss_show_status_t;
 
-/* Create the task.  Safe before the CAN transport is started. */
+/* Create the task.  Valid before the CAN transport is started. */
 void show_player_init(void);
 
 /* Load one file and start it.  The path is /sdcard/animations/<name>.

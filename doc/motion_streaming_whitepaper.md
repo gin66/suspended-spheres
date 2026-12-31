@@ -678,7 +678,7 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   stroke — the jog down clamp, the move-to hold and the playable band halve
   the node's own measurement, and the panel's pushed `l_axis` (already
   one-way, margins included) wins over it.
-- **E-stop**: the hardwired power removal remains the safety function
+- **E-stop**: the hardwired power removal remains the precaution function
   (`FR-MOT-011`). A CAN stop is operational only.
 
 **Do not** put a 120-axis command in one broadcast frame: classic CAN cannot
@@ -900,7 +900,7 @@ heartbeat/timeouts plus the hardwired E-stop. At 1 Mbit/s the ACK must be armed
 within about 7 µs, so `can2040.c` text and rodata, plus `pio1_irq` and `on_can`,
 are linked into RAM (`rp2040/can2040_ram.py`, and the same exclude in
 `memmap_katapult.ld`). The rest of the firmware stays in flash. Four axes is
-the ceiling; CAN is not a safety function.
+the ceiling; CAN is not a precaution function.
 
 ### 5.2 FastAccelStepper integration levels
 
@@ -1031,7 +1031,7 @@ Housekeeping (10–50 Hz)
   fine; measure jitter.
 - The RP2040 hardware watchdog resets a hung node. A reset disables the
   TMC2209 outputs (EN pull-up) and drops that node's balls; this is an
-  acceptable fault response (the piece stays safe, four balls descend), but it
+  acceptable fault response (the piece stays protected, four balls descend), but it
   is visible. Log the reset cause.
 
 ### 5.6 TMC2209 configuration
@@ -1251,7 +1251,7 @@ background UART telemetry would also delay the edge service. `refresh()`,
 **Held-DIAG thermal emergency.** A single DIAG edge stops the running axis at
 once with its configured deceleration (§5.8.2). DIAG is also the driver fault
 pin, so the live level (not the edge latch) is watched: a level asserted for
-`fly_safety::kThermalHoldMs` (1000 ms) makes the node take one explicit
+`fly_precaution::kThermalHoldMs` (1000 ms) makes the node take one explicit
 `refresh()` of the masked drivers and classify the event. During a homing
 search the same sample is taken, but a non-thermal result is the endstop and
 does not trip; the hold re-arms, so a real overtemperature during the search
@@ -1270,8 +1270,8 @@ sample; a failed read is retried, not read from the cached value. Disabling is
 held until standstill so a suspended ball is not dropped mid-move. The latch
 is RAM-only; boot clears it.
 A DIAG that drops before the hold restarts the timer. The policy is
-`fly_safety::thermal_step`; because the DIAG level cannot be produced on the
-bench, the host tests are its oracle (`FS6`–`FS11`, `FL14`–`FL16`, `IT11`).
+`fly_precaution::thermal_step`; because the DIAG level cannot be produced on the
+bench, the host tests are its oracle (`PR6`–`PR11`, `FL14`–`FL16`, `IT11`).
 
 **The bit-bang must execute from RAM.** Both cores share the XIP flash and its
 cache. Core1 runs can2040; while the UART bit-bang was in flash, CAN activity
@@ -1485,7 +1485,7 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
   run current.
 - If the assert occurs after the minimum travel/time, accept it as the top
   reference. Stop, record home, restore normal current, and back off to the
-  safe offset.
+  precaution offset.
 - If the axis still asserts immediately at the normal run current, it is
   either already at the top (accept only after a confirmed stop) or jammed
   (fault). Do not keep escalating.
@@ -1521,7 +1521,7 @@ available; do not use GPIO12 as both. See `boards/Fly-Micro4/Fly_Micro4_pinmap.m
    `min(level, sg_min) − band/8`, and repeat the Measure (bounded by
    `max_adjust`).
 3. A clean Measure retracts `measure_steps` back down to the Measure start.
-   The endstop Search always starts from there, never from the top of the safe
+   The endstop Search always starts from there, never from the top of the precaution
    region: an axis that started at the top would otherwise reach the stop
    during the Search's acceleration ramp, where DIAG is blanked.
 4. Search up from the retracted position. The first `measure_steps` are the
@@ -1971,7 +1971,7 @@ level midway between the sampled free minimum and the stop would be ~126
 mean rule is more conservative on AX0/AX1 and marginal on AX2. An 80 %-of-mean
 level is above AX0's and AX2's free minima (160 and 58) and would
 false-accept; 80 % of the sampled free minimum is 128 / 136 / 46, which needs
-the true 2 ms free minimum to be safe and leaves AX2 only 2 counts to the
+the true 2 ms free minimum to be within margin and leaves AX2 only 2 counts to the
 stop.
 
 The 10 ms `stall_hold_ms` in `homing_core` resets whenever `diag` drops
@@ -2022,7 +2022,7 @@ The node needs a persistent per-axis calibration (steps/mm, drum radius,
 winding scale, home offset, `SGTHRS`, homing current). Reserve a flash
 sector or use a small key-value store; document the wear/erase strategy.
 
-### 5.8 Fault handling and safety
+### 5.8 Fault handling and precaution
 
 | Fault | Response |
 |-------|----------|
@@ -2036,7 +2036,7 @@ sector or use a small key-value store; document the wear/erase strategy.
 | Firmware update | UF2 over USB-C gives recovery but not rollback. `NFR-MAINT-004` also requires integrity verification and rollback on failure: add A/B images or a known-good image with a hash check if the requirement is enforced |
 | E-stop | Hardwired power removal; all nodes lose drive power |
 
-The CAN protocol is **not** a safety function. The red button removes drive
+The CAN protocol is **not** a precaution function. The red button removes drive
 power (`FR-MOT-011`); software only provides orderly stops.
 
 #### 5.8.1 Local status LED (D5, GPIO8)
@@ -2110,7 +2110,7 @@ effect order is `doc/todo/hostgate-08`.
 One iteration, in order:
 
 - A DIAG guard runs only while homing is idle, and it runs before playback,
-  sine, and homing poll. `fly_safety::guard_on_diag` is pure. It takes the
+  sine, and homing poll. `fly_precaution::guard_on_diag` is pure. It takes the
   latch mask and the mask of axes that are running. It does not take
   callbacks, and playback, sine, and span are not BSP operations.
 
@@ -2125,7 +2125,7 @@ One iteration, in order:
   does not read position.
 - `tmc2209::poll` is absent while homing is busy.
 - While a bootloader entry is pending, the only effect is
-  `fly_safety::bootloader_step` (`doc/katapult_whitepaper.md` §3).
+  `fly_precaution::bootloader_step` (`doc/katapult_whitepaper.md` §3).
 - Supply loss is sampled once a second, and only when the drivers were
   ready and nothing is homing, spanning, playing, running sine, or
   stepping. The effect is disable every axis, clear ready, and
@@ -2192,7 +2192,7 @@ lib/                             # every decision, host-tested
 ├── homing_core/                 # phase, ring, calibration (§5.7)
 ├── fly_node/                    # plans, heartbeat, node-state ladder
 ├── fly_loop/                    # loop composition (§5.8.2). Added by the audit.
-├── fly_safety/                  # guard_on_diag, bootloader_step
+├── fly_precaution/                  # guard_on_diag, bootloader_step
 ├── tmc_wire/  tmc_uart_bits/  tmc_regs/  tmc_init/  tmc2209/
 ├── diag_latch/  span_measure/  sine/  playback/  bench_core/
 └── fly_bsp/                     # the ops struct. Header only.
@@ -2410,7 +2410,7 @@ adapter directly from browser JavaScript.
   PCAN-USB with its driver; `python-can` supports both.
 - Linux production: SocketCAN (`can0`) with a Raspberry Pi or PC master.
 - The bridge also implements the master scheduler: `1/Δt` sample ticks, sync
-  frames, buffering, status logging, and a safe stop.
+  frames, buffering, status logging, and a precaution stop.
 - For the installation, prefer an **embedded master** (RP2040/ESP32/Raspberry
   Pi) that plays the `.hbp` file without a PC. The PC is for authoring and
   bench work; a desktop OS is not a real-time controller.
@@ -2425,7 +2425,7 @@ adapter directly from browser JavaScript.
 | Sync | 2+ nodes, scheduled event, scope | Skew ≪ 1 ms (target < 100 µs) |
 | Bus | 30 nodes / traffic generator at 40–60 % | No error frames; bounded latency; buffer never empty |
 | Visual | Slow-motion camera vs simulation | No visible step, jerk or seam |
-| Fault injection | Kill a frame, a node, the master, the bus | Controlled stop/hold; no jump; safe |
+| Fault injection | Kill a frame, a node, the master, the bus | Controlled stop/hold; no jump; protected |
 
 The golden trace is the key artifact: it turns “the sim looks right” into a
 reproducible comparison. The host-only sequence for that trace is

@@ -231,7 +231,7 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
             if (node->position[i] == MC_POS_UNASSIGNED)
                 continue;   /* board has fewer than four motors */
 
-            /* Stuck-correction safety (B6): a correction whose bookkeeping
+            /* Stuck-correction precaution (B6): a correction whose bookkeeping
              * never lands faults the axis at its deadline instead of
              * hanging the show.  A real profile always lands by its planned
              * end (fire + d ≤ fire + D_MAX), so this only fires on a

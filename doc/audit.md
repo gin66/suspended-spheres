@@ -38,7 +38,7 @@ Consequences against the stated rule:
 
 - The BSP library now **owns mutable state**, contradicting "the bsp shall not contain state variables".
 - The free functions ignore the `ctx` (no `bsp::Ops&` parameter), so the state is global to the process.
-- The policy is placed in the BSP library rather than in a policy lib (`homing_core`, `fly_safety`), which is why the host tests reach it through `bsp::diag_watch/diag_tripped/diag_trip_taken` and the `tests/fly_bsp_stub.cpp` register file.
+- The policy is placed in the BSP library rather than in a policy lib (`homing_core`, `fly_precaution`), which is why the host tests reach it through `bsp::diag_watch/diag_tripped/diag_trip_taken` and the `tests/fly_bsp_stub.cpp` register file.
 
 Verdict: **violation.** The fix direction implied by the project rules is to hand the latch state over through the ops context (or move the policy behind the ctx-based ops, as `fly_bsp::Ops` already does for the register ops).
 
@@ -54,7 +54,7 @@ These are module/node-level instances in `rp2040/src/hw_untested/` that the host
 | `rp2040/src/hw_untested/main.cpp:41-50` | `s_node_state`, `s_tmc_ready`, `s_tmc_retry`, `s_boot_done`, `s_bootloader_pending`, `s_boot_start_ms`, `s_status_beat`, `s_health_beat`, `s_health_seq` | node policy state |
 | `rp2040/src/hw_untested/bench_console.cpp:18-24` | `s_move_accel[4]`, `s_line`, `s_quiet`, `s_reinit_requested` | bench policy state |
 
-Note that pure decisions from most of these have already moved into gated libs (`homing_core`, `can_core`, `fly_node`, `bench_core`, `fly_safety`, `playback`, `sine`, `span_measure`). The remaining instances are the wiring/state holders.
+Note that pure decisions from most of these have already moved into gated libs (`homing_core`, `can_core`, `fly_node`, `bench_core`, `fly_precaution`, `playback`, `sine`, `span_measure`). The remaining instances are the wiring/state holders.
 
 ## 4. Finding 3 — the binding layer itself is clean
 
@@ -103,7 +103,7 @@ Consequences:
 
 - **Finding 2 is not a violation as written.** The listed instances are the
   wiring/state holders the audit itself says remain after the pure decisions
-  moved into `homing_core`, `can_core`, `fly_node`, `bench_core`, `fly_safety`,
+  moved into `homing_core`, `can_core`, `fly_node`, `bench_core`, `fly_precaution`,
   `playback`, `sine` and `span_measure`. They stay where they are, provided no
   decision branch is added to them (already enforced by R9/R10).
 - **Finding 1 stands.** `lib/bsp/src/diag.cpp` holds the rising-edge *decision*

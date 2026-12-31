@@ -165,7 +165,7 @@ static int test_hc9_raise_current_false_trip(void) {
     return 0;
 }
 
-// HC2 — a DIAG edge inside the bounded safe run is a false trip: back down and
+// HC2 — a DIAG edge inside the bounded precaution run is a false trip: back down and
 // lower SGTHRS by 10 % of the measured band width.
 static int test_hc2_false_trip_adjust_lowers(void) {
     PhaseState st;
@@ -231,7 +231,7 @@ static int test_hc3_clean_measure_retracts_then_search(void) {
     ASSERT(st.search_cap == 128000);  // not reduced by the Measure
     ASSERT(r.fx.start_steps == -128000);
     ASSERT(st.confirm_steps == 6000);
-    ASSERT(st.sgthrs_cur == 90);  // unchanged; the level was safe
+    ASSERT(st.sgthrs_cur == 90);  // unchanged; the level was in bounds
 
     // A DIAG in the confirmed-free prefix is a false trip: lower the level,
     // back down by the trip travel and Search again from the start.

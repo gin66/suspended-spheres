@@ -149,7 +149,7 @@ position on all three. The load torque is `m g r` = 2.3 / 3.9 / 6.2 mN·m at
 r = 4.77 / 7.96 / 12.73 mm, so the c80 has the smallest detent margin
 (≈ 1.6× against the ≥ 9.8 mN·m full-NEMA-17 detent) and still holds. The hold
 is detent plus spool/thread friction; `FR-MOT-011` only requires that a
-de-energised descent be acceptable, so the hold is a bonus, not a safety
+de-energised descent be acceptable, so the hold is a bonus, not a precaution
 function. The powered 2× margin of `FR-MOT-008` is separate.
 
 ---
@@ -230,7 +230,7 @@ the top stop downward (operator description, bench 2026-12-30):
 
 ```
 top endstop
-   |  safety margin
+   |  precaution margin
    v
 pos = 0 (the homed rest, the zero)
    ...  usable stroke  ...
@@ -240,11 +240,11 @@ pos = max
 bottom turnaround (soft; not a reference)
    |  half a coil turn of wrap
    v
-back toward the top stop: the mirrored region, its safety margin,
+back toward the top stop: the mirrored region, its precaution margin,
 the top endstop again
 ```
 
-- `pos = 0` is the homed rest below the top stop; the safety margin between
+- `pos = 0` is the homed rest below the top stop; the precaution margin between
   stop and rest keeps the ball off the stop. The mirrored bottom region is
   similar to, but not exactly the same as, the top-side regions.
 - At the bottom the thread changes direction: it traverses one full coil
@@ -277,7 +277,7 @@ revolution.
 Still open. These do not change the payout rate. The margin and wrap formulas
 are not edited until the taped measurement above is in this section:
 
-- the exact top safety margin — the homing backoff rest distance versus the
+- the exact top precaution margin — the homing backoff rest distance versus the
   panel `top_margin` (default 10 mm) — and the bottom margin (default
   20 mm), against the wrap correction;
 - whether a physical bottom stop exists below the wrap; this document and

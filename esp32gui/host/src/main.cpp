@@ -226,6 +226,10 @@ ui_snapshot_t make_snapshot() {
   add_node(&s, 2, 0xC3, 2, true, 2, 0);
   add_node(&s, 3, 0xD4, 3, true, 5, 0x20);
   s.selected_node = 1;
+  /* One paired known board is missing from CAN so the BOARDS screen shows
+   * the error row and FORGET action (todo 28). */
+  s.missing_paired_count = 1;
+  s.missing_paired_ids[0] = 7;
 
   s.grid_cols = 10;
   s.grid_rows = 12;
@@ -724,6 +728,35 @@ int main(int argc, char **argv) {
                 "%s/output_wifi_ap_key%s.png", output_dir, suffix);
   render_to_png(ap_key_png);
   if (audit_layout("wifi_ap_key") != 0) audit_failures++;
+
+  /* todo 39: an AXIS HOME tile red from a failed HOME ALL turns green when
+   * node facts report the axis homed, on the same screen with no revisit. */
+  auto pixel_rgb = [](int x, int y) -> uint32_t {
+    lv_draw_buf_t *buf = lv_display_get_buf_active(s_disp);
+    if (buf == nullptr) return 0;
+    const uint32_t *src = reinterpret_cast<const uint32_t *>(buf->data);
+    return src[y * kWidth + x] & 0x00FFFFFFu;
+  };
+  ui_snapshot_t live = snap;
+  ui_show_screen(UI_SCREEN_HOME_ALL);
+  ui_update(&live);
+  clear_background();
+  lv_obj_invalidate(lv_screen_active());
+  lv_refr_now(s_disp);
+  const uint32_t tile_before = pixel_rgb(280, 212);  /* slot 2, AX1 */
+  live.nodes[2].axis_failed = 0;
+  live.nodes[2].homed_mask |= 0x02;
+  ui_update(&live);   /* same screen, no ui_show_screen / revisit */
+  clear_background();
+  lv_obj_invalidate(lv_screen_active());
+  lv_refr_now(s_disp);
+  const uint32_t tile_after = pixel_rgb(280, 212);
+  std::printf("home tile live update: %06x -> %06x\n",
+              (unsigned)tile_before, (unsigned)tile_after);
+  if (tile_before != 0xE74C3Cu || tile_after != 0x2ECC71u) {
+    std::printf("LAYOUT home tile: live update failed\n");
+    audit_failures++;
+  }
 
   if (audit_failures != 0) {
     std::printf("layout audit: %d violation(s)\n", audit_failures);

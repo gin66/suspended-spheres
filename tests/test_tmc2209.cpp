@@ -10,7 +10,12 @@
 #include "tmc_regs.h"
 #include "uart_sim.h"
 
+#include <stdlib.h>
 #include <string.h>
+
+#include <fstream>
+#include <iterator>
+#include <string>
 
 namespace {
 
@@ -643,7 +648,7 @@ static int test_supply_lost_mask(void) {
     // begin() sampled every DRV_STATUS and none is unreadable: no axis lost.
     ASSERT(tmc2209::supplyLostMask() == 0);
     // todo/26: DRV_STATUS has no uv_cp bit (datasheet rev 1.09 §5.5.3);
-    // bit 1 is ot and belongs to the thermal path (otMask / fly_safety).
+    // bit 1 is ot and belongs to the thermal path (otMask / fly_precaution).
     // An overtemperature axis must NOT raise supply loss: supply loss is
     // only the six-consecutive-failed-read debounce below.
     g_sim.tmc_set_reg(1, tmc_regs::kDrvStatus, 1u << 1);
@@ -805,3 +810,22 @@ static int reg_tm21 = add_test("TM21 DIAG path check", test_tmc21_diag_path_chec
 static int reg_tm22 = add_test("TM22 status line framing", test_printdriver_line_complete);
 static int reg_tm23 = add_test("TM23 status line pair framing", test_printdriver_two_calls_two_lines);
 static int reg_tm24 = add_test("TM24 log overflow marker", test_log_overflow_marked_and_framed);
+
+// TM25 — the Fly's shared log buffer must be larger than the tmc line
+// buffer, so a complete 230-char status line plus newline survives the
+// fly_log sink (todo/21 bench re-test: 224 bytes cut the tail at 223 chars).
+static int test_fly_log_buffer_budget(void) {
+    std::ifstream f("rp2040/src/hw_untested/fly_log.h");
+    std::string src((std::istreambuf_iterator<char>(f)),
+                    std::istreambuf_iterator<char>());
+    ASSERT(!src.empty());
+    const size_t at = src.find("char buf[");
+    ASSERT(at != std::string::npos);
+    const int cap = atoi(src.c_str() + at + 9);
+    ASSERT(cap >= 256);
+    ASSERT(src.find("...[truncated]") != std::string::npos);
+    ASSERT(src.find("buf[n - 1] != '\\n'") != std::string::npos);
+    return 0;
+}
+static int reg_tm25 = add_test("TM25 fly_log framing buffer budget",
+                               test_fly_log_buffer_budget);
