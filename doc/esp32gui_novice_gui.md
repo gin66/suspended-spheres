@@ -16,9 +16,10 @@ unchanged.
    **SERVICE**. The labels use the existing English/Italian string table.
 2. **PLAY** opens the novice SHOW screen: now playing, Play/Pause/Stop, the
    playlist, and a large safety STOP while a show runs.
-3. **LIBRARY** opens the existing animation library screen instead of placing
-   two lists side by side on SHOW. Invalid files remain excluded from the
-   playlist and are still counted by the existing validation logic.
+3. **LIBRARY — withdrawn (operator, 30 Dec 2026).** The library is an inline
+   list on SHOW — two lists side by side — not a separate screen. Invalid
+   files remain excluded from the playlist and are still counted by the
+   existing validation logic.
 4. **BUILD** retains the numbered commissioning cards. **CONNECT** and
    **SERVICE** retain their existing expert workflows.
 5. **NORMAL / EXPERT — withdrawn (operator, 30 Dec 2026).** The toggle only
@@ -46,6 +47,6 @@ unchanged.
 ## Preview artifacts
 
 The host harness writes `output_*.png` in `esp32gui/host/png/`, including SHOW,
-SHOW playing, LIBRARY, BUILD, SERVICE, SYSTEM, and the network
+SHOW playing, BUILD, SERVICE, SYSTEM, and the network
 screens. English and Italian previews use the existing filename suffix
 convention. The small EN/IT buttons use explicitly centered labels.

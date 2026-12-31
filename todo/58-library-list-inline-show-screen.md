@@ -1,8 +1,13 @@
 # 58 — Library must be a visible list on the SHOW screen, not a subscreen
 
-Status: open. Requested by the operator (30 Dec 2026): the current
-"library" is only a clickable summary card that opens a separate screen;
-that is not the anticipated library and is not user friendly.
+Status: host-verified 2026-12-30 — implemented: the library is an inline
+list on SHOW (rows select, +/− queues/retires, REFRESH rescans in place;
+invalid files shown but not queueable), the UI_SCREEN_ANIMATIONS subscreen
+and its summary card are removed, and the safety STOP still takes the
+library slot while the show runs. Host PNG harness audits clean in idle,
+paused and playing states (en + it); 708 host tests pass; esp32can_bench
+builds. Awaiting the HW check (tag + flash + verification next); the item
+stays in todo/ until then.
 
 Group: esp32gui-ui (SHOW / animation library)
 

@@ -150,6 +150,7 @@ lv_obj_t *s_show_run_btn;
 lv_obj_t *s_show_list;
 lv_obj_t *s_show_anim_summary;
 lv_obj_t *s_show_library_summary;
+lv_obj_t *s_show_library_list;
 lv_obj_t *s_show_lang_lbl;
 lv_obj_t *s_show_lang_btn[LANG_COUNT];
 lv_obj_t *s_show_progress;
@@ -177,11 +178,6 @@ lv_obj_t *s_home_overlay;
 lv_obj_t *s_home_msg;
 
 /* Animations screen */
-lv_obj_t *s_anim_list;
-lv_obj_t *s_anim_summary;
-lv_obj_t *s_anim_status;
-uint32_t s_anim_shown_hash = 0;
-
 /* Grid screen.  The cells are a read-only layout view; position selection
  * belongs on the Align Motors screen. */
 lv_obj_t *s_grid_summary;
@@ -1319,7 +1315,6 @@ void on_language_pick(lv_event_t *e) {
    * below.  No screen is rebuilt. */
   lang_apply_visible();
   s_show_list_hash = 0;
-  s_anim_shown_hash = 0;
   s_nodes_shown_hash = 0;
   s_upgrade_shown_hash = 0;
   s_home_shown_hash = 0;
@@ -1458,7 +1453,6 @@ void nav_icon_symbol(lv_obj_t *parent, const char *symbol, lv_color_t color) {
 int section_for_screen(int screen) {
   switch (screen) {
     case UI_SCREEN_SHOW:
-    case UI_SCREEN_ANIMATIONS:
       return 0;
     case UI_SCREEN_SETUP:
     case UI_SCREEN_GRID:
@@ -1732,20 +1726,34 @@ void build_show(void) {
   lv_obj_set_scrollbar_mode(s_show_list, LV_SCROLLBAR_MODE_OFF);
   add_scroll_buttons(playlist, s_show_list, 268, 30, 32, 34, 8, true);
 
+  /* The library is part of SHOW: the /sdcard/animations list is visible
+   * here, not behind a tap-through.  A row selects the animation — the
+   * now panel and the transport follow — its +/− button queues or retires
+   * it for the playlist, and REFRESH rescans the SD in place.  A file
+   * that fails HBP2 validation is shown but never queueable.  While the
+   * show runs this panel yields to the safety STOP, as before. */
   lv_obj_t *library = make_panel(s, 356, 184, 344, 220);
-  lv_obj_add_flag(library, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_clear_flag(library, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_event_cb(library, on_tab, LV_EVENT_CLICKED,
-                      (void *)(intptr_t)UI_SCREEN_ANIMATIONS);
   lv_obj_t *library_title = make_label(library, lang.library,
-                                       &lv_font_ss_montserrat_20, C_TEXT);
-  lv_obj_set_pos(library_title, 0, 12);
+                                       &lv_font_ss_montserrat_14, C_MUTED);
+  lv_obj_set_pos(library_title, 0, 4);
   s_show_library_summary = make_label(library, "", &lv_font_ss_montserrat_12,
                                       C_MUTED);
-  lv_obj_align(s_show_library_summary, LV_ALIGN_TOP_RIGHT, -2, 0);
-  lv_obj_t *library_arrow = make_label(library, LV_SYMBOL_RIGHT,
-                                       &lv_font_ss_montserrat_20, C_ACCENT);
-  lv_obj_align(library_arrow, LV_ALIGN_RIGHT_MID, -12, 0);
+  lv_obj_set_width(s_show_library_summary, 160);
+  lv_label_set_long_mode(s_show_library_summary, LV_LABEL_LONG_CLIP);
+  lv_obj_align(s_show_library_summary, LV_ALIGN_TOP_RIGHT, -84, 6);
+  lv_obj_t *library_refresh =
+      make_button(library, lang.refresh, 76, 26, on_anim_refresh, nullptr);
+  lv_obj_set_pos(library_refresh, 242, 0);
+  s_show_library_list = lv_obj_create(library);
+  lv_obj_remove_style_all(s_show_library_list);
+  lv_obj_set_pos(s_show_library_list, 0, 34);
+  lv_obj_set_size(s_show_library_list, 274, 158);
+  lv_obj_set_style_bg_opa(s_show_library_list, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_pad_row(s_show_library_list, 4, 0);
+  lv_obj_set_flex_flow(s_show_library_list, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_scroll_dir(s_show_library_list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(s_show_library_list, LV_SCROLLBAR_MODE_OFF);
+  add_scroll_buttons(library, s_show_library_list, 282, 34, 32, 34, 8, true);
   s_show_list_hash = 0;
   s_show_playlist_panel = playlist;
   s_show_library_panel = library;
@@ -1798,47 +1806,6 @@ void build_show(void) {
     lv_obj_align(s_show_lang_btn[i], LV_ALIGN_LEFT_MID, 500 + i * 68, 0);
     center_small_button_label(s_show_lang_btn[i], 60, 28);
   }
-}
-
-void build_animations(void) {
-  lv_obj_t *s = s_screens[UI_SCREEN_ANIMATIONS];
-  lv_obj_t *head = make_panel(s, 12, 8, 688, 48);
-  make_back_button(head, UI_SCREEN_SHOW);
-  lv_obj_t *title = make_label(head, lang.library,
-                               &lv_font_ss_montserrat_20, C_TEXT);
-  lv_obj_align(title, LV_ALIGN_LEFT_MID, 44, 0);
-  s_anim_summary = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_align(s_anim_summary, LV_ALIGN_RIGHT_MID, -12, 0);
-
-  lv_obj_t *controls = make_panel(s, 12, 64, 688, 84);
-  lv_obj_t *refresh = make_button(controls, lang.refresh, 140, 44,
-                                  on_anim_refresh, nullptr);
-  lv_obj_set_pos(refresh, 8, 8);
-  lv_obj_t *load = make_button(controls, lang.load_selected, 190, 44,
-                               on_anim_load, nullptr);
-  lv_obj_set_pos(load, 156, 8);
-  s_anim_status = make_label(controls, lang.state_idle, &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_anim_status, 356, 10);
-  lv_label_set_long_mode(s_anim_status, LV_LABEL_LONG_WRAP);
-  lv_obj_set_width(s_anim_status, 200);
-
-  lv_obj_t *list = lv_obj_create(s);
-  lv_obj_remove_style_all(list);
-  lv_obj_set_pos(list, 12, 156);
-  lv_obj_set_size(list, 688, 288);
-  set_bg_color(list, C_PANEL, 0);
-  lv_obj_set_style_bg_opa(list, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(list, 8, 0);
-  lv_obj_set_style_border_width(list, 1, 0);
-  set_border_color(list, C_LINE, 0);
-  lv_obj_set_style_pad_all(list, 8, 0);
-  lv_obj_set_style_pad_row(list, 6, 0);
-  lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_scroll_dir(list, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
-  s_anim_list = list;
-  s_anim_shown_hash = 0;
-  add_scroll_buttons(controls, list, 568, 8, 48, 48, 8, false);
 }
 
 void build_grid(void) {
@@ -3264,7 +3231,6 @@ void ui_init(const ui_actions_t *actions) {
   build_status_strip();
   for (int i = 0; i < UI_SCREEN_COUNT; ++i) s_screens[i] = make_screen();
   build_show();
-  build_animations();
   build_grid();
   build_nodes();
   build_motor();
@@ -3583,6 +3549,68 @@ void ui_update(const ui_snapshot_t *snapshot) {
                                      on_anim_remove, (void *)(intptr_t)i);
       lv_obj_set_style_text_font(remove, &lv_font_ss_montserrat_14, 0);
     }
+
+    /* The library list shares the playlist's hash: the same facts (files,
+     * selection, queue flags) drive both lists, so one rebuild pass keeps
+     * them consistent.  Every file is listed; a valid one carries the
+     * +/− playlist button, an invalid one is flagged and not queueable. */
+    lv_obj_clean(s_show_library_list);
+    if (s_snap->animation_count == 0) {
+      lv_obj_t *l = make_label(s_show_library_list, lang.library_none,
+                               &lv_font_ss_montserrat_12, C_MUTED);
+      lv_obj_set_style_pad_all(l, 8, 0);
+    }
+    for (int i = 0; i < s_snap->animation_count; ++i) {
+      const ui_animation_t *a = &s_snap->animations[i];
+      const bool selected = i == s_snap->selected_animation;
+      lv_obj_t *row = lv_button_create(s_show_library_list);
+      lv_obj_set_size(row, 274, 32);
+      lv_obj_set_style_radius(row, 6, 0);
+      set_bg_color(row, selected ? C_PANEL2 : C_PANEL, 0);
+      lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+      lv_obj_set_style_border_width(row, 1, 0);
+      set_border_color(row, selected ? C_ACCENT : C_LINE, 0);
+      lv_obj_set_style_shadow_width(row, 0, 0);
+      lv_obj_set_style_pad_left(row, 6, 0);
+      lv_obj_set_style_pad_right(row, 4, 0);
+      lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+      lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                            LV_FLEX_ALIGN_CENTER);
+      lv_obj_set_style_pad_column(row, 5, 0);
+      lv_obj_add_event_cb(row, on_anim_row, LV_EVENT_CLICKED,
+                          (void *)(intptr_t)i);
+      lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_12,
+                                  a->valid ? C_TEXT : C_ERR);
+      lv_obj_set_width(name, 128);
+      lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
+      lv_obj_t *duration =
+          make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
+      lv_obj_set_width(duration, 34);
+      lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
+      set_label_text_fmt(duration, lang.fmt_seconds,
+                            (unsigned long)(a->duration_ms / 1000u));
+      if (a->valid) {
+        lv_obj_t *size = make_label(row, "", &lv_font_ss_montserrat_12,
+                                    C_MUTED);
+        lv_obj_set_width(size, 50);
+        lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
+        set_label_text_fmt(size, lang.fmt_kb,
+                              (unsigned long)(a->size_bytes / 1024u));
+        /* Queue or retire — the button is the playlist membership.  An
+         * invalid file is never a playlist entry, so it gets no button. */
+        const bool queued = s_playlist_flags[i];
+        lv_obj_t *toggle =
+            make_button(row, queued ? LV_SYMBOL_MINUS : LV_SYMBOL_PLUS, 26,
+                        26, queued ? on_anim_remove : on_anim_add,
+                        (void *)(intptr_t)i);
+        lv_obj_set_style_text_font(toggle, &lv_font_ss_montserrat_12, 0);
+      } else {
+        lv_obj_t *flag = make_label(row, lang.invalid,
+                                    &lv_font_ss_montserrat_10, C_ERR);
+        lv_obj_set_width(flag, 50);
+        lv_obj_set_style_text_align(flag, LV_TEXT_ALIGN_RIGHT, 0);
+      }
+    }
   }
   set_label_text_fmt(s_show_anim_summary, lang.fmt_playlist_count, playlist_count);
   set_label_text_fmt(s_show_library_summary, lang.fmt_available_skipped,
@@ -3614,86 +3642,6 @@ void ui_update(const ui_snapshot_t *snapshot) {
     set_border_color(s_show_lang_btn[i], active ? C_ACCENT : C_LINE, 0);
   }
   set_label_text(s_show_lang_lbl, lang.language);
-
-  }
-  if (s_screen == UI_SCREEN_ANIMATIONS) {
-  /* Animations */
-  uint32_t anim_hash = 2166136261u;
-  for (int i = 0; i < s_snap->animation_count; ++i) {
-    const ui_animation_t *a = &s_snap->animations[i];
-    anim_hash = (anim_hash ^ (uint32_t)a->size_bytes) * 16777619u;
-    anim_hash = (anim_hash ^ a->duration_ms) * 16777619u;
-    anim_hash = (anim_hash ^ (a->valid ? 1u : 0u)) * 16777619u;
-    for (const char *p = a->name; *p != '\0'; ++p) {
-      anim_hash = (anim_hash ^ (uint8_t)*p) * 16777619u;
-    }
-  }
-  anim_hash = (anim_hash ^ (uint32_t)s_snap->selected_animation) * 16777619u;
-  if (anim_hash != s_anim_shown_hash) {
-    s_anim_shown_hash = anim_hash;
-    lv_obj_clean(s_anim_list);
-    if (s_snap->animation_count == 0) {
-      lv_obj_t *l = make_label(s_anim_list,
-                               lang.library_none,
-                               &lv_font_ss_montserrat_16, C_MUTED);
-      lv_obj_set_style_pad_all(l, 12, 0);
-    }
-    for (int i = 0; i < s_snap->animation_count; ++i) {
-      const ui_animation_t *a = &s_snap->animations[i];
-      lv_obj_t *row = lv_button_create(s_anim_list);
-      lv_obj_set_size(row, 664, 48);
-      lv_obj_set_style_radius(row, 6, 0);
-      set_bg_color(
-          row, (i == s_snap->selected_animation) ? C_PANEL2 : C_PANEL, 0);
-      lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-      lv_obj_set_style_border_width(row, 1, 0);
-      set_border_color(
-          row, (i == s_snap->selected_animation) ? C_ACCENT : C_LINE, 0);
-      lv_obj_set_style_shadow_width(row, 0, 0);
-      lv_obj_set_style_pad_left(row, 10, 0);
-      lv_obj_set_style_pad_right(row, 10, 0);
-      lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-      lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                            LV_FLEX_ALIGN_CENTER);
-      lv_obj_set_style_pad_column(row, 14, 0);
-      lv_obj_add_event_cb(row, on_anim_row, LV_EVENT_CLICKED,
-                          (void *)(intptr_t)i);
-
-      lv_obj_t *name = make_label(row, a->name, &lv_font_ss_montserrat_14, C_TEXT);
-      lv_obj_set_width(name, 290);
-      lv_obj_t *size = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
-      lv_obj_set_width(size, 100);
-      lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(size, lang.fmt_kb,
-                            (unsigned long)(a->size_bytes / 1024u));
-      lv_obj_t *duration = make_label(row, "", &lv_font_ss_montserrat_12, C_MUTED);
-      lv_obj_set_width(duration, 90);
-      lv_obj_set_style_text_align(duration, LV_TEXT_ALIGN_RIGHT, 0);
-      set_label_text_fmt(duration, lang.fmt_seconds,
-                            (unsigned long)(a->duration_ms / 1000u));
-      lv_obj_t *state = make_label(row, a->valid ? lang.ok : lang.invalid,
-                                   &lv_font_ss_montserrat_12,
-                                   a->valid ? C_OK : C_ERR);
-      lv_obj_set_width(state, 80);
-      lv_obj_set_style_text_align(state, LV_TEXT_ALIGN_RIGHT, 0);
-      /* Queue this file for the SHOW playlist (whitepaper: ".hbp library
-       * with add/remove").  An invalid file is not a playlist entry
-       * (ui design §2), so only valid rows get the + control.  Duplicate
-       * adds are refused by the playlist with a status message. */
-      if (a->valid) {
-        lv_obj_t *add = make_button(row, LV_SYMBOL_PLUS, 24, 24,
-                                    on_anim_add, (void *)(intptr_t)i);
-        lv_obj_set_style_text_font(add, &lv_font_ss_montserrat_12, 0);
-      }
-    }
-  }
-  set_label_text_fmt(s_anim_summary, lang.fmt_files,
-                        s_snap->animation_count, s_snap->animation_source);
-  set_label_text(s_anim_status,
-                    s_snap->animation_status[0] ? s_snap->animation_status
-                                               : lang.state_idle);
-  set_text_color(s_anim_status,
-                              s_snap->animation_loading ? C_WARN : C_MUTED, 0);
 
   }
   if (s_screen == UI_SCREEN_GRID) {

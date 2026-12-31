@@ -51,7 +51,6 @@ typedef struct {
     const char *test_run;
     const char *safe_hold;
     const char *status_fault;
-    const char *load_selected;
     const char *refresh;
     const char *commissioning_test_run;
     const char *commissioning_test;
@@ -187,7 +186,6 @@ typedef struct {
     const char *bus_off;
     const char *bus_dash;
     const char *can_off;
-    const char *ok;
     const char *invalid;
     const char *saved;
     const char *unsaved_changes;
@@ -226,7 +224,6 @@ typedef struct {
     const char *fmt_assigned;
     const char *fmt_playlist_count;
     const char *fmt_available_skipped;
-    const char *fmt_files;
     const char *fmt_board_count;
     const char *fmt_grid_summary;
     const char *fmt_pos_short;

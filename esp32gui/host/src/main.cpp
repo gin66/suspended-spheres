@@ -565,7 +565,7 @@ int main(int argc, char **argv) {
   int audit_failures = 0;
 
   static const char *names[UI_SCREEN_COUNT] = {
-      "show", "animations", "grid", "nodes", "motor", "config",
+      "show", "grid", "nodes", "motor", "config",
       "log", "can", "upgrade", "settings", "wifi", "setup", "service",
       "home_all"};
   ui_snapshot_t upgrade_snap = make_upgrade_snapshot(snap);
@@ -651,6 +651,22 @@ int main(int argc, char **argv) {
                 "%s/output_show_playing%s.png", output_dir, suffix);
   render_to_png(playing_png);
   if (audit_layout("show_playing") != 0) audit_failures++;
+
+  /* Paused: only a running show hides the library, so the paused state
+   * must keep it visible; PLAY is the filled accent action again. */
+  ui_snapshot_t paused = snap;
+  paused.show_playing = false;
+  std::snprintf(paused.run_state, sizeof(paused.run_state), "%s", "PAUSED");
+  ui_show_screen(UI_SCREEN_SHOW);
+  ui_update(&paused);
+  clear_background();
+  lv_obj_invalidate(lv_screen_active());
+  lv_refr_now(s_disp);
+  char paused_png[512];
+  std::snprintf(paused_png, sizeof(paused_png),
+                "%s/output_show_paused%s.png", output_dir, suffix);
+  render_to_png(paused_png);
+  if (audit_layout("show_paused") != 0) audit_failures++;
 
   ui_snapshot_t updating = snap;
   updating.panel_update_active = true;

@@ -40,7 +40,6 @@ const lang_strings_t lang_en = {
     "TEST RUN",  /* test_run */
     "SAFE HOLD",  /* safe_hold */
     "FAULT",  /* status_fault */
-    "LOAD SELECTED",  /* load_selected */
     "REFRESH",  /* refresh */
     "COMMISSIONING TEST RUN",  /* commissioning_test_run */
     "COMMISSIONING TEST",  /* commissioning_test */
@@ -176,7 +175,6 @@ const lang_strings_t lang_en = {
     "BUS OFF",  /* bus_off */
     "BUS --",  /* bus_dash */
     "CAN OFF",  /* can_off */
-    "ok",  /* ok */
     "invalid",  /* invalid */
     "saved",  /* saved */
     "UNSAVED CHANGES",  /* unsaved_changes */
@@ -215,7 +213,6 @@ const lang_strings_t lang_en = {
     "%lu/%lu assigned",  /* fmt_assigned */
     "%d in playlist",  /* fmt_playlist_count */
     "%d available  %d skipped",  /* fmt_available_skipped */
-    "%d files  %s",  /* fmt_files */
     "%d boards",  /* fmt_board_count */
     "%d x %d, %lu assigned, %lu free",  /* fmt_grid_summary */
     "%d pos",  /* fmt_pos_short */
@@ -272,7 +269,6 @@ const lang_strings_t lang_it = {
     "TEST DI COMMISSIONAMENTO",  /* test_run */
     "STOP DI SICUREZZA",  /* safe_hold */
     "GUASTO",  /* status_fault */
-    "CARICAMENTO SCELTO",  /* load_selected */
     "AGGIORNA",  /* refresh */
     "TEST DI COMMISSIONAMENTO",  /* commissioning_test_run */
     "TEST DI COMMISSIONAMENTO",  /* commissioning_test */
@@ -408,7 +404,6 @@ const lang_strings_t lang_it = {
     "BUS OFF",  /* bus_off */
     "BUS --",  /* bus_dash */
     "CAN OFF",  /* can_off */
-    "ok",  /* ok */
     "non valida",  /* invalid */
     "salvato",  /* saved */
     "MODIFICHE NON SALVATE",  /* unsaved_changes */
@@ -447,7 +442,6 @@ const lang_strings_t lang_it = {
     "%lu/%lu assegnate",  /* fmt_assigned */
     "%d nella playlist",  /* fmt_playlist_count */
     "%d disponibili  %d saltate",  /* fmt_available_skipped */
-    "%d file  %s",  /* fmt_files */
     "%d schede",  /* fmt_board_count */
     "%d x %d, %lu assegnate, %lu libere",  /* fmt_grid_summary */
     "%d pos",  /* fmt_pos_short */
@@ -517,7 +511,6 @@ static const struct {
     {lang_en.test_run, lang_it.test_run},
     {lang_en.safe_hold, lang_it.safe_hold},
     {lang_en.status_fault, lang_it.status_fault},
-    {lang_en.load_selected, lang_it.load_selected},
     {lang_en.refresh, lang_it.refresh},
     {lang_en.commissioning_test_run, lang_it.commissioning_test_run},
     {lang_en.commissioning_test, lang_it.commissioning_test},
@@ -653,7 +646,6 @@ static const struct {
     {lang_en.bus_off, lang_it.bus_off},
     {lang_en.bus_dash, lang_it.bus_dash},
     {lang_en.can_off, lang_it.can_off},
-    {lang_en.ok, lang_it.ok},
     {lang_en.invalid, lang_it.invalid},
     {lang_en.saved, lang_it.saved},
     {lang_en.unsaved_changes, lang_it.unsaved_changes},
@@ -692,7 +684,6 @@ static const struct {
     {lang_en.fmt_assigned, lang_it.fmt_assigned},
     {lang_en.fmt_playlist_count, lang_it.fmt_playlist_count},
     {lang_en.fmt_available_skipped, lang_it.fmt_available_skipped},
-    {lang_en.fmt_files, lang_it.fmt_files},
     {lang_en.fmt_board_count, lang_it.fmt_board_count},
     {lang_en.fmt_grid_summary, lang_it.fmt_grid_summary},
     {lang_en.fmt_pos_short, lang_it.fmt_pos_short},

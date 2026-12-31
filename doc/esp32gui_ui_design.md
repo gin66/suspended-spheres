@@ -2,8 +2,9 @@
 
 Status: implemented; host PNGs and the layout audit reviewed 2026-11-17.
 Novice-friendly revision: `doc/esp32gui_novice_gui.md` is the current proposal.
-Where it differs, its labelled rail, separate LIBRARY screen, and SHOW language
-selector take precedence.
+Where it differs, its labelled rail and SHOW language selector take
+precedence; its separate LIBRARY screen is withdrawn — the library is an
+inline list on SHOW (operator, 30 Dec 2026).
 Complements `doc/esp32gui_whitepaper.md`; this document owns the screen
 information architecture, the layout tokens and the WiFi interaction rules.
 
@@ -103,12 +104,15 @@ The one filled accent action follows the current action: `PLAY` while idle
 or paused, `PAUSE` while running.  `PLAY` is disabled and neutral during a
 show, so it never stays highlighted after playback starts.
 
-Library is part of SHOW.  The panel lists `/sdcard/animations/*.hbp`; the
-browser control page can upload a take to the same folder without removing the
-card.  `LOAD` starts the HBP2 show task, or resumes a paused show of the same
-file.  While an animation is playing the selected playlist stays visible and
-the library slot becomes the large square **STOP** target, so the choice is
-never hidden by the safety control.
+Library is part of SHOW.  The panel lists `/sdcard/animations/*.hbp` inline:
+a row selects the animation (the now panel and the transport follow), its
++/− button queues or retires it for the playlist, and REFRESH rescans the SD
+in place.  A file that fails HBP2 validation is shown but never queueable.
+The browser control page can upload a take to the same folder without
+removing the list.  `LOAD` starts the HBP2 show task, or resumes a paused
+show of the same file.  While an animation is playing the selected playlist
+stays visible and the library slot becomes the large square **STOP** target,
+so the choice is never hidden by the safety control.
 
 Firmware is deliberately not a top-level destination: it is a rare operation
 and it needs a network, so it lives in SERVICE where the reason and the image
