@@ -128,7 +128,6 @@ typedef struct {
     const char *drum_circ_mm;
     const char *default_value;
     const char *hint_grid_readonly;
-    const char *hint_motor_colors;
     const char *hint_saved_spiffs;
     const char *hint_build_flow;
     const char *hint_build;

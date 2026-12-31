@@ -117,7 +117,6 @@ const lang_strings_t lang_en = {
     "drum circ. mm",  /* drum_circ_mm */
     "default",  /* default_value */
     "read-only; row 0 = back, column 0 = left",  /* hint_grid_readonly */
-    "green = assigned; ring = selected",  /* hint_motor_colors */
     "saved to SPIFFS",  /* hint_saved_spiffs */
     "Boards, then grid, then motors, then test.  Tap BUILD again to return.",  /* hint_build_flow */
     "grid, boards, motors and test",  /* hint_build */
@@ -352,7 +351,6 @@ const lang_strings_t lang_it = {
     "circ. tamburo mm",  /* drum_circ_mm */
     "predefinito",  /* default_value */
     "sola lettura; riga 0 = indietro, colonna 0 = a sinistra",  /* hint_grid_readonly */
-    "verde = assegnato; anello = selezionato",  /* hint_motor_colors */
     "salvato in SPIFFS",  /* hint_saved_spiffs */
     "Schede, poi griglia, poi motori, poi test.  Tocca di nuovo COSTRUZIONE per tornare.",  /* hint_build_flow */
     "griglia, schede, motori e test",  /* hint_build */
@@ -600,7 +598,6 @@ static const struct {
     {lang_en.drum_circ_mm, lang_it.drum_circ_mm},
     {lang_en.default_value, lang_it.default_value},
     {lang_en.hint_grid_readonly, lang_it.hint_grid_readonly},
-    {lang_en.hint_motor_colors, lang_it.hint_motor_colors},
     {lang_en.hint_saved_spiffs, lang_it.hint_saved_spiffs},
     {lang_en.hint_build_flow, lang_it.hint_build_flow},
     {lang_en.hint_build, lang_it.hint_build},

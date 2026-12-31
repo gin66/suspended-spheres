@@ -2164,46 +2164,47 @@ void build_motor(void) {
   lv_obj_t *title = make_label(head, lang.align_motors, &lv_font_ss_montserrat_20,
                                C_TEXT);
   lv_obj_set_pos(title, 44, 0);
-  s_motor_node = make_label(head, lang.no_board, &lv_font_ss_montserrat_14, C_TEXT);
-  lv_obj_set_pos(s_motor_node, 56, 34);
+  s_motor_node = make_label(head, lang.no_board, &lv_font_ss_montserrat_16, C_TEXT);
+  lv_obj_set_pos(s_motor_node, 56, 26);
   s_motor_flash = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_motor_flash, 220, 36);
+  lv_obj_set_pos(s_motor_flash, 220, 31);
   s_motor_board = make_label(head, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_motor_board, 450, 36);
+  lv_obj_set_pos(s_motor_board, 450, 31);
   lv_obj_t *prev = make_button(head, "<", 36, 36, on_node_prev, nullptr);
   lv_obj_set_pos(prev, 580, 8);
   lv_obj_t *next = make_button(head, ">", 36, 36, on_node_next, nullptr);
   lv_obj_set_pos(next, 622, 8);
 
-  /* 128 tall: the polarity row (y=90+22) plus the 13 px content pad ends at
-   * 125, and the assign panel below starts at 216 - the old 132/200 pair
-   * left the polarity buttons under the assign panel (todo/19). */
+  /* 128 tall: the content column (AX buttons, position, span, polarity
+   * row at y=76+22) ends at panel coordinate 111 with balanced 16 px
+   * margins, and the assign panel below starts at 216 — the old 132/200
+   * pair left the polarity buttons under the assign panel.  The colour
+   * hint line is gone: the green fill and the selection ring say it on
+   * the buttons themselves, and the freed band balances the panel. */
   lv_obj_t *axis = make_panel(s, 12, 80, 332, 128);
-  make_label(axis, lang.hint_motor_colors,
-             &lv_font_ss_montserrat_12, C_MUTED);
   for (int i = 0; i < 4; ++i) {
     char buf[8];
     std::snprintf(buf, sizeof(buf), "AX %d", i);
     s_motor_axis_btn[i] = make_button(axis, buf, 68, 36, on_axis,
                                       (void *)(intptr_t)i);
-    lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 18);
+    lv_obj_set_pos(s_motor_axis_btn[i], 8 + i * 75, 4);
     s_motor_pos[i] = make_label(axis, "--", &lv_font_ss_montserrat_12, C_TEXT);
-    lv_obj_set_pos(s_motor_pos[i], 8 + i * 75, 60);
+    lv_obj_set_pos(s_motor_pos[i], 8 + i * 75, 46);
     lv_obj_set_width(s_motor_pos[i], 68);
     lv_obj_set_style_text_align(s_motor_pos[i], LV_TEXT_ALIGN_CENTER, 0);
     s_motor_span[i] = make_label(axis, "--", &lv_font_ss_montserrat_10,
                                  C_MUTED);
-    lv_obj_set_pos(s_motor_span[i], 8 + i * 75, 74);
+    lv_obj_set_pos(s_motor_span[i], 8 + i * 75, 60);
     lv_obj_set_width(s_motor_span[i], 68);
     lv_obj_set_style_text_align(s_motor_span[i], LV_TEXT_ALIGN_CENTER, 0);
-    /* DIR-pin polarity toggle (todo/23): one button per axis whose label is
+    /* DIR-pin polarity toggle: one button per axis whose label is
      * the confirmed state (NORMAL / REVERT); a tap toggles the polarity the
      * node drives on the DIR pin.  The label is dynamic state, so it is
      * created empty and filled by the update pass — it is never recorded as
      * a table string. */
     s_motor_dir_btn[i] = make_button(axis, "", 68, 22, on_axis_dir,
                                      (void *)(intptr_t)i);
-    lv_obj_set_pos(s_motor_dir_btn[i], 8 + i * 75, 90);
+    lv_obj_set_pos(s_motor_dir_btn[i], 8 + i * 75, 76);
     center_small_button_label(s_motor_dir_btn[i], 68, 22);
   }
 
