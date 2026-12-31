@@ -1150,7 +1150,7 @@ typedef struct {
     mc_segment_t seg;
     mc_transition_t tr;      /* internal transition profile (full precision) */
     int tr_active;           /* 1: the axis runs tr, not seg */
-    mc_transition_t corr;    /* tracking-loop correction (delta space, todo/61) */
+    mc_transition_t corr;    /* tracking-loop correction (delta space) */
     int corr_active;         /* 1: mc_eval adds corr to the segment */
     int64_t corr_start_us;   /* master time the correction started */
     /* The segment the axis ran before the current push.  The node activates
@@ -1518,12 +1518,20 @@ int mc_transition_duration(int32_t p_from_um, int32_t v_from_ums,
 }
 
 /* ------------------------------------------------------------------ */
-/*  Fly-side correction: the tracking loop (todo/61)                    */
+/*  Fly-side correction: the tracking loop                             */
 /* ------------------------------------------------------------------ */
+
+/* Delta-space magnitude cap: a correction measures the distance between two
+ * show positions (the wire travel is 0…2 000 000 µm), so this is generous —
+ * it only keeps the int32 basis coefficients from overflowing on a caller
+ * that hands over an absurd delta. */
+static const int32_t kMaxCorrectionDeltaUm = 600000000;
 
 int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
                        mc_transition_t *out) {
     if (out == 0 || d_us <= 0)
+        return -1;
+    if (dp_um < -kMaxCorrectionDeltaUm || dp_um > kMaxCorrectionDeltaUm)
         return -1;
     if (dv_ums < -1310720 || dv_ums > 1310719)
         return -1;
@@ -1552,6 +1560,8 @@ int mc_correction_plan(int32_t dp_um, int32_t dv_ums, int32_t d_us,
 
 int mc_correction_duration(int32_t dp_um, int32_t dv_ums, int32_t *d_us) {
     if (d_us == 0)
+        return -1;
+    if (dp_um < -kMaxCorrectionDeltaUm || dp_um > kMaxCorrectionDeltaUm)
         return -1;
     if (dv_ums < -1310720 || dv_ums > 1310719)
         return -1;
@@ -1916,8 +1926,8 @@ int32_t mc_eval(int axis_id, int64_t t_us) {
             tau = ax->tseg_us;
         if (ax->tr_active)
             return mc_transition_eval_um(&ax->tr, (int32_t)tau);
-        /* The tracking loop (todo/61): the axis is the animation plus a
-         * running correction; past the correction's landing it adds zero
+        /* The tracking loop: the axis is the animation plus a running
+         * correction; past the correction's landing it adds zero
          * (mc_transition_eval_um clamps to the profile's end). */
         int32_t p = (int32_t)seg_eval_um(&ax->seg, tau);
         if (ax->corr_active && t_us >= ax->corr_start_us)

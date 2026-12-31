@@ -84,8 +84,8 @@ frames           # 8-byte cubic wire frames, window-major
   window. `STOP` stops immediately. `CYCLE` repeats a take continuously: the loaded
   stream wraps by absolute window index before the lookahead runs out, with
   no STOP or refill pause between loops. A take whose last window does not
-  match its first plays into the boundary adjustment rule on the node (the
-  general correction closes the gap) instead of stopping.
+  match its first plays into the node's tracking-loop correction (position =
+  animation + a decaying delta profile) instead of stopping.
 
 The PC still watches and bakes `.anim.json`; it only writes HBP2 when the
 report is clean.

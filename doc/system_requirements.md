@@ -65,6 +65,19 @@ This document states **behaviour and constraints**. Specific design choices — 
 | FR-MOT-018 | The node shall be stateless: it carries no persistent memory. The show controller is the only persistent store and shall keep every node updated — position map, geometry and span facts — on node (re)boot/reconnect and before playback, so a node that rebooted never runs on defaults while a stored truth exists. | MUST |
 | FR-MOT-016 | A driver fault held for 1 s (DIAG asserted while not homing) shall decelerate every axis to a confirmed standstill, then disable the motor drivers to remove the heat, reject all further motion and animation until power is cycled, and report the fault to the show controller. Drivers shall not be disabled while an axis is still moving. This is an operational stop, not a safety-rated function. | MUST |
 
+<!-- Comment — panel/fly streaming contract (operator raw input, 2026-12-31):
+     The panel reads continuously the playlist a1, a2, a3 and, for each frame,
+     takes it from a1 or a2 or a3 depending on the play position; the frame is
+     thrown at the fly, and the fly makes the best out of it. The frame may be
+     random noise or contain out-of-bounds errors. It is the fly's task to:
+       1. try to animate it, and
+       2. for sure not bump into the endstop, not overrun the bottom, not
+          accelerate too fast, and not go too fast.
+     This is a behaviour statement, not a requirement: the formal behaviours
+     live in the rows above — FR-MOT-017 (the stroke, the speed/acceleration
+     limits and the ~4 s tracking loop) and FR-MOT-018 (the stateless node
+     fed by the panel). -->
+
 ### 3.2 Pattern Generation
 
 | ID | Requirement | Priority |

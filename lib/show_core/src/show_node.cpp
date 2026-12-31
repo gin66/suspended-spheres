@@ -145,8 +145,8 @@ int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
     return 0;
 }
 
-/* The animation's requested state for one axis at master time t_us
- * (todo/20 B1).  The pending ring is the buffered animation: entry k
+/* The animation's requested state for one axis at master time t_us.
+ * The pending ring is the buffered animation: entry k
  * covers [window_start_us + k·tseg_us, window_start_us + (k+1)·tseg_us)
  * at the cadence of the last sync — the panel keeps one cadence inside an
  * animation and every boundary re-anchors it with a new sync.  Before the
@@ -274,8 +274,8 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
                                             SHOW_PENDING_RING);
             mc_segment_t seg = node->pending[i][idx].seg;
 
-            /* The general rule (whitepaper "Start reference", todo/61),
-             * per axis, at every activation: the frame joins the animation
+            /* The general rule (whitepaper "Start reference"), per axis,
+             * at every activation: the frame joins the animation
              * end within ±1 position code / ±1 speed code — the rule zeros
              * out (TR9).  Any larger delta starts (or re-references) a
              * correction: the frame plays and the axis keeps the

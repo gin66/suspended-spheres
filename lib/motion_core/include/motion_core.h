@@ -843,7 +843,7 @@ int mc_transition_push(int axis_id, int64_t t_start_us,
                        int32_t *d_us_out);
 
 /* ------------------------------------------------------------------ */
-/*  Fly-side correction: the tracking loop (todo/61)                    */
+/*  Fly-side correction: the tracking loop                             */
 /* ------------------------------------------------------------------ */
 
 /* The correction is the whitepaper's start reference: the axis keeps

@@ -1104,7 +1104,7 @@ static int test_node_underrun_on_activate(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  todo/20 Phase B — the node's join rule; todo/61 correction          */
+/*  Phase B — the node's join rule and the tracking-loop correction     */
 /* ------------------------------------------------------------------ */
 
 /* The panel is a dumb feeder (todo/20 §0): it streams frames and syncs and
@@ -1273,7 +1273,7 @@ static int test_s_setpoint_across_windows(void) {
     return 0;
 }
 
-/* B2 — the old corruption case now readjusts (todo/61): a frame that
+/* B2 — the old corruption case now readjusts: a frame that
  * does not join the animation end, arriving with its sync, starts a
  * correction that rides the animation instead of faulting; a frame that
  * joins still activates immediately. */
@@ -1329,7 +1329,7 @@ static int test_node_readjusts_on_any_gap(void) {
 }
 
 /* B3 — the correction lands on the animation at t_f + D, not on the
- * stale arriving frame (todo/61).  The axis is seeded 60000 µm below
+ * stale arriving frame.  The axis is seeded 60000 µm below
  * the first frame (the D5 arbitrary-start case); 4 s later it must sit
  * exactly on the animation's state at t_f + D — 400000 µm past the frame
  * it fired from — and the window covering t_f + D must join without
@@ -1372,7 +1372,7 @@ static int test_s_lands_on_setpoint_not_stale_frame(void) {
 }
 
 /* B4 — a 4 s correction over 30 ms windows rides the animation across
- * ~133 windows and resumes on time (todo/61, replacing the old window
+ * ~133 windows and resumes on time (replacing the old window
  * absorption): no fault, the axis runs every window — frame + correction,
  * the landing is the policy duration itself (not window-rounded), and the
  * window covering the landing plays after it. */
@@ -1439,7 +1439,7 @@ static int test_s_correction_rides_windows(void) {
     return 0;
 }
 
-/* B5 — playlist concatenation (todo/61): animation 2's first frame
+/* B5 — playlist concatenation: animation 2's first frame
  * carries a position and a velocity delta; exactly one correction fires
  * at the boundary, it rides the animation and lands at the policy
  * duration D, animation 2 plays from there with no further faults, and
@@ -1489,7 +1489,7 @@ static int test_s_playlist_boundary_readjusts_once(void) {
 }
 
 /* B6 — a stuck correction faults after the cap instead of hanging the show
- * (todo/61): simulate an aborted/ignored correction by pushing the
+ * simulate an aborted/ignored correction by pushing the
  * bookkeeping past any real landing; the safety deadline (production: the
  * fire + D_MAX + the sync timeout, asserted in B2/B4) then faults the axis. */
 static int test_s_stuck_correction_faults(void) {
@@ -1520,7 +1520,7 @@ static int test_s_stuck_correction_faults(void) {
     return 0;
 }
 
-/* B8 — the boundary correction rides the animation (todo/61): the
+/* B8 — the boundary correction rides the animation: the
  * whitepaper's tracking loop.  A repeating take that does not end where it
  * starts crosses the loop boundary with the axis staying on the animation:
  * position = animation path + a decaying correction that lands at zero on

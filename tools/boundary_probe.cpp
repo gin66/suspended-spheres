@@ -3,8 +3,8 @@
  * Streams a checked-in .hbp through the production show_node (the same code
  * the fly runs), one column phase at a time, and measures:
  *   - the end->start boundary gap of the take (per column phase),
- *   - when the adjustment rule fires at each loop boundary and where it
- *     lands (D),
+ *   - when the tracking-loop correction starts at each loop boundary and
+ *     where it lands (D),
  *   - the axis speed vs the animation setpoint speed around the boundary
  *     (a visible slow/fast modulation), quantified in mm/s and mm.
  *
@@ -15,8 +15,8 @@
  *       -o build/boundary_probe -lm
  * Usage:  ./build/boundary_probe sd/animations/sine_30s.hbp [loops]
  *
- * Evidence for todo/61 (the CYCLE slow/fast observation) and any future
- * loop-boundary question; it runs production code, no doubles.
+ * Analysis tool for loop-boundary questions; it runs production code, no
+ * doubles.
  */
 
 #include "motion_core.h"
@@ -37,12 +37,12 @@ struct sample {
     int32_t v;        /* axis speed, µm/s (finite difference) */
     int32_t sp;       /* setpoint position, µm */
     int32_t sv;       /* setpoint speed, µm/s */
-    int adjusting;    /* a transition is planned to land after this t */
+    int adjusting;    /* a correction is planned to land after this t */
 };
 
 struct fire {
-    int64_t t;        /* window start the adjustment fired at */
-    int64_t land;     /* planned landing (transition_end) */
+    int64_t t;        /* window start the correction started at */
+    int64_t land;     /* planned landing (corr_end_us) */
 };
 
 static int read_file(const char *path, std::vector<uint8_t> &out) {
@@ -85,8 +85,8 @@ static void run_column(const show_hbp_t *hbp, int ball, int loops,
     const int64_t t0 = 10000000;  /* master time of window 0 */
 
     /* Seed the axis at the take's start position, at rest (the bench seeds
-     * from the step counters; the first window's velocity gap then fires the
-     * start adjustment, exactly as the preload does). */
+     * from the step counters; the first window's velocity gap then starts
+     * a correction, exactly as the preload does). */
     mc_segment_t seg0;
     show_hbp_segment(hbp, 0, ball, &seg0);
     mc_axis_seed(0, mc_code_to_um(seg0.p0));

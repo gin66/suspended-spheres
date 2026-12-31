@@ -470,6 +470,217 @@ static int test_transition_zero_gap_plans_identity(void) {
     return 0;
 }
 
+/* TR10 — the correction planner in delta space: (dp, dv) -> (0, 0) over
+ * the policy duration or a limit-stretched one, inside the same speed and
+ * acceleration bounds as a transition.  There are no absolute-position
+ * bounds in delta space: the correction is internal to the fly and the
+ * chunk path clamps the commanded position into the stored band. */
+static int test_correction_plan_delta_space(void) {
+    mc_transition_t tr;
+    int32_t d = 0;
+
+    ASSERT(mc_correction_duration(-60000, -100000, &d) == 0);
+    ASSERT(d == MC_TRANSITION_D_US);
+    ASSERT(mc_correction_plan(-60000, -100000, d, &tr) == 0);
+    ASSERT(tr.p0_um == -60000 && tr.v0_ums == -100000);
+    ASSERT(tr.d_us == d);
+    ASSERT(mc_transition_eval_um(&tr, 0) == -60000);
+    ASSERT(i64abs((int64_t)mc_transition_speed_um_s(&tr, 0) + 100000) <= 40);
+    ASSERT(i64abs((int64_t)mc_um_to_code(
+                      mc_transition_eval_um(&tr, d))) <= 1);
+    ASSERT(i64abs((int64_t)mc_transition_speed_um_s(&tr, d)) <= 40);
+
+    /* A 2 m delta at rest stretches to 3·Δp/(2·v_max) = 10 s. */
+    ASSERT(mc_correction_duration(2000000, 0, &d) == 0);
+    ASSERT(d == 3 * 2000000LL * 1000000 / (2 * MC_TRANSITION_V_MAX_UM_S));
+    ASSERT(mc_correction_plan(2000000, 0, d, &tr) == 0);
+    for (int64_t tau = 0; tau <= d; tau += 1000) {
+        const int64_t v = mc_transition_speed_um_s(&tr, (int32_t)tau);
+        ASSERT(v <= MC_TRANSITION_V_MAX_UM_S &&
+               v >= -MC_TRANSITION_V_MAX_UM_S);
+        const int64_t a = mc_transition_accel_um_s2(&tr, (int32_t)tau);
+        ASSERT(a >= TEST_ACCEL_FLOOR_UM &&
+               a <= MC_TRANSITION_A_MAX_UM_S2);
+    }
+    ASSERT(i64abs((int64_t)mc_um_to_code(
+                      mc_transition_eval_um(&tr, d))) <= 1);
+    ASSERT(i64abs((int64_t)mc_transition_speed_um_s(&tr, d)) <= 40);
+
+    /* A delta whose starting speed is above the policy ceiling is still
+     * corrected: its speed limit is the starting speed, because the
+     * correction starts there by continuity; the duration stretches and
+     * the profile lands inside the acceleration bounds. */
+    ASSERT(mc_correction_duration(2000000, 1300000, &d) == 0);
+    ASSERT(d > MC_TRANSITION_D_US && d <= MC_TRANSITION_D_MAX_US);
+    ASSERT(mc_correction_plan(2000000, 1300000, d, &tr) == 0);
+    for (int64_t tau = 0; tau <= d; tau += 1000) {
+        const int64_t v = mc_transition_speed_um_s(&tr, (int32_t)tau);
+        ASSERT(v <= 1300000 && v >= -1300000);
+        const int64_t a = mc_transition_accel_um_s2(&tr, (int32_t)tau);
+        ASSERT(a >= TEST_ACCEL_FLOOR_UM &&
+               a <= MC_TRANSITION_A_MAX_UM_S2);
+    }
+    ASSERT(i64abs((int64_t)mc_um_to_code(
+                      mc_transition_eval_um(&tr, d))) <= 1);
+
+    /* A delta beyond 30 s at the acceleration bound is rejected, never
+     * returned as a stretched profile (the cap is checked at the one
+     * candidate). */
+    ASSERT(mc_correction_duration(10000000, 0, &d) == -1);
+
+    /* Rejected inputs. */
+    ASSERT(mc_correction_plan(0, 0, 0, &tr) == -1);
+    ASSERT(mc_correction_plan(0, 0, MC_TRANSITION_D_US, NULL) == -1);
+    ASSERT(mc_correction_plan(0, 1310720, MC_TRANSITION_D_US, &tr) == -1);
+    ASSERT(mc_correction_plan(600000001, 0, MC_TRANSITION_D_US, &tr) == -1);
+    ASSERT(mc_correction_duration(0, 0, NULL) == -1);
+    ASSERT(mc_correction_duration(0, 1310720, &d) == -1);
+    ASSERT(mc_correction_duration(-600000001, 0, &d) == -1);
+    return 0;
+}
+
+/* TR11 — the axis correction: start, re-reference, stop, and the composite
+ * (animation + correction) with its speed.  The previous segment keeps
+ * playing — with the correction — until a frame pushed ahead of its T has
+ * actually started. */
+static int test_correction_axis_composite(void) {
+    mc_core_reset();
+    int32_t d = 0;
+    int32_t v = 0;
+
+    /* Unseeded idle: no known position, no speed, no correction. */
+    ASSERT(mc_axis_speed_um_s(0, 0, &v) == -1);
+    ASSERT(mc_correction_start(0, 0, 1000, 0, &d) == -1);
+    ASSERT(mc_correction_start(-1, 0, 1000, 0, &d) == -1);
+    ASSERT(mc_correction_start(0, 0, 1000, 0, NULL) == -1);
+    ASSERT(mc_axis_speed_um_s(-1, 0, &v) == -1);
+    ASSERT(mc_axis_speed_um_s(0, 0, NULL) == -1);
+
+    /* Seed at 500 mm; the frame starts at 600 mm at rest: dp = -100 mm. */
+    ASSERT(mc_axis_seed(0, 500000) == 0);
+    ASSERT(mc_axis_speed_um_s(0, 0, &v) == 0 && v == 0);
+    const int64_t t0 = 1000000;
+    ASSERT(mc_correction_start(0, t0, -100000, 0, &d) == 0);
+    ASSERT(d == MC_TRANSITION_D_US);
+    mc_segment_t seg = {};
+    seg.p0 = mc_um_to_code(600000);
+    ASSERT(mc_trajectory_push_managed(0, 0, t0, 30000, &seg) == 0);
+    ASSERT(mc_axis_fault_flags(0) == 0);
+
+    /* Start: the axis is still at 500 mm (frame 600 + correction −100),
+     * at rest. */
+    const int32_t p_frame = mc_code_to_um(seg.p0);
+    ASSERT(i64abs((int64_t)mc_eval(0, t0) -
+                  (int64_t)(p_frame - 100000)) <= 3);
+    ASSERT(mc_axis_speed_um_s(0, t0, &v) == 0);
+    ASSERT(i64abs((int64_t)v) <= 40);
+    /* Mid: strictly between the motionless frame and the correction's
+     * path; the speed is the correction's alone. */
+    const int32_t mid = mc_eval(0, t0 + d / 2);
+    ASSERT(mid > p_frame - 100000 && mid < p_frame);
+    ASSERT(mc_axis_speed_um_s(0, t0 + d / 2, &v) == 0);
+    ASSERT(v > 0);
+    /* Landing: on the frame, speed at the frame's rest. */
+    const int32_t land = mc_eval(0, t0 + d);
+    ASSERT(i64abs((int64_t)mc_um_to_code(land) - (int64_t)seg.p0) <= 1);
+    ASSERT(mc_axis_speed_um_s(0, t0 + d, &v) == 0);
+    ASSERT(i64abs((int64_t)v) <= 40);
+
+    /* Stop retires the correction: the animation alone remains. */
+    mc_correction_stop(0);
+    ASSERT(mc_eval(0, t0 + d / 2) == mc_segment_eval_um(&seg, d / 2));
+    mc_correction_stop(-1);   /* harmless */
+
+    /* Re-reference: at t1 the frame jumps to 650 mm.  The new correction
+     * starts at the composite's position and speed, so the commanded path
+     * and its speed do not jump at t1. */
+    const int64_t t1 = t0 + 30000;
+    ASSERT(mc_correction_start(0, t0, -100000, 0, &d) == 0);
+    const int32_t p_before = mc_eval(0, t1);
+    int32_t v_after = 0;
+    int32_t v_before = 0;
+    ASSERT(mc_axis_speed_um_s(0, t1, &v_before) == 0);
+    mc_segment_t seg2 = {};
+    seg2.p0 = mc_um_to_code(650000);
+    const int32_t dp2 = p_before - mc_code_to_um(seg2.p0);
+    ASSERT(mc_correction_start(0, t1, dp2, v_before, &d) == 0);
+    ASSERT(mc_trajectory_push_managed(0, 0, t1, 30000, &seg2) == 0);
+    ASSERT(i64abs((int64_t)mc_eval(0, t1) - p_before) <= 3);
+    ASSERT(mc_axis_speed_um_s(0, t1, &v_after) == 0);
+    ASSERT(i64abs((int64_t)v_after - v_before) <= 40);
+
+    /* A frame pushed ahead of its T: until T the axis stays on the
+     * previous segment plus the correction, never on the new frame's p0. */
+    const int64_t t2 = t1 + 30000;
+    mc_segment_t seg3 = {};
+    seg3.p0 = mc_um_to_code(1500000);
+    const int32_t p_t2 = mc_eval(0, t2);
+    const int32_t dp3 = p_t2 - mc_code_to_um(seg3.p0);
+    ASSERT(mc_correction_start(0, t2, dp3, 0, &d) == 0);
+    ASSERT(mc_trajectory_push_managed(0, 0, t2, 30000, &seg3) == 0);
+    const int32_t before_t2 = mc_eval(0, t2 - 5000);
+    ASSERT(i64abs((int64_t)before_t2 -
+                  (int64_t)mc_segment_eval_um(&seg2, 25000)) < 100000);
+    ASSERT(i64abs((int64_t)before_t2 -
+                  (int64_t)mc_code_to_um(seg3.p0)) > 50000);
+    /* And the new segment's timeline starts continuous at t2. */
+    ASSERT(i64abs((int64_t)mc_eval(0, t2) - p_t2) <= 3);
+
+    /* While PLAYING the speed is animation + correction. */
+    ASSERT(mc_axis_speed_um_s(0, t2, &v) == 0);
+    (void)v;
+    return 0;
+}
+
+/* TR12 — the managed push skips the join check (the node owns the join)
+ * but keeps the safety checks: type, range and the acceleration floor. */
+static int test_push_managed_skips_join_keeps_safety(void) {
+    mc_core_reset();
+    mc_segment_t a = {};
+    a.p0 = mc_um_to_code(500000);
+    ASSERT(mc_trajectory_push(0, 0, 0, 30000, &a) == 0);
+    mc_segment_t b = {};
+    b.p0 = mc_um_to_code(900000);
+    ASSERT(mc_trajectory_push_managed(0, 0, 30000, 30000, &b) == 0);
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_JOIN) == 0);
+    ASSERT(mc_trajectory_push_managed(0, 1, 30000, 30000, &b) == -1);
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_TYPE) != 0);
+
+    /* p_end past the 2 m travel: range fault and hold, as in the checked
+     * push. */
+    mc_core_reset();
+    mc_segment_t far = {};
+    far.p0 = mc_um_to_code(2000000);
+    far.v0 = mc_speed_encode(1300000);
+    ASSERT(mc_trajectory_push_managed(0, 0, 0, 30000, &far) == -1);
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_RANGE) != 0);
+    ASSERT(mc_axis_state(0) == MC_AXIS_HOLD);
+
+    /* Acceleration below the gravity floor: acceleration fault. */
+    mc_core_reset();
+    ASSERT(mc_axis_seed(0, 500000) == 0);
+    mc_segment_t steep = {};
+    steep.p0 = mc_um_to_code(500000);
+    steep.a0 = -20000;   /* −20 m/s² in the 1 mm/s² code */
+    ASSERT(mc_trajectory_push_managed(0, 0, 1000, 30000, &steep) == -1);
+    ASSERT((mc_axis_fault_flags(0) & MC_FAULT_ACCEL) != 0);
+
+    /* Rejected arguments. */
+    ASSERT(mc_trajectory_push_managed(-1, 0, 0, 30000, &a) == -1);
+    ASSERT(mc_trajectory_push_managed(0, 0, 0, 30000, NULL) == -1);
+    ASSERT(mc_trajectory_push_managed(0, 0, 0, 0, &a) == -1);
+    return 0;
+}
+
+static int reg_tr10 = add_test(
+    "TR10 correction plan in delta space, policy and limits",
+    test_correction_plan_delta_space);
+static int reg_tr11 = add_test(
+    "TR11 axis correction: start, re-reference, stop, composite speed",
+    test_correction_axis_composite);
+static int reg_tr12 = add_test(
+    "TR12 managed push skips join, keeps type/range/accel checks",
+    test_push_managed_skips_join_keeps_safety);
 static int reg_tr1 = add_test(
     "TR1 transition lands on both boundary conditions",
     test_transition_lands_on_boundaries);

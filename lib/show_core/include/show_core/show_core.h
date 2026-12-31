@@ -154,7 +154,7 @@ typedef struct {
     int64_t active_end_us[MC_AXES_PER_NODE];
     int active[MC_AXES_PER_NODE];
 
-    /* Boundary correction (todo/61, the whitepaper's tracking loop): when
+    /* Boundary correction (the whitepaper's tracking loop): when
      * the activating frame does not join the animation end, the node starts
      * a correction that carries the axis onto the animation — the frame
      * plays, the axis keeps the animation's motion.  corr_end_us = the
@@ -199,9 +199,8 @@ int show_node_motion(show_node_t *node, int field, uint8_t tag,
 int show_node_motion_motor(show_node_t *node, int motor, uint8_t tag,
                            const mc_segment_t *seg, int64_t local_us);
 
-/* The animation's requested state at master time t_us for one axis (the
- * setpoint the adjustment rule converges to, todo/20 D3).  The pending
- * ring is the buffered animation: entry k covers window
+/* The animation's requested state at master time t_us for one axis.  The
+ * pending ring is the buffered animation: entry k covers window
  * [window_start_us + k·tseg_us, window_start_us + (k+1)·tseg_us) at the
  * cadence of the last sync.  Returns the covering frame in *out_seg with
  * its local time in *out_tau; before the first buffered window it holds

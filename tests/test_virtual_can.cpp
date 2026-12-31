@@ -392,7 +392,7 @@ static int test_vc3_home_frame_uniform(void) {
 
 /* C1 — D5 (todo/20): position knowledge comes from the step counter.  After
  * homing, the show's first sync seeds every homed axis from the driver's
- * step count; the first gapped window then fires an adjustment from the
+ * step count; the first gapped window then starts a correction from the
  * seeded position — no MOVE_TO involved (the bus carries none).  An axis
  * that was never homed is not seeded (the homing gate): it keeps the
  * absolute-frame behaviour of an unknown axis. */
@@ -445,9 +445,9 @@ static int test_c1_seed_axes_at_show_start(void) {
         }
     }
 
-    /* T arrives and the adjustment runs.  Duplicate syncs heartbeat the
+    /* T arrives and the correction runs.  Duplicate syncs heartbeat the
      * master (delta 0 — accepted, no re-anchor, no slew) so the 100 ms
-     * sync timeout does not fire mid-adjustment; 1 s in, the homed axes
+     * sync timeout does not fire mid-correction; 1 s in, the homed axes
      * sit strictly between the seed and the frame, converging (a played
      * static frame would sit exactly on 1500000).  The unhomed axes play
      * the absolute frame instead. */
@@ -611,8 +611,8 @@ static int test_vc4_playlist_concatenation(void) {
     ASSERT(first_after >= 0);
     ASSERT(st.sample_p[first_after] < p1 + 5000);   /* not yet jumped to P2 */
 
-    /* Converged onto P2 by the grid-rounded landing (D rounded up to a 30 ms
-     * window is 4.02 s) plus a margin, and stayed there. */
+    /* Converged onto P2 by the 4 s policy landing plus the 20 ms sample
+     * margin (4.02 s), and stayed there. */
     const int64_t land = boundary + 4020000;
     int idx_land = -1, idx_end = st.n_samples - 1;
     for (int i = 0; i < st.n_samples; ++i)
@@ -627,7 +627,7 @@ static int test_vc4_playlist_concatenation(void) {
 }
 
 /* VC5 — in-sync playlist: animation 2 starts exactly where animation 1 ends
- * (zero delta).  No adjustment fires; the axis follows the frames exactly —
+ * (zero delta).  No correction starts; the axis follows the frames exactly —
  * it never leaves P1, so there is no profile deviation to smooth. */
 static int test_vc5_in_sync_is_immediate(void) {
     constexpr int64_t kWin = 30000;
@@ -654,8 +654,8 @@ static int test_vc5_in_sync_is_immediate(void) {
 
     ASSERT(!st.faulted);
     ASSERT(playback::fault_flags() == 0);
-    /* The axis never left P1: zero delta means zero adjustment, so the
-     * sampled trajectory is the flat frame line to within the code. */
+    /* The axis never left P1: zero delta means no correction starts, so
+     * the sampled trajectory is the flat frame line to within the code. */
     for (int i = 0; i < st.n_samples; ++i) {
         ASSERT(st.sample_p[i] > p - 200 && st.sample_p[i] < p + 200);
     }
@@ -692,9 +692,9 @@ static int test_vc6_arbitrary_start(void) {
     ASSERT(!st.faulted);
     ASSERT(playback::fault_flags() == 0);
 
-    /* The first sample (t0, the window that fires the adjustment) is still
-     * near the seed; by the grid-rounded landing (4.02 s) the axis is on the
-     * frame and stays. */
+    /* The first sample (t0, the window that starts the correction) is
+     * still near the seed; by the 4 s policy landing plus the 20 ms sample
+     * margin (4.02 s) the axis is on the frame and stays. */
     ASSERT(st.n_samples > 0);
     ASSERT(st.sample_p[0] < p_seed + 5000);
     const int64_t land = t0 + 4020000;

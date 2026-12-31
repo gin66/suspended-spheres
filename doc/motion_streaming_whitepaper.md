@@ -339,12 +339,18 @@ LSBs, then evaluates with the integer Horner form in §4.7.
 0 at the usable top, downward positive. Homing establishes the zero and
 uses no range. The show controller refuses to start when any motor it
 would run has no range. When the range is known, playback starts at once.
-Each motor reduces the difference between its position and speed and the
-animation's position and speed with a time constant of about 4 s. Four
+The node plays the animation and keeps each motor on it with a tracking
+loop: the commanded position is the animation's position plus a correction
+in delta space, a cubic profile that carries the motor's position and
+speed difference to zero over the policy duration (4 s, stretched only
+when the speed or acceleration limits demand it, capped at 30 s). Four
 seconds is not a deadline: if the animation ends or changes sooner, the
-difference is the new one and the motor reduces that. `CYCLE` remains
-restricted to a take that ends where it starts, so the next iteration needs
-no re-reference.
+new difference replaces the old one and the motor reduces that. A frame
+that finds a gap between the motor and the animation starts or
+re-references the correction; the frame still plays, and the axis does not
+leave the animation for a chord. `CYCLE` may wrap any take: the tracking
+loop absorbs the end-to-start gap in the same way. The chunk path holds
+the commanded position inside the stored stroke band (FR-MOT-017).
 
 A lost frame is still a bounded gap: the next message carries an absolute
 `p0`, not a delta from the previous sample. The master chooses `p0`, `v0`,

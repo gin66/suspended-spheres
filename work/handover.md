@@ -74,7 +74,25 @@ feature.
   reworked (absorption → riding; landing = policy duration, not
   window-rounded), B2/B3/B5/B6 comments updated to the new semantics,
   **VC4** fixed. `tools/boundary_probe.cpp` follows the field rename.
-- Host: **713/713 pass** (`./tests/run.sh`).
+- Host: **716/716 pass** (`./tests/run.sh`).
+
+**Review pass (31 Dec, in the working tree with the whitepaper update):**
+
+- `mc_correction_plan/duration` gained a delta-space magnitude cap
+  (600 m) so an absurd caller delta cannot overflow the int32 basis
+  coefficients; `tests/test_transition.cpp` **TR10–TR12** cover the
+  delta-space planner, the axis start/re-reference/stop/composite, and
+  the managed push's safety checks.
+- Stale "adjustment / grid-rounded / transition" comments updated in
+  `show_core.h`, `show_node.cpp`, `test_virtual_can.cpp` (VC/C1),
+  `tools/boundary_probe.cpp`, and `doc/esp32gui_whitepaper.md`; the
+  whitepaper "Start reference" now describes the implemented tracking
+  loop and drops the old `CYCLE` restriction.
+- The review found one real limit gap and it is recorded as **todo/62**:
+  the correction profile is bounded, but `animation + correction` is not
+  (a 300 mm/s animation plus a same-direction correction measured
+  322.5 mm/s). The band clamp and chunk step limit still hold; no fix
+  chosen yet.
 
 **Two bugs found and fixed while implementing (for the reviewer):**
 
@@ -107,14 +125,11 @@ the 4 s, which the host tests assert exactly.)
 
 **Remaining for todo/61:**
 
-1. Update `doc/motion_streaming_whitepaper.md` "Start reference" to the
-   implemented tracking loop (it already describes the intent; the chord
-   rule was the deviation).
-2. Review pass over the B/VC suites and the new motion_core API.
-3. Bench: rebuild the fly (code changed — `show_core`/`motion_core` are the
+1. ~~Whitepaper "Start reference" + review pass~~ — done (above).
+2. Bench: rebuild the fly (code changed — `show_core`/`motion_core` are the
    fly's playback path), flash, run sine_30s CYCLE ≥ 3 loops, operator
    watches the boundary on the balls. Tag first (v0.1.125), clean tree.
-4. `todo/61` status/close-out + `notes.md` + push decision.
+3. `todo/61` status/close-out + `notes.md` + push decision (bench first).
 
 ## 3. Bench rig state
 
@@ -144,7 +159,11 @@ the 4 s, which the host tests assert exactly.)
 
 ## 5. Open items
 
-- **todo/61** — above (implementation host-green, bench pending).
+- **todo/61** — above (implementation + review host-green, bench pending).
+- **todo/62** — tracking-loop composite can exceed the speed limit
+  (review finding of 59ae3f4, measured at production `motion_core`:
+  322.5 mm/s against the 300 mm/s policy ceiling). Options noted in the
+  file; no fix chosen. This should be decided alongside todo/61.
 - **Payout tape measurement** (`doc/mechanical_analysis.md` "Doubled
   drive") — the mechanical workstream's only next step until a taped ball
   travel is recorded; the parked tasks stay parked. (Carried from the
