@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <stdio.h>
 #include <string.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -33,6 +34,17 @@ unsigned s_len = 0;
  * command.  The console stays armed until an explicit "disconnect"
  * closes the gate; there is no idle timeout. */
 bool s_armed = false;
+
+/* The bench console's loop-mode intent.  `cycle on|off` records it and pushes
+ * it to the show player; a `play` with no cycle argument uses it.  It lives
+ * here — not read back from the show player — so a `cycle` line and the
+ * `play` line that follows cannot race the show task. */
+bool s_bench_cycle = false;
+
+/* `replay` runs each script line through execute(); execute() dispatches the
+ * `replay` verb back into the runner, so both are declared up front. */
+void execute(char *line);
+void command_replay(char *arg);
 
 int node_index_for_board(int board_id) {
   ss_node_t n;
@@ -105,6 +117,10 @@ void print_help(void) {
   Serial.println("  canstop                     stop TWAI and route USB_SEL to USB");
   Serial.println("  cantiming [tseg1 tseg2 sjw triple]  show/set 1 Mbit TWAI timing");
   Serial.println("  press <name>                simulate a UI press and time it");
+  Serial.println("  play <file> [cycle|on|off]  start an animation from /sdcard/animations");
+  Serial.println("  stop                        stop the running animation");
+  Serial.println("  cycle on|off                set the loop (CYCLE) mode");
+  Serial.println("  replay <file>               run a script of console commands from the SD");
 }
 
 void print_status(void) {
@@ -165,6 +181,50 @@ void command_flash(char *args) {
     upgrade_manager_status(text, sizeof(text));
     Serial.printf("flash refused: %s\n", text);
   }
+}
+
+/* Bench script replay: `replay <file>` reads a script of console commands
+ * (one per line; blank lines and '#' comments ignored) from the SD card and
+ * runs each line through the same execute() path a typed command takes,
+ * echoing the line first so one log reconstructs the session.  There is no
+ * delay here: the script is setup, and the host supplies the timing — it
+ * waits, then sends `stop`.  A `replay` line inside a script is refused, so
+ * scripts cannot nest. */
+bool s_replaying = false;
+
+void command_replay(char *arg) {
+  if (s_replaying) {
+    Serial.println("replay already active");
+    return;
+  }
+  if (arg == nullptr) {
+    Serial.println("usage: replay <file>  (a /sdcard/scripts name, or a path)");
+    return;
+  }
+  char path[160];
+  if (arg[0] == '/') {
+    snprintf(path, sizeof(path), "%s", arg);
+  } else {
+    snprintf(path, sizeof(path), "/sdcard/scripts/%s", arg);
+  }
+  FILE *f = fopen(path, "r");
+  if (f == nullptr) {
+    Serial.printf("replay: cannot open %s\n", path);
+    return;
+  }
+  s_replaying = true;
+  Serial.printf("replay %s\n", path);
+  char line[200];
+  while (fgets(line, sizeof(line), f) != nullptr) {
+    size_t n = strlen(line);
+    while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = '\0';
+    if (n == 0 || line[0] == '#') continue;
+    Serial.printf("> %s\n", line);
+    execute(line);
+  }
+  fclose(f);
+  s_replaying = false;
+  Serial.println("replay done");
 }
 
 void execute(char *line) {
@@ -354,6 +414,45 @@ void execute(char *line) {
     }
     Serial.println(katapult_enter_bootloader(atoi(board_s)) ? "enter sent"
                                                            : "enter failed");
+  } else if (strcmp(cmd, "play") == 0) {
+    char *file = strtok(nullptr, " ");
+    if (file == nullptr) {
+      Serial.println("usage: play <file> [cycle|on|off]");
+    } else {
+      char *cyc = strtok(nullptr, " ");
+      bool cycle = s_bench_cycle;  /* bench loop intent unless overridden */
+      if (cyc != nullptr) {
+        if (strcmp(cyc, "on") == 0 || strcmp(cyc, "cycle") == 0) cycle = true;
+        else if (strcmp(cyc, "off") == 0) cycle = false;
+      }
+      char path[160];
+      snprintf(path, sizeof(path), "/sdcard/animations/%s", file);
+      if (show_player_start(path, file, cycle)) {
+        Serial.printf("play %s requested (cycle %s)\n", file,
+                      cycle ? "on" : "off");
+      } else {
+        Serial.println("play refused: CAN not running");
+      }
+    }
+  } else if (strcmp(cmd, "stop") == 0) {
+    /* Serial stop for the running animation.  `press stop` only stops a single
+     * motor; this is the bench's way to halt the whole show. */
+    show_player_stop();
+    Serial.println("show stop requested");
+  } else if (strcmp(cmd, "cycle") == 0) {
+    char *arg = strtok(nullptr, " ");
+    if (arg != nullptr && (strcmp(arg, "on") == 0 || strcmp(arg, "off") == 0)) {
+      const bool on = strcmp(arg, "on") == 0;
+      s_bench_cycle = on;
+      show_player_set_cycle(on);
+      Serial.printf("cycle %s\n", on ? "on" : "off");
+    } else {
+      Serial.printf("cycle is %s; usage: cycle on|off\n",
+                    s_bench_cycle ? "on" : "off");
+    }
+  } else if (strcmp(cmd, "replay") == 0) {
+    char *arg = strtok(nullptr, " ");
+    command_replay(arg);
   } else {
     Serial.println("unknown command; try help");
   }
@@ -382,6 +481,12 @@ extern "C" void panel_console_poll(void) {
         if (s_len == 0 || strcmp(s_line, "enable") == 0) {
           s_armed = true;
           Serial.println("panel console enabled");
+        } else if (strcmp(s_line, "stop") == 0) {
+          /* Safety: halting a running show is honoured even while the console
+           * is unarmed, so a bench session never traps a motion behind the
+           * arming gate.  Stopping is the safe direction. */
+          show_player_stop();
+          Serial.println("show stop requested");
         }
       } else if (s_len > 0) {
         execute(s_line);

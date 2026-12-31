@@ -316,6 +316,7 @@ add_executable(motion_core_tests
     test_show_endstop.cpp
     test_virtual_can.cpp
     test_show_player.cpp
+    test_panel_console.cpp
     test_playlist.cpp
     "${CMAKE_CURRENT_SOURCE_DIR}/../esp32gui/src/playlist.cpp"
     test_fly_loop_frame.cpp

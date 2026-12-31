@@ -63,7 +63,6 @@ uint8_t *s_buf = nullptr;
 size_t s_buf_size = 0;
 show_hbp_t s_hbp;
 bool s_hbp_valid = false;
-bool s_loopable = false;
 
 /* Motion frames for window W are sent at T_W - kLookaheadUs; its sync at
  * T_W - SHOW_SYNC_LEAD_US.  The node buffers by the rolling tag.
@@ -259,7 +258,6 @@ bool load_file(const char *path, const char *name, char *error,
   s_buf_size = (size_t)size;
   s_hbp = hbp;
   s_hbp_valid = true;
-  s_loopable = show_hbp_loopable(&hbp, 1000, 40) == 1;
   s_window_us = (int64_t)hbp.window_ms * 1000;
 
   portENTER_CRITICAL(&s_lock);
@@ -314,9 +312,6 @@ bool begin_take(const char *path, const char *name, bool cycle,
     return false;
   }
   s_cycle = cycle;
-  if (cycle && !s_loopable)
-    SS_LOGW("show", "%s does not end where it starts; loop boundary re-adjusts",
-            name);
   refresh_active_positions();
   if (!start_transitions()) {
     release_buffer();

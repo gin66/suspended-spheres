@@ -73,23 +73,31 @@ static int reg_d1 = add_test("D1 start sends no MOVE_TO and no blind wait",
 static int reg_d2 = add_test("D2 feed depth 5 s under the pending ring",
                              test_d2_feed_depth);
 
-/* D3 — repeated takes stream continuously across the loop boundary.  The
- * old finish_show cycle branch broadcast STOP and waited 500 ms + lookahead
- * before restarting (balls stopped, then restarted).  The repeating stream
- * now extends its absolute window limit before the lookahead runs out and
- * wraps the file window index; tags stay the absolute stream & 7. */
+/* D3 — repeated takes stream continuously across the loop boundary, and the
+ * panel makes no decision from loopability.  The old path tested whether the
+ * take ended where it started (show_hbp_loopable): a non-loopable take was
+ * reported "CYCLE ignored", and looping broadcast STOP and restarted after a
+ * refill gap.  Now the panel streams the take with absolute window indices and
+ * wraps the file window index; a take that does not end where it starts
+ * crosses the boundary through the node's adjustment rule (the B-suite covers
+ * that correction), so the panel neither gates nor warns on it. */
 static int test_d3_repeat_no_stop_gap(void) {
     const std::string src = read_show_player();
+    /* No STOP-based restart and no "CYCLE ignored" gating. */
     ASSERT(!has(src, "cycle restart"));
+    ASSERT(!has(src, "CYCLE ignored"));
+    /* The panel does not evaluate loopability at all. */
+    ASSERT(!has(src, "show_hbp_loopable"));
+    ASSERT(!has(src, "s_loopable"));
+    /* Continuous streaming across the boundary. */
     ASSERT(has(src, "s_stream_limit"));
     ASSERT(has(src, "% s_hbp.window_count"));
     ASSERT(has(src, "repeat_same_take"));
     ASSERT(has(src, "s_next_frames & MC_WINDOW_MAX"));
-    ASSERT(has(src, "loop boundary re-adjusts"));
     return 0;
 }
 
-static int reg_d3 = add_test("D3 repeat stream crosses the loop boundary without STOP",
+static int reg_d3 = add_test("D3 repeat crosses the loop boundary without STOP or a loopability gate",
                              test_d3_repeat_no_stop_gap);
 
 /* D4 — the motion feed sends every planned position (all 120 balls), not

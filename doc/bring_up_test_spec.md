@@ -557,7 +557,8 @@ take. This is the first motion over CAN.
 5. Optional (with an analyzer): type-9 `MISS` frames arrive once per 8
    windows with flag 0. Without one, the panel log is the evidence.
 6. Exercise `PAUSE` (stops on a window boundary), `RESUME`, `STOP` (the panel
-   confirms idle), and `CYCLE` (only enabled when the take is loopable).
+   confirms idle), and `CYCLE` (repeats any take; one that does not end where
+   it starts is re-adjusted at the loop boundary by the node, never ignored).
 
 - [ ] the four balls follow the take; no node fault in the panel log.
 - [ ] `buffer_depth` is non-zero before `T`; no underrun.
