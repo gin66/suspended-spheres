@@ -1,6 +1,10 @@
 # 40 — All-motors UP/DOWN button (beside the single-motor jog)
 
-Status: open. Reported 28 Dec.  Operator: "In e.g. animations should have a
+Status: resolved 2027-01-01 — HW-verified: ALL UP / ALL DOWN moves every
+motor of the selected board together and STOP works (operator check 1 Jan).
+The POSE amendment ran on the HW as well; its open issues (slow invisible
+start, ALL ZERO at −10, MID/END not at one height, peak points up) are
+tracked in todo/87 and the POSE acceptance below stays there.  Operator: "In e.g. animations should have a
 button to UP/DOWN _all_ motors at the same time. Similar to the single
 motor UP/DOWN."
 
