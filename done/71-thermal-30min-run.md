@@ -1,6 +1,6 @@
 # 71 — Thermal soak: 30-minute motor run with end temperature
 
-Status: open. Bench observation 2027-01-01, production v0.1.132.
+Status: resolved (2027-01-01). Operator bench run, production v0.1.132.
 
 Group: thermal (Fly + TMC2209 + motors)
 
@@ -30,3 +30,14 @@ Group: thermal (Fly + TMC2209 + motors)
 A recorded table of temperatures at t=0, t=30 min run, and after rest,
 with the supply setting and ambient noted. No pass/fail threshold yet —
 this is the baseline the installation thermal budget needs.
+
+## Result (operator bench, 2027-01-01)
+
+Continuous animation with motors on: ~55 °C after approx. 4–5 min, 56 °C
+after five more minutes, room temp approx. 24 °C. The rise tapers off
+inside the first five minutes (≈1 °C in the second), so the 30-minute
+continuation adds nothing and the operator closed the todo; the full
+t=0 / t=30 / after-rest table was not kept. The steady-state mid-50s °C at
+~24 °C ambient is the installation thermal baseline, consistent with the
+outputs-on row in doc/uart_thermal_test.md (mcu_temp_c 51–52 °C during the
+600 s soak, thermal-camera surface ~57 °C after rest).

@@ -128,3 +128,12 @@ traffic and real stepping together did not raise UART failures. The five
 `rd_fail` of the session (all in the `rd_diag` bucket: replies interrupted
 by a DIAG edge) predate the record and come from the homing and
 double-home motions themselves. All five rows of this plan are recorded.
+
+Thermal-soak baseline, 2027-01-01 (todo/71, closed): the operator ran
+continuous animation on the bench with motors on; the board read ~55 °C
+after approx. 4–5 min and 56 °C after five more minutes, room temp ~24 °C.
+The rise tapers off inside the first five minutes, so the 30-minute table
+was not continued; the steady-state mid-50s °C at ~24 °C ambient is the
+installation thermal baseline. Consistent with the outputs-on row above
+(mcu_temp_c 51–52 °C during the 600.5 s soak, thermal-camera surface ~57 °C
+after rest).

@@ -1,6 +1,7 @@
 # 60 — Stable ~1.3 % CAN bus errors: what process can produce that rate
 
-Status: open — root-cause analysis only (31 Dec 2026). No fix proposed.
+Status: resolved (2027-01-01) — operator decision on bench evidence;
+Run A / Run B not executed. The analysis below is kept for the record.
 The sample-point sweep is finished and is not the cause.
 Group: bus (panel TWAI ↔ Fly can2040, 1 Mbit/s)
 
@@ -41,6 +42,26 @@ increment `bus_error_count` — the panel still retransmits and finishes.
 The Run A / Run B experiment sequence above remains the way to close
 this; a repeat of the sine runs with the current image is the first
 check of whether the band still exists at all.
+
+### Non-reproduction, 2027-01-01, longer continuous run; endpoints clean, monitor sees 33
+
+The operator ran continuous animation for perhaps 12–15 minutes. The
+external CAN monitor counted **33 errors from 68 700 messages** — 0.048 %,
+one error per ~2 080 messages — about 26× below the 1.25–1.5 % band. The
+endpoints themselves report nothing for the same run: the panel shows
+`bus=0`, `twai_ecc n=0`, `tec=0 rec=0`, `txfail=0`, and those counters
+accumulate from boot (uptime ~29 min), so zero-since-boot is itself the
+baseline; no separate baseline is needed. The fly shows `err=0 drop=0` on
+`rx=5 370 380`. The monitor's 68 700 messages is far less than what the bus
+actually carried (the panel alone is at `tx=5 249 590`), so the monitor
+observes only a small fraction of the traffic, and its 33 are either its own
+decode errors (listen-only or mismatched bit timing) or a few wire error
+frames that neither endpoint's logged counters would catch — the fly's
+`err=` counts RX-FIFO stalls only, not can2040 transmit retries. What is
+established: the panel's ~1.3 % transmit-error band did not reappear in this
+session, the third session in a row without it and the second observed with
+an external counter. Run A / Run B remain the way to close; the todo stays
+open.
 
 The v0.1.119 "TX bit error, segment 0" line is a zero error-code
 register. The driver's interrupt reads `TWAI_ERR_CODE_CAP` (device
@@ -328,3 +349,18 @@ The analysis closes when Run A, and Run B if its row was reached,
 leaves one cell. The closed note names that process and the rate the
 dry run reproduced. No bit-timing change is part of the fix; that
 sweep is done.
+
+## Resolution (operator decision, 2027-01-01)
+
+Closed on bench evidence, not on Run A / Run B, which were not
+executed. The 1.25–1.5 % band did not reproduce in three consecutive
+sessions, the last a 12–15 min continuous animation run with both
+endpoints clean (panel `bus=0`, `twai_ecc n=0` since boot, `tec=0
+rec=0`; fly `err=0 drop=0` on 5.37 M RX). The external monitor's
+residual 33 errors from 68 700 messages are attributed to arbitration
+losses — the monitor detects ARB failures as CAN errors — and arb is
+the counter that scales with node count (up to 30 boards, todo/70).
+The band is treated as cured or session-bound and is no longer
+tracked here; what remains on the bus is priority and arb scaling,
+owned by todo/86 (CAN-ID priority, animation first) and todo/70
+(chattiness and the per-board arb slope).
