@@ -1,6 +1,8 @@
 # 74 — SHOW PAUSED: library row clipped at card bottom border
 
-Status: open. Host PNG audit 2027-01-01 (en render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the paused-state render shows
+the same fixed library card as todo/73 (four full rows, no sliced row);
+`output_show_paused.png` clean, layout audit clean.
 
 Group: panel UI / layout
 
