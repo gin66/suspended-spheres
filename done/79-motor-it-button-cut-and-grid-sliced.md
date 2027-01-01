@@ -1,6 +1,10 @@
 # 79 — MOTOR_IT: reset-defaults button cut at screen edge, grid sliced
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the assign mini-grid is fixed
+per todo/75 (five full rows, buttons on-screen), and the polarity buttons
+carry a 10 px font so "INVERTITO" keeps a 5 px margin inside the 68 px
+button; no text or button cut at any edge in `output_motor_it.png`.
+Layout audit clean (lang=it).
 
 Group: panel UI / layout
 

@@ -2554,6 +2554,11 @@ void build_motor(void) {
                                      (void *)(intptr_t)i);
     lv_obj_set_pos(s_motor_dir_btn[i], 8 + i * 75, 76);
     center_small_button_label(s_motor_dir_btn[i], 68, 22);
+    /* Font 12 "INVERTITO" touches both button borders at 68 px; font 10
+     * keeps a visible margin (audit: motor_it). */
+    lv_obj_t *dir_lbl = lv_obj_get_child(s_motor_dir_btn[i], 0);
+    if (dir_lbl != nullptr)
+      lv_obj_set_style_text_font(dir_lbl, &lv_font_ss_montserrat_10, 0);
   }
 
   /* The jog panel carries no title: the buttons say what they do, and the
