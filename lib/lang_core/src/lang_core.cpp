@@ -406,14 +406,14 @@ const lang_strings_t lang_it = {
     "Il primo tocco sveglia solo il display; viene assorbito e non preme il controllo sottostante.",  /* hint_wake_touch */
     "Un test in esecuzione o una coda firmware tiene lo schermo acceso.",  /* hint_screen_on */
     "Scansiona a sinistra per collegarti; a destra per aprire il browser.",  /* hint_scan */
-    "COLLEGA per i download; AP per il caricamento via browser.",  /* hint_connect_ap */
+    "COLLEGA per download; AP per upload via browser.",  /* hint_connect_ap */
     "WiFi spento. Collega per i download o avvia AP per caricare.",  /* hint_wifi_off_2 */
     "La modalità AP carica tramite browser.",  /* hint_ap_upload */
     "Firmware",  /* key_firmware */
     "Boot",  /* key_boot */
     "Uptime",  /* key_uptime */
     "Capacità",  /* key_capacity */
-    "Ultimo aggiornamento",  /* key_last_update */
+    "Aggiornato il",  /* key_last_update */
     "WiFi",  /* key_wifi */
     "IP",  /* key_ip */
     "Schede",  /* key_boards */

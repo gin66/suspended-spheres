@@ -3360,13 +3360,16 @@ void build_wifi(void) {
   lv_obj_set_pos(s_wifi_admin_btn, 180, 18);
   lv_obj_set_style_text_font(s_wifi_admin_btn, &lv_font_ss_montserrat_12, 0);
   s_wifi_ap_info = make_label(service, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_wifi_ap_info, 0, 56);
+  /* The hint wraps inside the card: the it "COLLEGA per i download; AP per
+   * il caricamento via browser." was clipped at the card edge (audit:
+   * wifi_connected_it). */
+  lv_obj_set_pos(s_wifi_ap_info, 0, 54);
   lv_obj_set_width(s_wifi_ap_info, 340);
-  lv_label_set_long_mode(s_wifi_ap_info, LV_LABEL_LONG_CLIP);
+  lv_label_set_long_mode(s_wifi_ap_info, LV_LABEL_LONG_WRAP);
   s_wifi_reason = make_label(service, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_wifi_reason, 0, 76);
+  lv_obj_set_pos(s_wifi_reason, 0, 86);
   lv_obj_set_width(s_wifi_reason, 340);
-  lv_label_set_long_mode(s_wifi_reason, LV_LABEL_LONG_CLIP);
+  lv_label_set_long_mode(s_wifi_reason, LV_LABEL_LONG_WRAP);
 
   /* AP mode uses the full content area: join QR left, configuration centre,
    * browser QR right.  The scan/STA panels and service panel are hidden. */

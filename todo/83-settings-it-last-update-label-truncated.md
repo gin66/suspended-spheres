@@ -1,6 +1,9 @@
 # 83 — SETTINGS_IT: "Ultimo aggiornato" label truncated with hyphen
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the it string is shortened to
+"Aggiornato il" (the todo's own suggestion), which fits the 100 px key
+column without hyphen truncation in `output_settings_it.png`; layout audit
+clean (lang=it, en).
 
 Group: panel UI / layout
 

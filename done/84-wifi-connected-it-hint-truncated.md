@@ -1,6 +1,9 @@
 # 84 — WIFI CONNECTED_IT: hint text truncated at card right edge
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the hint label wraps inside the
+card (340 px, WRAP) and the it string is shortened to one line;
+"COLLEGA per download; AP per upload via browser." is fully readable in
+`output_wifi_connected_it.png`; layout audit clean (lang=it, en).
 
 Group: panel UI / layout
 
