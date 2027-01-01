@@ -1,0 +1,66 @@
+=== fault-site probe 2027-01-01 14:14:22 ===
+version 0.0.0 build 0 dirty 0
+can rx=13 tx=16 err=0 drop=0
+[7817.451][I][can] st=1 tec=0 rec=112 arb=1 bus=31926455 rx=9943 tx=159614 err=31926455 txfail=0 txq=0 rxq=0
+[7817.451][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+outputs held off
+openrange: homed=0x0F span_turns=1 outputs held off
+can rx=13 tx=19 err=0 drop=0
+command: STOP
+play sine_60s.hbp requested (cycle on)
+can rx=14 tx=22 err=0 drop=0
+[7819.500][I][can] st=1 tec=0 rec=106 arb=1 bus=31926455 rx=9949 tx=159615 err=31926455 txfail=0 txq=0 rxq=0
+[7819.500][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=14 tx=25 err=0 drop=0
+can rx=14 tx=28 err=0 drop=0
+[7821.501][I][can] st=1 tec=0 rec=100 arb=1 bus=31926455 rx=9955 tx=159615 err=31926455 txfail=0 txq=0 rxq=0
+[7821.502][W][can] twa
+i_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=15 tx=31 err=0 drop=0
+can rx=15 tx=34 err=0 drop=0
+[7823.501][I][can] st=1 tec=0 rec=94 arb=1 bus=31926455 rx=9961 tx=159616 err=31926455 txfail=0 txq=0 rxq=0
+[7823.501][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=15 tx=37 err=0 drop=0
+can rx=15 tx=40 err=0 drop=0
+[7825.502][I][can] st=1 tec=0 rec=88 arb=1 bus=31926455 rx=9967 tx=159616 err=31926455 txfail=0 txq=0 rxq=0
+[7825.502][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[7826.170][I][show] loaded sine_60s.hbp: 120 balls, 2000 windows, 60000ms
+[7826.170][I][show] 4 of 120 positions active
+[7826.170][I][show] start: 4 axes homed; seeding from step counters
+[7826.182][I][show] play sine_60s.hbp
+can rx=1262 tx=44 err=0 drop=0
+can rx=5297 tx=51 err=0 drop=0
+[7827.533][I][can] st=1 tec=0 rec=77 arb=1 bus=31926455 rx=9978 tx=165054 err=31926455 txfail=0 txq=33 rxq=0
+[7827.533][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=9257 tx=58 err=0 drop=0
+can rx=13277 tx=65 err=0 drop=0
+[7829.544][I][can] st=1 tec=0 rec=62 arb=1 bus=31926455 rx=9993 tx=173099 err=31926455 txfail=0 txq=32 rxq=0
+[7829.544][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=1 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=17297 tx=72 err=0 drop=0
+can rx=21300 tx=81 err=0 drop=0
+[7831.567][I][can] st=1 tec=0 rec=47 arb=2 bus=31926455 rx=10008 tx=181232 err=31926455 txfail=0 txq=11 rxq=0
+[7831.567][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=2 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=25381 tx=87 err=0 drop=0
+can rx=29376 tx=94 err=0 drop=0
+[7833.587][I][can] st=1 tec=0 rec=34 arb=2 bus=31926455 rx=10021 tx=189340 err=31926455 txfail=0 txq=0 rxq=0
+[7833.587][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=2 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=33426 tx=101 err=0 drop=0
+can rx=37483 tx=108 err=0 drop=0
+[7835.596][I][can] st=1 tec=0 rec=19 arb=3 bus=31926455 rx=10036 tx=197447 err=31926455 txfail=0 txq=0 rxq=0
+[7835.596][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=3 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=41476 tx=115 err=0 drop=0
+can rx=45529 tx=123 err=0 drop=0
+[7837.616][I][can] st=1 tec=0 rec=5 arb=4 bus=31926455 rx=10050 tx=205612 err=31926455 txfail=0 txq=33 rxq=0
+[7837.616][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=49576 tx=130 err=0 drop=0
+can rx=53577 tx=137 err=0 drop=0
+[7839.628][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=10065 tx=213731 err=31926455 txfail=0 txq=33 rxq=0
+[7839.628][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+can rx=57639 tx=144 err=0 drop=0
+playback fault where=3 node=0x20 flags=0x20 pending=166,167,167,167 seq=55 code=0 axis=0 steps=0 ticks=0
+command: STOP
+[7840.532][W][commission] fault board 0 state 5 flags 0x20
+[7840.532][E][show] node fault during show
+command: STOP
+show stop requested
+[7840.608][I][show] stopped

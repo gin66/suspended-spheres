@@ -133,6 +133,7 @@ void print_help(void) {
   Serial.println("  press <name>                simulate a UI press and time it");
   Serial.println("  touch <x> <y> <ms>|release|cancel  simulate a pointer press at (x,y) in 800x480");
   Serial.println("  play <file> [cycle|on|off]  start an animation from /sdcard/animations");
+  Serial.println("  playopen <file> [cycle|on|off]  play with the homing and span gates skipped");
   Serial.println("  stop                        stop the running animation");
   Serial.println("  cycle on|off                set the loop (CYCLE) mode");
   Serial.println("  put <name>                  receive a script over serial, end with a lone '.'");
@@ -444,10 +445,12 @@ void execute(char *line) {
     }
     Serial.println(katapult_enter_bootloader(atoi(board_s)) ? "enter sent"
                                                            : "enter failed");
-  } else if (strcmp(cmd, "play") == 0) {
+  } else if (strcmp(cmd, "play") == 0 || strcmp(cmd, "playopen") == 0) {
+    const bool open = strcmp(cmd, "playopen") == 0;
     char *file = strtok(nullptr, " ");
     if (file == nullptr) {
-      Serial.println("usage: play <file> [cycle|on|off]");
+      Serial.printf("usage: %s <file> [cycle|on|off]\n",
+                    open ? "playopen" : "play");
     } else {
       char *cyc = strtok(nullptr, " ");
       bool cycle = s_bench_cycle;  /* bench loop intent unless overridden */
@@ -457,9 +460,12 @@ void execute(char *line) {
       }
       char path[160];
       snprintf(path, sizeof(path), "/sdcard/animations/%s", file);
+      show_player_bench_open(open);
       if (show_player_start(path, file, cycle)) {
-        Serial.printf("play %s requested (cycle %s)\n", file,
-                      cycle ? "on" : "off");
+        Serial.printf("%s %s requested (cycle %s)\n", open ? "playopen" : "play",
+                      file, cycle ? "on" : "off");
+        if (open)
+          Serial.println("span store unchanged; homing and span gates skipped");
       } else {
         Serial.println("play refused: CAN not running");
       }

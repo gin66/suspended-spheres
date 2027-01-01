@@ -20,6 +20,18 @@ bool s_active = false;
 bool s_faulted = false;
 bool s_group_started = false;
 uint8_t s_fault = 0;
+uint8_t s_fail_where = 0;
+uint8_t s_fail_node = 0;
+uint16_t s_fail_pending[MC_AXES_PER_NODE] = {0, 0, 0, 0};
+int s_fail_code = 0;
+uint8_t s_fail_axis = 0;
+int16_t s_fail_steps = 0;
+uint16_t s_fail_ticks = 0;
+/* moveTimed QueueFull (1) and MoveBusy (7): the chunk stays here and the
+ * next poll retries it. Any other non-zero code is a hard rejection. */
+bool s_chunk_held = false;
+show_chunk_t s_held_chunk;
+uint8_t s_held_axis = 0;
 uint8_t s_depth = 0;
 uint8_t s_seq = 0;
 uint8_t s_rx[MC_AXES_PER_NODE] = {0, 0, 0, 0};
@@ -47,10 +59,15 @@ void reset_miss() {
     s_group_started = false;
 }
 
-void fail() {
+void fail(uint8_t where) {
     /* A lost frame/master is not an emergency stop: decelerate within the
      * configured limit and keep the position reference (FR-MOT-015,
      * NFR-REL-006). */
+    s_fail_where = where;
+    s_fail_node = (uint8_t)s_node.fault;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+        s_fail_pending[i] = s_node.pending_count[i];
+    }
     playback_bsp::ops().decelerate_all();
     s_fault = s_node.fault != 0 ? (uint8_t)s_node.fault
                                 : MC_STATUS_FAULT_UNDERRUN;
@@ -81,6 +98,40 @@ void refresh_depth() {
     s_seq = s_node.sync_seq;
 }
 
+bool queue_busy(int code) { return code == 1 || code == 7; }
+
+/* Queue `chunk` from axis `from` onward. A full stepper queue keeps the
+ * chunk and returns false without faulting. A hard rejection faults and
+ * returns false. */
+bool enqueue_chunk(const show_chunk_t& chunk, int from) {
+    for (int i = from; i < MC_AXES_PER_NODE; ++i) {
+        if ((chunk.mask & (uint8_t)(1u << i)) == 0) continue;
+        if (!playback_bsp::ops().axis_enabled((uint8_t)i)) {
+            playback_bsp::ops().set_axis_enabled((uint8_t)i, true);
+        }
+        const int queued = playback_bsp::ops().timed_chunk(
+            (uint8_t)i, chunk.steps[i], chunk.ticks);
+        if (queue_busy(queued)) {
+            s_chunk_held = true;
+            s_held_chunk = chunk;
+            s_held_axis = (uint8_t)i;
+            return false;
+        }
+        if (queued != 0) {
+            s_fail_code = queued;
+            s_fail_axis = (uint8_t)i;
+            s_fail_steps = chunk.steps[i];
+            s_fail_ticks = chunk.ticks;
+            s_chunk_held = false;
+            fail(4);
+            return false;
+        }
+    }
+    s_chunk_held = false;
+    s_active = true;
+    return true;
+}
+
 }  // namespace
 
 void begin() {
@@ -88,6 +139,14 @@ void begin() {
     s_active = false;
     s_faulted = false;
     s_fault = 0;
+    s_fail_where = 0;
+    s_fail_node = 0;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_fail_pending[i] = 0;
+    s_fail_code = 0;
+    s_fail_axis = 0;
+    s_fail_steps = 0;
+    s_fail_ticks = 0;
+    s_chunk_held = false;
     s_depth = 0;
     s_seq = 0;
     reset_miss();
@@ -107,6 +166,14 @@ void stop() {
     s_active = false;
     s_faulted = false;
     s_fault = 0;
+    s_fail_where = 0;
+    s_fail_node = 0;
+    for (int i = 0; i < MC_AXES_PER_NODE; ++i) s_fail_pending[i] = 0;
+    s_fail_code = 0;
+    s_fail_axis = 0;
+    s_fail_steps = 0;
+    s_fail_ticks = 0;
+    s_chunk_held = false;
     s_depth = 0;
     reset_miss();
 }
@@ -114,7 +181,7 @@ void stop() {
 void on_sync(const mc_sync_t& sync) {
     if (s_faulted) return;
     if (show_node_sync(&s_node, &sync, playback_bsp::ops().now_us()) != 0) {
-        fail();
+        fail(1);
     }
 }
 
@@ -173,12 +240,19 @@ void on_motion(int field, uint8_t tag, const mc_segment_t& seg) {
     }
     if (show_node_motion_motor(&s_node, motor, tag, &mapped,
                                playback_bsp::ops().now_us()) != 0) {
-        fail();
+        fail(2);
     }
 }
 
 void poll() {
     if (s_faulted) return;
+    // A chunk the stepper queue refused last time goes out before any new one.
+    if (s_chunk_held) {
+        if (!enqueue_chunk(s_held_chunk, s_held_axis)) {
+            refresh_depth();
+            return;
+        }
+    }
     // The queue is filled to SHOW_LOOKAHEAD_US; each call emits one chunk, so
     // a late loop iteration catches up without a gap.
     for (;;) {
@@ -186,22 +260,14 @@ void poll() {
         const int rc = show_node_tick(&s_node, playback_bsp::ops().now_us(),
                                       &chunk);
         if (rc < 0) {
-            fail();
+            fail(3);
             return;
         }
         if (rc == 0) break;
-        for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
-            if ((chunk.mask & (uint8_t)(1u << i)) == 0) continue;
-            if (!playback_bsp::ops().axis_enabled((uint8_t)i)) {
-                playback_bsp::ops().set_axis_enabled((uint8_t)i, true);
-            }
-            if (playback_bsp::ops().timed_chunk((uint8_t)i, chunk.steps[i],
-                                                chunk.ticks) != 0) {
-                fail();
-                return;
-            }
+        if (!enqueue_chunk(chunk, 0)) {
+            refresh_depth();
+            return;
         }
-        s_active = true;
         refresh_depth();
     }
     refresh_depth();
@@ -223,5 +289,22 @@ uint8_t buffer_depth() {
 uint8_t last_seq() {
     return s_seq;
 }
+
+uint8_t fail_where() { return s_fail_where; }
+
+uint8_t fail_node_flags() { return s_fail_node; }
+
+uint16_t fail_pending(uint8_t motor) {
+    if (motor >= MC_AXES_PER_NODE) return 0;
+    return s_fail_pending[motor];
+}
+
+int fail_code() { return s_fail_code; }
+
+uint8_t fail_axis() { return s_fail_axis; }
+
+int16_t fail_steps() { return s_fail_steps; }
+
+uint16_t fail_ticks() { return s_fail_ticks; }
 
 }  // namespace playback

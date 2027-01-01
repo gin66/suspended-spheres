@@ -19,6 +19,11 @@
 #include "show_core/show_core.h"
 #include "span_store.h"
 
+/* Bench console only. playopen sets this so a show can start without a
+ * stored span and without a homed axis. It does not write the span store.
+ * Default off: an ordinary play still refuses both. */
+static volatile bool s_bench_open = false;
+
 namespace {
 
 enum : uint8_t {
@@ -246,7 +251,7 @@ static bool accept_buffer(const uint8_t *buf, size_t size, const char *name,
     uint16_t spans[4];
     for (int a = 0; a < 4; ++a)
       spans[a] = span_store_get(node.board_id, (uint8_t)a);
-    if (!pc_play_spans_complete(pos, spans)) {
+    if (!s_bench_open && !pc_play_spans_complete(pos, spans)) {
       std::snprintf(error, error_cap,
                     "board %d: assigned axis without stored span; "
                     "run HOME x2 (double-home) before play", node.board_id);
@@ -283,11 +288,13 @@ static bool accept_buffer(const uint8_t *buf, size_t size, const char *name,
 
 
 /* START confirms the grid is homed and begins streaming.  The Fly seeds each
- * homed axis from its step counter at the first sync (todo/20 D5); the first
- * gapped window then converges with the general rule from wherever the axis
- * is.  There is no MOVE_TO pre-position and no blind wait — the adjustment is
- * part of the show, not a preamble to it.  The homing gate stays: an unhomed
- * or unhealthy node refuses the start, because the Fly will not seed it. */
+ * homed axis from its step counter at the first sync; the first gapped
+ * window then converges with the general rule from wherever the axis is.
+ * There is no MOVE_TO pre-position and no blind wait — the adjustment is
+ * part of the show, not a preamble to it.  The homing gate stays: an
+ * unhomed or unhealthy node refuses the start, because the Fly will not
+ * seed it.  The bench flag skips only the homed bit.  An unseen node
+ * still refuses. */
 bool start_transitions(void) {
   const ss_config_t *cfg = config_store_get();
   if (cfg == nullptr) return false;
@@ -297,8 +304,9 @@ bool start_transitions(void) {
     const int node_idx = commission_find_node(cfg->positions[p].uuid);
     ss_node_t node;
     if (node_idx < 0 || !commission_get_node(node_idx, &node)) return false;
-    if (!node.health_seen || (node.homed_mask &
-                              (uint8_t)(1u << cfg->positions[p].axis)) == 0) {
+    const bool axis_homed =
+        (node.homed_mask & (uint8_t)(1u << cfg->positions[p].axis)) != 0;
+    if (!node.health_seen || (!s_bench_open && !axis_homed)) {
       SS_LOGW("show", "position %d not homed; start refused", p);
       return false;
     }
@@ -716,6 +724,8 @@ bool queue_playlist_command(uint8_t cmd, int anim) {
 }
 
 }  // namespace
+
+extern "C" void show_player_bench_open(bool on) { s_bench_open = on; }
 
 void show_player_init(void) {
   std::memset(&s_status, 0, sizeof(s_status));

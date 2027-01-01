@@ -1,0 +1,215 @@
+=== canquiet round-robin start 2027-01-01 13:59:48 ===
+outputs held off, sine_60s.hbp cycle, axes 0-3 sg+status
+version 0.0.0 build 0 dirty 0
+outputs held off
+openrange: homed=0x0F span_turns=1 outputs held off
+mcu_temp_c=47
+can rx=47184 tx=558 err=0 drop=18
+tmc0@0: ready=1 rd_ok=188 rd_att=188 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc1@1: ready=1 rd_ok=188 rd_att=188 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc2@2: ready=1 rd_ok=188 rd_att=188 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc3@3: ready=1 rd_ok=187 rd_att=187 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+ other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT flush 1/45 ms
+[6943.522][I][bench] lv_task 50 ms flush 1/40 ms
+[6944.484][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7246 tx=47645 err=31892653 txfail=0 txq=0 rxq=0
+[6944.485][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[6944.547][I][bench] lv_task 65 ms flush 1/48 ms
+play sine_60s.hbp requested (cycle on)
+command: STOP
+can rx=47185 tx=561 err=0 drop=18
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+can rx=47186 tx=564 err=0 drop=18
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=199 rd_att=199 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=10 wr_ok=1 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=1
+tmc1@1: ready=1 rd_ok=198 rd_att=198 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=10 wr_ok=1 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=1
+tmc2@2: ready=1 rd_ok=198 rd_att=198 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=10 wr_ok=1 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=1
+tmc3@3: ready=1 rd_ok=198 rd_att=198 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=10 wr_ok=1 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=1
+[6945.201][I][bench] lv_task 206 ms flush 6/92 ms
+[6945.266][I][bench] lv_task 57 ms flush 1/41 ms
+[6945.676][I][bench] lv_task 163 ms flush 2/107 ms
+[6945.753][I][bench] lv_task 69 ms flush 1/50 ms
+[6946.166][I][bench] lv_task 144 ms flush 2/103 ms
+[6946.240][I][bench] lv_task 67 ms flush 1/50 ms
+[6946.484][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7252 tx=47647 err=31892653 txfail=0 txq=0 rxq=0
+[6946.484][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[6946.597][I][bench] lv_task 60 ms flush 1/35 ms
+[6946.701][I][bench] lv_task 60 ms flush 1/42 ms
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+can rx=47186 tx=567 err=0 drop=18
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+can rx=47186 tx=570 err=0 drop=18
+tmc0@0: ready=1 rd_ok=208 rd_att=208 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=11 wr_ok=2 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=2
+tmc1@1: ready=1 rd_ok=208 rd_att=208 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=11 wr_ok=2 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=2
+tmc2@2: ready=1 rd_ok=208 rd_att=208 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=11 wr_ok=2 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=2
+tmc3@3: ready=1 rd_ok=207 rd_att=207 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=11 wr_ok=2 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=2
+[6947.188][I][bench] lv_task 142 ms flush 2/87 ms
+[6947.265][I][bench] lv_task 70 ms flush 1/52 ms
+[6947.623][I][bench] lv_task 63 ms flush 1/39 ms
+[6947.726][I][bench] lv_task 58 ms flush 1/42 ms
+[6948.239][I][bench] lv_task 161 ms flush 2/110 ms
+[6948.315][I][bench] lv_task 69 ms flush 1/52 ms
+[6948.486][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7258 tx=47647 err=31892653 txfail=0 txq=0 rxq=0
+[6948.486][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+can rx=47186 tx=573 err=0 drop=18
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=218 rd_att=218 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=12 wr_ok=3 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=3
+tmc1@1: ready=1 rd_ok=218 rd_att=218 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=12 wr_ok=3 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=3
+tmc2@2: ready=1 rd_ok=217 rd_att=217 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=12 wr_ok=3 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=3
+tmc3@3: ready=1 rd_ok=217 rd_att=217 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=12 wr_ok=3 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=3
+[6948.647][I][bench] lv_task 64 ms flush 1/38 ms
+[6948.751][I][bench] lv_task 58 ms flush 1/42 ms
+[6949.239][I][bench] lv_task 137 ms flush 2/86 ms
+[6949.315][I][bench] lv_task 69 ms flush 1/51 ms
+[6949.700][I][bench] lv_task 82 ms flush 1/54 ms
+[6949.776][I][bench] lv_task 70 ms flush 1/50 ms
+ok
+can rx=47186 tx=576 err=0 drop=18
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+ok
+can rx=47186 tx=579 err=0 drop=18
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=227 rd_att=227 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=13 wr_ok=4 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=4
+tmc1@1: ready=1 rd_ok=227 rd_att=227 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=13 wr_ok=4 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=4
+tmc2@2: ready=1 rd_ok=227 rd_att=227 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=13 wr_ok=4 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=4
+tmc3@3: ready=1 rd_ok=227 rd_att=227 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=13 wr_ok=4 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=4
+[6950.486][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7264 tx=47647 err=31892653 txfail=0 txq=0 rxq=0
+[6950.486][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[6951.658][I][show] loaded sine_60s.hbp: 120 balls, 2000 windows, 60000ms
+[6951.658][I][show] 4 of 120 positions active
+[6951.658][I][show] start: 4 axes homed; seeding from step counters
+[6951.670][I][show] play sine_60s.hbp
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+can rx=49600 tx=584 err=0 drop=18
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=237 rd_att=237 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=14 wr_ok=5 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=5
+tmc1@1: ready=1 rd_ok=237 rd_att=237 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=14 wr_ok=5 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=5
+tmc2@2: ready=1 rd_ok=236 rd_att=236 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=14 wr_ok=5 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=5
+tmc3@3: ready=1 rd_ok=236 rd_att=236 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=14 wr_ok=5 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=5
+can rx=53621 tx=591 err=0 drop=18
+[6951.789][I][bench] lv_task 119 ms flush 2/93 ms
+[6951.851][I][bench] lv_task 56 ms flush 1/47 ms
+[6952.414][I][bench] lv_task 237 ms flush 10/170 ms
+[6952.467][I][bench] lv_task 47 ms flush 2/33 ms
+[6952.492][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7273 tx=51008 err=31892653 txfail=0 txq=33 rxq=0
+[6952.492][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[6952.747][I][bench] lv_task 63 ms flush 1/48 ms
+[6952.850][I][bench] lv_task 58 ms flush 1/52 ms
+[6953.304][I][bench] lv_task 112 ms flush 2/90 ms
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+can rx=57628 tx=598 err=0 drop=18
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=247 rd_att=247 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=15 wr_ok=6 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=6
+tmc1@1: ready=1 rd_ok=246 rd_att=246 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=15 wr_ok=6 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=6
+tmc2@2: ready=1 rd_ok=246 rd_att=246 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=15 wr_ok=6 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=6
+tmc3@3: ready=1 rd_ok=246 rd_att=246 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=15 wr_ok=6 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=6
+[6953.362][I][bench] lv_task 53 ms flush 1/47 ms
+[6953.747][I][bench] lv_task 49 ms flush 1/35 ms
+[6953.824][I][bench] lv_task 35 ms flush 1/28 ms
+[6954.328][I][bench] lv_task 121 ms flush 2/91 ms
+[6954.387][I][bench] lv_task 54 ms flush 1/47 ms
+[6954.511][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7287 tx=59049 err=31892653 txfail=0 txq=0 rxq=0
+[6954.511][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[6954.772][I][bench] lv_task 58 ms flush 1/44 ms
+[6954.874][I][bench] lv_task 60 ms flush 1/53 ms
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+can rx=61600 tx=606 err=0 drop=18
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+can rx=65654 tx=613 err=0 drop=18
+tmc0@0: ready=1 rd_ok=256 rd_att=256 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=16 wr_ok=7 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=7
+tmc1@1: ready=1 rd_ok=256 rd_att=256 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=16 wr_ok=7 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=7
+tmc2@2: ready=1 rd_ok=256 rd_att=256 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=16 wr_ok=7 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=7
+tmc3@3: ready=1 rd_ok=255 rd_att=255 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=16 wr_ok=7 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=7
+[6955.325][I][bench] lv_task 103 ms flush 2/73 ms
+[6955.387][I][bench] lv_task 56 ms flush 1/47 ms
+[6955.798][I][bench] lv_task 67 ms flush 1/52 ms
+[6955.849][I][bench] lv_task 46 ms flush 1/39 ms
+[6955.899][I][bench] lv_task 45 ms flush 1/37 ms
+[6956.350][I][bench] lv_task 111 ms flush 2/91 ms
+[6956.412][I][bench] lv_task 56 ms flush 1/48 ms
+[6956.522][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7302 tx=67090 err=31892653 txfail=0 txq=0 rxq=0
+[6956.522][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+ok
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=0 stealth=0 cs=8/8 sg_result=2/80 tstep=29898 pwm=16/0 auto=57/14 diag=0
+ok
+can rx=69647 tx=621 err=0 drop=18
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=0 stealth=0 cs=8/8 sg_result=0/80 tstep=6027 pwm=11/1 auto=36/19 diag=0
+ok
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=266 rd_att=266 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=17 wr_ok=8 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=8
+tmc1@1: ready=1 rd_ok=265 rd_att=265 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=17 wr_ok=8 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=8
+tmc2@2: ready=1 rd_ok=265 rd_att=265 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=17 wr_ok=8 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=8
+tmc3@3: ready=1 rd_ok=265 rd_att=265 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=17 wr_ok=8 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=8
+[6956.837][I][bench] lv_task 88 ms flush 2/68 ms
+[6956.899][I][bench] lv_task 57 ms flush 1/50 ms
+[6957.376][I][bench] lv_task 118 ms flush 3/92 ms
+[6957.437][I][bench] lv_task 55 ms flush 1/49 ms
+[6957.873][I][bench] lv_task 106 ms flush 3/74 ms
+[6957.924][I][bench] lv_task 46 ms flush 1/38 ms
+ok
+command: STOP
+can rx=73402 tx=629 err=0 drop=18
+tmc0@0 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/18 diag=0
+ok
+tmc1@1 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=16/0 auto=57/14 diag=0
+ok
+tmc2@2 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x800800c0 otpw=0 ot=0 s2g=0 ola=1 olb=1 stst=1 stealth=0 cs=8/8 sg_result=0/80 tstep=1048575 pwm=11/1 auto=36/19 diag=0
+ok
+can rx=73402 tx=631 err=0 drop=18
+tmc3@3 ready online run_ma=300 hold_ma=300 irun=8 ihold=8 vsense=1 sgthrs=40 tcoolthrs=0xfffff drv=0x80080040 otpw=0 ot=0 s2g=0 ola=1 olb=0 stst=1 stealth=0 cs=8/8 sg_result=2/80 tstep=1048575 pwm=13/0 auto=47/12 diag=0
+tmc0@0: ready=1 rd_ok=275 rd_att=275 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+tmc1@1: ready=1 rd_ok=275 rd_att=275 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+tmc2@2: ready=1 rd_ok=275 rd_att=275 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+tmc3@3: ready=1 rd_ok=275 rd_att=275 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+[6958.191][W][commission] fault board 0 state 5 flags 0x10
+[6958.191][E][show] node fault during show
+[6958.528][I][bench] lv_task 253 ms flush 12/159 ms
+[6958.534][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=7317 tx=73863 err=31892653 txfail=0 txq=0 rxq=0
+[6958.534][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[6958.591][I][bench] lv_task 58 ms flush 2/46 ms
+[6959.333][I][bench] lv_task 49 ms flush 1/31 ms
+show stop requested
+[6959.752][I][show] stopped
+[6959.898][I][bench] lv_task 107 ms flush 5/79 ms

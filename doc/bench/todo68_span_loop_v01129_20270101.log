@@ -1,0 +1,901 @@
+[12:12:45.831] CMD version
+[12:12:46.037] FLY version v0.1.129 build 1798736023 dirty 0
+[12:12:46.038] FLY can rx=115 tx=1553 err=0 drop=0
+[12:12:46.914] CMD stats
+[12:12:47.117] FLY tmc0@0: ready=1 rd_ok=794 rd_att=902 rd_fail=108 rd_nostart=3 rd_stoplow=105 rd_diag=0 rd_badframe=0 wr=187 wr_ok=0 wr_fail=0 ifcnt=0x76 checks=1 mism=0 pending=0
+[12:12:47.117] FLY tmc1@1: ready=1 rd_ok=758 rd_att=897 rd_fail=139 rd_nostart=12 rd_stoplow=127 rd_diag=0 rd_badframe=0 wr=184 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+[12:12:47.117] FLY tmc2@2: ready=1 rd_ok=796 rd_att=913 rd_fail=117 rd_nostart=9 rd_stoplow=107 rd_diag=0 rd_badframe=1 wr=190 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+[12:12:47.117] FLY tmc3@3: ready=1 rd_ok=839 rd_att=912 rd_fail=73 rd_nostart=0 rd_stoplow=73 rd_diag=0 rd_badframe=0 wr=189 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+[12:12:47.117] FLY can rx=115 tx=1556 err=0 drop=0
+[12:12:48.003] FLY can rx=115 tx=1559 err=0 drop=0
+[12:12:48.205] CMD home status
+[12:12:48.412] FLY home: state=idle axis=- ma=0 speed_hz=2000 sgthrs=90 max_steps=0 home_steps=0 sg=- sg_min=- sg_max=- sg_read=0 sg_fail=0
+[12:12:48.615] EVT baseline stats: {}
+[12:12:48.616] CMD span
+[12:12:48.817] FLY span tmc0@0 turns=0
+[12:12:48.817] FLY span tmc1@1 turns=0
+[12:12:48.817] FLY span tmc2@2 turns=0
+[12:12:48.818] FLY span tmc3@3 turns=0
+[12:12:49.023] FLY can rx=115 tx=1562 err=0 drop=0
+[12:12:49.680] EVT baseline stored turns: {}
+[12:12:49.681] CMD stats 0
+[12:12:49.886] FLY tmc0@0: ready=1 rd_ok=798 rd_att=906 rd_fail=108 rd_nostart=3 rd_stoplow=105 rd_diag=0 rd_badframe=0 wr=187 wr_ok=0 wr_fail=0 ifcnt=0xb6 checks=2 mism=0 pending=0
+[12:12:50.089] FLY can rx=116 tx=1565 err=0 drop=0
+[12:12:50.750] EVT round 1 AX0: start double-home (35 turns cap)
+[12:12:50.750] CMD span run 0 35
+[12:12:50.955] FLY home: tmc0@0 pre_down steps=2000 measure=1800 settle=1640
+[12:12:50.955] FLY span: start
+[12:12:51.159] FLY can rx=116 tx=1568 err=0 drop=0
+[12:12:51.815] EVT round 1 AX0: no start confirmation, pause 15 s
+[12:13:06.821] CMD stats 1
+[12:13:07.022] FLY can rx=116 tx=1571 err=0 drop=0
+[12:13:07.022] FLY can rx=116 tx=1574 err=0 drop=0
+[12:13:07.022] FLY home: tmc0@0 t=501 travel=251 pos=1940 ma=300 sg=168 thr=180 lvl=1 sg_min=0 sg_max=168 bsg=0:-1..-1 sg_read=16 sg_fail=6 ev=0 abort=0 diag=0
+[12:13:07.022] FLY home: tmc0@0 t=1002 travel=1004 pos=1187 ma=300 sg=220 thr=180 lvl=0 sg_min=0 sg_max=220 bsg=0:-1..-1 sg_read=28 sg_fail=17 ev=0 abort=0 diag=0
+[12:13:07.022] FLY can rx=116 tx=1577 err=0 drop=0
+[12:13:07.022] FLY home: tmc0@0 t=1500 travel=1800 pos=552 ma=300 sg=160 thr=180 lvl=1 sg_min=0 sg_max=234 bsg=0:-1..-1 sg_read=35 sg_fail=33 ev=0 abort=0 diag=0
+[12:13:07.022] FLY home: tmc0@0 phase=retract
+[12:13:07.022] FLY can rx=117 tx=1580 err=0 drop=0
+[12:13:07.022] FLY can rx=117 tx=1583 err=0 drop=0
+[12:13:07.022] FLY home: tmc0@0 t=501 travel=251 pos=1940 ma=300 sg=134 thr=180 lvl=1 sg_min=2 sg_max=134 bsg=0:-1..-1 sg_read=10 sg_fail=13 ev=0 abort=0 diag=0
+[12:13:07.022] FLY can rx=117 tx=1586 err=0 drop=0
+[12:13:07.022] FLY home: tmc0@0 t=1000 travel=1000 pos=1184 ma=300 sg=210 thr=180 lvl=0 sg_min=2 sg_max=246 bsg=0:-1..-1 sg_read=22 sg_fail=23 ev=0 abort=0 diag=0
+[12:13:07.022] FLY home: tmc0@0 t=1501 travel=2002 pos=183 ma=300 sg=218 thr=180 lvl=0 sg_min=2 sg_max=264 bsg=14:214..264 sg_read=37 sg_fail=31 ev=0 abort=0 diag=0
+[12:13:07.022] FLY can rx=117 tx=1589 err=0 drop=0
+[12:13:07.022] FLY home: tmc0@0 t=2002 travel=3004 pos=-822 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=264 bsg=23:214..264 sg_read=46 sg_fail=45 ev=0 abort=0 diag=0
+[12:13:07.022] FLY home: tmc0@0 t=2501 travel=4002 pos=-1817 ma=300 sg=254 thr=180 lvl=0 sg_min=2 sg_max=266 bsg=31:214..266 sg_read=54 sg_fail=59 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=117 tx=1592 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=3003 travel=5006 pos=-2821 ma=300 sg=258 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=48:210..268 sg_read=71 sg_fail=65 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=3502 travel=6004 pos=-3821 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=58:210..268 sg_read=81 sg_fail=78 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=118 tx=1595 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=4003 travel=7006 pos=-4821 ma=300 sg=232 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=72:208..268 sg_read=95 sg_fail=87 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=4501 travel=8002 pos=-5817 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=83:208..268 sg_read=106 sg_fail=98 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=118 tx=1598 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=5003 travel=9006 pos=-6821 ma=300 sg=228 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=91:208..268 sg_read=114 sg_fail=113 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=5502 travel=10004 pos=-7820 ma=300 sg=260 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=102:208..268 sg_read=125 sg_fail=125 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=118 tx=1601 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=6000 travel=11000 pos=-8816 ma=300 sg=262 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=113:208..268 sg_read=136 sg_fail=137 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=6503 travel=12006 pos=-9821 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=126:208..268 sg_read=149 sg_fail=147 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=118 tx=1604 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=7000 travel=13000 pos=-10818 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=131:208..268 sg_read=154 sg_fail=165 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=7503 travel=14006 pos=-11821 ma=300 sg=234 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=144:208..268 sg_read=167 sg_fail=174 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=118 tx=1607 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=8000 travel=15000 pos=-12816 ma=300 sg=214 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=156:208..268 sg_read=179 sg_fail=185 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=8502 travel=16004 pos=-13820 ma=300 sg=264 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=172:208..268 sg_read=195 sg_fail=192 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=119 tx=1610 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=9001 travel=17002 pos=-14818 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=187:208..268 sg_read=210 sg_fail=200 ev=0 abort=0 diag=0
+[12:13:07.023] FLY home: tmc0@0 t=9503 travel=18006 pos=-15821 ma=300 sg=218 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=200:208..268 sg_read=223 sg_fail=210 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=119 tx=1613 err=0 drop=0
+[12:13:07.023] FLY home: tmc0@0 t=10000 travel=19000 pos=-16815 ma=300 sg=230 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=213:208..268 sg_read=236 sg_fail=220 ev=0 abort=0 diag=0
+[12:13:07.023] FLY tmc1@1: ready=1 rd_ok=770 rd_att=917 rd_fail=147 rd_nostart=12 rd_stoplow=135 rd_diag=0 rd_badframe=0 wr=184 wr_ok=0 wr_fail=0 ifcnt=0xb5 checks=1 mism=0 pending=0
+[12:13:07.023] FLY home: tmc0@0 t=10501 travel=20002 pos=-17817 ma=300 sg=264 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=225:208..268 sg_read=248 sg_fail=231 ev=0 abort=0 diag=0
+[12:13:07.023] FLY can rx=119 tx=1616 err=0 drop=0
+[12:13:07.686] FLY home: tmc0@0 t=11003 travel=21006 pos=-18821 ma=300 sg=232 thr=180 lvl=0 sg_min=2 sg_max=268 bsg=239:208..268 sg_read=262 sg_fail=240 ev=0 abort=0 diag=0
+[12:13:07.891] EVT round 1 AX1: start double-home (35 turns cap)
+[12:13:07.891] CMD span run 1 35
+[12:13:08.094] FLY span: rejected
+[12:13:08.094] FLY home: tmc0@0 phase=stopwait
+[12:13:08.094] FLY home: tmc0@0 accept t=11456 travel=21912 pos=-21912 ev=0 abort=1
+[12:13:08.094] FLY home: tmc0@0 accept-sg sg_read=269 sg_fail=253 sg_min=2 sg_max=268 sg_thr=180
+[12:13:08.095] FLY can rx=119 tx=1619 err=0 drop=0
+[12:13:08.977] FLY home: tmc0@0 phase=crawl
+[12:13:09.182] FLY can rx=119 tx=1622 err=0 drop=0
+[12:13:09.385] EVT round 1 AX1: no start confirmation, pause 15 s
+[12:13:24.389] CMD stats 2
+[12:13:24.594] FLY can rx=120 tx=1625 err=0 drop=0
+[12:13:24.594] FLY can rx=120 tx=1628 err=0 drop=0
+[12:13:24.594] FLY can rx=120 tx=1631 err=0 drop=0
+[12:13:24.594] FLY can rx=120 tx=1634 err=0 drop=0
+[12:13:24.595] FLY can rx=120 tx=1637 err=0 drop=0
+[12:13:24.595] FLY can rx=121 tx=1640 err=0 drop=0
+[12:13:24.595] FLY can rx=121 tx=1643 err=0 drop=0
+[12:13:24.595] FLY can rx=121 tx=1646 err=0 drop=0
+[12:13:24.595] FLY can rx=121 tx=1649 err=0 drop=0
+[12:13:24.595] FLY home: tmc0@0 phase=backoff
+[12:13:24.595] FLY can rx=121 tx=1652 err=0 drop=0
+[12:13:24.595] FLY can rx=122 tx=1655 err=0 drop=0
+[12:13:24.595] FLY home: tmc0@0 ok-sg sg_read=269 sg_fail=253 sg_min=2 sg_max=268 sg_thr=180
+[12:13:24.595] FLY home: tmc0@0 ok home_steps=2400
+[12:13:24.595] FLY home: tmc0@0 pre_down steps=2000 measure=1800 settle=1640
+[12:13:24.595] FLY can rx=122 tx=1658 err=0 drop=0
+[12:13:24.595] FLY can rx=122 tx=1661 err=0 drop=0
+[12:13:24.595] FLY can rx=122 tx=1664 err=0 drop=0
+[12:13:24.595] FLY home: tmc0@0 t=500 travel=250 pos=4655 ma=300 sg=136 thr=180 lvl=1 sg_min=2 sg_max=136 bsg=0:-1..-1 sg_read=14 sg_fail=9 ev=0 abort=0 diag=0
+[12:13:24.596] FLY home: tmc0@0 t=1002 travel=1004 pos=5409 ma=300 sg=212 thr=180 lvl=0 sg_min=2 sg_max=238 bsg=0:-1..-1 sg_read=28 sg_fail=17 ev=0 abort=0 diag=0
+[12:13:24.596] FLY can rx=122 tx=1667 err=0 drop=0
+[12:13:24.596] FLY home: tmc0@0 t=1503 travel=1800 pos=6046 ma=300 sg=114 thr=180 lvl=1 sg_min=2 sg_max=238 bsg=0:-1..-1 sg_read=40 sg_fail=28 ev=0 abort=0 diag=0
+[12:13:24.596] FLY tmc2@2: ready=1 rd_ok=818 rd_att=952 rd_fail=134 rd_nostart=9 rd_stoplow=124 rd_diag=0 rd_badframe=1 wr=190 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+[12:13:24.798] FLY home: tmc0@0 phase=retract
+[12:13:25.228] FLY can rx=123 tx=1670 err=0 drop=0
+[12:13:25.433] EVT round 1 AX2: start double-home (35 turns cap)
+[12:13:25.433] CMD span run 2 35
+[12:13:25.639] FLY span: rejected
+[12:13:26.069] FLY home: tmc0@0 t=501 travel=251 pos=6538 ma=300 sg=232 thr=180 lvl=0 sg_min=192 sg_max=246 bsg=0:-1..-1 sg_read=11 sg_fail=12 ev=0 abort=0 diag=0
+[12:13:26.070] FLY can rx=123 tx=1673 err=0 drop=0
+[12:13:26.493] FLY home: tmc0@0 t=1000 travel=1000 pos=7533 ma=300 sg=244 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=0:-1..-1 sg_read=23 sg_fail=22 ev=0 abort=0 diag=0
+[12:13:26.698] EVT round 1 AX2: no start confirmation, pause 15 s
+[12:13:41.703] CMD stats 3
+[12:13:41.908] FLY home: tmc0@0 t=1502 travel=2004 pos=8537 ma=300 sg=236 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=16:222..246 sg_read=39 sg_fail=29 ev=0 abort=0 diag=0
+[12:13:41.908] FLY can rx=123 tx=1676 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=2000 travel=3000 pos=9533 ma=300 sg=248 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=31:222..254 sg_read=54 sg_fail=37 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=2503 travel=4006 pos=10540 ma=300 sg=232 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=45:222..254 sg_read=68 sg_fail=46 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=123 tx=1679 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=3002 travel=5004 pos=11536 ma=300 sg=224 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=56:222..254 sg_read=79 sg_fail=58 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=3502 travel=6004 pos=12538 ma=300 sg=234 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=65:222..254 sg_read=88 sg_fail=72 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=123 tx=1682 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=4001 travel=7002 pos=13538 ma=300 sg=252 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=78:222..254 sg_read=101 sg_fail=82 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=4500 travel=8000 pos=14533 ma=300 sg=252 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=92:222..254 sg_read=115 sg_fail=90 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=124 tx=1685 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=5002 travel=9004 pos=15538 ma=300 sg=230 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=108:222..254 sg_read=131 sg_fail=98 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=5501 travel=10002 pos=16536 ma=300 sg=248 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=122:222..254 sg_read=145 sg_fail=106 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=124 tx=1688 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=6000 travel=11000 pos=17533 ma=300 sg=246 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=136:222..254 sg_read=159 sg_fail=115 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=6503 travel=12006 pos=18540 ma=300 sg=232 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=157:222..254 sg_read=180 sg_fail=117 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=124 tx=1691 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=7000 travel=13000 pos=19533 ma=300 sg=226 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=172:218..254 sg_read=195 sg_fail=125 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=7500 travel=14000 pos=20533 ma=300 sg=248 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=188:218..254 sg_read=211 sg_fail=132 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=124 tx=1694 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=8002 travel=15004 pos=21537 ma=300 sg=230 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=202:218..254 sg_read=225 sg_fail=141 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=8501 travel=16002 pos=22537 ma=300 sg=216 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=219:216..254 sg_read=242 sg_fail=147 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=124 tx=1697 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=9001 travel=17002 pos=23538 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=233:216..254 sg_read=256 sg_fail=156 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=9500 travel=18000 pos=24532 ma=300 sg=230 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=249:216..254 sg_read=272 sg_fail=162 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=125 tx=1700 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=10000 travel=19000 pos=25533 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=260:216..254 sg_read=283 sg_fail=174 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=10500 travel=20000 pos=26534 ma=300 sg=220 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=274:216..254 sg_read=297 sg_fail=183 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=125 tx=1703 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=11003 travel=21006 pos=27539 ma=300 sg=214 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=285:214..254 sg_read=308 sg_fail=195 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=11501 travel=22002 pos=28536 ma=300 sg=246 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=301:214..254 sg_read=324 sg_fail=202 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=125 tx=1706 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=12002 travel=23004 pos=29538 ma=300 sg=232 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=316:214..254 sg_read=339 sg_fail=210 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=12503 travel=24006 pos=30539 ma=300 sg=218 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=327:214..254 sg_read=350 sg_fail=222 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=125 tx=1709 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=13003 travel=25006 pos=31539 ma=300 sg=232 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=339:214..254 sg_read=362 sg_fail=233 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=13502 travel=26004 pos=32537 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=356:214..254 sg_read=379 sg_fail=239 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=125 tx=1712 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=14001 travel=27002 pos=33536 ma=300 sg=226 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=368:214..254 sg_read=391 sg_fail=250 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=14502 travel=28004 pos=34537 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=380:214..254 sg_read=403 sg_fail=261 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=126 tx=1715 err=0 drop=0
+[12:13:41.909] FLY home: tmc0@0 t=15000 travel=29000 pos=35532 ma=300 sg=218 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=396:214..254 sg_read=419 sg_fail=268 ev=0 abort=0 diag=0
+[12:13:41.909] FLY home: tmc0@0 t=15504 travel=30008 pos=36540 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=408:214..254 sg_read=431 sg_fail=279 ev=0 abort=0 diag=0
+[12:13:41.909] FLY can rx=126 tx=1718 err=0 drop=0
+[12:13:41.910] FLY home: tmc0@0 t=16001 travel=31002 pos=37535 ma=300 sg=220 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=421:214..254 sg_read=444 sg_fail=289 ev=0 abort=0 diag=0
+[12:13:41.910] FLY tmc3@3: ready=1 rd_ok=867 rd_att=968 rd_fail=101 rd_nostart=0 rd_stoplow=101 rd_diag=0 rd_badframe=0 wr=189 wr_ok=0 wr_fail=0 ifcnt=0xbd checks=1 mism=0 pending=0
+[12:13:42.115] FLY home: tmc0@0 t=16501 travel=32002 pos=38536 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=436:214..254 sg_read=459 sg_fail=297 ev=0 abort=0 diag=0
+[12:13:42.115] FLY can rx=126 tx=1721 err=0 drop=0
+[12:13:42.544] FLY home: tmc0@0 t=17003 travel=33006 pos=39540 ma=300 sg=228 thr=180 lvl=0 sg_min=192 sg_max=254 bsg=448:214..254 sg_read=471 sg_fail=308 ev=0 abort=0 diag=0
+[12:13:42.746] EVT round 1 AX3: start double-home (35 turns cap)
+[12:13:42.746] CMD span run 3 35
+[12:13:42.952] FLY span: rejected
+[12:13:42.952] FLY home: tmc0@0 phase=stopwait
+[12:13:42.952] FLY home: tmc0@0 accept t=17310 travel=33620 pos=33620 ev=0 abort=0
+[12:13:42.952] FLY home: tmc0@0 accept-sg sg_read=483 sg_fail=310 sg_min=192 sg_max=254 sg_thr=180
+[12:13:43.156] FLY can rx=126 tx=1724 err=0 drop=0
+[12:13:43.817] EVT round 1 AX3: no start confirmation, pause 15 s
+[12:13:58.823] CMD stats 0
+[12:13:59.026] FLY home: tmc0@0 phase=crawl
+[12:13:59.026] FLY can rx=126 tx=1727 err=0 drop=0
+[12:13:59.026] FLY can rx=127 tx=1730 err=0 drop=0
+[12:13:59.026] FLY can rx=127 tx=1733 err=0 drop=0
+[12:13:59.026] FLY can rx=127 tx=1736 err=0 drop=0
+[12:13:59.026] FLY can rx=127 tx=1739 err=0 drop=0
+[12:13:59.026] FLY can rx=127 tx=1742 err=0 drop=0
+[12:13:59.026] FLY can rx=128 tx=1745 err=0 drop=0
+[12:13:59.026] FLY can rx=128 tx=1748 err=0 drop=0
+[12:13:59.027] FLY can rx=128 tx=1751 err=0 drop=0
+[12:13:59.027] FLY can rx=128 tx=1754 err=0 drop=0
+[12:13:59.027] FLY home: tmc0@0 phase=backoff
+[12:13:59.027] FLY can rx=128 tx=1757 err=0 drop=0
+[12:13:59.027] FLY can rx=129 tx=1760 err=0 drop=0
+[12:13:59.027] FLY home: tmc0@0 ok-sg sg_read=483 sg_fail=310 sg_min=192 sg_max=254 sg_thr=180
+[12:13:59.027] FLY home: tmc0@0 ok home_steps=-2400
+[12:13:59.027] FLY tmc: motor supply lost (mask=0x04); axes disabled
+[12:13:59.027] FLY can rx=129 tx=1764 err=0 drop=0
+[12:13:59.027] FLY can rx=129 tx=1766 err=0 drop=0
+[12:13:59.027] FLY can rx=129 tx=1769 err=0 drop=0
+[12:13:59.027] FLY tmc0@0: ready=1 rd_ok=1764 rd_att=2540 rd_fail=776 rd_nostart=4 rd_stoplow=771 rd_diag=1 rd_badframe=0 wr=219 wr_ok=24 wr_fail=0 ifcnt=0xb6 checks=2 mism=0 pending=24
+[12:13:59.232] FLY can rx=129 tx=1772 err=0 drop=0
+[12:13:59.895] FLY home: tmc0@0 pre_down steps=2000 measure=1800 settle=1640
+[12:14:00.100] FLY can rx=130 tx=1775 err=0 drop=0
+[12:14:00.306] EVT round 2 AX0: start double-home (35 turns cap)
+[12:14:00.306] CMD span run 0 35
+[12:14:00.510] FLY span: rejected
+[12:14:00.510] FLY home: tmc0@0 fault=mode
+[12:14:00.510] FLY home: tmc0@0 fault=mode
+[12:14:00.510] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:14:00.510] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:00.510] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:00.510] FLY tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:00.510] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:00.510] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:14:00.510] FLY tmc0@0: init TPOWERDOWN=20
+[12:14:00.510] FLY tmc0@0: init TPWMTHRS=0
+[12:14:00.510] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:14:00.510] FLY tmc0@0: init SGTHRS=40
+[12:14:00.510] FLY tmc0@0: init DRV_STATUS=0x80000
+[12:14:00.510] FLY tmc0@0: init complete, UART line high
+[12:14:00.510] FLY tmc0@0: ready
+[12:14:00.510] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:00.510] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:00.510] FLY tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:00.510] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:00.510] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:14:00.510] FLY tmc1@1: init TPOWERDOWN=20
+[12:14:00.510] FLY tmc1@1: init TPWMTHRS=0
+[12:14:00.510] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:14:00.510] FLY tmc1@1: init SGTHRS=40
+[12:14:00.510] FLY tmc1@1: DRV_STATUS read failed; telemetry bit stays clear
+[12:14:00.510] FLY tmc1@1: init complete, UART line high
+[12:14:00.510] FLY tmc1@1: ready
+[12:14:00.510] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:00.510] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:00.510] FLY tmc2@2: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:00.510] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:00.510] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:14:00.510] FLY tmc2@2: init TPOWERDOWN=20
+[12:14:00.510] FLY tmc2@2: init TPWMTHRS=0
+[12:14:00.510] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:14:00.510] FLY tmc2@2: init SGTHRS=40
+[12:14:00.510] FLY tmc2@2: init DRV_STATUS=0x80080000
+[12:14:00.510] FLY tmc2@2: init complete, UART line high
+[12:14:00.510] FLY tmc2@2: ready
+[12:14:00.510] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:00.511] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:00.511] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:00.511] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:00.511] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:14:00.511] FLY tmc3@3: init TPOWERDOWN=20
+[12:14:00.511] FLY tmc3@3: init TPWMTHRS=0
+[12:14:00.511] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:14:00.511] FLY tmc3@3: init SGTHRS=40
+[12:14:00.511] FLY tmc3@3: DRV_STATUS read failed; telemetry bit stays clear
+[12:14:00.511] FLY tmc3@3: init complete, UART line high
+[12:14:00.511] FLY tmc3@3: ready
+[12:14:00.511] FLY tmc: init done ready=0xf/0xf
+[12:14:00.511] FLY tmc: driver power ready
+[12:14:00.511] FLY tmc: motor supply present; re-init
+[12:14:01.172] FLY can rx=130 tx=1779 err=0 drop=0
+[12:14:01.373] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:14:01.578] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:01.578] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:01.578] FLY tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:01.578] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:01.578] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:14:01.578] FLY tmc0@0: init TPOWERDOWN=20
+[12:14:01.578] FLY tmc0@0: init TPWMTHRS=0
+[12:14:01.578] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:14:01.578] FLY tmc0@0: init SGTHRS=40
+[12:14:01.578] FLY tmc0@0: init DRV_STATUS=0x80080000
+[12:14:01.578] FLY tmc0@0: init complete, UART line high
+[12:14:01.578] FLY tmc0@0: ready
+[12:14:01.578] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:01.578] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:01.578] FLY tmc1@1: init CHOPCONF=0x0 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:01.578] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:01.578] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:14:01.578] FLY tmc1@1: init TPOWERDOWN=20
+[12:14:01.578] FLY tmc1@1: init TPWMTHRS=0
+[12:14:01.578] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:14:01.578] FLY tmc1@1: init SGTHRS=40
+[12:14:01.578] FLY tmc1@1: init DRV_STATUS=0x80080000
+[12:14:01.578] FLY tmc1@1: init write verification failed; axis stays disabled
+[12:14:01.578] FLY tmc1@1: not configured, outputs stay disabled
+[12:14:01.578] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:01.578] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:01.578] FLY tmc2@2: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:01.578] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:01.578] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:14:01.578] FLY tmc2@2: init TPOWERDOWN=20
+[12:14:01.578] FLY tmc2@2: init TPWMTHRS=0
+[12:14:01.578] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:14:01.578] FLY tmc2@2: init SGTHRS=40
+[12:14:01.578] FLY tmc2@2: init DRV_STATUS=0x80080000
+[12:14:01.578] FLY tmc2@2: init complete, UART line high
+[12:14:01.578] FLY tmc2@2: ready
+[12:14:01.578] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:14:01.578] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:14:01.578] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:14:01.578] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:14:01.578] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:14:01.578] FLY tmc3@3: init TPOWERDOWN=20
+[12:14:01.578] FLY tmc3@3: init TPWMTHRS=0
+[12:14:01.578] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:14:01.578] FLY tmc3@3: init SGTHRS=40
+[12:14:01.578] FLY tmc3@3: DRV_STATUS read failed; telemetry bit stays clear
+[12:14:01.578] FLY tmc3@3: init complete, UART line high
+[12:14:01.578] FLY tmc3@3: ready
+[12:14:01.578] FLY tmc: init done ready=0xd/0xf
+[12:14:01.578] FLY tmc: still not ready (0x0D); retrying
+[12:14:01.779] EVT round 2 AX0: no start confirmation, pause 15 s
+[12:14:16.784] CMD stats 1
+[12:14:16.789] EVT read failed (device reports readiness to read but returned no data (device disconnected or multiple access on port?)); reopening
+[12:14:17.978] EVT round 2 AX1: start double-home (35 turns cap)
+[12:14:17.979] CMD span run 1 35
+[12:14:18.093] EVT read failed (device reports readiness to read but returned no data (device disconnected or multiple access on port?)); reopening
+[12:14:19.067] EVT round 2 AX1: no start confirmation, pause 15 s
+[12:14:34.072] CMD stats 2
+[12:14:34.080] EVT read failed (device reports readiness to read but returned no data (device disconnected or multiple access on port?)); reopening
+[12:14:35.271] FLY can rx=137 tx=1881 err=0 drop=0
+[12:14:35.474] EVT round 2 AX2: start double-home (35 turns cap)
+[12:14:35.474] CMD span run 2 35
+[12:14:35.680] FLY span: rejected
+[12:14:35.680] FLY home: tmc1@1 phase=backoff
+[12:14:36.344] FLY can rx=137 tx=1884 err=0 drop=0
+[12:14:36.549] EVT round 2 AX2: no start confirmation, pause 15 s
+[12:14:51.558] CMD stats 3
+[12:14:51.763] FLY can rx=137 tx=1887 err=0 drop=0
+[12:14:51.763] FLY home: tmc1@1 ok-sg sg_read=111 sg_fail=50 sg_min=28 sg_max=262 sg_thr=180
+[12:14:51.763] FLY home: tmc1@1 ok home_steps=2400
+[12:14:51.763] FLY home: tmc1@1 pre_down steps=2000 measure=1800 settle=1640
+[12:14:51.763] FLY can rx=137 tx=1890 err=0 drop=0
+[12:14:51.763] FLY can rx=137 tx=1893 err=0 drop=0
+[12:14:51.763] FLY home: tmc1@1 t=502 travel=252 pos=4508 ma=300 sg=136 thr=180 lvl=1 sg_min=2 sg_max=136 bsg=0:-1..-1 sg_read=15 sg_fail=7 ev=0 abort=0 diag=0
+[12:14:51.763] FLY can rx=138 tx=1896 err=0 drop=0
+[12:14:51.763] FLY home: tmc1@1 t=1002 travel=1004 pos=5261 ma=300 sg=216 thr=180 lvl=0 sg_min=2 sg_max=242 bsg=0:-1..-1 sg_read=29 sg_fail=16 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=1502 travel=1800 pos=5897 ma=300 sg=118 thr=180 lvl=1 sg_min=2 sg_max=242 bsg=0:-1..-1 sg_read=50 sg_fail=18 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=138 tx=1899 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 phase=retract
+[12:14:51.764] FLY can rx=138 tx=1902 err=0 drop=0
+[12:14:51.764] FLY can rx=138 tx=1905 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=500 travel=250 pos=4502 ma=300 sg=126 thr=180 lvl=1 sg_min=0 sg_max=136 bsg=0:-1..-1 sg_read=17 sg_fail=5 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=138 tx=1908 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=1000 travel=1000 pos=5256 ma=300 sg=238 thr=180 lvl=0 sg_min=0 sg_max=238 bsg=0:-1..-1 sg_read=33 sg_fail=12 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=1501 travel=2002 pos=6257 ma=300 sg=242 thr=180 lvl=0 sg_min=0 sg_max=266 bsg=17:232..266 sg_read=50 sg_fail=18 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=139 tx=1911 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=2000 travel=3000 pos=7258 ma=300 sg=268 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=35:230..268 sg_read=68 sg_fail=23 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=2503 travel=4006 pos=8261 ma=300 sg=258 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=52:228..268 sg_read=85 sg_fail=28 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=139 tx=1914 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=3000 travel=5000 pos=9256 ma=300 sg=256 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=67:228..268 sg_read=100 sg_fail=36 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=3503 travel=6006 pos=10261 ma=300 sg=246 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=86:228..268 sg_read=119 sg_fail=40 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=139 tx=1917 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=4001 travel=7002 pos=11257 ma=300 sg=258 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=102:228..268 sg_read=135 sg_fail=46 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=4500 travel=8000 pos=12255 ma=300 sg=260 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=115:228..268 sg_read=148 sg_fail=56 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=139 tx=1920 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=5000 travel=9000 pos=13256 ma=300 sg=236 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=132:228..268 sg_read=165 sg_fail=62 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=5500 travel=10000 pos=14256 ma=300 sg=256 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=151:226..268 sg_read=184 sg_fail=66 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=139 tx=1923 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=6000 travel=11000 pos=15255 ma=300 sg=234 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=169:226..268 sg_read=202 sg_fail=71 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=6501 travel=12002 pos=16258 ma=300 sg=234 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=184:226..268 sg_read=217 sg_fail=79 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=140 tx=1926 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=7001 travel=13002 pos=17258 ma=300 sg=266 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=199:226..268 sg_read=232 sg_fail=87 ev=0 abort=0 diag=0
+[12:14:51.764] FLY home: tmc1@1 t=7503 travel=14006 pos=18261 ma=300 sg=240 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=216:226..268 sg_read=249 sg_fail=93 ev=0 abort=0 diag=0
+[12:14:51.764] FLY can rx=140 tx=1929 err=0 drop=0
+[12:14:51.764] FLY home: tmc1@1 t=8002 travel=15004 pos=19261 ma=300 sg=242 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=234:226..268 sg_read=267 sg_fail=98 ev=0 abort=0 diag=0
+[12:14:51.764] FLY tmc3@3: ready=1 rd_ok=983 rd_att=1106 rd_fail=123 rd_nostart=0 rd_stoplow=123 rd_diag=0 rd_badframe=0 wr=225 wr_ok=0 wr_fail=0 ifcnt=0xe1 checks=2 mism=0 pending=0
+[12:14:51.764] FLY home: tmc1@1 t=8501 travel=16002 pos=20257 ma=300 sg=256 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=251:226..268 sg_read=284 sg_fail=104 ev=0 abort=0 diag=0
+[12:14:52.193] FLY can rx=140 tx=1932 err=0 drop=0
+[12:14:52.397] FLY home: tmc1@1 t=9001 travel=17002 pos=21257 ma=300 sg=244 thr=180 lvl=0 sg_min=0 sg_max=268 bsg=266:226..268 sg_read=299 sg_fail=111 ev=0 abort=0 diag=0
+[12:14:52.604] EVT round 2 AX3: start double-home (35 turns cap)
+[12:14:52.604] CMD span run 3 35
+[12:14:52.808] FLY span: rejected
+[12:14:52.809] FLY home: tmc1@1 phase=stopwait
+[12:14:52.809] FLY home: tmc1@1 accept t=9418 travel=17836 pos=17836 ev=1 abort=0
+[12:14:52.809] FLY home: tmc1@1 accept-sg sg_read=310 sg_fail=120 sg_min=0 sg_max=268 sg_thr=180
+[12:14:53.238] FLY can rx=140 tx=1935 err=0 drop=0
+[12:14:53.666] EVT round 2 AX3: no start confirmation, pause 15 s
+[12:15:08.671] CMD stats 0
+[12:15:08.876] FLY home: tmc1@1 phase=crawl
+[12:15:08.876] FLY can rx=140 tx=1938 err=0 drop=0
+[12:15:08.876] FLY can rx=141 tx=1941 err=0 drop=0
+[12:15:08.876] FLY can rx=141 tx=1944 err=0 drop=0
+[12:15:08.876] FLY can rx=141 tx=1947 err=0 drop=0
+[12:15:08.876] FLY can rx=141 tx=1950 err=0 drop=0
+[12:15:08.876] FLY can rx=141 tx=1953 err=0 drop=0
+[12:15:08.876] FLY can rx=142 tx=1956 err=0 drop=0
+[12:15:08.876] FLY can rx=142 tx=1959 err=0 drop=0
+[12:15:08.876] FLY can rx=142 tx=1962 err=0 drop=0
+[12:15:08.876] FLY can rx=142 tx=1965 err=0 drop=0
+[12:15:08.876] FLY home: tmc1@1 phase=backoff
+[12:15:08.876] FLY can rx=142 tx=1968 err=0 drop=0
+[12:15:08.876] FLY can rx=143 tx=1971 err=0 drop=0
+[12:15:08.876] FLY home: tmc1@1 ok-sg sg_read=310 sg_fail=120 sg_min=0 sg_max=268 sg_thr=180
+[12:15:08.876] FLY home: tmc1@1 ok home_steps=-2400
+[12:15:08.876] FLY tmc: motor supply lost (mask=0x02); axes disabled
+[12:15:08.876] FLY can rx=143 tx=1975 err=0 drop=0
+[12:15:08.876] FLY can rx=143 tx=1977 err=0 drop=0
+[12:15:08.876] FLY can rx=143 tx=1980 err=0 drop=0
+[12:15:08.876] FLY home: tmc1@1 pre_down steps=2000 measure=1800 settle=1640
+[12:15:08.876] FLY tmc0@0: ready=1 rd_ok=1879 rd_att=2686 rd_fail=807 rd_nostart=14 rd_stoplow=792 rd_diag=1 rd_badframe=0 wr=266 wr_ok=28 wr_fail=0 ifcnt=0xb6 checks=2 mism=0 pending=28
+[12:15:09.310] FLY can rx=143 tx=1983 err=0 drop=0
+[12:15:09.746] EVT round 3 AX0: start double-home (35 turns cap)
+[12:15:09.746] CMD span run 0 35
+[12:15:09.951] FLY span: rejected
+[12:15:10.380] FLY can rx=144 tx=1986 err=0 drop=0
+[12:15:10.380] FLY home: tmc1@1 t=503 travel=253 pos=-19379 ma=300 sg=228 thr=180 lvl=0 sg_min=0 sg_max=256 bsg=0:-1..-1 sg_read=16 sg_fail=6 ev=0 abort=0 diag=0
+[12:15:10.808] FLY home: tmc1@1 phase=retract
+[12:15:11.012] EVT round 3 AX0: no start confirmation, pause 15 s
+[12:15:26.017] CMD stats 1
+[12:15:26.223] FLY can rx=144 tx=1989 err=0 drop=0
+[12:15:26.223] FLY home: tmc1@1 t=500 travel=250 pos=-19373 ma=300 sg=232 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=0:-1..-1 sg_read=14 sg_fail=8 ev=0 abort=0 diag=0
+[12:15:26.223] FLY can rx=144 tx=1992 err=0 drop=0
+[12:15:26.223] FLY home: tmc1@1 t=1001 travel=1002 pos=-20377 ma=300 sg=230 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=0:-1..-1 sg_read=30 sg_fail=15 ev=0 abort=0 diag=0
+[12:15:26.223] FLY home: tmc1@1 t=1500 travel=2000 pos=-21373 ma=300 sg=230 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=15:228..258 sg_read=45 sg_fail=22 ev=0 abort=0 diag=0
+[12:15:26.223] FLY can rx=144 tx=1995 err=0 drop=0
+[12:15:26.223] FLY home: tmc1@1 t=2001 travel=3002 pos=-22375 ma=300 sg=232 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=34:226..258 sg_read=64 sg_fail=26 ev=0 abort=0 diag=0
+[12:15:26.223] FLY home: tmc1@1 t=2500 travel=4000 pos=-23374 ma=300 sg=250 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=50:226..258 sg_read=80 sg_fail=32 ev=0 abort=0 diag=0
+[12:15:26.223] FLY can rx=144 tx=1998 err=0 drop=0
+[12:15:26.223] FLY home: tmc1@1 t=3003 travel=5006 pos=-24380 ma=300 sg=248 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=64:226..258 sg_read=94 sg_fail=41 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=3500 travel=6000 pos=-25374 ma=300 sg=226 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=82:226..258 sg_read=112 sg_fail=45 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=145 tx=2001 err=0 drop=0
+[12:15:26.224] FLY home: tmc1@1 t=4003 travel=7006 pos=-26380 ma=300 sg=232 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=99:226..258 sg_read=129 sg_fail=51 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=4500 travel=8000 pos=-27374 ma=300 sg=228 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=112:226..258 sg_read=142 sg_fail=60 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=145 tx=2004 err=0 drop=0
+[12:15:26.224] FLY home: tmc1@1 t=5003 travel=9006 pos=-28379 ma=300 sg=230 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=127:226..258 sg_read=157 sg_fail=68 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=5501 travel=10002 pos=-29377 ma=300 sg=228 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=139:226..258 sg_read=169 sg_fail=79 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=145 tx=2007 err=0 drop=0
+[12:15:26.224] FLY home: tmc1@1 t=6003 travel=11006 pos=-30379 ma=300 sg=248 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=153:226..258 sg_read=183 sg_fail=87 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=6500 travel=12000 pos=-31374 ma=300 sg=258 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=168:226..258 sg_read=198 sg_fail=94 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=145 tx=2010 err=0 drop=0
+[12:15:26.224] FLY home: tmc1@1 t=7002 travel=13004 pos=-32378 ma=300 sg=232 thr=180 lvl=0 sg_min=166 sg_max=258 bsg=187:226..258 sg_read=217 sg_fail=98 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=7503 travel=14006 pos=-33379 ma=300 sg=258 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=200:226..260 sg_read=230 sg_fail=108 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=145 tx=2013 err=0 drop=0
+[12:15:26.224] FLY home: tmc1@1 t=8003 travel=15006 pos=-34381 ma=300 sg=228 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=217:226..260 sg_read=247 sg_fail=114 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=8501 travel=16002 pos=-35375 ma=300 sg=258 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=236:224..260 sg_read=266 sg_fail=117 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=146 tx=2016 err=0 drop=0
+[12:15:26.224] FLY home: tmc1@1 t=9000 travel=17000 pos=-36373 ma=300 sg=248 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=250:224..260 sg_read=280 sg_fail=125 ev=0 abort=0 diag=0
+[12:15:26.224] FLY home: tmc1@1 t=9502 travel=18004 pos=-37378 ma=300 sg=246 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=267:224..260 sg_read=297 sg_fail=131 ev=0 abort=0 diag=0
+[12:15:26.224] FLY can rx=146 tx=2019 err=0 drop=0
+[12:15:26.225] FLY home: tmc1@1 t=10002 travel=19004 pos=-38378 ma=300 sg=230 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=284:224..260 sg_read=314 sg_fail=136 ev=0 abort=0 diag=0
+[12:15:26.225] FLY home: tmc1@1 t=10501 travel=20002 pos=-39376 ma=300 sg=226 thr=180 lvl=0 sg_min=166 sg_max=260 bsg=303:224..260 sg_read=333 sg_fail=140 ev=0 abort=0 diag=0
+[12:15:26.225] FLY can rx=146 tx=2022 err=0 drop=0
+[12:15:26.225] FLY home: tmc1@1 phase=stopwait
+[12:15:26.225] FLY home: tmc1@1 accept t=10813 travel=20626 pos=-20626 ev=0 abort=0
+[12:15:26.225] FLY home: tmc1@1 accept-sg sg_read=341 sg_fail=146 sg_min=166 sg_max=260 sg_thr=180
+[12:15:26.225] FLY can rx=146 tx=2025 err=0 drop=0
+[12:15:26.225] FLY home: tmc1@1 phase=crawl
+[12:15:26.225] FLY can rx=146 tx=2028 err=0 drop=0
+[12:15:26.225] FLY can rx=147 tx=2031 err=0 drop=0
+[12:15:26.225] FLY tmc1@1: ready=1 rd_ok=1898 rd_att=2491 rd_fail=593 rd_nostart=23 rd_stoplow=570 rd_diag=0 rd_badframe=0 wr=265 wr_ok=36 wr_fail=0 ifcnt=0xca checks=2 mism=0 pending=36
+[12:15:26.225] FLY can rx=147 tx=2034 err=0 drop=0
+[12:15:27.111] EVT round 3 AX1: start double-home (35 turns cap)
+[12:15:27.111] CMD span run 1 35
+[12:15:27.316] FLY span: rejected
+[12:15:27.316] FLY home: tmc1@1 phase=backoff
+[12:15:27.316] FLY can rx=147 tx=2037 err=0 drop=0
+[12:15:28.209] FLY can rx=147 tx=2040 err=0 drop=0
+[12:15:28.413] EVT round 3 AX1: no start confirmation, pause 15 s
+[12:15:43.418] CMD stats 2
+[12:15:43.619] FLY can rx=151 tx=2069 err=0 drop=0
+[12:15:43.619] FLY can rx=151 tx=2072 err=0 drop=0
+[12:15:43.619] FLY can rx=151 tx=2075 err=0 drop=0
+[12:15:43.619] FLY can rx=152 tx=2078 err=0 drop=0
+[12:15:43.619] FLY can rx=152 tx=2081 err=0 drop=0
+[12:15:43.619] FLY can rx=152 tx=2084 err=0 drop=0
+[12:15:43.619] FLY can rx=152 tx=2087 err=0 drop=0
+[12:15:43.619] FLY tmc2@2: ready=1 rd_ok=986 rd_att=1174 rd_fail=188 rd_nostart=9 rd_stoplow=178 rd_diag=0 rd_badframe=1 wr=246 wr_ok=0 wr_fail=0 ifcnt=0xf3 checks=2 mism=0 pending=0
+[12:15:44.276] FLY can rx=152 tx=2090 err=0 drop=0
+[12:15:44.478] EVT round 3 AX2: start double-home (35 turns cap)
+[12:15:44.478] CMD span run 2 35
+[12:15:44.681] FLY home: tmc2@2 pre_down steps=2000 measure=1800 settle=1640
+[12:15:44.682] FLY span: start
+[12:15:45.339] FLY can rx=153 tx=2093 err=0 drop=0
+[12:15:45.544] EVT round 3 AX2: no start confirmation, pause 15 s
+[12:16:00.548] CMD stats 3
+[12:16:00.752] FLY can rx=153 tx=2096 err=0 drop=0
+[12:16:00.752] FLY home: tmc2@2 t=500 travel=250 pos=1744 ma=300 sg=122 thr=180 lvl=1 sg_min=0 sg_max=138 bsg=0:-1..-1 sg_read=8 sg_fail=14 ev=0 abort=0 diag=0
+[12:16:00.752] FLY can rx=153 tx=2099 err=0 drop=0
+[12:16:00.752] FLY home: tmc2@2 t=1000 travel=1000 pos=992 ma=300 sg=236 thr=180 lvl=0 sg_min=0 sg_max=236 bsg=0:-1..-1 sg_read=23 sg_fail=22 ev=0 abort=0 diag=0
+[12:16:00.752] FLY home: tmc2@2 t=1503 travel=1800 pos=351 ma=300 sg=152 thr=180 lvl=1 sg_min=0 sg_max=238 bsg=0:-1..-1 sg_read=34 sg_fail=33 ev=0 abort=0 diag=0
+[12:16:00.752] FLY can rx=153 tx=2102 err=0 drop=0
+[12:16:00.752] FLY home: tmc2@2 phase=retract
+[12:16:00.752] FLY can rx=153 tx=2105 err=0 drop=0
+[12:16:00.752] FLY home: tmc2@2 fault=mode
+[12:16:00.752] FLY home: tmc2@2 fault=mode
+[12:16:00.752] FLY can rx=154 tx=2110 err=0 drop=0
+[12:16:00.752] FLY can rx=154 tx=2112 err=0 drop=0
+[12:16:00.752] FLY can rx=154 tx=2115 err=0 drop=0
+[12:16:00.752] FLY can rx=154 tx=2118 err=0 drop=0
+[12:16:00.752] FLY can rx=154 tx=2121 err=0 drop=0
+[12:16:00.752] FLY can rx=155 tx=2124 err=0 drop=0
+[12:16:00.752] FLY can rx=155 tx=2127 err=0 drop=0
+[12:16:00.752] FLY can rx=155 tx=2130 err=0 drop=0
+[12:16:00.752] FLY can rx=155 tx=2133 err=0 drop=0
+[12:16:00.752] FLY can rx=155 tx=2136 err=0 drop=0
+[12:16:00.752] FLY can rx=156 tx=2139 err=0 drop=0
+[12:16:00.752] FLY tmc3@3: ready=1 rd_ok=1059 rd_att=1188 rd_fail=129 rd_nostart=0 rd_stoplow=129 rd_diag=0 rd_badframe=0 wr=243 wr_ok=0 wr_fail=0 ifcnt=0xf3 checks=3 mism=0 pending=0
+[12:16:01.401] FLY can rx=156 tx=2142 err=0 drop=0
+[12:16:01.606] EVT round 3 AX3: start double-home (35 turns cap)
+[12:16:01.606] CMD span run 3 35
+[12:16:01.809] FLY home: tmc3@3 pre_down steps=2000 measure=1800 settle=1640
+[12:16:01.809] FLY span: start
+[12:16:02.468] FLY can rx=156 tx=2145 err=0 drop=0
+[12:16:02.672] EVT round 3 AX3: no start confirmation, pause 15 s
+[12:16:17.676] CMD stats 0
+[12:16:17.877] FLY can rx=156 tx=2148 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 t=500 travel=250 pos=1744 ma=300 sg=134 thr=180 lvl=1 sg_min=0 sg_max=152 bsg=0:-1..-1 sg_read=10 sg_fail=11 ev=0 abort=0 diag=0
+[12:16:17.878] FLY can rx=156 tx=2151 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 t=1001 travel=1002 pos=991 ma=300 sg=216 thr=180 lvl=0 sg_min=0 sg_max=234 bsg=0:-1..-1 sg_read=24 sg_fail=20 ev=0 abort=0 diag=0
+[12:16:17.878] FLY home: tmc3@3 t=1502 travel=1800 pos=352 ma=300 sg=128 thr=180 lvl=1 sg_min=0 sg_max=242 bsg=0:-1..-1 sg_read=37 sg_fail=30 ev=0 abort=0 diag=0
+[12:16:17.878] FLY can rx=157 tx=2154 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 phase=retract
+[12:16:17.878] FLY can rx=157 tx=2157 err=0 drop=0
+[12:16:17.878] FLY can rx=157 tx=2160 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 t=504 travel=254 pos=1737 ma=300 sg=132 thr=180 lvl=1 sg_min=26 sg_max=132 bsg=0:-1..-1 sg_read=7 sg_fail=16 ev=0 abort=0 diag=0
+[12:16:17.878] FLY can rx=157 tx=2163 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 t=1004 travel=1008 pos=975 ma=300 sg=250 thr=180 lvl=0 sg_min=26 sg_max=250 bsg=0:-1..-1 sg_read=20 sg_fail=26 ev=0 abort=0 diag=0
+[12:16:17.878] FLY home: tmc3@3 t=1501 travel=2002 pos=-22 ma=300 sg=244 thr=180 lvl=0 sg_min=26 sg_max=260 bsg=14:224..260 sg_read=34 sg_fail=35 ev=0 abort=0 diag=0
+[12:16:17.878] FLY can rx=157 tx=2166 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 t=2001 travel=3002 pos=-1022 ma=300 sg=234 thr=180 lvl=0 sg_min=26 sg_max=264 bsg=28:224..264 sg_read=48 sg_fail=44 ev=0 abort=0 diag=0
+[12:16:17.878] FLY home: tmc3@3 t=2501 travel=4002 pos=-2022 ma=300 sg=224 thr=180 lvl=0 sg_min=26 sg_max=264 bsg=41:224..264 sg_read=61 sg_fail=54 ev=0 abort=0 diag=0
+[12:16:17.878] FLY can rx=158 tx=2169 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 phase=stopwait
+[12:16:17.878] FLY home: tmc3@3 accept t=2930 travel=4860 pos=-4860 ev=0 abort=0
+[12:16:17.878] FLY home: tmc3@3 accept-sg sg_read=69 sg_fail=65 sg_min=26 sg_max=264 sg_thr=180
+[12:16:17.878] FLY can rx=158 tx=2172 err=0 drop=0
+[12:16:17.878] FLY home: tmc3@3 phase=crawl
+[12:16:17.878] FLY can rx=158 tx=2175 err=0 drop=0
+[12:16:17.878] FLY can rx=158 tx=2178 err=0 drop=0
+[12:16:17.878] FLY can rx=158 tx=2181 err=0 drop=0
+[12:16:17.878] FLY can rx=159 tx=2184 err=0 drop=0
+[12:16:17.878] FLY can rx=159 tx=2187 err=0 drop=0
+[12:16:17.878] FLY can rx=159 tx=2190 err=0 drop=0
+[12:16:17.879] FLY tmc0@0: ready=1 rd_ok=1937 rd_att=2773 rd_fail=836 rd_nostart=14 rd_stoplow=821 rd_diag=1 rd_badframe=0 wr=286 wr_ok=28 wr_fail=0 ifcnt=0x7 checks=3 mism=0 pending=0
+[12:16:18.311] FLY can rx=159 tx=2193 err=0 drop=0
+[12:16:18.743] EVT round 4 AX0: start double-home (35 turns cap)
+[12:16:18.743] CMD span run 0 35
+[12:16:18.948] FLY span: rejected
+[12:16:18.948] FLY home: tmc3@3 phase=backoff
+[12:16:19.382] FLY can rx=159 tx=2196 err=0 drop=0
+[12:16:19.813] EVT round 4 AX0: no start confirmation, pause 15 s
+[12:16:34.818] CMD stats 1
+[12:16:35.019] FLY can rx=160 tx=2199 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 ok-sg sg_read=69 sg_fail=65 sg_min=26 sg_max=264 sg_thr=180
+[12:16:35.019] FLY home: tmc3@3 ok home_steps=2400
+[12:16:35.019] FLY home: tmc3@3 pre_down steps=2000 measure=1800 settle=1640
+[12:16:35.019] FLY can rx=160 tx=2202 err=0 drop=0
+[12:16:35.019] FLY can rx=160 tx=2205 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=500 travel=250 pos=4515 ma=300 sg=122 thr=180 lvl=1 sg_min=2 sg_max=124 bsg=0:-1..-1 sg_read=10 sg_fail=12 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=160 tx=2208 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=1001 travel=1002 pos=5268 ma=300 sg=222 thr=180 lvl=0 sg_min=2 sg_max=240 bsg=0:-1..-1 sg_read=24 sg_fail=21 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=1502 travel=1800 pos=5906 ma=300 sg=134 thr=180 lvl=1 sg_min=2 sg_max=240 bsg=0:-1..-1 sg_read=32 sg_fail=36 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=160 tx=2211 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 phase=retract
+[12:16:35.019] FLY can rx=161 tx=2214 err=0 drop=0
+[12:16:35.019] FLY can rx=161 tx=2217 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=500 travel=250 pos=4517 ma=300 sg=144 thr=180 lvl=1 sg_min=22 sg_max=144 bsg=0:-1..-1 sg_read=14 sg_fail=8 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=161 tx=2220 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=1002 travel=1004 pos=5279 ma=300 sg=226 thr=180 lvl=0 sg_min=22 sg_max=242 bsg=0:-1..-1 sg_read=27 sg_fail=18 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=1501 travel=2002 pos=6280 ma=300 sg=230 thr=180 lvl=0 sg_min=22 sg_max=250 bsg=10:230..250 sg_read=37 sg_fail=31 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=161 tx=2223 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=2001 travel=3002 pos=7278 ma=300 sg=250 thr=180 lvl=0 sg_min=22 sg_max=250 bsg=23:230..250 sg_read=50 sg_fail=40 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=2500 travel=4000 pos=8275 ma=300 sg=234 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=31:230..252 sg_read=58 sg_fail=55 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=161 tx=2226 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=3002 travel=5004 pos=9280 ma=300 sg=230 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=45:230..252 sg_read=72 sg_fail=64 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=3503 travel=6006 pos=10281 ma=300 sg=250 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=58:230..252 sg_read=85 sg_fail=74 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=162 tx=2229 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=4000 travel=7000 pos=11275 ma=300 sg=230 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=71:228..252 sg_read=98 sg_fail=84 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=4503 travel=8006 pos=12283 ma=300 sg=252 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=83:228..252 sg_read=110 sg_fail=95 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=162 tx=2232 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=5003 travel=9006 pos=13283 ma=300 sg=248 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=94:228..252 sg_read=121 sg_fail=107 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=5500 travel=10000 pos=14275 ma=300 sg=250 thr=180 lvl=0 sg_min=22 sg_max=252 bsg=110:228..252 sg_read=137 sg_fail=113 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=162 tx=2235 err=0 drop=0
+[12:16:35.019] FLY home: tmc3@3 t=6001 travel=11002 pos=15279 ma=300 sg=254 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=128:228..254 sg_read=155 sg_fail=118 ev=0 abort=0 diag=0
+[12:16:35.019] FLY home: tmc3@3 t=6502 travel=12004 pos=16279 ma=300 sg=236 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=141:228..254 sg_read=168 sg_fail=128 ev=0 abort=0 diag=0
+[12:16:35.019] FLY can rx=162 tx=2238 err=0 drop=0
+[12:16:35.020] FLY home: tmc3@3 t=7002 travel=13004 pos=17279 ma=300 sg=234 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=152:228..254 sg_read=179 sg_fail=140 ev=0 abort=0 diag=0
+[12:16:35.020] FLY home: tmc3@3 t=7502 travel=14004 pos=18279 ma=300 sg=236 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=164:228..254 sg_read=191 sg_fail=151 ev=0 abort=0 diag=0
+[12:16:35.020] FLY can rx=162 tx=2241 err=0 drop=0
+[12:16:35.020] FLY home: tmc3@3 t=8002 travel=15004 pos=19279 ma=300 sg=230 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=178:228..254 sg_read=205 sg_fail=160 ev=0 abort=0 diag=0
+[12:16:35.020] FLY tmc1@1: ready=1 rd_ok=1978 rd_att=2593 rd_fail=615 rd_nostart=23 rd_stoplow=592 rd_diag=0 rd_badframe=0 wr=283 wr_ok=36 wr_fail=0 ifcnt=0xa checks=3 mism=0 pending=0
+[12:16:35.020] FLY home: tmc3@3 t=8502 travel=16004 pos=20281 ma=300 sg=246 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=191:228..254 sg_read=218 sg_fail=170 ev=0 abort=0 diag=0
+[12:16:35.452] FLY can rx=163 tx=2244 err=0 drop=0
+[12:16:35.655] FLY home: tmc3@3 t=9003 travel=17006 pos=21283 ma=300 sg=248 thr=180 lvl=0 sg_min=22 sg_max=254 bsg=205:228..254 sg_read=232 sg_fail=179 ev=0 abort=0 diag=0
+[12:16:35.861] EVT round 4 AX1: start double-home (35 turns cap)
+[12:16:35.861] CMD span run 1 35
+[12:16:36.066] FLY span: rejected
+[12:16:36.066] FLY home: tmc3@3 phase=stopwait
+[12:16:36.066] FLY home: tmc3@3 accept t=9407 travel=17814 pos=17814 ev=0 abort=0
+[12:16:36.066] FLY home: tmc3@3 accept-sg sg_read=243 sg_fail=186 sg_min=22 sg_max=254 sg_thr=180
+[12:16:36.493] FLY can rx=163 tx=2247 err=0 drop=0
+[12:16:36.926] EVT round 4 AX1: no start confirmation, pause 15 s
+[12:16:51.927] CMD stats 2
+[12:16:52.131] FLY home: tmc3@3 phase=crawl
+[12:16:52.131] FLY can rx=163 tx=2250 err=0 drop=0
+[12:16:52.131] FLY can rx=163 tx=2253 err=0 drop=0
+[12:16:52.131] FLY can rx=163 tx=2256 err=0 drop=0
+[12:16:52.131] FLY can rx=164 tx=2259 err=0 drop=0
+[12:16:52.131] FLY can rx=164 tx=2262 err=0 drop=0
+[12:16:52.131] FLY can rx=164 tx=2265 err=0 drop=0
+[12:16:52.131] FLY can rx=164 tx=2268 err=0 drop=0
+[12:16:52.131] FLY can rx=164 tx=2271 err=0 drop=0
+[12:16:52.131] FLY can rx=165 tx=2274 err=0 drop=0
+[12:16:52.131] FLY can rx=165 tx=2277 err=0 drop=0
+[12:16:52.131] FLY home: tmc3@3 phase=backoff
+[12:16:52.131] FLY can rx=165 tx=2280 err=0 drop=0
+[12:16:52.131] FLY can rx=165 tx=2283 err=0 drop=0
+[12:16:52.131] FLY home: tmc3@3 ok-sg sg_read=243 sg_fail=186 sg_min=22 sg_max=254 sg_thr=180
+[12:16:52.131] FLY home: tmc3@3 ok home_steps=-2400
+[12:16:52.131] FLY can rx=165 tx=2286 err=0 drop=0
+[12:16:52.131] FLY can rx=166 tx=2289 err=0 drop=0
+[12:16:52.131] FLY can rx=166 tx=2292 err=0 drop=0
+[12:16:52.131] FLY home: tmc3@3 pre_down steps=2000 measure=1800 settle=1640
+[12:16:52.131] FLY tmc2@2: ready=1 rd_ok=1097 rd_att=1368 rd_fail=271 rd_nostart=21 rd_stoplow=248 rd_diag=1 rd_badframe=1 wr=270 wr_ok=8 wr_fail=0 ifcnt=0xfe checks=3 mism=0 pending=0
+[12:16:52.332] FLY can rx=166 tx=2295 err=0 drop=0
+[12:16:52.993] EVT round 4 AX2: start double-home (35 turns cap)
+[12:16:52.994] CMD span run 2 35
+[12:16:53.199] FLY span: rejected
+[12:16:53.200] FLY home: tmc3@3 fault=mode
+[12:16:53.200] FLY home: tmc3@3 fault=mode
+[12:16:53.405] FLY can rx=166 tx=2300 err=0 drop=0
+[12:16:54.066] EVT round 4 AX2: no start confirmation, pause 15 s
+[12:17:09.071] CMD stats 3
+[12:17:09.277] FLY can rx=166 tx=2302 err=0 drop=0
+[12:17:09.277] FLY tmc: motor supply lost (mask=0x08); axes disabled
+[12:17:09.277] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:17:09.277] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.277] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.277] FLY tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.277] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.277] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:17:09.277] FLY tmc0@0: init TPOWERDOWN=20
+[12:17:09.277] FLY tmc0@0: init TPWMTHRS=0
+[12:17:09.278] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:17:09.278] FLY tmc0@0: init SGTHRS=40
+[12:17:09.278] FLY tmc0@0: init DRV_STATUS=0x80080000
+[12:17:09.278] FLY tmc0@0: init complete, UART line high
+[12:17:09.278] FLY tmc0@0: ready
+[12:17:09.278] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.278] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.278] FLY tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.278] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.278] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:17:09.278] FLY tmc1@1: init TPOWERDOWN=20
+[12:17:09.278] FLY tmc1@1: init TPWMTHRS=0
+[12:17:09.278] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:17:09.278] FLY tmc1@1: init SGTHRS=40
+[12:17:09.278] FLY tmc1@1: DRV_STATUS read failed; telemetry bit stays clear
+[12:17:09.278] FLY tmc1@1: init complete, UART line high
+[12:17:09.279] FLY tmc1@1: ready
+[12:17:09.279] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.279] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.279] FLY tmc2@2: init CHOPCONF=0x0 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.279] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.279] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:17:09.279] FLY tmc2@2: init TPOWERDOWN=20
+[12:17:09.279] FLY tmc2@2: init TPWMTHRS=0
+[12:17:09.279] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:17:09.279] FLY tmc2@2: init SGTHRS=40
+[12:17:09.279] FLY tmc2@2: init DRV_STATUS=0x800800c0
+[12:17:09.279] FLY tmc2@2: init write verification failed; axis stays disabled
+[12:17:09.279] FLY tmc2@2: not configured, outputs stay disabled
+[12:17:09.279] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.279] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.279] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.279] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.279] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:17:09.279] FLY tmc3@3: init TPOWERDOWN=20
+[12:17:09.279] FLY tmc3@3: init TPWMTHRS=0
+[12:17:09.279] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:17:09.280] FLY tmc3@3: init SGTHRS=40
+[12:17:09.280] FLY tmc3@3: init DRV_STATUS=0x80080000
+[12:17:09.280] FLY tmc3@3: init complete, UART line high
+[12:17:09.280] FLY tmc3@3: ready
+[12:17:09.280] FLY tmc: init done ready=0xb/0xf
+[12:17:09.280] FLY tmc: still not ready (0x0B); retrying
+[12:17:09.280] FLY can rx=167 tx=2307 err=0 drop=0
+[12:17:09.280] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:17:09.280] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.280] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.280] FLY tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.280] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.280] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:17:09.280] FLY tmc0@0: init TPOWERDOWN=20
+[12:17:09.280] FLY tmc0@0: init TPWMTHRS=0
+[12:17:09.280] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:17:09.280] FLY tmc0@0: init SGTHRS=40
+[12:17:09.280] FLY tmc0@0: DRV_STATUS read failed; telemetry bit stays clear
+[12:17:09.280] FLY tmc0@0: init complete, UART line high
+[12:17:09.280] FLY tmc0@0: ready
+[12:17:09.280] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.281] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.281] FLY tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.281] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.281] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:17:09.281] FLY tmc1@1: init TPOWERDOWN=20
+[12:17:09.281] FLY tmc1@1: init TPWMTHRS=0
+[12:17:09.281] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:17:09.281] FLY tmc1@1: init SGTHRS=40
+[12:17:09.281] FLY tmc1@1: DRV_STATUS read failed; telemetry bit stays clear
+[12:17:09.281] FLY tmc1@1: init complete, UART line high
+[12:17:09.281] FLY tmc1@1: ready
+[12:17:09.281] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.281] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.281] FLY tmc2@2: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.281] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.281] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:17:09.281] FLY tmc2@2: init TPOWERDOWN=20
+[12:17:09.281] FLY tmc2@2: init TPWMTHRS=0
+[12:17:09.281] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:17:09.281] FLY tmc2@2: init SGTHRS=40
+[12:17:09.281] FLY tmc2@2: init DRV_STATUS=0x800800c0
+[12:17:09.281] FLY tmc2@2: init complete, UART line high
+[12:17:09.281] FLY tmc2@2: ready
+[12:17:09.281] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.281] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.281] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.281] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.281] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:17:09.281] FLY tmc3@3: init TPOWERDOWN=20
+[12:17:09.281] FLY tmc3@3: init TPWMTHRS=0
+[12:17:09.281] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:17:09.281] FLY tmc3@3: init SGTHRS=40
+[12:17:09.281] FLY tmc3@3: init DRV_STATUS=0x80080000
+[12:17:09.281] FLY tmc3@3: init complete, UART line high
+[12:17:09.282] FLY tmc3@3: ready
+[12:17:09.282] FLY tmc: init done ready=0xf/0xf
+[12:17:09.282] FLY tmc: driver power ready
+[12:17:09.282] FLY tmc: motor supply present; re-init
+[12:17:09.282] FLY can rx=167 tx=2309 err=0 drop=0
+[12:17:09.282] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:17:09.282] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.282] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.282] FLY tmc0@0: init CHOPCONF=0x0 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.282] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.282] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:17:09.282] FLY tmc0@0: init TPOWERDOWN=20
+[12:17:09.282] FLY tmc0@0: init TPWMTHRS=0
+[12:17:09.282] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:17:09.282] FLY tmc0@0: init SGTHRS=40
+[12:17:09.282] FLY tmc0@0: init DRV_STATUS=0x80080000
+[12:17:09.282] FLY tmc0@0: init write verification failed; axis stays disabled
+[12:17:09.282] FLY tmc0@0: not configured, outputs stay disabled
+[12:17:09.282] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.282] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.282] FLY tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.282] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.282] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:17:09.282] FLY tmc1@1: init TPOWERDOWN=20
+[12:17:09.282] FLY tmc1@1: init TPWMTHRS=0
+[12:17:09.282] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:17:09.282] FLY tmc1@1: init SGTHRS=40
+[12:17:09.282] FLY tmc1@1: init DRV_STATUS=0x80080000
+[12:17:09.282] FLY tmc1@1: init complete, UART line high
+[12:17:09.282] FLY tmc1@1: ready
+[12:17:09.282] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.282] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.282] FLY tmc2@2: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.282] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.282] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:17:09.282] FLY tmc2@2: init TPOWERDOWN=20
+[12:17:09.282] FLY tmc2@2: init TPWMTHRS=0
+[12:17:09.282] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:17:09.282] FLY tmc2@2: init SGTHRS=40
+[12:17:09.282] FLY tmc2@2: DRV_STATUS read failed; telemetry bit stays clear
+[12:17:09.282] FLY tmc2@2: init complete, UART line high
+[12:17:09.282] FLY tmc2@2: ready
+[12:17:09.282] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.283] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.283] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.283] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.283] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:17:09.283] FLY tmc3@3: init TPOWERDOWN=20
+[12:17:09.283] FLY tmc3@3: init TPWMTHRS=0
+[12:17:09.283] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:17:09.283] FLY tmc3@3: init SGTHRS=40
+[12:17:09.283] FLY tmc3@3: init DRV_STATUS=0x80080000
+[12:17:09.283] FLY tmc3@3: init complete, UART line high
+[12:17:09.283] FLY tmc3@3: ready
+[12:17:09.283] FLY tmc: init done ready=0xe/0xf
+[12:17:09.283] FLY tmc: still not ready (0x0E); retrying
+[12:17:09.283] FLY can rx=167 tx=2311 err=0 drop=0
+[12:17:09.283] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:17:09.283] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.283] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.283] FLY tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.283] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.283] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:17:09.283] FLY tmc0@0: init TPOWERDOWN=20
+[12:17:09.283] FLY tmc0@0: init TPWMTHRS=0
+[12:17:09.283] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:17:09.283] FLY tmc0@0: init SGTHRS=40
+[12:17:09.283] FLY tmc0@0: init DRV_STATUS=0x80080000
+[12:17:09.283] FLY tmc0@0: init complete, UART line high
+[12:17:09.283] FLY tmc0@0: ready
+[12:17:09.283] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.283] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.283] FLY tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.283] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.283] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:17:09.283] FLY tmc1@1: init TPOWERDOWN=20
+[12:17:09.283] FLY tmc1@1: init TPWMTHRS=0
+[12:17:09.283] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:17:09.283] FLY tmc1@1: init SGTHRS=40
+[12:17:09.283] FLY tmc1@1: init DRV_STATUS=0x80080000
+[12:17:09.283] FLY tmc1@1: init complete, UART line high
+[12:17:09.283] FLY tmc1@1: ready
+[12:17:09.283] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.283] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.283] FLY tmc2@2: init CHOPCONF=0x0 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.283] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.283] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:17:09.283] FLY tmc2@2: init TPOWERDOWN=20
+[12:17:09.283] FLY tmc2@2: init TPWMTHRS=0
+[12:17:09.283] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:17:09.283] FLY tmc2@2: init SGTHRS=40
+[12:17:09.283] FLY tmc2@2: DRV_STATUS read failed; telemetry bit stays clear
+[12:17:09.284] FLY tmc2@2: init write verification failed; axis stays disabled
+[12:17:09.284] FLY tmc2@2: not configured, outputs stay disabled
+[12:17:09.284] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.284] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.284] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.284] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.284] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:17:09.284] FLY tmc3@3: init TPOWERDOWN=20
+[12:17:09.284] FLY tmc3@3: init TPWMTHRS=0
+[12:17:09.284] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:17:09.284] FLY tmc3@3: init SGTHRS=40
+[12:17:09.284] FLY tmc3@3: init DRV_STATUS=0x80080000
+[12:17:09.284] FLY tmc3@3: init complete, UART line high
+[12:17:09.284] FLY tmc3@3: ready
+[12:17:09.284] FLY tmc: init done ready=0xb/0xf
+[12:17:09.284] FLY tmc: still not ready (0x0B); retrying
+[12:17:09.284] FLY can rx=167 tx=2314 err=0 drop=0
+[12:17:09.284] FLY tmc: init GPIO9 SIO output high, sample 133 cyc, bit = 250000 Baud, 4 drivers
+[12:17:09.284] FLY tmc0@0: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.284] FLY tmc0@0: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.284] FLY tmc0@0: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.284] FLY tmc0@0: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.284] FLY tmc0@0: init PWMCONF=0xc10d0024
+[12:17:09.284] FLY tmc0@0: init TPOWERDOWN=20
+[12:17:09.284] FLY tmc0@0: init TPWMTHRS=0
+[12:17:09.284] FLY tmc0@0: init TCOOLTHRS=0xfffff
+[12:17:09.284] FLY tmc0@0: init SGTHRS=40
+[12:17:09.284] FLY tmc0@0: init DRV_STATUS=0x80080000
+[12:17:09.284] FLY tmc0@0: init complete, UART line high
+[12:17:09.284] FLY tmc0@0: ready
+[12:17:09.284] FLY tmc1@1: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.284] FLY tmc1@1: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.284] FLY tmc1@1: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.284] FLY tmc1@1: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.284] FLY tmc1@1: init PWMCONF=0xc10d0024
+[12:17:09.284] FLY tmc1@1: init TPOWERDOWN=20
+[12:17:09.284] FLY tmc1@1: init TPWMTHRS=0
+[12:17:09.284] FLY tmc1@1: init TCOOLTHRS=0xfffff
+[12:17:09.284] FLY tmc1@1: init SGTHRS=40
+[12:17:09.284] FLY tmc1@1: init DRV_STATUS=0x80080000
+[12:17:09.284] FLY tmc1@1: init complete, UART line high
+[12:17:09.284] FLY tmc1@1: ready
+[12:17:09.284] FLY tmc2@2: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.284] FLY tmc2@2: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.284] FLY tmc2@2: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.284] FLY tmc2@2: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.284] FLY tmc2@2: init PWMCONF=0xc10d0024
+[12:17:09.284] FLY tmc2@2: init TPOWERDOWN=20
+[12:17:09.284] FLY tmc2@2: init TPWMTHRS=0
+[12:17:09.284] FLY tmc2@2: init TCOOLTHRS=0xfffff
+[12:17:09.284] FLY tmc2@2: init SGTHRS=40
+[12:17:09.285] FLY tmc2@2: init DRV_STATUS=0x800800c0
+[12:17:09.285] FLY tmc2@2: init complete, UART line high
+[12:17:09.285] FLY tmc2@2: ready
+[12:17:09.285] FLY tmc3@3: init SENDDELAY=2 SLAVECONF=0x200 (UART line high)
+[12:17:09.285] FLY tmc3@3: init GCONF=0x1c4 external sense, pdn_disable=1, mstep_reg_select=1, spread_cycle=1 written
+[12:17:09.285] FLY tmc3@3: init CHOPCONF=0x14020054 VSENSE=1 TOFF=4 MRES=16 microsteps
+[12:17:09.285] FLY tmc3@3: init IHOLD_IRUN=0x10808 run=300mA hold=300mA IRUN=8 IHOLD=8
+[12:17:09.285] FLY tmc3@3: init PWMCONF=0xc10d0024
+[12:17:09.285] FLY tmc3@3: init TPOWERDOWN=20
+[12:17:09.285] FLY tmc3@3: init TPWMTHRS=0
+[12:17:09.285] FLY tmc3@3: init TCOOLTHRS=0xfffff
+[12:17:09.285] FLY tmc3@3: init SGTHRS=40
+[12:17:09.285] FLY tmc3@3: init DRV_STATUS=0x80080000
+[12:17:09.285] FLY tmc3@3: init complete, UART line high
+[12:17:09.285] FLY tmc3@3: ready
+[12:17:09.285] FLY tmc: init done ready=0xf/0xf
+[12:17:09.285] FLY tmc: driver power ready
+[12:17:09.285] FLY can rx=167 tx=2317 err=0 drop=0
+[12:17:09.285] FLY can rx=168 tx=2320 err=0 drop=0
+[12:17:09.285] FLY can rx=168 tx=2323 err=0 drop=0
+[12:17:09.285] FLY can rx=168 tx=2326 err=0 drop=0
+[12:17:09.285] FLY can rx=168 tx=2329 err=0 drop=0
+[12:17:09.285] FLY can rx=168 tx=2332 err=0 drop=0
+[12:17:09.285] FLY can rx=169 tx=2335 err=0 drop=0
+[12:17:09.285] FLY can rx=169 tx=2338 err=0 drop=0
+[12:17:09.285] FLY can rx=169 tx=2341 err=0 drop=0
+[12:17:09.285] FLY can rx=169 tx=2344 err=0 drop=0
+[12:17:09.285] FLY tmc3@3: ready=1 rd_ok=1677 rd_att=2195 rd_fail=518 rd_nostart=11 rd_stoplow=506 rd_diag=1 rd_badframe=0 wr=343 wr_ok=29 wr_fail=1 ifcnt=0x45 checks=4 mism=0 pending=0
+[12:17:09.490] FLY can rx=169 tx=2347 err=0 drop=0
+[12:17:10.145] EVT round 4 AX3: start double-home (35 turns cap)
+[12:17:10.145] CMD span run 3 35
+[12:17:10.346] FLY home: tmc3@3 pre_down steps=2000 measure=1800 settle=1640
+[12:17:10.346] FLY span: start
+[12:17:10.346] FLY can rx=170 tx=2351 err=0 drop=0
+[12:17:11.226] EVT round 4 AX3: no start confirmation, pause 15 s

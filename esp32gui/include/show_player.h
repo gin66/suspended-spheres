@@ -77,6 +77,11 @@ bool show_player_resume(void);
 void show_player_stop(void);
 void show_player_set_cycle(bool on);
 
+/* Bench console only. When set, play skips the stored-span check and the
+ * homed-bit check. An unseen node still refuses. Does not write the span
+ * store. The default is off, so an ordinary play is unchanged. */
+void show_player_bench_open(bool on);
+
 bool show_player_running(void);
 bool show_player_playing(void);
 void show_player_snapshot(ss_show_status_t *out);

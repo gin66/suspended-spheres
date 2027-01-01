@@ -865,6 +865,30 @@ uint32_t iterate(const fly_bsp::Ops& bsp, const Runtime& rt,
         }
     }
 
+#ifdef SS_BENCH_OUTPUTS_OFF
+    {
+        static uint8_t fault_seen = 0;
+        const uint8_t flags = playback::fault_flags();
+        if (flags != 0 && fault_seen == 0) {
+            fault_seen = 1;
+            emit(rt,
+                 "playback fault where=%u node=0x%02X flags=0x%02X "
+                 "pending=%u,%u,%u,%u seq=%u code=%d axis=%u steps=%d ticks=%u\n",
+                 (unsigned)playback::fail_where(),
+                 (unsigned)playback::fail_node_flags(), (unsigned)flags,
+                 (unsigned)playback::fail_pending(0),
+                 (unsigned)playback::fail_pending(1),
+                 (unsigned)playback::fail_pending(2),
+                 (unsigned)playback::fail_pending(3),
+                 (unsigned)playback::last_seq(), playback::fail_code(),
+                 (unsigned)playback::fail_axis(),
+                 (int)playback::fail_steps(),
+                 (unsigned)playback::fail_ticks());
+        }
+        if (flags == 0) fault_seen = 0;
+    }
+#endif
+
     return (playback::active() || sine::active()) ? 250u : 1000u;
 }
 

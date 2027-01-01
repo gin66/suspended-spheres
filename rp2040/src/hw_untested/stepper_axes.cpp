@@ -101,6 +101,11 @@ void setAxisEnabled(uint8_t index, bool enabled) {
     if (stepper == nullptr) {
         return;
     }
+#ifdef SS_BENCH_OUTPUTS_OFF
+    // The CAN-quiet bench image still runs the step generators. An enable
+    // from the show or the console does not turn the power stage on.
+    enabled = false;
+#endif
     if (enabled) {
         stepper->enableOutputs();
     } else {

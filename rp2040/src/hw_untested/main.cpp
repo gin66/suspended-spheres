@@ -284,9 +284,15 @@ void setup() {
     status_led::set(status_led::State::Boot);
     s_app.boot_start_ms = millis();
 
+#ifdef SS_BENCH_OUTPUTS_OFF
+    fly_log("Fly-Micro4: CAN core=1, stepper axes on PIO0=%u, TMC ready=0x%02X; "
+            "outputs held off\n",
+            (unsigned)axes_configured, (unsigned)tmc_ready);
+#else
     fly_log("Fly-Micro4: CAN core=1, stepper axes on PIO0=%u, TMC ready=0x%02X; "
             "axes stay disabled until enable <axis> 1\n",
             (unsigned)axes_configured, (unsigned)tmc_ready);
+#endif
 }
 
 void setup1() {

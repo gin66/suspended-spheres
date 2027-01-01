@@ -1,0 +1,55 @@
+=== canquiet stats soak start 2027-01-01 14:05:43 ===
+outputs held off; sine_60s.hbp cycle; print-only stats+temp
+ACK_SLOT
+version 0.0.0 build 0 dirty 0
+outputs held off
+openrange: homed=0x0F span_turns=1 outputs held off
+mcu_temp_c=45
+tmc0@0: ready=1 rd_ok=613 rd_att=613 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+tmc1@1: ready=1 rd_ok=613 rd_att=613 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+tmc2@2: ready=1 rd_ok=613 rd_att=613 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+tmc3@3: ready=1 rd_ok=613 rd_att=613 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=18 wr_ok=9 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=9
+=== baseline rx=0 rd_fail=[0, 0, 0, 0] ===
+can rx=73471 tx=1649 err=0 drop=18
+command: STOP
+play sine_60s.hbp requested (cycle on)
+[7298.779][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8336 tx=73933 err=31892653 txfail=0 txq=0 rxq=0
+[7298.779][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+can rx=73472 tx=1652 err=0 drop=18
+can rx=73472 tx=1655 err=0 drop=18
+[7300.780][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8343 tx=73933 err=31892653 txfail=0 txq=0 rxq=0
+[7300.780][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+can rx=73473 tx=1658 err=0 drop=18
+can rx=73473 tx=1661 err=0 drop=18
+[7302.780][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8349 tx=73934 err=31892653 txfail=0 txq=0 rxq=0
+[7302.780][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+can rx=73473 tx=1664 err=0 drop=18
+can rx=73473 tx=1667 err=0 drop=18
+[7304.781][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8355 tx=73934 err=31892653 txfail=0 txq=0 rxq=0
+[7304.781][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[7305.457][I][show] loaded sine_60s.hbp: 120 balls, 2000 windows, 60000ms
+[7305.458][I][show] 4 of 120 positions active
+[7305.458][I][show] start: 4 axes homed; seeding from step counters
+[7305.469][I][show] play sine_60s.hbp
+can rx=73966 tx=1670 err=0 drop=18
+can rx=77995 tx=1677 err=0 drop=18
+[7306.830][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8366 tx=79442 err=31892653 txfail=0 txq=33 rxq=0
+[7306.830][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+can rx=81995 tx=1684 err=0 drop=18
+can rx=85979 tx=1692 err=0 drop=18
+[7308.833][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8381 tx=87423 err=31892653 txfail=0 txq=32 rxq=0
+[7308.833][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+can rx=90035 tx=1699 err=0 drop=18
+can rx=94000 tx=1707 err=0 drop=18
+[7310.882][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8396 tx=95670 err=31892653 txfail=0 txq=33 rxq=0
+[7310.882][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+can rx=98044 tx=1713 err=0 drop=18
+can rx=102061 tx=1720 err=0 drop=18
+command: STOP
+[7312.893][I][can] st=1 tec=0 rec=0 arb=0 bus=31892653 rx=8410 tx=103779 err=31892653 txfail=0 txq=30 rxq=0
+[7312.893][W][can] twai_ecc n=2256304 bit=2036569 form=1 stuff=0 other=219734 tx=2256303 rx=1 arb=0 txfail=0 rxfull=0 seg0=2036569 SUPERPOS=1 ACK_SLOT=219734
+[7312.893][W][commission] fault board 0 state 5 flags 0x10
+[7312.916][E][show] node fault during show
+command: STOP
+show stop requested
+[7312.971][I][show] stopped

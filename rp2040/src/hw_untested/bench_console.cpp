@@ -9,6 +9,7 @@
 #include "bsp.h"
 #include "bus_sweep.h"
 #include "fly_bsp_hw.h"
+#include "fly_node.h"
 #include "homing.h"
 #include "homing_ctrl.h"
 #include "motion_core.h"
@@ -102,6 +103,10 @@ void print_help() {
     Serial.println("  gaplog [axis] [gap_ms] [reg]  record one read on the wire (todo/24)");
 #endif
     Serial.println("  version                     firmware tag and build id");
+    Serial.println("  temp                        RP2040 die temperature, deg C");
+#ifdef SS_BENCH_OUTPUTS_OFF
+    Serial.println("  openrange                   mark homed and a 1-turn RAM span; outputs stay off");
+#endif
     print_axes();
 }
 
@@ -542,7 +547,9 @@ void command_move(const bench_core::MoveArg& a) {
         default:
             return;
     }
-    playback::stop();
+    // playback::stop() decelerates every axis. Do that only while a show
+    // is running, so a manual move on one axis does not abort the others.
+    if (playback::active()) playback::stop();
     sine::stop();
     stepper_axes::setSpeed(a.axis, a.hz);
     stepper_axes::setAcceleration(a.axis, s_move_accel[a.axis]);
@@ -577,7 +584,7 @@ void command_run(const bench_core::RunArg& a) {
     }
     stepper_axes::setSpeed(a.axis, a.hz);
     stepper_axes::setAcceleration(a.axis, s_move_accel[a.axis]);
-    playback::stop();
+    if (playback::active()) playback::stop();
     sine::stop();
     print_result(stepper_axes::run(a.axis, a.forward));
 }
@@ -599,6 +606,12 @@ void command_stop(const bench_core::StopArg& a) {
 }
 
 void command_enable(const bench_core::EnableArg& a) {
+#ifdef SS_BENCH_OUTPUTS_OFF
+    if (a.enable) {
+        Serial.println("outputs held off");
+        return;
+    }
+#endif
     if (a.enable &&
         bench_core::enable_guard(tmc2209::ready(a.axis)) ==
             bench_core::Guard::NotReady) {
@@ -853,6 +866,25 @@ void command_gaplog(const char* args) {
 #endif  // SS_GAP_RECORDER
 
 void execute(char* line) {
+#ifdef SS_BENCH_OUTPUTS_OFF
+    if (strcmp(line, "openrange") == 0) {
+        // Bench gate key only, not a measured stroke. One round-trip turn
+        // opens the node show gate when the panel has not pushed a range.
+        // A range the panel pushes still wins. Lost on reboot.
+        homing_ctrl.homed_mask = 0x0F;
+        for (uint8_t i = 0; i < tmc2209::kDriverCount; ++i) {
+            homing::setSpanTurns(homing_ctrl, i, 1);
+        }
+        Serial.println("openrange: homed=0x0F span_turns=1 outputs held off");
+        return;
+    }
+#endif
+    if (strcmp(line, "temp") == 0) {
+        // Same sensor and rounding as the health frame's mcu_temp_c.
+        Serial.print("mcu_temp_c=");
+        Serial.println((int)fly_node::round_temp_c(analogReadTemp()));
+        return;
+    }
     if (strcmp(line, "version") == 0) {
         Serial.print("version ");
         Serial.print(SS_FW_VERSION);

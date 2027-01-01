@@ -197,7 +197,39 @@ static int reg_pm3 = add_test("PM3", test_on_motion_group_and_enable);
 static int reg_pm4 = add_test("PM4", test_send_miss_failure);
 static int reg_pm5 = add_test("PM5", test_poll_before_sync);
 static int reg_pm6 = add_test("PM6", test_poll_emits_chunks);
+static int test_poll_queue_full_retries(void) {
+    // Bench: moveTimed returned 1 (QueueFull) on a 2-step chunk and the show
+    // latched UNDERRUN. 1 and 7 mean the queue is full right now; the same
+    // chunk is retried on the next poll.
+    const int busy_codes[] = {1, 7};
+    for (int code : busy_codes) {
+        playback_fake::reset();
+        playback::begin();
+        set_full_posmap();
+        feed_window(100000);
+        playback_fake::timed_rc = code;
+        playback_fake::now_us = 100000;
+        playback::poll();
+        ASSERT(playback::fault_flags() == 0);
+        ASSERT(playback_fake::decel_calls == 0);
+        ASSERT(playback_fake::timed_calls == 1);
+
+        playback_fake::timed_rc = 0;
+        playback::poll();
+        ASSERT(playback::fault_flags() == 0);
+        ASSERT(playback::active());
+        ASSERT(playback_fake::timed_calls >= 5);
+
+        const int calls = playback_fake::timed_calls;
+        playback::stop();
+        playback::poll();
+        ASSERT(playback_fake::timed_calls == calls);
+    }
+    return 0;
+}
+
 static int reg_pm7 = add_test("PM7", test_poll_timed_chunk_failure);
+static int reg_pm7b = add_test("PM7b queue full retries", test_poll_queue_full_retries);
 static int reg_pm8 = add_test("PM8", test_poll_sync_lost);
 static int test_invalid_sync_faults(void) {
     playback_fake::reset();

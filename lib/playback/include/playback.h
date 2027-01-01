@@ -51,4 +51,16 @@ uint8_t fault_flags();
 uint8_t buffer_depth();
 uint8_t last_seq();
 
+// Site of the latched fault: 0 none, 1 sync, 2 motion ring, 3 tick, 4 chunk.
+// fail_node_flags is the show-node fault word at that site. fail_pending is
+// the per-motor ring count at that site.
+uint8_t fail_where();
+uint8_t fail_node_flags();
+uint16_t fail_pending(uint8_t motor);
+// moveTimed result for a chunk rejection (where=4). 0 otherwise.
+int fail_code();
+uint8_t fail_axis();
+int16_t fail_steps();
+uint16_t fail_ticks();
+
 }  // namespace playback

@@ -35,6 +35,8 @@ operator-confirmed by the sound/shaft stopping.
 | `2026-11-15-M0-SC-300-16-01` | **Load direction / low current:** M0 NEMA-17 pancake + 40 mm spool. −steps up, +steps into the bottom stop. 100–300 mA lift cleanly; 30 mA slips (STALL 60–73 % of lift samples). Top endstop estimated 15–18 turns (48k–58k µsteps). |
 | `2027-01-01-uart-cold` | **Quiet UART soak:** gaplog image, `ENN` high, 600.4 s, axes 0–3. `sg_fail=0`, `rd_fail=0`, `wr_fail=0`. One GCONF capture: gap 100.5 µs, reply +1.7 % vs the request, CRC ok. `otpw=0`. |
 | `2027-01-01-uart-hot` | **Stepping UART soak:** gapstep image, CAN off, recorder on PIO1. Axis 3 at 300 mA, ±800 steps at 400 step/s, 600.5 s. `sg_fail=0`, `rd_fail=0`, `wr_fail=0`, `otpw=0`. Capture during the pattern: gap 100.3 µs, reply +1.4 %. |
+| `2027-01-01-uart-mcu` | **Same soak with the RP2040 die sensor.** 600.8 s, counters still zero, gap 100.1 µs, reply +1.4 %. `mcu_temp_c` stayed 45 °C. |
+| `2027-01-01-uart-four` | **Four axes together.** 602.8 s, counters still zero, gap 100.5 µs, reply +1.6 %. `mcu_temp_c` rose from 47 °C to 50–51 °C. |
 
 ## Gates
 
@@ -55,9 +57,12 @@ installation supply. Top-endstop location (estimated 15–18 turns from bottom)
 and hard-stop repeatability; minimum reliable lift current between 30 and
 100 mA.
 
-UART cold and hot round-robins are recorded (`2027-01-01-uart-cold`,
-`2027-01-01-uart-hot`). The hot run stepped axis 3 and never raised
-`otpw`. See `doc/uart_thermal_test.md`.
+UART cold, one-axis, die-temperature and four-axis round-robins are
+recorded (`2027-01-01-uart-cold`, `2027-01-01-uart-hot`,
+`2027-01-01-uart-mcu`, `2027-01-01-uart-four`). None of them raised
+`otpw`. See `doc/uart_thermal_test.md`. The CAN row with the power
+stage held off was started: the show does not stay up, so there is no
+10-minute record. Follow-up is `work/handover.md`.
 Queued: CHOPCONF/PWMCONF tuning matrix — see
 `doc/tmc2209_characterization.md` §8 Phase 4a. The measured SpreadCycle numbers
 used the StealthChop bring-up `CHOPCONF`, so they are an untuned lower bound.

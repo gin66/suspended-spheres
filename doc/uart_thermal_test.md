@@ -14,13 +14,29 @@ runs after that so the next free machine is on PIO1.
 | Config | Intention |
 | --- | --- |
 | Gaplog image, `ENN` high. Ten minutes, axes 0–3, one `sg` write of the threshold already in use and one `status` read each pass, then `stats`. One `gaplog` capture. | Confirm the quiet engine is still near zero `rd_fail`, `wr_fail` and `mism`, and record the cold reply gap. |
-| Hot image: CAN off, steppers started, then the recorder. One axis enabled at the homing current, a slow move that stays inside the known stroke, the same round-robin on all four addresses. One capture after several minutes of motion. | See whether the hot die moves the reply rate or raises `stoplow`, on the production STEP pin. |
-| Only while the PIO1 image does not exist. Same gaplog image, `enable` on, a small `VACTUAL`, PIO0 still recording. | Heat the power stage without the STEP pin. `raw` refuses `VACTUAL`, so the write is a dedicated bench command and is cleared to 0 before the axis is left. |
+| Hot image: CAN off, steppers started, then the recorder. One axis at 300 mA, a slow move inside a short band, the same round-robin. One capture after several minutes. `temp` once a minute. | Whether stepping on the production STEP pin moves the reply rate or raises `stoplow`. |
+| Same image, all four axes enabled at 300 mA, the same short band, together. Round-robin, `temp` once a minute, one capture. | Whether four step generators plus the round-robin move the reply rate or raise `stoplow`. A person watches all four. |
+| CAN on, steppers present, outputs off. A show on the bus. Both PIO blocks are taken, so there is no gap capture. The record is print-only `stats` and `temp`, plus the one-second `can rx` line. No `status` or `sg` while the show plays. | Whether can2040 on core 1 raises UART failures while the mechanisms stay still. The UART load is the production poll: one DRV_STATUS read every 250 ms. |
+| Same CAN image, outputs on, the show actually stepping inside the stored stroke. | Whether the CAN traffic and real stepping together raise UART failures. A person watches. |
 
-`doc/bench/tmc2209/<run_id>/note.md` holds the `stats` delta, the captures,
-and `otpw`/`ot` from `status`. can2040 on core 1 is a separate run. One
-motor, a person watching, and the velocity or `VACTUAL` written back to 0
-before the axis is left.
+The `VACTUAL` heat path is not used. The PIO1 image exists.
+
+`temp` is the RP2040 die sensor (`analogReadTemp()`, rounded like the
+health frame). `otpw` is not the thermometer: this board is passively
+cooled and that flag is not expected to rise. `doc/bench/tmc2209/<run_id>/note.md`
+holds the `stats` delta, the captures, `temp`, and `otpw`/`ot`.
+
+Playback and sine refuse a move when any motor they would move has no
+stored range. The outputs-off CAN row needs a bench-only bypass of that
+gate so a show can start without a double home; the mechanisms stay
+disabled. The outputs-on CAN row does not bypass the stroke. It runs only
+with a stored range, and the commanded motion stays inside it. A bypass
+may install that stored range for the test instead of a new double home.
+
+Each row starts only after the row above is clean (`rd_fail`, `wr_fail`,
+`sg_fail`, and `stoplow` still at zero, reply gap still in the cold band).
+Where a motor is enabled it is left enabled at the end, so the ball does
+not drop. The velocity is written back to 0.
 
 Cold row, 2027-01-01: `doc/bench/tmc2209/2027-01-01-uart-cold/note.md`.
 600.4 s, `rd_fail=0`, `wr_fail=0`, `sg_fail=0`, `otpw=0`. One GCONF capture
@@ -30,6 +46,42 @@ Hot row, 2027-01-01: `doc/bench/tmc2209/2027-01-01-uart-hot/note.md`.
 `fly_micro4_gapstep`, recorder on PIO1 SM0. Axis 3 at 300 mA, 600.5 s,
 `rd_fail=0`, `wr_fail=0`, `sg_fail=0`, `otpw=0`. The capture during the
 pattern is gap 100.3 µs, reply +1.4 % versus the request. `otpw` never
-rose, so the die did not report a thermal shift. Axis 3 was left enabled,
-in standstill. The Fly is on the gapstep image. Katapult was already
-removed by the earlier debug load.
+rose. On this passively cooled board that flag is not the thermometer.
+The reading is `temp`: the RP2040 die sensor, the same `analogReadTemp()`
+path as the health frame. Axis 3 was left enabled, in standstill.
+Katapult was already removed by the earlier debug load and is still
+absent. The Fly was later moved off this image.
+
+Die-temperature row, 2027-01-01:
+`doc/bench/tmc2209/2027-01-01-uart-mcu/note.md`. Same stepping pattern,
+600.8 s, `rd_fail=0`, `wr_fail=0`, `sg_fail=0`. Gap 100.1 µs, reply
++1.4 %. `mcu_temp_c` was 45 °C at every minute mark.
+
+Four-axis row, 2027-01-01:
+`doc/bench/tmc2209/2027-01-01-uart-four/note.md`. All four axes, 602.8 s,
+`rd_fail=0`, `wr_fail=0`, `sg_fail=0`. Gap 100.5 µs, reply +1.6 %.
+`mcu_temp_c` rose from 47 °C to 50–51 °C and held. Each axis covered the
+−800..0 band.
+
+The outputs-off CAN image is `fly_micro4_canquiet`. CAN and the stepper
+engines run, and an enable request leaves the power stage off, so the
+step generators can run while the balls stay still. `openrange` marks
+the four axes homed and stores a one-turn span in RAM so the node gate
+opens; that span is not a measurement, and a range the panel has already
+pushed still wins. `playopen` on the panel skips the panel homing and
+span checks and does not write the span store. The show is
+`sine_60s.hbp` with cycle on. Both PIO blocks are taken, so this row
+has no gap capture; `stats`, `temp`, and the `can rx` line are the
+record. `status` and `sg` stay out of that record.
+
+The show does start: `sine_60s.hbp` streams at about 4000 frames/s,
+Fly `err=0`, and the motion ring sits at the 5 s lookahead (167).
+It does not stay up. The stepper queue then rejects a 2 ms chunk
+(`moveTimed` code 1, QueueFull, 2 steps on axis 2) and playback latches
+underrun, state 5 flags 0x10, about 7 s in. Retrying a full queue,
+which is what that code means, lets the show run to about 14 s and the
+node then reports following, flags 0x20. Logs:
+`serial-abort-underrun.log`, `serial-attempt2.log`,
+`serial-faultsite-code1.log`, `serial-faultsite.log`. The 10-minute
+record is waiting on the show staying up. The outputs-on row waits
+until this one is clean.
