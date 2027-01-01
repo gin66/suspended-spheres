@@ -1,6 +1,11 @@
 # 85 — WIFI OFF_IT: hint truncated at card edge, second line untranslated
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the hardcoded English reason in
+the host wifi_off state is removed so the UI shows the translated hint table;
+both it strings are shortened ("WiFi disattivato; nulla parte senza una
+modalità.", "WiFi spento. Collega o avvia AP per caricare.") and render
+complete inside the card in `output_wifi_off_it.png`; layout audit clean
+(lang=en, lang=it).
 
 Group: panel UI / layout
 

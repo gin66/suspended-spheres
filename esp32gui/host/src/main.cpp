@@ -636,8 +636,8 @@ int main(int argc, char **argv) {
   wifi_off.wifi_ip[0] = '\0';
   wifi_off.service_on = false;
   wifi_off.wifi_scan_count = 6;
-  std::snprintf(wifi_off.wifi_reason, sizeof(wifi_off.wifi_reason), "%s",
-                "WiFi is off; nothing starts until you choose a mode.");
+  /* The off state carries no dynamic reason, so the UI shows the translated
+   * hint table; a hardcoded English reason clipped the it line (todo/85). */
   ui_show_screen(UI_SCREEN_WIFI);
   ui_update(&wifi_off);
   clear_background();
