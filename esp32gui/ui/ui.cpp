@@ -2608,13 +2608,15 @@ void build_motor(void) {
       make_button(jog, lang.disengage, 100, 34, on_motor, (void *)7);
   lv_obj_set_pos(disengage, 230, 80);
 
-  lv_obj_t *assign = make_panel(s, 12, 216, 688, 236);
+  lv_obj_t *assign = make_panel(s, 12, 216, 688, 232);
   make_label(assign, lang.assign_to_grid_position, &lv_font_ss_montserrat_14, C_MUTED);
 
   lv_obj_t *grid = lv_obj_create(assign);
   lv_obj_remove_style_all(grid);
   lv_obj_set_pos(grid, 0, 26);
-  lv_obj_set_size(grid, 404, 166);
+  /* 142 px is five full tile rows (5 x 26 + 4 x 3): the viewport ends on a
+   * row boundary so no tile is sliced at the border; further rows scroll. */
+  lv_obj_set_size(grid, 404, 142);
   set_bg_color(grid, C_BG, 0);
   lv_obj_set_style_bg_opa(grid, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(grid, 6, 0);
@@ -2641,7 +2643,7 @@ void build_motor(void) {
   s_motor_canvas_hash = 0;
   s_motor_cols = 0;
   s_motor_rows = 0;
-  add_scroll_buttons(assign, grid, 0, 196, 52, 24, 8, false);
+  add_scroll_buttons(assign, grid, 0, 176, 52, 24, 8, false);
 
   lv_obj_t *pos_lbl = make_label(assign, lang.position, &lv_font_ss_montserrat_12,
                                  C_MUTED);

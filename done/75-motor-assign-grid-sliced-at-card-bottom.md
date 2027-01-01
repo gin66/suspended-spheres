@@ -1,6 +1,10 @@
 # 75 — MOTOR: assign mini-grid sliced at card bottom, scroll arrows at screen edge
 
-Status: open. Host PNG audit 2027-01-01 (en render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the grid viewport is 142 px
+(five full tile rows, ends on a row boundary), the scroll buttons sit at
+y=176 fully inside the card and the card border clears the screen edge.
+No tile sliced, no control on the edge. Host PNG (en + it) clean, layout
+audit clean.
 
 Group: panel UI / layout
 
