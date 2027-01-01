@@ -132,7 +132,6 @@ typedef struct {
     const char *default_value;
     const char *hint_grid_readonly;
     const char *hint_saved_spiffs;
-    const char *hint_build_flow;
     const char *hint_build;
     const char *hint_service;
     const char *hint_settings;

@@ -121,7 +121,6 @@ const lang_strings_t lang_en = {
     "default",  /* default_value */
     "read-only; row 0 = back, column 0 = left",  /* hint_grid_readonly */
     "saved to SPIFFS",  /* hint_saved_spiffs */
-    "Boards, then grid, then motors, then test.  Tap BUILD again to return.",  /* hint_build_flow */
     "grid, boards, motors and test",  /* hint_build */
     "firmware, diagnostics and system",  /* hint_service */
     "build, runtime and display",  /* hint_settings */
@@ -385,7 +384,6 @@ const lang_strings_t lang_it = {
     "predefinito",  /* default_value */
     "sola lettura; riga 0 = indietro, colonna 0 = a sinistra",  /* hint_grid_readonly */
     "salvato in SPIFFS",  /* hint_saved_spiffs */
-    "Schede, poi griglia, poi motori, poi test.  Tocca di nuovo COSTRUZIONE per tornare.",  /* hint_build_flow */
     "griglia, schede, motori e test",  /* hint_build */
     "firmware, diagnostica e sistema",  /* hint_service */
     "build, runtime e display",  /* hint_settings */
@@ -662,7 +660,6 @@ static const struct {
     {lang_en.default_value, lang_it.default_value},
     {lang_en.hint_grid_readonly, lang_it.hint_grid_readonly},
     {lang_en.hint_saved_spiffs, lang_it.hint_saved_spiffs},
-    {lang_en.hint_build_flow, lang_it.hint_build_flow},
     {lang_en.hint_build, lang_it.hint_build},
     {lang_en.hint_service, lang_it.hint_service},
     {lang_en.hint_settings, lang_it.hint_settings},

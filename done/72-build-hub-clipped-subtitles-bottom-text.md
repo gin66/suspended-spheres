@@ -1,6 +1,6 @@
 # 72 — BUILD hub: entry subtitles clipped, oversized bottom hint text
 
-Status: open. Operator observation, bench 2027-01-01, panel UI.
+Status: resolved 2027-01-01 — host-verified: foot panel and `lang.hint_build_flow` removed from the BUILD hub (en + it tables); rows re-balanced (row_h 46, step 50) so every description renders inside the row. Host PNG (en + it) clean, layout audit clean, 740 host tests pass.
 
 Group: panel UI / layout
 

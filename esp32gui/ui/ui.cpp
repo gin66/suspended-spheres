@@ -3653,8 +3653,8 @@ void build_setup_hub(void) {
       {lang.pose_title, lang.hint_pose, UI_SCREEN_POSE},
   };
   const int first_y = 56;
-  const int row_h = 38;
-  const int step = 42;
+  const int row_h = 46;
+  const int step = 50;
   for (int i = 0; i < 7; ++i) {
     lv_obj_t *row = lv_obj_create(s);
     lv_obj_remove_style_all(row);
@@ -3687,15 +3687,6 @@ void build_setup_hub(void) {
                                  &lv_font_ss_montserrat_20, C_ACCENT);
     lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, -16, 0);
   }
-
-  lv_obj_t *foot = make_panel(s, 12, 356, 688, 92);
-  lv_obj_t *text = make_label(
-      foot,
-      lang.hint_build_flow,
-      &lv_font_ss_montserrat_14, C_TEXT);
-  lv_obj_set_pos(text, 12, 12);
-  lv_obj_set_width(text, 640);
-  lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
 }
 
 void build_service_hub(void) {
