@@ -2130,7 +2130,7 @@ void build_show(void) {
   s_show_library_list = lv_obj_create(library);
   lv_obj_remove_style_all(s_show_library_list);
   lv_obj_set_pos(s_show_library_list, 0, 34);
-  lv_obj_set_size(s_show_library_list, 274, 130);
+  lv_obj_set_size(s_show_library_list, 274, 140);
   lv_obj_set_style_bg_opa(s_show_library_list, LV_OPA_TRANSP, 0);
   lv_obj_set_style_pad_row(s_show_library_list, 4, 0);
   lv_obj_set_flex_flow(s_show_library_list, LV_FLEX_FLOW_COLUMN);
@@ -4170,7 +4170,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
       if (a->valid) {
         lv_obj_t *size = make_label(row, "", &lv_font_ss_montserrat_12,
                                     C_MUTED);
-        lv_obj_set_width(size, 50);
+        lv_obj_set_width(size, 60);
+        lv_label_set_long_mode(size, LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_align(size, LV_TEXT_ALIGN_RIGHT, 0);
         set_label_text_fmt(size, lang.fmt_kb,
                               (unsigned long)(a->size_bytes / 1024u));
@@ -4185,7 +4186,8 @@ void ui_update(const ui_snapshot_t *snapshot) {
       } else {
         lv_obj_t *flag = make_label(row, lang.invalid,
                                     &lv_font_ss_montserrat_10, C_ERR);
-        lv_obj_set_width(flag, 50);
+        lv_obj_set_width(flag, 60);
+        lv_label_set_long_mode(flag, LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_align(flag, LV_TEXT_ALIGN_RIGHT, 0);
       }
     }

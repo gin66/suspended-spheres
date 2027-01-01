@@ -1,6 +1,9 @@
 # 73 — SHOW: library card overflows its bottom border (wave_test row clipped)
 
-Status: open. Host PNG audit 2027-01-01 (en render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: size/flag labels are single-line
+(60 px, CLIP) so rows stay uniform, and the list viewport is 140 px so four
+full rows render and the fifth scrolls fully hidden; no row sliced at the card
+border. Host PNG (en + it) clean, layout audit clean.
 
 Group: panel UI / layout
 
