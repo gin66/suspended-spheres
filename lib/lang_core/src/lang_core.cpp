@@ -137,6 +137,7 @@ const lang_strings_t lang_en = {
     "No selection uses the stored pair.",  /* hint_wifi_no_selection */
     "Connecting... retrying automatically.",  /* hint_connecting */
     "Connected.",  /* msg_connected */
+    "SD library ready",  /* msg_lib_ready */
     "WiFi is off. Nothing starts until you choose a mode.",  /* hint_wifi_off */
     "The first touch only wakes the display; it is consumed and does not press the control underneath.",  /* hint_wake_touch */
     "A running test or firmware queue keeps the screen on.",  /* hint_screen_on */
@@ -400,6 +401,7 @@ const lang_strings_t lang_it = {
     "Nessuna selezione usa la coppia salvata.",  /* hint_wifi_no_selection */
     "Collegamento... nuovo tentativo automatico.",  /* hint_connecting */
     "Collegato.",  /* msg_connected */
+    "Libreria SD pronta",  /* msg_lib_ready */
     "WiFi disattivato. Nulla parte finché non scegli una modalità.",  /* hint_wifi_off */
     "Il primo tocco sveglia solo il display; viene assorbito e non preme il controllo sottostante.",  /* hint_wake_touch */
     "Un test in esecuzione o una coda firmware tiene lo schermo acceso.",  /* hint_screen_on */
@@ -676,6 +678,7 @@ static const struct {
     {lang_en.hint_wifi_no_selection, lang_it.hint_wifi_no_selection},
     {lang_en.hint_connecting, lang_it.hint_connecting},
     {lang_en.msg_connected, lang_it.msg_connected},
+    {lang_en.msg_lib_ready, lang_it.msg_lib_ready},
     {lang_en.hint_wifi_off, lang_it.hint_wifi_off},
     {lang_en.hint_wake_touch, lang_it.hint_wake_touch},
     {lang_en.hint_screen_on, lang_it.hint_screen_on},

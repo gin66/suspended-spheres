@@ -338,7 +338,7 @@ ui_snapshot_t make_snapshot() {
   s.playlist_pos = 1;
   std::snprintf(s.animation_source, sizeof(s.animation_source), "%s", "SD");
   std::snprintf(s.animation_status, sizeof(s.animation_status), "%s",
-                "SD library ready");
+                lang.msg_lib_ready);
 
   s.can_tx_failed = 2;
   s.can_rx_dropped = 0;

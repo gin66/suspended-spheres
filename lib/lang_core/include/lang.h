@@ -148,6 +148,7 @@ typedef struct {
     const char *hint_wifi_no_selection;
     const char *hint_connecting;
     const char *msg_connected;
+    const char *msg_lib_ready;
     const char *hint_wifi_off;
     const char *hint_wake_touch;
     const char *hint_screen_on;

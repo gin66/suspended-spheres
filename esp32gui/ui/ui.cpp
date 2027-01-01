@@ -2169,7 +2169,7 @@ void build_show(void) {
   lv_obj_t *status = make_panel(s, 12, 412, 688, 32);
   lv_obj_set_style_pad_all(status, 8, 0);
   s_show_status = make_label(status, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_width(s_show_status, 300);
+  lv_obj_set_width(s_show_status, 410);
   lv_label_set_long_mode(s_show_status, LV_LABEL_LONG_CLIP);
   lv_obj_align(s_show_status, LV_ALIGN_LEFT_MID, 0, 0);
   s_show_bus = s_show_status;
