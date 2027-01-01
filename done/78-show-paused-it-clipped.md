@@ -1,6 +1,8 @@
 # 78 — SHOW PAUSED_IT: status bar and library clipping
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the paused it render shows the
+same fixes as todo/77 (complete status bar, unclipped library rows,
+"Libreria SD pronta"); `output_show_paused_it.png` clean, layout audit clean.
 
 Group: panel UI / layout
 
