@@ -1658,6 +1658,8 @@ raw serial logs stay on the bench host (`doc/bench/tmc2209/README.md`).
 - `doc/RISK.md` — noise (risk 2) and motor-selection risks.
 - `doc/bench/tmc2209/<run_id>/` — session notes, serial logs, and sample
   records produced by this plan.
+- `doc/uart_thermal_test.md` — cold and hot UART round-robin. The reply
+  clock is the driver's oscillator; the 27 Dec captures were taken cold.
 
 ## Reply start timing vs `SENDDELAY` (bench, v0.1.32)
 

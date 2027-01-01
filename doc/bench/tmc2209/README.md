@@ -33,6 +33,7 @@ operator-confirmed by the sound/shaft stopping.
 | `2026-11-10-M0-uart-01` | **G6:** SG read 1.5–1.9 ms, refresh 8.6–10.7 ms; no 5 ms sampler. |
 | `2026-11-10-M0-uart-02` | **Baud study:** 250 kBaud is the exact 12 MHz/48 divisor; 369–391 kBaud clean only in short runs; the 4× loop overruns near 80 cycles/sample. No change adopted. |
 | `2026-11-15-M0-SC-300-16-01` | **Load direction / low current:** M0 NEMA-17 pancake + 40 mm spool. −steps up, +steps into the bottom stop. 100–300 mA lift cleanly; 30 mA slips (STALL 60–73 % of lift samples). Top endstop estimated 15–18 turns (48k–58k µsteps). |
+| `2027-01-01-uart-cold` | **Quiet UART soak:** gaplog image, `ENN` high, 600.4 s, axes 0–3. `sg_fail=0`, `rd_fail=0`, `wr_fail=0`. One GCONF capture: gap 100.5 µs, reply +1.7 % vs the request, CRC ok. `otpw=0`. Hot row not run. |
 
 ## Gates
 
@@ -53,6 +54,9 @@ installation supply. Top-endstop location (estimated 15–18 turns from bottom)
 and hard-stop repeatability; minimum reliable lift current between 30 and
 100 mA.
 
+UART cold round-robin is recorded (`2027-01-01-uart-cold`). The hot row
+(CAN off, steppers on, recorder on the next free machine) is still open —
+see `doc/uart_thermal_test.md`.
 Queued: CHOPCONF/PWMCONF tuning matrix — see
 `doc/tmc2209_characterization.md` §8 Phase 4a. The measured SpreadCycle numbers
 used the StealthChop bring-up `CHOPCONF`, so they are an untuned lower bound.

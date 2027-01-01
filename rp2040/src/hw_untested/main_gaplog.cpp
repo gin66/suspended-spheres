@@ -1,10 +1,9 @@
-/* main_gaplog.cpp - bench-only gap-recorder firmware (todo/24).
+/* main_gaplog.cpp - bench-only gap-recorder firmware.
  *
- * Test build WITHOUT FastAccelStepper: the production build hands all four
- * PIO0 state machines to the steppers, so the gap recorder has no PIO left.
- * This entry point never starts the steppers, leaving PIO0 free for the
- * wire sampler on GPIO9. It also skips CAN, fly_loop, homing and the status
- * LED: the minimal boot is console + production TMC bring-up + recorder, so
+ * Test build WITHOUT FastAccelStepper. The recorder claims the first free
+ * state machine; with the steppers absent that is PIO0 SM0, on GPIO9. It
+ * also skips CAN, fly_loop, homing and the status LED. The minimal boot is
+ * console + production TMC bring-up + recorder, so
  * the chips sit in the production electrical state and the bus carries
  * nothing but the measured transaction.
  *

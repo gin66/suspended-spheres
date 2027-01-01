@@ -1,10 +1,10 @@
-// gap_recorder.pio - fixed-rate sampler for the TMC PDN_UART gap log (todo/24).
+// gap_recorder.pio - fixed-rate sampler for the TMC PDN_UART gap log.
 //
 // The TMC2209 single-wire UART gap (request stop bit -> reply start) is the
-// measurement todo/24 needs and no external probe can take. This state
+// measurement, and no external probe can take it. This state
 // machine samples the mapped input pin (GPIO9, mapped in software) at a
 // fixed rate and packs the samples into 32-sample words; a DMA channel paced
-// by DREQ_PIO0_RX0 moves the words to a RAM buffer. The machine runs
+// by that machine's RX DREQ moves the words to a RAM buffer. The machine runs
 // autonomously, so it keeps recording through the bit-bang's interrupt-masked
 // sections - no CPU sampler can.
 //

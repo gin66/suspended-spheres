@@ -2,19 +2,22 @@
 
 #include <stdint.h>
 
-// PIO gap recorder for the TMC2209 single-wire UART (todo/24).
+// PIO gap recorder for the TMC2209 single-wire UART.
 //
-// The measurement todo/24 needs is the waveform of the wire gap between the
+// The measurement is the waveform of the wire gap between the
 // request's last stop bit and the TMC's reply start - who drives the line,
 // when the board's 20 k pull-down drags it low, when (if) the TMC takes it
 // back high. No external probe can be hooked to GPIO9 on the installed node,
 // so the wire is recorded by hardware on the node itself.
 //
-// A PIO state machine on PIO0 (FastAccelStepper does not run in this build,
-// so PIO0 is unclaimed) samples the mapped pin every two SM clocks and packs
-// 32 samples per word; a DMA channel paced by the RX FIFO moves the words to
-// a RAM buffer. The machine runs autonomously: it keeps recording through the
-// bit-bang's interrupt-masked sections, which no CPU sampler could.
+// begin() claims the first free state machine, PIO0 SM0 upward, and skips a
+// block whose instruction memory cannot hold the program. Call it after
+// FastAccelStepper has claimed its block when the steppers are in the image,
+// so the sampler lands on the other PIO. It samples the mapped pin every two
+// SM clocks and packs 32 samples per word; a DMA channel paced by that
+// machine's RX FIFO moves the words to a RAM buffer. The machine runs
+// autonomously: it keeps recording through the bit-bang's interrupt-masked
+// sections, which no CPU sampler could.
 //
 // Bench-only. Built by the fly_micro4_gaplog env (SS_GAP_RECORDER); the
 // production image never contains it.
