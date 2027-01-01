@@ -39,7 +39,7 @@ Group: motion / panel UI
 4. **CENTRE PEAK points up; it must peak towards the bottom.** On the HW
    the centre peak appears as a peak up; the operator expects a peak
    towards the bottom. The field adds a positive amplitude around pos 0
-   (`POSE_CENTRE_PEAK`, `bake.cpp:190`); the sign against the stroke
+   (`POSE_CENTRE_PEAK`, `bake.cpp:188`); the sign against the stroke
    direction (`up_sign` / posmap) is wrong for the installed geometry.
    Correct the sign and confirm on the HW.
 
