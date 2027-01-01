@@ -82,6 +82,35 @@ underrun, state 5 flags 0x10, about 7 s in. Retrying a full queue,
 which is what that code means, lets the show run to about 14 s and the
 node then reports following, flags 0x20. Logs:
 `serial-abort-underrun.log`, `serial-attempt2.log`,
-`serial-faultsite-code1.log`, `serial-faultsite.log`. The 10-minute
-record is waiting on the show staying up. The outputs-on row waits
-until this one is clean.
+`serial-faultsite-code1.log`, `serial-faultsite.log`.
+
+The 14 s following fault is a host-reproducible show-timeline bug, not
+a UART or CAN fault: `tests/test_virtual_can.cpp` VC7 replays the real
+take over the virtual bus and reproduces it at window ~312 with
+`where=3` flags `0x20`, pending 166, 167, 167, 167. Scaling the take to
+`L_min` quantizes `v0`, `a0` and `j`; the resulting few-code speed
+join gaps made the node re-reference its 4 s correction every 30 ms
+window until no duration inside the limits reduced the accumulated
+delta. The host fix rounds the scaled coefficients to nearest and lets
+the node join inside their quantization bound.
+
+That fix was flashed and run: the show then ran 32.2 s and faulted in
+`on_motion` with `where=2` flags `0x10` and all four pending rings at
+256 (`soak-10min-164846.log`). This is a second show-timeline bug: a
+forward jump in the sync stream (a lost or delayed sync, or a loop stall
+draining several syncs) leaves `window_start` ahead of `last_tick`; with
+no active axis the tick never advances `last_tick`, activation never
+fires again, and the ring overflows on the incoming frames. The host
+repro `tests/test_show.cpp` (`test_node_late_sync_recovers`) skips one
+sync and fails on the old node code. The fix re-anchors `last_tick` to
+`window_start` when no axis is still playing and drops stale pending
+frames on activation. Host tests pass (740); the 10-minute record is
+waiting on this second fix being flashed and re-run on the bench. The
+outputs-on row waits until this one is clean.
+
+The second fix was flashed and the 10-minute outputs-off record completed
+cleanly (`doc/bench/tmc2209/2027-01-01-uart-canquiet/note.md`,
+`soak-10min-170035.log`, 600.2 s): all four axes stayed `ready=1` with
+`rd_fail=0`, `wr_fail=0`, `stoplow=0`, `nostart=0`, `badframe=0`,
+`mcu_temp_c` 45–46 °C, Fly `can err=0 drop=0`, and the show ran without a
+fault. The outputs-on row is now unblocked but not started.

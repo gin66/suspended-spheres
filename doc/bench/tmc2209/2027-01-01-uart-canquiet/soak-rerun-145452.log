@@ -1,0 +1,173 @@
+[1798811692.959][panel] [10247.302][I][bench] lv_task 57 ms flush 1/41 ms
+[1798811693.439][harness] ===== setup =====
+[1798811693.571][panel] [10248.302][I][bench] lv_task 48 ms flush 1/31 ms
+[1798811693.590][fly] can rx=58295 tx=7367 err=0 drop=0
+[1798811694.008][fly] openrange: homed=0x0F span_turns=1 outputs held off
+[1798811694.404][panel] [10248.956][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17296 tx=217897 err=31926455 txfail=0 txq=0 rxq=0
+[10248.956][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811694.420][fly] tmc0@0: ready=1 rd_ok=2450 rd_att=2450 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc1@1: ready=1 rd_ok=2449 rd_att=2449 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc2@2: ready=1 rd_ok=2449 rd_att=2449 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc3@3: ready=1 rd_ok=2449 rd_att=2449 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+can rx=58296 tx=7370 err=0 drop=0
+[1798811694.610][panel] [10249.327][I][bench] lv_task 62 ms flush 1/46 ms
+[1798811695.042][fly] mcu_temp_c=45
+[1798811695.462][fly] can rx=58296 tx=7373 err=0 drop=0
+[1798811695.569][harness] ===== play sine_60s.hbp cycle =====
+[1798811695.642][panel] [10250.326][I][bench] lv_task 52 ms flush 1/42 ms
+play sine_60s.hbp requested (cycle on)
+[1798811695.670][fly] command: STOP
+[1798811696.475][panel] [10251.004][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17303 tx=217898 err=31926455 txfail=0 txq=0 rxq=0
+[10251.005][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[10251.010][I][bench] lv_task 221 ms flush 6/105 ms
+[10251.095][I][bench] lv_task 61 ms flush 1/44 ms
+[1798811696.510][fly] can rx=58297 tx=7376 err=0 drop=0
+[1798811696.894][panel] [10251.455][I][bench] lv_task 150 ms flush 2/97 ms
+[10251.532][I][bench] lv_task 71 ms flush 1/53 ms
+[1798811697.313][panel] [10251.891][I][bench] lv_task 82 ms flush 1/51 ms
+[10251.967][I][bench] lv_task 69 ms flush 1/50 ms
+[1798811697.542][fly] can rx=58297 tx=7379 err=0 drop=0
+[1798811697.723][panel] [10252.455][I][bench] lv_task 137 ms flush 2/85 ms
+[1798811697.927][panel] [10252.531][I][bench] lv_task 69 ms flush 1/50 ms
+[1798811698.346][panel] [10252.916][I][bench] lv_task 82 ms flush 1/55 ms
+[10252.992][I][bench] lv_task 70 ms flush 1/50 ms
+[10253.004][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17309 tx=217898 err=31926455 txfail=0 txq=0 rxq=0
+[10253.004][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811698.582][fly] can rx=58297 tx=7382 err=0 drop=0
+[1798811698.760][panel] [10253.479][I][bench] lv_task 140 ms flush 2/96 ms
+[1798811698.967][panel] [10253.556][I][bench] lv_task 70 ms flush 1/51 ms
+[1798811699.381][panel] [10253.941][I][bench] lv_task 82 ms flush 1/55 ms
+[10254.017][I][bench] lv_task 69 ms flush 1/51 ms
+[1798811699.410][fly] can rx=58298 tx=7385 err=0 drop=0
+[1798811699.787][panel] [10254.505][I][bench] lv_task 143 ms flush 2/87 ms
+[1798811699.997][panel] [10254.581][I][bench] lv_task 70 ms flush 1/52 ms
+[1798811700.205][panel] [10254.940][I][bench] lv_task 66 ms flush 1/38 ms
+[1798811700.411][panel] [10255.004][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17315 tx=217899 err=31926455 txfail=0 txq=0 rxq=0
+[10255.004][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[10255.018][I][bench] lv_task 70 ms flush 1/52 ms
+[10255.093][I][bench] lv_task 60 ms flush 1/45 ms
+[1798811700.436][fly] can rx=58298 tx=7388 err=0 drop=0
+[1798811700.621][panel] [10255.169][I][bench] lv_task 69 ms flush 1/51 ms
+[1798811700.831][panel] [10255.530][I][bench] lv_task 140 ms flush 2/84 ms
+[1798811701.040][panel] [10255.605][I][bench] lv_task 69 ms flush 1/51 ms
+[1798811701.479][fly] can rx=58298 tx=7391 err=0 drop=0
+[1798811702.277][panel] [10257.005][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17321 tx=217899 err=31926455 txfail=0 txq=0 rxq=0
+[10257.005][W][can] tw
+[1798811702.487][panel] ai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[10257.106][I][show] loaded sine_60s.hbp: 120 balls, 2000 windows, 60000ms
+[10257.107][I][show] 4 of 120 positions active
+[10257.107][I][show] start: 4 axes homed; seeding from step counters
+[10257.118][I][show] play sine_60s.hbp
+[1798811702.512][fly] can rx=58419 tx=7394 err=0 drop=0
+[1798811702.693][panel] [10257.236][I][bench] lv_task 117 ms flush 2/96 ms
+[10257.296][I][bench] lv_task 55 ms flush 1/46 ms
+[1798811703.319][panel] [10257.848][I][bench] lv_task 222 ms flush 9/159 ms
+[10257.912][I][bench] lv_task 58 ms flush 2/48 ms
+[1798811703.526][panel] [10258.235][I][bench] lv_task 101 ms flush 2/73 ms
+[1798811703.541][fly] can rx=62404 tx=7401 err=0 drop=0
+[1798811703.734][panel] [10258.296][I][bench] lv_task 54 ms flush 1/48 ms
+[1798811704.142][panel] [10258.706][I][bench] lv_task 64 ms flush 1/49 ms
+[10258.809][I][bench] lv_task 60 ms flush 1/51 ms
+[1798811704.347][panel] [10259.042][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17335 tx=225631 err=31926455 txfail=0 txq=32 rxq=0
+[10259.042][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811704.552][panel] [10259.261][I][bench] lv_task 112 ms flush 2/82 ms
+[1798811704.574][fly] can rx=66419 tx=7408 err=0 drop=0
+[1798811704.762][panel] [10259.321][I][bench] lv_task 54 ms flush 1/48 ms
+[1798811705.171][panel] [10259.705][I][bench] lv_task 49 ms flush 1/35 ms
+[10259.807][I][bench] lv_task 60 ms flush 1/52 ms
+[1798811705.590][panel] [10260.286][I][bench] lv_task 121 ms flush 2/93 ms
+[1798811705.602][fly] can rx=70420 tx=7415 err=0 drop=0
+[1798811705.792][panel] [10260.346][I][bench] lv_task 55 ms flush 1/48 ms
+[1798811705.995][panel] [10260.730][I][bench] lv_task 58 ms flush 1/43 ms
+[1798811706.198][panel] [10260.807][I][bench] lv_task 35 ms flush 1/28 ms
+[1798811706.402][panel] [10261.053][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17349 tx=233679 err=31926455 txfail=0 txq=33 rxq=0
+[10261.053][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811706.422][fly] can rx=74437 tx=7422 err=0 drop=0
+[1798811706.608][panel] [10261.284][I][bench] lv_task 104 ms flush 2/74 ms
+[1798811706.815][panel] [10261.345][I][bench] lv_task 55 ms flush 1/47 ms
+[1798811707.226][panel] [10261.755][I][bench] lv_task 66 ms flush 1/52 ms
+[10261.857][I][bench] lv_task 60 ms flush 1/51 ms
+[1798811707.449][fly] can rx=78462 tx=7429 err=0 drop=0
+[1798811707.637][panel] [10262.308][I][bench] lv_task 108 ms flush 3/74 ms
+[10262.371][I][bench] lv_task 58 ms flush 1/48 ms
+[1798811708.258][panel] [10262.795][I][bench] lv_task 84 ms flush 2/65 ms
+[10262.857][I][bench] lv_task 56 ms flush 1/50 ms
+[1798811708.468][panel] [10263.054][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17363 tx=241693 err=31926455 txfail=0 txq=0 rxq=0
+[10263.054][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811708.482][fly] can rx=82496 tx=7437 err=0 drop=0
+[1798811708.671][panel] [10263.334][I][bench] lv_task 116 ms flush 4/78 ms
+[10263.396][I][bench] lv_task 55 ms flush 1/48 ms
+[1798811709.089][panel] [10263.794][I][bench] lv_task 65 ms flush 2/46 ms
+[1798811709.299][panel] [10263.882][I][bench] lv_task 51 ms flush 1/46 ms
+[1798811709.509][fly] can rx=86538 tx=7444 err=0 drop=0
+[1798811709.706][panel] [10264.360][I][bench] lv_task 124 ms flush 4/83 ms
+[10264.420][I][bench] lv_task 54 ms flush 1/48 ms
+[1798811710.116][panel] [10264.819][I][bench] lv_task 74 ms flush 2/55 ms
+[1798811710.320][panel] [10264.881][I][bench] lv_task 56 ms flush 1/49 ms
+[1798811710.525][panel] [10265.094][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17378 tx=249922 err=31926455 txfail=0 txq=0 rxq=0
+[10265.094][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811710.546][fly] can rx=90563 tx=7451 err=0 drop=0
+[1798811710.732][panel] [10265.385][I][bench] lv_task 131 ms flush 4/92 ms
+[10265.445][I][bench] lv_task 54 ms flush 1/48 ms
+[1798811711.144][panel] [10265.843][I][bench] lv_task 81 ms flush 2/61 ms
+[1798811711.352][panel] [10265.906][I][bench] lv_task 57 ms flush 1/48 ms
+[1798811711.595][fly] can rx=94608 tx=7458 err=0 drop=0
+[1798811711.766][panel] [10266.384][I][bench] lv_task 113 ms flush 4/75 ms
+[10266.444][I][bench] lv_task 54 ms flush 1/45 ms
+[1798811712.177][panel] [10266.842][I][bench] lv_task 63 ms flush 2/44 ms
+[1798811712.386][panel] [10266.932][I][bench] lv_task 46 ms flush 1/39 ms
+[1798811712.427][fly] can rx=98670 tx=7465 err=0 drop=0
+[1798811712.589][panel] [10267.105][I][can] st=1 tec=0 rec=0 arb=4 bus=31926455 rx=17392 tx=258029 err=31926455 txfail=0 txq=0 rxq=0
+[10267.105][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=4 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811712.792][panel] [10267.409][I][bench] lv_task 117 ms flush 4/79 ms
+[10267.469][I][bench] lv_task 55 ms flush 1/45 ms
+[1798811713.206][panel] [10267.870][I][bench] lv_task 76 ms flush 2/56 ms
+[10267.931][I][bench] lv_task 55 ms flush 1/50 ms
+[1798811713.466][fly] can rx=102704 tx=7473 err=0 drop=0
+[1798811713.819][panel] [10268.435][I][bench] lv_task 133 ms flush 4/99 ms
+[10268.495][I][bench] lv_task 54 ms flush 1/46 ms
+[1798811714.229][panel] [10268.895][I][bench] lv_task 85 ms flush 2/66 ms
+[10268.956][I][bench] lv_task 56 ms flush 1/49 ms
+[1798811714.439][panel] [10269.106][I][can] st=1 tec=0 rec=0 arb=5 bus=31926455 rx=17406 tx=266137 err=31926455 txfail=0 txq=0 rxq=0
+[10269.106][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=5 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811714.501][fly] can rx=106778 tx=7480 err=0 drop=0
+[1798811714.859][panel] [10269.435][I][bench] lv_task 114 ms flush 4/80 ms
+[10269.494][I][bench] lv_task 53 ms flush 1/48 ms
+[1798811715.276][panel] [10269.920][I][bench] lv_task 87 ms flush 2/66 ms
+[10269.981][I][bench] lv_task 56 ms flush 1/48 ms
+[1798811715.538][fly] can rx=110771 tx=7487 err=0 drop=0
+[1798811715.905][panel] [10270.458][I][bench] lv_task 122 ms flush 4/84 ms
+[10270.519][I][bench] lv_task 56 ms flush 1/49 ms
+[1798811716.320][panel] [10270.917][I][bench] lv_task 74 ms flush 2/55 ms
+[10270.980][I][bench] lv_task 57 ms flush 1/49 ms
+[1798811716.526][panel] [10271.142][I][can] st=1 tec=0 rec=0 arb=5 bus=31926455 rx=17421 tx=274365 err=31926455 txfail=0 txq=26 rxq=0
+[10271.142][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=5 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811716.580][fly] can rx=114816 tx=7494 err=0 drop=0
+[1798811716.787][fly] playback fault where=3 node=0x20 flags=0x20 pending=166,167,167,167 seq=55 code=0 axis=0 steps=0 ticks=0
+command: STOP
+[1798811716.942][panel] [10271.468][W][commission] fault board 0 state 5 flags 0x20
+[10271.468][E][show] node fault during show
+[10271.484][I][bench] lv_task 133 ms flush 4/95 ms
+[10271.544][I][bench] lv_task 55 ms flush 1/49 ms
+[1798811717.352][panel] [10272.086][I][bench] lv_task 228 ms flush 11/137 ms
+[1798811717.563][panel] [10272.134][I][bench] lv_task 42 ms flush 2/32 ms
+[1798811717.615][fly] can rx=116096 tx=7499 err=0 drop=0
+[1798811717.727][harness] ===== stop after 22.2s abort=show fault =====
+[1798811717.768][panel] [10272.415][I][bench] lv_task 51 ms flush 1/35 ms
+show stop requested
+[10272.474][I][show] stopped
+[1798811717.821][fly] command: STOP
+[1798811718.391][panel] [10272.980][I][bench] lv_task 110 ms flush 5/79 ms
+[1798811718.437][fly] tmc0@0: ready=1 rd_ok=2474 rd_att=2474 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc1@1: ready=1 rd_ok=2473 rd_att=2473 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc2@2: ready=1 rd_ok=2473 rd_att=2473 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+tmc3@3: ready=1 rd_ok=2473 rd_att=2473 rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0 rd_badframe=0 wr=9 wr_ok=0 wr_fail=0 ifcnt=-- checks=0 mism=0 pending=0
+can rx=116097 tx=7501 err=0 drop=0
+[1798811718.600][panel] [10273.154][I][can] st=1 tec=0 rec=0 arb=5 bus=31926455 rx=17428 tx=275698 err=31926455 txfail=0 txq=0 rxq=0
+[10273.154][W][can] twai_ecc n=2258668 bit=2038675 form=2 stuff=0 other=219991 tx=2258666 rx=2 arb=5 txfail=0 rxfull=0 seg0=2038675 SUPERPOS=2 ACK_SLOT=219991
+[1798811718.811][panel] [10273.440][I][bench] lv_task 65 ms flush 1/55 ms
+[1798811718.849][fly] mcu_temp_c=45
+[1798811719.472][fly] can rx=116098 tx=7504 err=0 drop=0
+[1798811719.851][panel] [10274.439][I][bench] lv_task 54 ms flush 1/44 ms
+[1798811720.448][fly] READ-FAIL read failed: [Errno 9] Bad file descriptor
+[1798811720.452][panel] READ-FAIL read failed: [Errno 9] Bad file descriptor
