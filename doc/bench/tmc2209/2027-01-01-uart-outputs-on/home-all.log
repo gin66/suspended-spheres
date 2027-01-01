@@ -1,0 +1,371 @@
+[1798823923.211][harness] passive capture started; waiting for HOME ALL
+[1798823923.614][fly] home: tmc0@0 t=5002 travel=9004 pos=-7019 ma=300 sg=218 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=190:214..264 sg_read=238 sg_fail=0 ev=0 abort=0 diag=0
+[1798823924.074][fly] home: tmc0@0 t=5501 travel=10002 pos=-8020 ma=300 sg=238 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=214:214..264 sg_read=262 sg_fail=0 ev=0 abort=0 diag=0
+[1798823924.074][fly] can rx=81 tx=1007 err=0 drop=0
+[1798823924.331][panel] [22478.864][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56729 tx=2996480 err=32161828 txfail=0 txq=0 rxq=0
+[1798823924.331][panel] [22478.864][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823924.535][fly] home: tmc0@0 t=6001 travel=11002 pos=-9019 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=237:214..264 sg_read=285 sg_fail=0 ev=0 abort=0 diag=0
+[1798823924.995][fly] home: tmc0@0 t=6500 travel=12000 pos=-10015 ma=300 sg=258 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=261:214..264 sg_read=309 sg_fail=0 ev=0 abort=0 diag=0
+[1798823925.454][fly] can rx=81 tx=1010 err=0 drop=0
+[1798823925.454][fly] home: tmc0@0 t=7001 travel=13002 pos=-11018 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=285:214..264 sg_read=333 sg_fail=0 ev=0 abort=0 diag=0
+[1798823926.377][fly] home: tmc0@0 t=7501 travel=14002 pos=-12019 ma=300 sg=220 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=309:214..264 sg_read=357 sg_fail=0 ev=0 abort=0 diag=0
+[1798823926.377][fly] can rx=82 tx=1013 err=0 drop=0
+[1798823926.632][panel] [22480.866][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56735 tx=2996481 err=32161828 txfail=0 txq=0 rxq=0
+[1798823926.633][panel] [22480.866][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823926.836][fly] home: tmc0@0 t=8001 travel=15002 pos=-13018 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=333:214..264 sg_read=381 sg_fail=0 ev=0 abort=0 diag=0
+[1798823927.293][fly] home: tmc0@0 t=8501 travel=16002 pos=-14018 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=356:214..264 sg_read=404 sg_fail=0 ev=0 abort=0 diag=0
+[1798823927.293][fly] can rx=82 tx=1016 err=0 drop=0
+[1798823927.753][fly] home: tmc0@0 t=9001 travel=17002 pos=-15017 ma=300 sg=260 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=380:214..264 sg_read=428 sg_fail=0 ev=0 abort=0 diag=0
+[1798823928.210][fly] home: tmc0@0 t=9501 travel=18002 pos=-16018 ma=300 sg=238 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=404:214..264 sg_read=452 sg_fail=0 ev=0 abort=0 diag=0
+[1798823928.210][fly] can rx=82 tx=1019 err=0 drop=0
+[1798823928.469][panel] [22482.915][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56741 tx=2996481 err=32161828 txfail=0 txq=0 rxq=0
+[1798823928.469][panel] [22482.915][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823928.670][fly] home: tmc0@0 t=10001 travel=19002 pos=-17018 ma=300 sg=218 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=428:214..264 sg_read=476 sg_fail=0 ev=0 abort=0 diag=0
+[1798823929.132][fly] home: tmc0@0 t=10501 travel=20002 pos=-18020 ma=300 sg=218 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=452:214..264 sg_read=500 sg_fail=0 ev=0 abort=0 diag=0
+[1798823929.133][fly] can rx=82 tx=1022 err=0 drop=0
+[1798823929.597][fly] home: tmc0@0 t=11001 travel=21002 pos=-19018 ma=300 sg=216 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=475:214..264 sg_read=523 sg_fail=0 ev=0 abort=0 diag=0
+[1798823930.061][fly] home: tmc0@0 t=11501 travel=22002 pos=-20019 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=499:214..264 sg_read=547 sg_fail=0 ev=0 abort=0 diag=0
+[1798823930.318][panel] [22484.916][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56747 tx=2996481 err=32161828 txfail=0 txq=0 rxq=0
+[1798823930.318][panel] [22484.916][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823930.520][fly] can rx=82 tx=1025 err=0 drop=0
+[1798823930.520][fly] home: tmc0@0 t=12002 travel=23004 pos=-21019 ma=300 sg=260 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=523:212..264 sg_read=571 sg_fail=0 ev=0 abort=0 diag=0
+[1798823930.983][fly] home: tmc0@0 t=12500 travel=24000 pos=-22017 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=547:212..264 sg_read=595 sg_fail=0 ev=0 abort=0 diag=0
+[1798823931.443][fly] can rx=83 tx=1028 err=0 drop=0
+[1798823931.443][fly] home: tmc0@0 t=13002 travel=25004 pos=-23021 ma=300 sg=220 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=571:212..264 sg_read=619 sg_fail=0 ev=0 abort=0 diag=0
+[1798823932.363][fly] home: tmc0@0 t=13500 travel=26000 pos=-24017 ma=300 sg=232 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=594:212..264 sg_read=642 sg_fail=0 ev=0 abort=0 diag=0
+[1798823932.363][fly] can rx=83 tx=1031 err=0 drop=0
+[1798823932.620][panel] [22486.965][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56753 tx=2996482 err=32161828 txfail=0 txq=0 rxq=0
+[1798823932.620][panel] [22486.965][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823932.825][fly] home: tmc0@0 t=14001 travel=27002 pos=-25018 ma=300 sg=216 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=618:212..264 sg_read=666 sg_fail=0 ev=0 abort=0 diag=0
+[1798823933.280][fly] home: tmc0@0 t=14500 travel=28000 pos=-26016 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=642:212..264 sg_read=690 sg_fail=0 ev=0 abort=0 diag=0
+[1798823933.281][fly] can rx=83 tx=1034 err=0 drop=0
+[1798823933.745][fly] home: tmc0@0 t=15002 travel=29004 pos=-27019 ma=300 sg=230 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=666:212..264 sg_read=714 sg_fail=0 ev=0 abort=0 diag=0
+[1798823934.210][fly] home: tmc0@0 t=15502 travel=30004 pos=-28021 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=690:212..264 sg_read=738 sg_fail=0 ev=0 abort=0 diag=0
+[1798823934.210][fly] can rx=83 tx=1037 err=0 drop=0
+[1798823934.467][panel] [22488.966][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56759 tx=2996482 err=32161828 txfail=0 txq=0 rxq=0
+[1798823934.467][panel] [22488.966][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823934.673][fly] home: tmc0@0 t=16001 travel=31002 pos=-29019 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=713:212..264 sg_read=761 sg_fail=0 ev=0 abort=0 diag=0
+[1798823935.136][fly] home: tmc0@0 t=16500 travel=32000 pos=-30017 ma=300 sg=218 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=737:212..264 sg_read=785 sg_fail=0 ev=0 abort=0 diag=0
+[1798823935.136][fly] can rx=83 tx=1040 err=0 drop=0
+[1798823935.597][fly] home: tmc0@0 t=17000 travel=33000 pos=-31015 ma=300 sg=232 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=761:212..264 sg_read=809 sg_fail=0 ev=0 abort=0 diag=0
+[1798823936.061][fly] home: tmc0@0 t=17500 travel=34000 pos=-32016 ma=300 sg=258 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=785:212..264 sg_read=833 sg_fail=0 ev=0 abort=0 diag=0
+[1798823936.520][fly] can rx=84 tx=1043 err=0 drop=0
+[1798823936.520][fly] home: tmc0@0 t=18001 travel=35002 pos=-33020 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=809:212..264 sg_read=857 sg_fail=0 ev=0 abort=0 diag=0
+[1798823936.776][panel] [22490.966][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56765 tx=2996483 err=32161828 txfail=0 txq=0 rxq=0
+[1798823936.776][panel] [22490.966][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823936.980][fly] home: tmc0@0 t=18500 travel=36000 pos=-34017 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=832:212..264 sg_read=880 sg_fail=0 ev=0 abort=0 diag=0
+[1798823937.441][fly] can rx=84 tx=1046 err=0 drop=0
+[1798823937.441][fly] home: tmc0@0 t=19000 travel=37000 pos=-35017 ma=300 sg=220 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=856:212..264 sg_read=904 sg_fail=0 ev=0 abort=0 diag=0
+[1798823938.362][fly] home: tmc0@0 t=19501 travel=38002 pos=-36018 ma=300 sg=230 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=880:212..264 sg_read=928 sg_fail=0 ev=0 abort=0 diag=0
+[1798823938.362][fly] can rx=84 tx=1049 err=0 drop=0
+[1798823938.621][panel] [22493.014][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56771 tx=2996483 err=32161828 txfail=0 txq=0 rxq=0
+[1798823938.621][panel] [22493.014][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823938.827][fly] home: tmc0@0 t=20001 travel=39002 pos=-37018 ma=300 sg=260 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=904:212..264 sg_read=952 sg_fail=0 ev=0 abort=0 diag=0
+[1798823939.290][fly] home: tmc0@0 t=20502 travel=40004 pos=-38019 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=928:212..264 sg_read=976 sg_fail=0 ev=0 abort=0 diag=0
+[1798823939.291][fly] can rx=84 tx=1052 err=0 drop=0
+[1798823939.755][fly] home: tmc0@0 t=21001 travel=41002 pos=-39019 ma=300 sg=232 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=952:212..264 sg_read=1000 sg_fail=0 ev=0 abort=0 diag=0
+[1798823940.217][fly] home: tmc0@0 t=21502 travel=42004 pos=-40021 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=976:212..264 sg_read=1024 sg_fail=0 ev=0 abort=0 diag=0
+[1798823940.217][fly] can rx=84 tx=1055 err=0 drop=0
+[1798823940.474][panel] [22495.016][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56777 tx=2996483 err=32161828 txfail=0 txq=0 rxq=0
+[1798823940.474][panel] [22495.016][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823940.676][fly] home: tmc0@0 t=22002 travel=43004 pos=-41019 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=999:212..264 sg_read=1047 sg_fail=0 ev=0 abort=0 diag=0
+[1798823941.137][fly] home: tmc0@0 t=22500 travel=44000 pos=-42016 ma=300 sg=262 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1023:212..264 sg_read=1071 sg_fail=0 ev=0 abort=0 diag=0
+[1798823941.137][fly] can rx=85 tx=1058 err=0 drop=0
+[1798823941.603][fly] home: tmc0@0 t=23000 travel=45000 pos=-43015 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1047:212..264 sg_read=1095 sg_fail=0 ev=0 abort=0 diag=0
+[1798823942.060][fly] home: tmc0@0 t=23500 travel=46000 pos=-44017 ma=300 sg=220 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1071:212..264 sg_read=1119 sg_fail=0 ev=0 abort=0 diag=0
+[1798823942.521][fly] can rx=85 tx=1061 err=0 drop=0
+[1798823942.521][fly] home: tmc0@0 t=24000 travel=47000 pos=-45016 ma=300 sg=260 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1095:212..264 sg_read=1143 sg_fail=0 ev=0 abort=0 diag=0
+[1798823942.781][panel] [22497.064][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56783 tx=2996484 err=32161828 txfail=0 txq=0 rxq=0
+[1798823942.781][panel] [22497.064][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823942.985][fly] home: tmc0@0 t=24500 travel=48000 pos=-46018 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1119:212..264 sg_read=1167 sg_fail=0 ev=0 abort=0 diag=0
+[1798823943.444][fly] can rx=85 tx=1064 err=0 drop=0
+[1798823943.444][fly] home: tmc0@0 t=25000 travel=49000 pos=-47016 ma=300 sg=260 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1142:212..264 sg_read=1190 sg_fail=0 ev=0 abort=0 diag=0
+[1798823944.357][fly] home: tmc0@0 t=25500 travel=50000 pos=-48017 ma=300 sg=230 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1166:212..264 sg_read=1214 sg_fail=0 ev=0 abort=0 diag=0
+[1798823944.357][fly] can rx=85 tx=1067 err=0 drop=0
+[1798823944.615][panel] [22499.064][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56789 tx=2996484 err=32161828 txfail=0 txq=0 rxq=0
+[1798823944.616][panel] [22499.064][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823944.821][fly] home: tmc0@0 t=26000 travel=51000 pos=-49017 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1190:212..264 sg_read=1238 sg_fail=0 ev=0 abort=0 diag=0
+[1798823945.280][fly] home: tmc0@0 t=26501 travel=52002 pos=-50018 ma=300 sg=258 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1214:212..264 sg_read=1262 sg_fail=0 ev=0 abort=0 diag=0
+[1798823945.281][fly] can rx=85 tx=1070 err=0 drop=0
+[1798823945.738][fly] home: tmc0@0 t=27001 travel=53002 pos=-51017 ma=300 sg=236 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1238:212..264 sg_read=1286 sg_fail=0 ev=0 abort=0 diag=0
+[1798823946.199][fly] home: tmc0@0 t=27500 travel=54000 pos=-52015 ma=300 sg=216 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1262:212..264 sg_read=1310 sg_fail=0 ev=0 abort=0 diag=0
+[1798823946.199][fly] can rx=86 tx=1073 err=0 drop=0
+[1798823946.458][panel] [22501.065][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56795 tx=2996485 err=32161828 txfail=0 txq=0 rxq=0
+[1798823946.458][panel] [22501.065][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823946.662][fly] home: tmc0@0 t=28000 travel=55000 pos=-53018 ma=300 sg=234 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1286:212..264 sg_read=1334 sg_fail=0 ev=0 abort=0 diag=0
+[1798823947.124][fly] home: tmc0@0 t=28501 travel=56002 pos=-54019 ma=300 sg=238 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1310:212..264 sg_read=1358 sg_fail=0 ev=0 abort=0 diag=0
+[1798823947.124][fly] can rx=86 tx=1076 err=0 drop=0
+[1798823947.583][fly] home: tmc0@0 t=29001 travel=57002 pos=-55018 ma=300 sg=258 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1333:212..264 sg_read=1381 sg_fail=0 ev=0 abort=0 diag=0
+[1798823948.047][fly] home: tmc0@0 t=29502 travel=58004 pos=-56019 ma=300 sg=258 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1357:212..264 sg_read=1405 sg_fail=0 ev=0 abort=0 diag=0
+[1798823948.506][fly] can rx=86 tx=1079 err=0 drop=0
+[1798823948.507][fly] home: tmc0@0 t=30002 travel=59004 pos=-57019 ma=300 sg=216 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1381:212..264 sg_read=1429 sg_fail=0 ev=0 abort=0 diag=0
+[1798823948.761][panel] [22503.065][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56801 tx=2996485 err=32161828 txfail=0 txq=0 rxq=0
+[1798823948.761][panel] [22503.065][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823948.966][fly] home: tmc0@0 t=30500 travel=60000 pos=-58016 ma=300 sg=232 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1405:212..264 sg_read=1453 sg_fail=0 ev=0 abort=0 diag=0
+[1798823949.428][fly] can rx=86 tx=1082 err=0 drop=0
+[1798823949.890][fly] home: tmc0@0 t=31001 travel=61002 pos=-59019 ma=300 sg=216 thr=180 lvl=0 sg_min=14 sg_max=264 bsg=1428:212..264 sg_read=1476 sg_fail=0 ev=0 abort=0 diag=0
+[1798823949.890][fly] home: tmc0@0 phase=stopwait
+[1798823949.890][fly] home: tmc0@0 accept t=31388 travel=61776 pos=-61776 ev=0 abort=0
+[1798823949.890][fly] home: tmc0@0 accept-sg sg_read=1495 sg_fail=0 sg_min=14 sg_max=264 sg_thr=180
+[1798823950.350][fly] can rx=86 tx=1085 err=0 drop=0
+[1798823950.607][panel] [22505.065][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56807 tx=2996485 err=32161828 txfail=0 txq=0 rxq=0
+[1798823950.608][panel] [22505.065][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823951.272][fly] home: tmc0@0 phase=crawl
+[1798823951.272][fly] can rx=87 tx=1088 err=0 drop=0
+[1798823952.196][fly] can rx=87 tx=1091 err=0 drop=0
+[1798823952.915][panel] [22507.114][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56814 tx=2996486 err=32161828 txfail=0 txq=0 rxq=0
+[1798823952.915][panel] [22507.114][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823953.118][fly] can rx=87 tx=1094 err=0 drop=0
+[1798823954.494][fly] can rx=87 tx=1097 err=0 drop=0
+[1798823954.751][panel] [22509.163][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56820 tx=2996486 err=32161828 txfail=0 txq=0 rxq=0
+[1798823954.751][panel] [22509.163][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823955.419][fly] can rx=87 tx=1100 err=0 drop=0
+[1798823956.342][fly] can rx=88 tx=1103 err=0 drop=0
+[1798823956.600][panel] [22511.164][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56826 tx=2996487 err=32161828 txfail=0 txq=0 rxq=0
+[1798823956.600][panel] [22511.164][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823957.270][fly] can rx=88 tx=1106 err=0 drop=0
+[1798823958.200][fly] can rx=88 tx=1109 err=0 drop=0
+[1798823958.913][panel] [22513.213][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56832 tx=2996487 err=32161828 txfail=0 txq=0 rxq=0
+[1798823958.914][panel] [22513.213][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823959.115][fly] can rx=88 tx=1112 err=0 drop=0
+[1798823960.493][fly] can rx=88 tx=1115 err=0 drop=0
+[1798823960.747][panel] [22515.213][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56838 tx=2996487 err=32161828 txfail=0 txq=0 rxq=0
+[1798823960.747][panel] [22515.213][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823960.948][fly] home: tmc0@0 phase=backoff
+[1798823961.406][fly] can rx=89 tx=1118 err=0 drop=0
+[1798823962.331][fly] can rx=89 tx=1121 err=0 drop=0
+[1798823962.582][panel] [22517.213][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56844 tx=2996488 err=32161828 txfail=0 txq=0 rxq=0
+[1798823962.582][panel] [22517.213][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823962.785][fly] home: tmc0@0 ok-sg sg_read=1495 sg_fail=0 sg_min=14 sg_max=264 sg_thr=180
+[1798823962.785][fly] home: tmc0@0 ok home_steps=2400
+[1798823963.045][panel] [22517.656][I][bench] ui_update 70 ms
+[1798823963.248][fly] can rx=89 tx=1125 err=0 drop=0
+[1798823963.502][panel] [22518.028][I][home] ALL board 0 axis 0 done span=2527
+[1798823963.502][panel] [22518.035][I][commission] HOME board 0 axis 1 turns 7 backoff 0 mm
+[1798823963.707][fly] home: tmc1@1 pre_down steps=2000 measure=1800 settle=1640
+[1798823963.707][fly] home: start (mask=0x02 turns=7)
+[1798823963.967][panel] [22518.229][I][bench] ui_update 71 ms
+[1798823964.172][fly] can rx=90 tx=1128 err=0 drop=0
+[1798823964.889][panel] [22519.214][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56850 tx=2996489 err=32161828 txfail=0 txq=0 rxq=0
+[1798823964.889][panel] [22519.214][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823965.555][fly] can rx=90 tx=1130 err=0 drop=0
+[1798823966.016][fly] home: tmc1@1 t=500 travel=250 pos=1739 ma=300 sg=144 thr=180 lvl=1 sg_min=0 sg_max=154 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[1798823966.476][fly] can rx=91 tx=1133 err=0 drop=0
+[1798823966.476][fly] home: tmc1@1 t=1001 travel=1002 pos=985 ma=300 sg=240 thr=180 lvl=0 sg_min=0 sg_max=242 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[1798823966.736][panel] [22521.263][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56856 tx=2996490 err=32161828 txfail=0 txq=0 rxq=0
+[1798823966.736][panel] [22521.263][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823966.938][fly] home: tmc1@1 t=1500 travel=1800 pos=349 ma=300 sg=124 thr=180 lvl=1 sg_min=0 sg_max=242 bsg=0:-1..-1 sg_read=71 sg_fail=0 ev=0 abort=0 diag=0
+[1798823967.395][fly] can rx=91 tx=1136 err=0 drop=0
+[1798823967.395][fly] home: tmc1@1 phase=retract
+[1798823968.317][fly] can rx=91 tx=1139 err=0 drop=0
+[1798823969.040][panel] [22523.263][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56862 tx=2996490 err=32161828 txfail=0 txq=0 rxq=0
+[1798823969.040][panel] [22523.263][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823969.245][fly] can rx=91 tx=1142 err=0 drop=0
+[1798823969.709][fly] home: tmc1@1 t=501 travel=251 pos=1738 ma=300 sg=144 thr=180 lvl=1 sg_min=10 sg_max=156 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[1798823970.169][fly] can rx=91 tx=1145 err=0 drop=0
+[1798823970.169][fly] home: tmc1@1 t=1001 travel=1002 pos=977 ma=300 sg=254 thr=180 lvl=0 sg_min=10 sg_max=254 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[1798823970.630][fly] home: tmc1@1 t=1501 travel=2002 pos=-25 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=258 bsg=23:224..258 sg_read=71 sg_fail=0 ev=0 abort=0 diag=0
+[1798823970.885][panel] [22525.263][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56868 tx=2996490 err=32161828 txfail=0 txq=0 rxq=0
+[1798823970.885][panel] [22525.263][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823971.548][fly] can rx=92 tx=1148 err=0 drop=0
+[1798823971.548][fly] home: tmc1@1 t=2002 travel=3004 pos=-1026 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=258 bsg=47:224..258 sg_read=95 sg_fail=0 ev=0 abort=0 diag=0
+[1798823972.011][fly] home: tmc1@1 t=2500 travel=4000 pos=-2021 ma=300 sg=230 thr=180 lvl=0 sg_min=10 sg_max=258 bsg=70:224..258 sg_read=118 sg_fail=0 ev=0 abort=0 diag=0
+[1798823972.471][fly] can rx=92 tx=1151 err=0 drop=0
+[1798823972.471][fly] home: tmc1@1 t=3000 travel=5000 pos=-3022 ma=300 sg=226 thr=180 lvl=0 sg_min=10 sg_max=258 bsg=94:224..258 sg_read=142 sg_fail=0 ev=0 abort=0 diag=0
+[1798823972.729][panel] [22527.263][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56874 tx=2996491 err=32161828 txfail=0 txq=0 rxq=0
+[1798823972.729][panel] [22527.263][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823972.932][fly] home: tmc1@1 t=3501 travel=6002 pos=-4023 ma=300 sg=244 thr=180 lvl=0 sg_min=10 sg_max=258 bsg=118:224..258 sg_read=166 sg_fail=0 ev=0 abort=0 diag=0
+[1798823972.932][fly] home: tmc1@1 phase=stopwait
+[1798823972.932][fly] home: tmc1@1 accept t=3689 travel=6378 pos=-6378 ev=0 abort=0
+[1798823972.932][fly] home: tmc1@1 accept-sg sg_read=175 sg_fail=0 sg_min=10 sg_max=258 sg_thr=180
+[1798823973.396][fly] can rx=92 tx=1154 err=0 drop=0
+[1798823973.856][fly] home: tmc1@1 phase=crawl
+[1798823974.322][fly] can rx=92 tx=1157 err=0 drop=0
+[1798823975.038][panel] [22529.312][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56880 tx=2996491 err=32161828 txfail=0 txq=0 rxq=0
+[1798823975.038][panel] [22529.312][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823975.242][fly] can rx=92 tx=1160 err=0 drop=0
+[1798823976.167][fly] can rx=93 tx=1163 err=0 drop=0
+[1798823976.881][panel] [22531.312][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56886 tx=2996492 err=32161828 txfail=0 txq=0 rxq=0
+[1798823976.881][panel] [22531.312][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823977.545][fly] can rx=93 tx=1166 err=0 drop=0
+[1798823978.465][fly] can rx=93 tx=1169 err=0 drop=0
+[1798823978.720][panel] [22533.314][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56892 tx=2996492 err=32161828 txfail=0 txq=0 rxq=0
+[1798823978.721][panel] [22533.314][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823979.386][fly] can rx=93 tx=1172 err=0 drop=0
+[1798823980.316][fly] can rx=93 tx=1175 err=0 drop=0
+[1798823981.036][panel] [22535.363][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56898 tx=2996492 err=32161828 txfail=0 txq=0 rxq=0
+[1798823981.037][panel] [22535.363][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823981.242][fly] can rx=94 tx=1178 err=0 drop=0
+[1798823982.162][fly] can rx=94 tx=1181 err=0 drop=0
+[1798823982.884][panel] [22537.412][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56905 tx=2996493 err=32161828 txfail=0 txq=0 rxq=0
+[1798823982.884][panel] [22537.412][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823983.544][fly] can rx=94 tx=1184 err=0 drop=0
+[1798823984.006][fly] home: tmc1@1 phase=backoff
+[1798823984.468][fly] can rx=94 tx=1187 err=0 drop=0
+[1798823985.188][panel] [22539.413][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56911 tx=2996493 err=32161828 txfail=0 txq=0 rxq=0
+[1798823985.188][panel] [22539.413][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823985.396][fly] can rx=94 tx=1190 err=0 drop=0
+[1798823985.861][fly] home: tmc1@1 ok-sg sg_read=175 sg_fail=0 sg_min=10 sg_max=258 sg_thr=180
+[1798823985.861][fly] home: tmc1@1 ok home_steps=2400
+[1798823986.121][panel] [22540.496][I][bench] ui_update 70 ms
+[1798823986.324][fly] can rx=94 tx=1194 err=0 drop=0
+[1798823986.325][fly] home: tmc2@2 pre_down steps=2000 measure=1800 settle=1640
+[1798823986.325][fly] home: start (mask=0x04 turns=24)
+[1798823986.577][panel] [22540.900][I][home] ALL board 0 axis 1 done span=695
+[1798823986.577][panel] [22540.907][I][commission] HOME board 0 axis 2 turns 24 backoff 0 mm
+[1798823986.577][panel] [22541.068][I][bench] ui_update 70 ms
+[1798823987.036][panel] [22541.413][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56918 tx=2996495 err=32161828 txfail=0 txq=0 rxq=0
+[1798823987.036][panel] [22541.413][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823987.237][fly] can rx=96 tx=1197 err=0 drop=0
+[1798823988.154][fly] can rx=96 tx=1199 err=0 drop=0
+[1798823988.870][panel] [22543.462][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56923 tx=2996495 err=32161828 txfail=0 txq=0 rxq=0
+[1798823988.870][panel] [22543.462][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823989.075][fly] home: tmc2@2 t=502 travel=252 pos=1737 ma=300 sg=168 thr=180 lvl=1 sg_min=2 sg_max=168 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[1798823989.540][fly] can rx=96 tx=1202 err=0 drop=0
+[1798823989.540][fly] home: tmc2@2 t=1002 travel=1004 pos=983 ma=300 sg=236 thr=180 lvl=0 sg_min=2 sg_max=248 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[1798823990.002][fly] home: tmc2@2 t=1500 travel=1800 pos=350 ma=300 sg=134 thr=180 lvl=1 sg_min=2 sg_max=248 bsg=0:-1..-1 sg_read=71 sg_fail=0 ev=0 abort=0 diag=0
+[1798823990.463][fly] home: tmc2@2 phase=retract
+[1798823990.463][fly] can rx=96 tx=1205 err=0 drop=0
+[1798823991.184][panel] [22545.464][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56929 tx=2996495 err=32161828 txfail=0 txq=0 rxq=0
+[1798823991.184][panel] [22545.464][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823991.389][fly] can rx=96 tx=1208 err=0 drop=0
+[1798823992.318][fly] can rx=97 tx=1211 err=0 drop=0
+[1798823992.776][fly] home: tmc2@2 t=501 travel=251 pos=1737 ma=300 sg=168 thr=180 lvl=1 sg_min=20 sg_max=168 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[1798823993.035][panel] [22547.513][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56935 tx=2996496 err=32161828 txfail=0 txq=0 rxq=0
+[1798823993.035][panel] [22547.513][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823993.240][fly] home: tmc2@2 t=1000 travel=1000 pos=975 ma=300 sg=254 thr=180 lvl=0 sg_min=20 sg_max=254 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[1798823993.241][fly] can rx=97 tx=1214 err=0 drop=0
+[1798823993.701][fly] home: tmc2@2 t=1502 travel=2004 pos=-27 ma=300 sg=230 thr=180 lvl=0 sg_min=20 sg_max=258 bsg=23:226..258 sg_read=71 sg_fail=0 ev=0 abort=0 diag=0
+[1798823994.164][fly] home: tmc2@2 t=2001 travel=3002 pos=-1027 ma=300 sg=234 thr=180 lvl=0 sg_min=20 sg_max=264 bsg=47:226..264 sg_read=95 sg_fail=0 ev=0 abort=0 diag=0
+[1798823994.164][fly] can rx=97 tx=1217 err=0 drop=0
+[1798823994.625][fly] home: tmc2@2 t=2502 travel=4004 pos=-2029 ma=300 sg=256 thr=180 lvl=0 sg_min=20 sg_max=264 bsg=71:224..264 sg_read=119 sg_fail=0 ev=0 abort=0 diag=0
+[1798823994.881][panel] [22549.513][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56941 tx=2996496 err=32161828 txfail=0 txq=0 rxq=0
+[1798823994.881][panel] [22549.513][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823995.082][fly] home: tmc2@2 t=3001 travel=5002 pos=-3026 ma=300 sg=258 thr=180 lvl=0 sg_min=20 sg_max=264 bsg=94:224..264 sg_read=142 sg_fail=0 ev=0 abort=0 diag=0
+[1798823995.547][fly] can rx=97 tx=1220 err=0 drop=0
+[1798823995.548][fly] home: tmc2@2 t=3500 travel=6000 pos=-4024 ma=300 sg=240 thr=180 lvl=0 sg_min=20 sg_max=264 bsg=118:224..264 sg_read=166 sg_fail=0 ev=0 abort=0 diag=0
+[1798823996.011][fly] home: tmc2@2 t=4000 travel=7000 pos=-5024 ma=300 sg=248 thr=180 lvl=0 sg_min=20 sg_max=264 bsg=142:224..264 sg_read=190 sg_fail=0 ev=0 abort=0 diag=0
+[1798823996.475][fly] can rx=97 tx=1223 err=0 drop=0
+[1798823996.475][fly] home: tmc2@2 phase=stopwait
+[1798823996.475][fly] home: tmc2@2 accept t=4146 travel=7292 pos=-7292 ev=0 abort=0
+[1798823996.475][fly] home: tmc2@2 accept-sg sg_read=197 sg_fail=0 sg_min=20 sg_max=264 sg_thr=180
+[1798823997.195][panel] [22551.562][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56947 tx=2996497 err=32161828 txfail=0 txq=0 rxq=0
+[1798823997.195][panel] [22551.562][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823997.397][fly] can rx=98 tx=1226 err=0 drop=0
+[1798823997.398][fly] home: tmc2@2 phase=crawl
+[1798823998.321][fly] can rx=98 tx=1229 err=0 drop=0
+[1798823999.036][panel] [22553.563][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56953 tx=2996497 err=32161828 txfail=0 txq=0 rxq=0
+[1798823999.037][panel] [22553.563][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798823999.242][fly] can rx=98 tx=1232 err=0 drop=0
+[1798824000.163][fly] can rx=98 tx=1235 err=0 drop=0
+[1798824001.338][panel] [22555.612][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56959 tx=2996497 err=32161828 txfail=0 txq=0 rxq=0
+[1798824001.338][panel] [22555.612][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824001.539][fly] can rx=98 tx=1238 err=0 drop=0
+[1798824002.467][fly] can rx=99 tx=1241 err=0 drop=0
+[1798824003.180][panel] [22557.614][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56966 tx=2996498 err=32161828 txfail=0 txq=0 rxq=0
+[1798824003.180][panel] [22557.615][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824003.385][fly] can rx=99 tx=1244 err=0 drop=0
+[1798824004.312][fly] can rx=99 tx=1247 err=0 drop=0
+[1798824005.032][panel] [22559.614][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56972 tx=2996498 err=32161828 txfail=0 txq=0 rxq=0
+[1798824005.032][panel] [22559.614][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824005.237][fly] can rx=99 tx=1250 err=0 drop=0
+[1798824006.163][fly] can rx=99 tx=1253 err=0 drop=0
+[1798824007.087][fly] home: tmc2@2 phase=backoff
+[1798824007.346][panel] [22561.663][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56978 tx=2996499 err=32161828 txfail=0 txq=0 rxq=0
+[1798824007.346][panel] [22561.663][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824007.550][fly] can rx=100 tx=1256 err=0 drop=0
+[1798824008.479][fly] can rx=100 tx=1259 err=0 drop=0
+[1798824009.195][panel] [22563.663][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56984 tx=2996499 err=32161828 txfail=0 txq=0 rxq=0
+[1798824009.195][panel] [22563.663][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824009.195][panel] [22563.841][I][bench] ui_update 68 ms
+[1798824009.400][fly] home: tmc2@2 ok-sg sg_read=197 sg_fail=0 sg_min=20 sg_max=264 sg_thr=180
+[1798824009.400][fly] home: tmc2@2 ok home_steps=2400
+[1798824009.400][fly] can rx=100 tx=1263 err=0 drop=0
+[1798824010.122][panel] [22564.617][I][home] ALL board 0 axis 2 done span=2394
+[1798824010.122][panel] [22564.623][I][commission] HOME board 0 axis 3 turns 25 backoff 0 mm
+[1798824010.326][fly] home: tmc3@3 pre_down steps=2000 measure=1800 settle=1640
+[1798824010.326][fly] home: start (mask=0x08 turns=25)
+[1798824010.326][fly] can rx=101 tx=1266 err=0 drop=0
+[1798824010.580][panel] [22564.918][I][bench] ui_update 70 ms
+[1798824011.244][fly] can rx=101 tx=1268 err=0 drop=0
+[1798824011.504][panel] [22565.712][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56990 tx=2996500 err=32161828 txfail=0 txq=0 rxq=0
+[1798824011.504][panel] [22565.712][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824012.171][fly] can rx=102 tx=1271 err=0 drop=0
+[1798824012.637][fly] home: tmc3@3 t=500 travel=250 pos=1739 ma=300 sg=140 thr=180 lvl=1 sg_min=0 sg_max=148 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[1798824013.100][fly] home: tmc3@3 t=1000 travel=1000 pos=985 ma=300 sg=212 thr=180 lvl=0 sg_min=0 sg_max=248 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[1798824013.355][panel] [22567.713][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=56996 tx=2996501 err=32161828 txfail=0 txq=0 rxq=0
+[1798824013.355][panel] [22567.713][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824013.560][fly] can rx=102 tx=1274 err=0 drop=0
+[1798824013.560][fly] home: tmc3@3 t=1500 travel=1800 pos=350 ma=300 sg=134 thr=180 lvl=1 sg_min=0 sg_max=248 bsg=0:-1..-1 sg_read=70 sg_fail=0 ev=0 abort=0 diag=0
+[1798824014.022][fly] home: tmc3@3 phase=retract
+[1798824014.482][fly] can rx=102 tx=1277 err=0 drop=0
+[1798824015.199][panel] [22569.713][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57002 tx=2996501 err=32161828 txfail=0 txq=0 rxq=0
+[1798824015.199][panel] [22569.713][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824015.404][fly] can rx=102 tx=1280 err=0 drop=0
+[1798824016.324][fly] can rx=102 tx=1283 err=0 drop=0
+[1798824016.324][fly] home: tmc3@3 t=500 travel=250 pos=1742 ma=300 sg=124 thr=180 lvl=1 sg_min=0 sg_max=146 bsg=0:-1..-1 sg_read=23 sg_fail=0 ev=0 abort=0 diag=0
+[1798824016.778][fly] home: tmc3@3 t=1000 travel=1000 pos=984 ma=300 sg=254 thr=180 lvl=0 sg_min=0 sg_max=254 bsg=0:-1..-1 sg_read=47 sg_fail=0 ev=0 abort=0 diag=0
+[1798824017.241][fly] can rx=103 tx=1286 err=0 drop=0
+[1798824017.241][fly] home: tmc3@3 t=1502 travel=2004 pos=-19 ma=300 sg=258 thr=180 lvl=0 sg_min=0 sg_max=258 bsg=23:218..258 sg_read=71 sg_fail=0 ev=0 abort=0 diag=0
+[1798824017.497][panel] [22571.713][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57008 tx=2996502 err=32161828 txfail=0 txq=0 rxq=0
+[1798824017.497][panel] [22571.713][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824018.162][fly] home: tmc3@3 t=2002 travel=3004 pos=-1020 ma=300 sg=234 thr=180 lvl=0 sg_min=0 sg_max=258 bsg=47:218..258 sg_read=95 sg_fail=0 ev=0 abort=0 diag=0
+[1798824018.162][fly] can rx=103 tx=1289 err=0 drop=0
+[1798824018.622][fly] home: tmc3@3 t=2501 travel=4002 pos=-2020 ma=300 sg=226 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=71:216..262 sg_read=119 sg_fail=0 ev=0 abort=0 diag=0
+[1798824019.083][fly] home: tmc3@3 t=3000 travel=5000 pos=-3015 ma=300 sg=230 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=94:216..262 sg_read=142 sg_fail=0 ev=0 abort=0 diag=0
+[1798824019.342][panel] [22573.713][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57014 tx=2996502 err=32161828 txfail=0 txq=0 rxq=0
+[1798824019.342][panel] [22573.713][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824019.547][fly] can rx=103 tx=1292 err=0 drop=0
+[1798824019.547][fly] home: tmc3@3 t=3502 travel=6004 pos=-4019 ma=300 sg=230 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=118:216..262 sg_read=166 sg_fail=0 ev=0 abort=0 diag=0
+[1798824020.008][fly] home: tmc3@3 t=4000 travel=7000 pos=-5016 ma=300 sg=248 thr=180 lvl=0 sg_min=0 sg_max=262 bsg=142:216..262 sg_read=190 sg_fail=0 ev=0 abort=0 diag=0
+[1798824020.471][fly] can rx=103 tx=1295 err=0 drop=0
+[1798824020.471][fly] home: tmc3@3 phase=stopwait
+[1798824020.471][fly] home: tmc3@3 accept t=4464 travel=7928 pos=-7928 ev=0 abort=0
+[1798824020.471][fly] home: tmc3@3 accept-sg sg_read=212 sg_fail=0 sg_min=0 sg_max=262 sg_thr=180
+[1798824021.183][panel] [22575.713][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57020 tx=2996502 err=32161828 txfail=0 txq=0 rxq=0
+[1798824021.183][panel] [22575.713][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824021.386][fly] can rx=103 tx=1298 err=0 drop=0
+[1798824021.387][fly] home: tmc3@3 phase=crawl
+[1798824022.312][fly] can rx=104 tx=1301 err=0 drop=0
+[1798824023.228][fly] can rx=104 tx=1304 err=0 drop=0
+[1798824023.487][panel] [22577.713][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57026 tx=2996503 err=32161828 txfail=0 txq=0 rxq=0
+[1798824023.487][panel] [22577.713][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824024.154][fly] can rx=104 tx=1307 err=0 drop=0
+[1798824025.341][panel] [22579.762][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57032 tx=2996503 err=32161828 txfail=0 txq=0 rxq=0
+[1798824025.341][panel] [22579.762][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824025.546][fly] can rx=104 tx=1310 err=0 drop=0
+[1798824026.467][fly] can rx=104 tx=1313 err=0 drop=0
+[1798824027.189][panel] [22581.763][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57038 tx=2996504 err=32161828 txfail=0 txq=0 rxq=0
+[1798824027.189][panel] [22581.763][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824027.391][fly] can rx=105 tx=1316 err=0 drop=0
+[1798824028.309][fly] can rx=105 tx=1319 err=0 drop=0
+[1798824029.231][fly] can rx=105 tx=1322 err=0 drop=0
+[1798824029.488][panel] [22583.812][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57044 tx=2996504 err=32161828 txfail=0 txq=0 rxq=0
+[1798824029.488][panel] [22583.812][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824030.149][fly] can rx=105 tx=1325 err=0 drop=0
+[1798824031.337][panel] [22585.814][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57050 tx=2996504 err=32161828 txfail=0 txq=0 rxq=0
+[1798824031.337][panel] [22585.814][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824031.537][fly] home: tmc3@3 phase=backoff
+[1798824031.537][fly] can rx=105 tx=1328 err=0 drop=0
+[1798824032.460][fly] can rx=106 tx=1331 err=0 drop=0
+[1798824033.386][fly] home: tmc3@3 ok-sg sg_read=212 sg_fail=0 sg_min=0 sg_max=262 sg_thr=180
+[1798824033.387][fly] home: tmc3@3 ok home_steps=2400
+[1798824033.387][fly] can rx=106 tx=1335 err=0 drop=0
+[1798824033.639][panel] [22587.835][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57057 tx=2996505 err=32161828 txfail=0 txq=0 rxq=0
+[1798824033.640][panel] [22587.835][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824033.640][panel] [22588.198][I][bench] ui_update 71 ms
+[1798824034.093][panel] [22588.619][I][home] ALL board 0 axis 3 done span=2497
+[1798824034.094][panel] [22588.625][I][home] ALL complete
+[1798824034.094][harness] HOME ALL complete seen
+[1798824034.296][fly] can rx=106 tx=1337 err=0 drop=0
+[1798824034.556][panel] [22588.772][I][bench] ui_update 71 ms
+[1798824035.219][fly] can rx=106 tx=1340 err=0 drop=0
+[1798824035.476][panel] [22589.864][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57062 tx=2996505 err=32161828 txfail=0 txq=0 rxq=0
+[1798824035.476][panel] [22589.864][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824036.140][fly] can rx=106 tx=1343 err=0 drop=0
+[1798824037.322][panel] [22591.912][I][can] st=1 tec=0 rec=0 arb=22 bus=32161828 rx=57068 tx=2996506 err=32161828 txfail=0 txq=0 rxq=0
+[1798824037.322][panel] [22591.912][W][can] twai_ecc n=2275362 bit=2053751 form=5 stuff=0 other=221606 tx=2275357 rx=5 arb=22 txfail=0 rxfull=0 seg0=2053751 SUPERPOS=5 ACK_SLOT=221606
+[1798824037.527][fly] can rx=107 tx=1346 err=0 drop=0
+[1798824038.448][fly] can rx=107 tx=1349 err=0 drop=0
+[1798824039.367][fly] can rx=107 tx=1352 err=0 drop=0
+[1798824039.367][harness] ended after 116.2s (start: False, complete: True)

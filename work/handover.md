@@ -6,28 +6,30 @@ The third has not been started.
 
 ## Bench right now
 
-The Fly is running `fly_micro4_canquiet`, linked at `0x10000000`.
-Katapult is not on the board. The console stamp on this debug image is
-`version 0.0.0 build 0 dirty 0`. Outputs are held off: `enable 0 1`
-prints `outputs held off`, and the boot line is `outputs held off`.
-The show is stopped. The outputs-off CAN row is complete (10-minute
-record clean, log `doc/bench/tmc2209/2027-01-01-uart-canquiet/soak-10min-170035.log`);
-the next row is outputs-on.
+The Fly is running the production `fly_micro4` image from HEAD, stamped
+`version 0.1.132 build 1798822136 dirty 0` (tag v0.1.132 = commit
+bdd9286; the tag is local-only, origin had no v0.1.13x at flash time and
+origin/main is behind — a push publishes a release and is not done
+without an explicit ask). Katapult is not on the board; the image is
+linked at `0x10000000`. Outputs are on and the axes are homed — balls at
+top, zero established. The show is stopped. The outputs-on CAN row is
+complete (10-minute record clean, log
+`doc/bench/tmc2209/2027-01-01-uart-outputs-on/soak-10min-183106.log`);
+all five rows of `doc/uart_thermal_test.md` are recorded.
 
-The balls are down. Each reload calls `disableOutputs()` before the
-new image starts, and several images were loaded today. The step
-counters read 0, which the firmware treats as the top. That reading is
-not the physical position.
-
-`openrange` may still be in RAM from the last probe (`homed=0x0F`,
-`span_turns=1`). It is lost on reboot. It is not a measured stroke. A
-range the panel has already pushed still wins over it.
+Span store after the session: AX0 25.27, AX2 23.94, AX3 24.97 turns from
+the HOME ALL that ran before the soak. AX1 read 6.95 turns right after
+HOME ALL, which is anomalous against the others; the operator ran a
+double home on AX1 and the turn value was ok again, but the corrected
+value was not read back and is not recorded here. Treat AX1's range as
+valid but unrecorded; re-read it from the panel store before trusting a
+number for it.
 
 Last ports, which follow the USB socket and can change:
 
 | Device | Port | How to recognise it |
 | --- | --- | --- |
-| Fly-Micro4 (Pico) | `/dev/cu.usbmodem11343101` | `version` answers `version 0.0.0 build 0 dirty 0` |
+| Fly-Micro4 (Pico) | `/dev/cu.usbmodem11343101` | `version` answers `version 0.1.132 build 1798822136 dirty 0` |
 | Waveshare panel | `/dev/cu.usbmodem5C930881801` | USB serial `5C93088180`, bench console |
 | Other | `/dev/cu.usbmodem1132401` | Answers `EPD {"ok":false,...}`. Do not send `bootsel` here. |
 
@@ -89,7 +91,7 @@ been showing `rd_fail` in the tens to low hundreds, mostly
 `rd_stoplow`, before any of these soaks. That image is no longer
 loaded. The four soaks did not reproduce that failure rate.
 
-### Row that is open: CAN on, outputs off
+### Row complete: CAN on, outputs off (2027-01-01)
 
 `fly_micro4_canquiet` is the production `main.cpp` plus
 `-DSS_BENCH_OUTPUTS_OFF=1`. CAN is started. FastAccelStepper takes
@@ -157,89 +159,67 @@ is six register reads. A verified `sg` write is two IFCNT reads and a
 write. Both run on core 0 inside the playback loop. All-axis `stats`
 and `temp` only print.
 
-### Row not started: CAN on, outputs on
+### Outputs-off row history (2027-01-01)
 
-Same show, power stage on, commanded motion inside a stored range, a
-person watching. It does not use the 1-turn RAM span, and it does not
-treat the zeroed counters as a position. It waits until the outputs-off
-row has a 10-minute record with the fail counters still at zero.
+History of the outputs-off row, kept so the fix chain is traceable
+(full record in `doc/bench/tmc2209/2027-01-01-uart-canquiet/note.md`):
+the show first died at ~14 s with `where=3` flags `0x20` (following),
+deterministic to the second (seq 55 in both runs). Root cause was a
+show-timeline bug in the scaled-take path, not UART/CAN: coefficient
+quantization at 30 ms joins exceeded the node's ±1 code rule. The host
+fix (nearest rounding in the take scale, node join tolerance) is in
+`tests/test_virtual_can.cpp` VC7. The rebuilt image then aborted at 39.2 s
+with `where=2` flags `0x10` (underrun, pending rings 256): a forward
+sync jump with no active axes left `last_tick_us` behind and activation
+never refired; the late-sync fix (re-anchor `last_tick`, drop stale
+pending frames) is repro'd in `tests/test_show.cpp`
+`test_node_late_sync_recovers`. With both fixes flashed,
+`soak-10min-170035.log` ran 600.2 s clean, `abort=None`, all counters
+zero, `mcu_temp_c` 45–46 °C. The CAN-on / outputs-off row is complete.
+
+### Row complete: CAN on, outputs on (2027-01-01)
+
+The production `fly_micro4` v0.1.132 build 1798822136 image was flashed
+(user go-ahead) after the canquiet image was removed. HOME ALL (mode 0)
+ran from the panel, pressed by the operator: all four axes done, no
+failed/cancelled/skipped lines. Axis 1's post-HOME-ALL span read 6.95
+turns against ~24–25 for the others; the operator then ran a double home
+on AX1 and the value was ok again (not read back; see Bench right now).
+Balls at top, power on, operator watching.
+
+`soak-10min-183106.log`, harness `work/uart_outputs_on/soak_run.py`
+(print-only `stats` every 30 s, `temp` every 60 s, no `status`/`sg`
+during the play). Play `sine_60s.hbp` with cycle on, 600.5 s,
+`abort=None`. The baseline counters never moved during the whole record:
+axis 0 `rd_fail=1 rd_diag=1`, axis 1 `rd_fail=3 rd_diag=3`, axes 2/3
+zero, identical in all 21 `stats` snapshots; `rd_nostart`, `rd_stoplow`,
+`rd_badframe`, `wr_fail` never nonzero; `ready=1` throughout; `rd_ok`
+rose by the production poll only (~+604 per axis). The five `rd_fail`
+of the session are all in the `rd_diag` bucket — replies interrupted by
+a DIAG edge — and predate the record: axis 0 from the long HOME ALL
+search, axis 1 from the operator's AX1 double home. `mcu_temp_c` 51 °C
+for most of the record, 52 °C at the end. Fly `can err=0 drop=0`;
+`can rx` 238 → 2,395,146 (~4000 frames/s); panel `txfail=0` on all 602
+can lines, `txq` peaked at 33, `twai_ecc` and bus counters did not step
+(historical). No fault line from either console.
+
+Two harness artefacts, recorded so the summary block is not misread: the
+summary prints `rd_fail +1` / `+3` and `temps 0` because fixed read
+windows missed late console replies — the baseline snapshot parsed empty
+and the temp list stayed empty while the log carries 10 `mcu_temp_c`
+lines. The raw log is authoritative: baseline equals final, counters
+never moved. `soak_run.py` now reads each response until quiet for
+future runs. The record, the images and the comparison against the
+morning `v0.1.129` failure rate are in
+`doc/bench/tmc2209/2027-01-01-uart-outputs-on/note.md`.
 
 ### Next step on this plan
 
-The outputs-off show has to stay up for 10 minutes. It currently stops
-at about 14 s with following, flags `0x20`. The queue retry is already
-in the tree. The open question is why the show tick reports following
-while the ring is still at the lookahead and the Fly CAN counter is
-clean. Until that is answered there is no UART number for this row.
-The session-2 re-run (`soak-rerun-145452.log`) confirms the fault is
-deterministic — same 14.36 s, same `where=3` flags `0x20`, same seq 55
-— and that the UART counters stayed clean for the whole 14.3 s before
-it. That is a measured clean sample, not the 10-minute record; the row
-stays blocked until the show can stay up.
-
-The open question is answered on the host: the fault is a show-timeline
-bug in the scaled-take path, not UART/CAN. Scaling the take to the
-stroke quantizes its coefficients, and the few-code speed gaps at
-30 ms joins exceeded the node's ±1 code rule; the node re-referenced
-its 4 s correction every window until no duration inside the limits
-could reduce the accumulated delta. VC7 in `tests/test_virtual_can.cpp`
-reproduces the bench signature over the virtual bus and passes with the
-host fix (nearest rounding in the take scale; node join tolerance for
-the coefficient quantization bound). The Fly still holds the old
-canquiet image. The next step is a rebuild and flash of the fixed image
-(with the user's explicit go-ahead), then the 10-minute outputs-off
-record.
-
-### 2027-01-01 after the fixed image: new fault on the bench
-
-The fixed canquiet image was built and flashed (user go-ahead). The
-10-minute outputs-off soak then aborted at 39.2 s, about 32.2 s after
-play, with `where=2 flags=0x10 pending=256,256,256,256 seq=142`
-(log `doc/bench/tmc2209/2027-01-01-uart-canquiet/soak-10min-164846.log`).
-UART stayed clean (`rd_fail=0`, `wr_fail=0`, `stoplow=0`, `badframe=0`,
-`wr_ok=0`), `mcu_temp=45`, Fly `can err=0 drop=0`; outputs stayed held
-off. This is a different bug: `where=2` is `playback::on_motion`,
-flags `0x10` is underrun with all four pending rings at 256.
-
-The ring filled because activation stopped while syncs kept arriving
-(`seq=142` is the current window mod 256). The signature is a forward
-sync jump with no active axes: `window_start_us` advances, `last_tick_us`
-stays behind, and `show_node_tick` returns 0 without advancing it, so
-activation never fires again. VC7 cannot see it because it feeds every
-sync without loss or stall. A host repro is now in
-`tests/test_show.cpp` (`test_node_late_sync_recovers`): skips one sync
-and expects the node to drop stale pending frames, re-anchor `last_tick`
-and keep playing. It failed on the old code; the fix re-anchors
-`last_tick` to `window_start` when no axis is still playing and drops
-stale pending frames on activation. Host suite passes (740 tests). The
-Fly still holds the previous fixed image without this second fix; the
-image needs a rebuild and flash (explicit go-ahead required) before the
-10-minute record. `openrange` was re-sent after the first flash; home is
-not persisted across a reboot.
-
-### Outputs-off row complete (2027-01-01)
-
-The late-sync fix was flashed (user go-ahead) and the 10-minute soak ran
-clean: `soak-10min-170035.log`, 600.2 s, `abort=None`. All four axes
-stayed `ready=1` with `rd_fail=0 rd_nostart=0 rd_stoplow=0 rd_diag=0
-rd_badframe=0 wr_fail=0 wr_ok=0`; `mcu_temp_c` 45–46 °C; Fly `can err=0
-drop=0`; `can rx` rose steadily to 2,393,496 (~4000 frames/s) with no
-stall; panel logged `play sine_60s.hbp` and then only the harness stop.
-Outputs stayed held off. The CAN-on / outputs-off row is complete.
-
-Next is the CAN-on / outputs-on row: power stage on, commanded motion
-inside a stored range, a person watching. It does not use the 1-turn RAM
-span and does not treat the zeroed counters as a position. It requires
-the normal (outputs-on) Fly image and explicit go-ahead to build/flash
-and move the axes; the Fly currently holds `fly_micro4_canquiet`.
-
-When a 10-minute run is attempted again: confirm `enable 0 1` prints
-`outputs held off`, send `openrange` again after any reboot, play
-`sine_60s.hbp` with cycle on, and record print-only `stats` and `temp`.
-Abort on `ot=1`, `s2g=1`, a driver going offline, the show faulting, or
-`can rx` failing to climb. Do not abort the whole 10 minutes on a
-single `rd_fail`; record the delta. Stop the show at the end. A reload
-drops the balls again.
+None. All five rows of `doc/uart_thermal_test.md` are recorded and the
+fail counters stayed at zero under the production poll with CAN running,
+the die warm, four axes stepping and the power stage on. No timing
+constant was retuned from a result. The open thread is the span
+fast-move incident in section 3 below, not this plan.
 
 ## 2. Stepper-queue retry
 
@@ -300,4 +280,5 @@ What is already known, so the next session does not re-derive it:
 Build of canquiet: RAM 115196 B / 43.9 %, flash 157708 B / 7.5 %.
 UF2: `rp2040/.pio/build/fly_micro4_canquiet/firmware.uf2`.
 
-Host tests after the queue retry: `./tests/run.sh`, 738 passed.
+Host tests after the queue retry: `./tests/run.sh`, 738 passed. After
+the late-sync fix (`test_node_late_sync_recovers`): 740 passed.

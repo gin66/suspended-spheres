@@ -113,4 +113,18 @@ cleanly (`doc/bench/tmc2209/2027-01-01-uart-canquiet/note.md`,
 `soak-10min-170035.log`, 600.2 s): all four axes stayed `ready=1` with
 `rd_fail=0`, `wr_fail=0`, `stoplow=0`, `nostart=0`, `badframe=0`,
 `mcu_temp_c` 45–46 °C, Fly `can err=0 drop=0`, and the show ran without a
-fault. The outputs-on row is now unblocked but not started.
+fault.
+
+Outputs-on row, 2027-01-01: production `fly_micro4` v0.1.132 build
+1798822136 (`doc/bench/tmc2209/2027-01-01-uart-outputs-on/note.md`). After
+a panel HOME ALL and an operator double home on axis 1, `sine_60s.hbp`
+with cycle on ran 600.5 s with the power stage on and the take scaled
+inside the stored stroke: every `stats` snapshot in the record shows the
+baseline counters unchanged — zero `rd_fail`, `rd_diag`, `rd_nostart`,
+`rd_stoplow`, `rd_badframe` and `wr_fail` movement, `rd_ok` rising by the
+production poll only; `mcu_temp_c` 51–52 °C; Fly `can err=0 drop=0` with
+`can rx` at about 4000 frames/s; panel `txfail=0`, no fault line. CAN
+traffic and real stepping together did not raise UART failures. The five
+`rd_fail` of the session (all in the `rd_diag` bucket: replies interrupted
+by a DIAG edge) predate the record and come from the homing and
+double-home motions themselves. All five rows of this plan are recorded.

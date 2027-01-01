@@ -21,6 +21,27 @@ and triple sampling, SJW 1 and 4. The rate does not move with those
 knobs. One point (20 TQ, 60 %) reached 1.50 %; the rest of that sweep
 sits in 1.25–1.42 %.
 
+### Non-reproduction: 2027-01-01 outputs-on soak (v0.1.132)
+
+The 600.5 s CAN-on/outputs-on show soak (doc/bench/tmc2209/
+2027-01-01-uart-outputs-on/) produced **zero new panel bus errors**
+while delivering ~2.4 M frames at ~4 000 frames/s with all four drivers
+energised and stepping: `bus=` frozen at 32161828 on every one of the
+301 can status lines, `twai_ecc n=2275362` frozen, `tec=0 rec=0`
+throughout, panel `txfail=0`. The 32 M error count and the 2.3 M ECC
+samples are cumulative history from earlier sessions; only the delta
+counts, and the delta was nil. The 1.25–1.4 % band therefore did not
+reproduce in this session, in the exact configuration (drivers on, show
+playing) the earlier runs measured. Whatever sets the rate is
+session-dependent, as the two-session shift already suggested, or it was
+cured by a change between v0.1.120 and v0.1.132. Fly `arb` climbed
+22 → 39 during the run: 17 arbitration losses with one board alone on
+the bus (see the CAN-chattiness todo), but arb-lost retries do not
+increment `bus_error_count` — the panel still retransmits and finishes.
+The Run A / Run B experiment sequence above remains the way to close
+this; a repeat of the sine runs with the current image is the first
+check of whether the band still exists at all.
+
 The v0.1.119 "TX bit error, segment 0" line is a zero error-code
 register. The driver's interrupt reads `TWAI_ERR_CODE_CAP` (device
 offset 0x30) to rearm the bus-error interrupt and discards the segment.

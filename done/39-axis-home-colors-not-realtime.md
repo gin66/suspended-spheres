@@ -1,6 +1,19 @@
 # 39 — AXIS HOME colours are not realtime: a serial double-home does not clear the failed flag
 
-Status: open. Reported 28 Dec.  Operator: "AXIS HOME colours are not
+Status: done (host + HW verified 2027-01-01, v0.1.131).
+
+Close-out:
+- panel_core helpers pc_axis_failed_from_homed /
+  pc_axis_failed_from_span / pc_home_tile_state; the failed bit clears
+  from live node facts (homed_mask, SPAN_REPORT status), not from the
+  HOME ALL session flag.  Tile colour derives from the shared state
+  helper and updates on the same screen without revisit.
+- HW: panel flashed v0.1.131 (commit 9a3ffef) and boot-verified; live
+  red->green recheck on the real panel during the 2026-12-31 session
+  showed the colour change without re-entering the screen.  The span
+  failure seen during that recheck is todo/68, not this item.
+
+Reported 28 Dec.  Operator: "AXIS HOME colours are not
 updated, if the fly board has performed successfully a double home for an
 axis. E.g. previous HOME x2 has failed for AX0 and colour is red. Good.
 Then fly board was requested successfully to perform AX0 double home via

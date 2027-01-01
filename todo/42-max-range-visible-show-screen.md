@@ -1,6 +1,9 @@
 # 42 — Effective max range visible on the SHOW screen
 
-Status: open. Reported 28 Dec during the todo/40+41 design discussion:
+Status: open (implemented in 422ad10, in the flashed panel v0.1.131/
+v0.1.132; host PNGs EN/IT audit clean — bench visual confirmation of
+the SHOW line still pending). Reported 28 Dec during the todo/40+41
+design discussion:
 "nominal we should have 2m. current bench using a smaller value.
 consequently the actual range is the minimum range of all steppers. This
 means, the 2m is actually not so much valid. … and that max range distance
