@@ -1,6 +1,8 @@
 # 76 — FIRMWARE: bottom tile row sliced at screen bottom
 
-Status: open. Host PNG audit 2027-01-01 (en render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: tile height 44→42 and the tile
+container 242→226, so the last row ends ~20 px above the screen bottom with
+its border fully visible in `output_upgrade.png`; layout audit clean.
 
 Group: panel UI / layout
 

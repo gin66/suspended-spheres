@@ -3105,7 +3105,7 @@ void build_upgrade(void) {
   lv_obj_t *tiles = lv_obj_create(s);
   lv_obj_remove_style_all(tiles);
   lv_obj_set_pos(tiles, 12, 208);
-  lv_obj_set_size(tiles, 688, 242);
+  lv_obj_set_size(tiles, 688, 226);
   lv_obj_set_style_bg_opa(tiles, LV_OPA_TRANSP, 0);
   lv_obj_clear_flag(tiles, LV_OBJ_FLAG_SCROLLABLE);
   s_upgrade_tiles = tiles;
@@ -4747,7 +4747,7 @@ draw_motor_canvas();
     s_upgrade_shown_hash = up_hash;
     lv_obj_clean(s_upgrade_tiles);
     const int cols = 6;
-    const int tw = 107, th = 44, gap = 3;
+    const int tw = 107, th = 42, gap = 3;
     const int x0 = (688 - (cols * tw + (cols - 1) * gap)) / 2;
     for (int slot = 0; slot < 30; ++slot) {
       const ui_node_t *n =
