@@ -1,8 +1,10 @@
 # 42 — Effective max range visible on the SHOW screen
 
-Status: open (implemented in 422ad10, in the flashed panel v0.1.131/
-v0.1.132; host PNGs EN/IT audit clean — bench visual confirmation of
-the SHOW line still pending). Reported 28 Dec during the todo/40+41
+Status: resolved (2027-01-01) — implemented in 422ad10, flashed in panel
+v0.1.131/v0.1.132; host PNGs EN/IT audit clean; SHOW max-range line
+bench-confirmed by the operator; display and pushed value share
+commission_effective_l_min_0p1mm(); payload honesty fixed (unmeasured
+axes push 0, no nominal fallback). Reported 28 Dec during the todo/40+41
 design discussion:
 "nominal we should have 2m. current bench using a smaller value.
 consequently the actual range is the minimum range of all steppers. This
