@@ -2822,14 +2822,17 @@ void build_config(void) {
   lv_obj_t *save = make_button(actions, lang.save_to_spiffs, 180, 42, on_save,
                                nullptr);
   lv_obj_set_pos(save, 8, 8);
-  lv_obj_t *reset = make_button(actions, lang.reset_defaults, 170, 42, on_reset,
+  lv_obj_t *reset = make_button(actions, lang.reset_defaults, 212, 42, on_reset,
                                 nullptr);
   lv_obj_set_pos(reset, 196, 8);
   lv_obj_t *clear = make_button(actions, lang.clear_mapping, 160, 42, on_clear_map,
                                 nullptr);
-  lv_obj_set_pos(clear, 374, 8);
+  lv_obj_set_pos(clear, 416, 8);
   s_cfg_status = make_label(actions, "", &lv_font_ss_montserrat_12, C_MUTED);
-  lv_obj_set_pos(s_cfg_status, 548, 22);
+  /* The it "MODIFICHE NON SALVATE" needs ~200 px; the old right-hand slot
+   * (548, 22) clipped it at the screen edge (audit: config_it). */
+  lv_obj_set_pos(s_cfg_status, 300, 98);
+  lv_obj_set_width(s_cfg_status, 360);
   lv_obj_t *test_head = make_label(actions, lang.commissioning_test,
                                    &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(test_head, 8, 62);

@@ -1,6 +1,9 @@
 # 81 — CONFIG_IT: unsaved-changes text and reset button truncated
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: reset button widened to 212 px,
+CLEAR shifted to 416, and the status label moved beside RUN/STOP with a
+360 px width; "MODIFICHE NON SALVATE" and "RIPRISTINA PREDEFINITI" render
+fully readable in `output_config_it.png`; layout audit clean (lang=it, en).
 
 Group: panel UI / layout
 
