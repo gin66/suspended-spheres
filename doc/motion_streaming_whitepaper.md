@@ -351,7 +351,12 @@ and a jump. Four seconds is not a deadline: if the animation ends or changes
 sooner, the new difference replaces the old one and the motor reduces that.
 A frame that finds a gap between the motor and the animation starts or
 re-references the correction; the frame still plays, and the axis does not
-leave the animation for a chord. `CYCLE` may wrap any take: the tracking
+leave the animation for a chord. The join tolerance is ±1 position code and
+the speed-code quantization bound of the frame coefficients over the window
+(0.5 code in `v0`, plus half an LSB of `a0·T` and of `j·T²/2`): scaling a
+take to `L_min` quantizes independently stored coefficients, and a gap
+inside that bound is the wire representation, not a tracking discontinuity.
+`CYCLE` may wrap any take: the tracking
 loop absorbs the end-to-start gap in the same way. The commanded composite
 motion stays inside the axis's derived physical speed/acceleration limits
 and the downward acceleration stays below `g`; the chunk path holds the
@@ -434,6 +439,15 @@ node owns, and how a board is commissioned are in `Fly_Micro4_addressing.md`.
   `T − 20 ms` and must finish the whole window (sync plus 120 frames,
   ≈15.6 ms at 1 Mbit/s) before `T`. The node fills its stepper queue to
   `SHOW_LOOKAHEAD_US` (10 ms) ahead but does not start the window before `T`.
+
+  **Lost or late sync.** A forward jump in `seq`/`T` (a dropped sync, or a
+  loop stall draining several syncs) moves `window_start` past the node's
+  `last_tick`. If no axis is still playing, the node re-anchors `last_tick`
+  to the announced window start so activation can begin it instead of
+  stalling until the pending ring overflows. Activating that window drops
+  the matched frame and any stale earlier frames whose tag is behind the
+  current tag; a future frame that arrived earlier stays buffered. This
+  makes the pending count recover to the lookahead depth.
 - **Parameter / POSMAP** (master → node, type 6, field = board 0–29 or 127).
   Payload byte 0 is the sub-command; 1 is `POSMAP`:
 

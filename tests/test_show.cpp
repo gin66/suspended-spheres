@@ -1801,6 +1801,68 @@ static int test_node_end_le_last_tick(void) {
 }
 static int reg_node_end_le = add_test("S node end<=last", test_node_end_le_last_tick);
 
+/* A late or skipped sync must not strand the node.  The bench stalled after
+ * the pending ring filled to 256 in on_motion: window_start jumped ahead of
+ * last_tick while no axis was active, so tick never advanced last_tick and
+ * activation never ran again. */
+static int test_node_late_sync_recovers(void) {
+    show_node_t n;
+    ASSERT(axis0_map(&n) == 0);
+    const int64_t T0 = 1000000;
+    const int64_t win = 30000;
+    const int64_t tseg = 30000;
+    mc_segment_t seg = seg_um(0, 0);
+
+    /* 11 windows of frames are ahead in the ring, as show_player sends. */
+    for (int w = 0; w < 11; ++w) {
+        ASSERT(show_node_motion_motor(&n, 0, (uint8_t)(w & 7), &seg,
+                                      T0 - 5000000) == 0);
+    }
+    mc_sync_t s = mk_sync(T0, 10000, (uint8_t)(tseg / 10000), 0);
+    ASSERT(show_node_sync(&n, &s, T0 - SHOW_SYNC_LEAD_US) == 0);
+
+    show_chunk_t out;
+    int chunks = 0;
+    /* Run window 0 through to its end, then jump straight to window 2's
+     * sync: window 1's sync was lost / delayed past its start. */
+    for (int64_t t = T0 - SHOW_SYNC_LEAD_US; t <= T0 + 40000; t += 2000) {
+        const int rc = show_node_tick(&n, t, &out);
+        ASSERT(rc >= 0);
+        if (rc > 0) ++chunks;
+    }
+    ASSERT(n.pending_count[0] == 10);   /* window 0 consumed */
+    ASSERT(n.last_tick_us == T0 + win); /* last_tick stopped at the burst end */
+
+    s = mk_sync(T0 + 2 * win, 10000, (uint8_t)(tseg / 10000), 2);
+    ASSERT(show_node_sync(&n, &s, T0 + 2 * win - SHOW_SYNC_LEAD_US) == 0);
+    const int rc = show_node_tick(&n, T0 + 2 * win, &out);
+    ASSERT(rc >= 0);
+    ASSERT(n.last_tick_us >= T0 + 2 * win);
+    /* The stale window-1 frame and window 2 are both consumed on activation;
+     * the node re-anchors and keeps playing. */
+    ASSERT(n.pending_count[0] == 8);
+    ASSERT(n.fault == 0);
+
+    /* Follow the rest of the queued windows; the node must keep producing. */
+    int more = 0;
+    for (int w = 3; w < 11; ++w) {
+        s = mk_sync(T0 + (int64_t)w * win, 10000,
+                    (uint8_t)(tseg / 10000), (uint8_t)w);
+        ASSERT(show_node_sync(&n, &s,
+                              T0 + (int64_t)w * win - SHOW_SYNC_LEAD_US) == 0);
+        for (int64_t t = T0 + (int64_t)w * win - SHOW_SYNC_LEAD_US;
+             t < T0 + (int64_t)(w + 1) * win; t += 2000) {
+            ASSERT(show_node_tick(&n, t, &out) >= 0);
+            if (out.mask != 0) ++more;
+        }
+    }
+    ASSERT(more > 0);
+    ASSERT(n.fault == 0);
+    return 0;
+}
+static int reg_node_late_sync =
+    add_test("S node late sync recovers", test_node_late_sync_recovers);
+
 /* ------------------------------------------------------------------ */
 /*  S5 — HBP3 parser rejects every malformed header/table field.     */
 /*  One mutation per rule so the 100 % branch gate is real.           */

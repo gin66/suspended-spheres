@@ -16,6 +16,26 @@ bool has_motion(const show_node_t *node) {
     return false;
 }
 
+/* Speed-code tolerance for joining the animation end.  Besides the authored
+ * ±1 code join, a wire frame carries quantized coefficients: scaling a take
+ * to L_min rounds v0, a0 and j each to a whole code (half an LSB), and the
+ * accumulated speed error over the window is 0.5 (v0) + 0.5 LSB of a0·T +
+ * 0.5 LSB of j·T²/2.  In speed codes (40 µm/s), with T in µs:
+ *   a0 term = 25·T / 2 000 000, j term = T² / 160 000 000.
+ * A gap inside this bound is the frame representation, not a tracking
+ * discontinuity; re-referencing a 4 s correction on it would restart the
+ * profile every window and never land. */
+int32_t join_speed_tolerance_codes(int64_t tseg_us) {
+    if (tseg_us <= 0) return 1;
+    if (tseg_us > 1000000) tseg_us = 1000000;
+    const int64_t a_term = (25 * tseg_us + 1999999) / 2000000;
+    const int64_t j_term =
+        (tseg_us * tseg_us + 159999999) / 160000000;
+    int64_t tol = 2 + a_term + j_term;
+    if (tol > 1000) tol = 1000;
+    return (int32_t)tol;
+}
+
 void fault(show_node_t *node, int bits) {
     node->fault |= bits;
     /* A faulted node stops the show: every running correction retires
@@ -218,6 +238,22 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
         node->last_tick_us = node->window_start_us;
         node->started = 1;
     }
+    /* A lost or delayed sync can jump window_start past last_tick while no
+     * axis is still playing.  Without this the chunk timeline stops at the
+     * previous window end, activation never reaches the new window, and the
+     * pending ring fills until on_motion faults underrun.  Re-anchor to the
+     * announced window so activation can start it. */
+    if (node->last_tick_us < node->window_start_us) {
+        bool playing = false;
+        for (int i = 0; i < MC_AXES_PER_NODE; ++i) {
+            if (node->active[i] &&
+                node->active_end_us[i] > node->last_tick_us) {
+                playing = true;
+            }
+        }
+        if (!playing) node->last_tick_us = node->window_start_us;
+    }
+
     /* Fill the stepper queue up to 10 ms ahead so a late loop iteration does
      * not leave a gap.  The lead is 20 ms, so a new window's frames are
      * always here before lookahead reaches its start. */
@@ -276,21 +312,23 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
 
             /* The general rule (whitepaper "Start reference"), per axis,
              * at every activation: the frame joins the animation
-             * end within ±1 position code / ±1 speed code — the rule zeros
-             * out (TR9).  Any larger delta starts (or re-references) a
-             * correction: the frame plays and the axis keeps the
-             * animation's motion, while a profile in delta space carries
-             * the position/speed delta onto the animation, landing at zero
-             * after D — not faster, not slower — unless the limits demand
-             * longer.  A delta no duration inside the limits can reduce
-             * (D4) faults the axis; the rest of the grid keeps playing. */
+             * end within ±1 position code and within the speed-code
+             * quantization bound (the rule zeros out, TR9).  Any larger
+             * delta starts (or re-references) a correction: the frame plays
+             * and the axis keeps the animation's motion, while a profile in
+             * delta space carries the position/speed delta onto the
+             * animation, landing at zero after D — not faster, not slower —
+             * unless the limits demand longer.  A delta no duration inside
+             * the limits can reduce (D4) faults the axis; the rest of the
+             * grid keeps playing. */
             int32_t end_p = 0, end_v = 0;
             int known = 0;
             mc_axis_end(i, &end_p, &end_v, &known);
             const int32_t p_gap = (int32_t)seg.p0 - end_p;
             const int32_t v_gap = (int32_t)seg.v0 - end_v;
+            const int32_t v_tol = join_speed_tolerance_codes(node->tseg_us);
             const bool p_gap_big = p_gap > 1 || p_gap < -1;
-            const bool gap = p_gap_big || v_gap > 1 || v_gap < -1;
+            const bool gap = p_gap_big || v_gap > v_tol || v_gap < -v_tol;
             /* A held axis that already sits at the frame's start position
              * accepts the frame directly (its initial velocity comes from
              * the chunk timeline); no correction is needed. */
@@ -309,17 +347,32 @@ int show_node_tick(show_node_t *node, int64_t local_us, show_chunk_t *out) {
                 da = a_now - mc_segment_accel_um_s2(&seg, 0);
             }
 
-            /* Drop the frame from the ring: it plays now. */
-            for (uint16_t k = (uint16_t)found; k + 1 < node->pending_count[i];
-                 ++k) {
-                const uint16_t a = (uint16_t)((node->pending_head[i] + k) %
-                                              SHOW_PENDING_RING);
-                const uint16_t b =
-                    (uint16_t)((node->pending_head[i] + k + 1) %
+            /* Drop the matched frame and any stale frames ahead of it
+             * (windows whose sync was lost or delayed).  A future frame that
+             * merely arrived earlier stays buffered for its own window. */
+            uint16_t write = 0;
+            for (uint16_t k = 0; k < node->pending_count[i]; ++k) {
+                const uint16_t src_idx =
+                    (uint16_t)((node->pending_head[i] + k) %
                                SHOW_PENDING_RING);
-                node->pending[i][a] = node->pending[i][b];
+                const show_pending_t p = node->pending[i][src_idx];
+                bool drop = (int)k == found;
+                if (!drop && (int)k < found) {
+                    const uint8_t age =
+                        (uint8_t)((node->window_tag - p.tag) & 7);
+                    if (age >= 1 && age <= SHOW_WINDOW_TAGS / 2) drop = true;
+                }
+                if (!drop) {
+                    if (write != k) {
+                        const uint16_t dst =
+                            (uint16_t)((node->pending_head[i] + write) %
+                                       SHOW_PENDING_RING);
+                        node->pending[i][dst] = p;
+                    }
+                    ++write;
+                }
             }
-            node->pending_count[i]--;
+            node->pending_count[i] = write;
             if (mc_trajectory_push_managed(i, 0, node->window_start_us,
                                            node->tseg_us, &seg) != 0) {
                 fault(node, MC_STATUS_FAULT_FOLLOWING);

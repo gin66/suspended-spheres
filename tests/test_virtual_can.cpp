@@ -52,8 +52,10 @@ homing::Controller s_ctrl;
 /* The golden HBP is a 120-ball take: one window is 1 + 120 = 121 frames.
  * A 64-frame queue silently drops the tail, so size it for two windows.
  * VC4–VC6 drive a synthetic single-ball stream over a multi-second run, so
- * the queue is sized for that instead. */
-constexpr uint32_t kMaxFrames = 2048;
+ * the queue is sized for that instead.  VC7 streams the real 120-ball
+ * sine_60s.hbp across hundreds of windows (only the four owned positions are
+ * queued, 5 frames per window), so the queue must hold that run. */
+constexpr uint32_t kMaxFrames = 12288;
 fly_loop::RawFrame s_frames[kMaxFrames];
 uint32_t s_frame_count;
 uint32_t s_frame_at;
@@ -255,6 +257,23 @@ std::vector<uint8_t> load_golden(void) {
     std::vector<uint8_t> buf;
 #ifdef SHOW_GOLDEN_HBP
     FILE *f = fopen(SHOW_GOLDEN_HBP, "rb");
+    if (f == nullptr) return buf;
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size > 0) {
+        buf.resize((size_t)size);
+        if (fread(buf.data(), 1, buf.size(), f) != buf.size()) buf.clear();
+    }
+    fclose(f);
+#endif
+    return buf;
+}
+
+std::vector<uint8_t> load_sine60(void) {
+    std::vector<uint8_t> buf;
+#ifdef SHOW_SINE60_HBP
+    FILE *f = fopen(SHOW_SINE60_HBP, "rb");
     if (f == nullptr) return buf;
     fseek(f, 0, SEEK_END);
     const long size = ftell(f);
@@ -711,6 +730,120 @@ static int test_vc6_arbitrary_start(void) {
     return 0;
 }
 
+/* VC7 — the real bench take over the virtual bus.  sine_60s.hbp (120 balls,
+ * 2000 windows × 30 ms) is streamed exactly the way show_player does it —
+ * motion frames kLookaheadUs ahead of their window, the sync SHOW_SYNC_LEAD_US
+ * ahead, seq = window & 0xFF, tag = window & 7 — into one node that owns
+ * positions 0..3, with the axes in the bench's `openrange` state (homed, step
+ * counters zeroed).  The bench faults FOLLOWING at ~14 s wall (~window 312);
+ * this replay must reproduce it through production code only. */
+static int test_vc7_sine60_bench_fault(void) {
+    std::vector<uint8_t> file = load_sine60();
+    ASSERT(!file.empty());  /* the bench take ships with the tree */
+
+    show_hbp_t hbp;
+    char err[64];
+    ASSERT(show_hbp_open(file.data(), file.size(), &hbp, err, sizeof(err)) == 0);
+    ASSERT(hbp.balls >= 4);
+
+    reset_all(1000);
+    s_board_id = 0;
+    s_owns_field = true;
+
+    /* The node drives positions 0..3 (the bench board's four motors). */
+    mc_posmap_t map = {};
+    for (int i = 0; i < 4; ++i) map.position[i] = (uint8_t)i;
+    map.seq = 1;
+    playback::set_posmap(map);
+
+    /* The panel's stored geometry and reported take extent scale the take
+     * down to the stroke (FR-MOT-017).  The bench stroke is shorter than
+     * sine_60s.hbp's authored extent, so the take is scaled. */
+    int32_t take_lo = 0, take_hi = 0;
+    show_hbp_position_range(&hbp, &take_lo, &take_hi);
+    ASSERT(take_hi > 0);
+    playback::set_geometry(0, 2900);
+    playback::set_take_extent((uint32_t)take_hi);
+
+    /* openrange: every axis homed, step counters zeroed (not a physical
+     * position).  The seed folds the zeroed counter at the commissioned span. */
+    s_ctrl.homed_mask = 0x0F;
+    for (int i = 0; i < 4; ++i) {
+        stub::set_position((uint8_t)i, 0);
+        mc_set_axis_steps_per_mm_q16((uint8_t)i, MC_STEPS_PER_MM_Q16);
+    }
+
+    const int64_t t0 = 200000;                 /* window 0's T in wall clock */
+    const int64_t win_us = (int64_t)hbp.window_ms * 1000;
+    const int64_t feed_ahead = 5000000;        /* show_player kLookaheadUs */
+    const int windows = hbp.window_count;
+
+    int next_frames = 0, next_sync = 0;
+    bool faulted = false;
+    int64_t fault_t = 0;
+
+    for (int64_t t = t0 - feed_ahead - 100000;
+         t <= t0 + (int64_t)windows * win_us && !faulted; t += 2000) {
+        playback_fake::now_us = t;
+        stub::set_now_ms(1000 + (uint32_t)(t / 1000));
+
+        /* Motion frames kLookaheadUs ahead, only the owned positions. */
+        while (next_frames < windows &&
+               t >= t0 + (int64_t)next_frames * win_us - feed_ahead) {
+            show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
+            const int count = show_plan_window(
+                &hbp, next_frames, t0 + (int64_t)next_frames * win_us,
+                (uint8_t)(next_frames & 0xFF), plan, SHOW_MAX_WINDOW_FRAMES);
+            ASSERT(count > 0);
+            for (int i = 1; i < count && i <= 4; ++i)
+                queue_frame(plan[i].id, 8, plan[i].data);
+            ++next_frames;
+        }
+        /* The sync SHOW_SYNC_LEAD_US ahead, after this window's frames. */
+        while (next_sync < windows &&
+               t >= t0 + (int64_t)next_sync * win_us - SHOW_SYNC_LEAD_US) {
+            show_frame_t plan[SHOW_MAX_WINDOW_FRAMES];
+            const int count = show_plan_window(
+                &hbp, next_sync, t0 + (int64_t)next_sync * win_us,
+                (uint8_t)(next_sync & 0xFF), plan, SHOW_MAX_WINDOW_FRAMES);
+            ASSERT(count > 0);
+            queue_frame(plan[0].id, 8, plan[0].data);
+            ++next_sync;
+        }
+
+        fly_loop::AppState s;
+        s.tmc_ready = fly_loop::kTmcAll;
+        fly_loop::iterate(stub::ops(), kRuntime, s_ctrl, s);
+        if (playback::fault_flags() != 0) {
+            faulted = true;
+            fault_t = t;
+        }
+    }
+
+    if (faulted) {
+        std::printf(
+            "VC7 fault: wall=%.3fs master=%.3fs window~%d flags=0x%02X "
+            "where=%u seq=%u pending=%u,%u,%u,%u\n",
+            (fault_t) / 1e6, (fault_t - t0) / 1e6,
+            (int)((fault_t - t0) / win_us), (unsigned)playback::fault_flags(),
+            (unsigned)playback::fail_where(),
+            (unsigned)playback::last_seq(),
+            (unsigned)playback::fail_pending(0),
+            (unsigned)playback::fail_pending(1),
+            (unsigned)playback::fail_pending(2),
+            (unsigned)playback::fail_pending(3));
+    } else {
+        std::printf("VC7 no fault over %d windows\n", windows);
+    }
+
+    /* The bench reproduces a FOLLOWING fault; the replay must too.  Against
+     * the unfixed code this assertion FAILS (the fault fires), which is the
+     * repro; the fix makes the take play clean. */
+    ASSERT(!faulted);
+    ASSERT(playback::fault_flags() == 0);
+    return 0;
+}
+
 static int reg_vc1 = add_test("VC1 golden take over virtual CAN",
                               test_vc1_golden_take_over_bus);
 static int reg_vc2 = add_test("VC2 resend stale same-tag window",
@@ -725,3 +858,5 @@ static int reg_vc5 = add_test("VC5 in-sync playlist is immediate",
                               test_vc5_in_sync_is_immediate);
 static int reg_vc6 = add_test("VC6 arbitrary start position over virtual CAN",
                               test_vc6_arbitrary_start);
+static int reg_vc7 = add_test("VC7 sine_60s bench take over virtual CAN",
+                              test_vc7_sine60_bench_fault);

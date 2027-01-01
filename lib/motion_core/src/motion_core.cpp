@@ -976,6 +976,15 @@ void mc_hbp_segment_to_physical(mc_segment_t *seg, uint16_t top_margin_0p1mm,
     seg->j = (int16_t)((int64_t)seg->j * s_num / s_den);
 }
 
+/* Scale a signed wire value to the nearest integer code (half away from
+ * zero), so a scaled coefficient carries at most half an LSB of error. */
+static int64_t scale_round_nearest(int64_t value, int64_t num, int64_t den) {
+    const int64_t prod = value * num;
+    if (prod >= 0)
+        return (prod + den / 2) / den;
+    return -((-prod + den / 2) / den);
+}
+
 void mc_take_segment_to_physical(mc_segment_t *seg, uint16_t l_min_0p1mm,
                                  uint32_t take_max_um) {
     if (seg == 0)
@@ -991,10 +1000,10 @@ void mc_take_segment_to_physical(mc_segment_t *seg, uint16_t l_min_0p1mm,
     const int64_t s_den = (int64_t)take_max_um;
     const int32_t p_um = mc_code_to_um(seg->p0);
     seg->p0 = (uint16_t)mc_um_to_code(
-        (int32_t)((int64_t)p_um * s_num / s_den));
-    seg->v0 = (int16_t)((int64_t)seg->v0 * s_num / s_den);
-    seg->a0 = (int16_t)((int64_t)seg->a0 * s_num / s_den);
-    seg->j = (int16_t)((int64_t)seg->j * s_num / s_den);
+        (int32_t)scale_round_nearest(p_um, s_num, s_den));
+    seg->v0 = (int16_t)scale_round_nearest(seg->v0, s_num, s_den);
+    seg->a0 = (int16_t)scale_round_nearest(seg->a0, s_num, s_den);
+    seg->j = (int16_t)scale_round_nearest(seg->j, s_num, s_den);
 }
 
 uint16_t mc_position_payout_0p1mm(int32_t current_steps,
