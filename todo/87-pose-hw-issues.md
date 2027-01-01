@@ -22,6 +22,11 @@ Group: motion / panel UI
    `POSE_ALL_ZERO` (`lib/pattern_core/src/bake.cpp:173`), so the offset is
    introduced downstream: find it (posmap / `up_sign` / stroke margins /
    clamp / node seeding) and remove it.
+   Operator finding (2027-01-01): this demonstrates another issue —
+   during animation the fly has not ensured that the balls stay within
+   range. A host test that confirms this faulty behaviour is a
+   prerequisite: no fix attempt before the repro exists (test first,
+   then fix).
 
 3. **ALL MID and ALL END must use the minimal span of all motors.** The
    field is a fixed authoring-scale value (mid = 1000 mm, end = 2000 mm,
@@ -52,9 +57,11 @@ Group: motion / panel UI
    take — e.g. drop or shorten the gap-closing tail for a constant field —
    without losing the convergence-to-target behaviour or the always-available
    STOP. Keep the measurement in the record (before/after).
-2. ALL ZERO: host test that the baked target of every ball is exactly the
-   homed zero after the panel-side mapping (no −10 offset); fix the offset
-   at its source.
+2. ALL ZERO: host test FIRST that reproduces the faulty behaviour — an
+   animation whose commanded target leaves the stored range is not held
+   in range by the fly (the −10 observation) — and only then locate and
+   fix the offset at its source, so the baked target of every ball is
+   exactly the homed zero after the panel-side mapping.
 3. MID/END: compute the minimal stored span over all motors at bake time
    and evaluate mid/end against it; host tests for the min-span rule and
    for equal final height across unequal strokes; the scale-down rule for
