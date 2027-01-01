@@ -1,6 +1,9 @@
 # 80 — MOTION_IT: reset-defaults button cut at right screen edge
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: the jog row re-laid out (SAVE at
+300 w=150, RESET at 456 w=212) so "RIPRISTINA PREDEFINITI" renders fully
+readable inside the card in `output_motion_it.png`; layout audit clean
+(lang=it, en).
 
 Group: panel UI / layout
 

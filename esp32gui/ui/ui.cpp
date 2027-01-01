@@ -2927,10 +2927,12 @@ void build_motion(void) {
   }
   lv_obj_t *save = make_button(jog, lang.save_to_spiffs, 150, 34, on_save,
                                nullptr);
-  lv_obj_set_pos(save, 356, 132);
-  lv_obj_t *reset = make_button(jog, lang.reset_defaults, 176, 34, on_reset,
+  lv_obj_set_pos(save, 300, 132);
+  /* The it label "RIPRISTINA PREDEFINITI" needs ~202 px at font 14; the
+   * old 176 px slot clipped it at the card edge (audit: motion_it). */
+  lv_obj_t *reset = make_button(jog, lang.reset_defaults, 212, 34, on_reset,
                                 nullptr);
-  lv_obj_set_pos(reset, 512, 132);
+  lv_obj_set_pos(reset, 456, 132);
 }
 
 void build_log(void) {
