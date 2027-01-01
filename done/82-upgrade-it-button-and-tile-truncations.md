@@ -1,6 +1,9 @@
 # 82 — UPGRADE_IT: upgrade-all button, tile label and bottom row truncated
 
-Status: open. Host PNG audit 2027-01-01 (it render, harness at HEAD).
+Status: resolved 2027-01-01 — host-verified: upgrade-all button widened to
+224 px (row re-spaced), tile phase label at font 10 so "nessuna versione"
+fits the tile, and the bottom row clears the screen per todo/76;
+`output_upgrade_it.png` clean, layout audit clean (lang=it, en).
 
 Group: panel UI / layout
 

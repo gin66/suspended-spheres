@@ -3052,7 +3052,9 @@ void build_upgrade(void) {
   lv_obj_t *query = make_button(controls, lang.query_all, 116, 40,
                                 on_version_query, nullptr);
   lv_obj_set_pos(query, 8, 0);
-  lv_obj_t *all = make_button(controls, lang.upgrade_all_outdated, 200, 40,
+  /* The it "AGGIORNA TUTTI OBSOLETI" needs ~220 px at font 14; the old
+   * 200 px slot clipped it at the button edge (audit: upgrade_it). */
+  lv_obj_t *all = make_button(controls, lang.upgrade_all_outdated, 224, 40,
                               on_upgrade_all, nullptr);
   lv_obj_set_pos(all, 132, 0);
   lv_obj_t *sel = make_button(controls, lang.upgrade_selected, 180, 40,
@@ -3060,10 +3062,10 @@ void build_upgrade(void) {
   s_upgrade_selected = sel;
   set_bg_color(sel, C_ACCENT, 0);
   set_border_color(sel, C_ACCENT, 0);
-  lv_obj_set_pos(sel, 340, 0);
+  lv_obj_set_pos(sel, 364, 0);
   s_upgrade_stop = make_button(controls, lang.stop, 80, 40, on_upgrade_stop,
                                nullptr);
-  lv_obj_set_pos(s_upgrade_stop, 528, 0);
+  lv_obj_set_pos(s_upgrade_stop, 552, 0);
   s_upgrade_status = make_label(controls, lang.state_idle, &lv_font_ss_montserrat_12, C_MUTED);
   lv_obj_set_pos(s_upgrade_status, 8, 44);
   lv_label_set_long_mode(s_upgrade_status, LV_LABEL_LONG_CLIP);
@@ -4857,8 +4859,8 @@ draw_motor_canvas();
                       (unsigned)n->upgrade_progress);
         phase = phase_txt;
       }
-      lv_obj_t *pl = make_label(tile, phase, &lv_font_ss_montserrat_12, fg);
-      lv_obj_set_pos(pl, 6, 22);
+      lv_obj_t *pl = make_label(tile, phase, &lv_font_ss_montserrat_10, fg);
+      lv_obj_set_pos(pl, 6, 24);
       lv_obj_set_width(pl, 95);
       lv_label_set_long_mode(pl, LV_LABEL_LONG_CLIP);
     }
