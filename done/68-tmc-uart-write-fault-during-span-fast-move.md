@@ -1,8 +1,43 @@
 # 68 — TMC0 UART write fault aborts a serial double-home during the fast move
 
-Status: open. Regression observed on the bench on 2026-12-31 during the
-todo/39 HW check. Fly is v0.1.129 build 1798736023; panel is v0.1.131.
-The Fly side did not change today.
+Status: resolved (2027-01-01) — operator decision on bench evidence:
+obsolete, non-reproducible. No `reason=mode` since 2026-12-31 and every
+later bench session measured a clean wire engine. The analysis and work
+items below are kept for the record.
+
+## Resolution (operator decision, 2027-01-01)
+
+The incident pre-dated any command of its session: the bench UART was
+already in a failed state (idle `rd_fail` 10–14 %, reinit storms,
+`wr_fail` moving between drivers, tmc1 intermittently no-reply;
+`doc/bench/todo68_span_loop_v01129_20270101.log` shows axis 0 at
+`rd_fail=108 rd_stoplow=105` **before** any span). That state never
+returned:
+
+- Cold, hot, die-temp and four-axis round-robin soaks (~600 s each,
+  2027-01-01): `rd_fail=0 wr_fail=0 sg_fail=0 rd_stoplow=0 mism=0` on
+  all four drivers (`doc/bench/tmc2209/2027-01-01-uart-{cold,hot,mcu,
+  four}/`).
+- The deterministic canquiet FOLLOWING fault (`where=3` flags `0x20`,
+  seq 55) was root-caused to show-timeline coefficient quantization and
+  a late-sync gap, not UART/CAN; both fixed on host (VC7, `test_show`
+  late-sync) and the rebuilt image ran a 600.2 s soak clean, all
+  counters zero (`doc/bench/tmc2209/2027-01-01-uart-canquiet/`).
+- Production v0.1.132 CAN-on/outputs-on 10-minute soak: counters never
+  moved during the record; the only `rd_fail` were five pre-existing
+  `rd_diag`-bucket entries from the HOME ALL / AX1 double home; no
+  `wr_fail`, `stoplow` or `mism`
+  (`doc/bench/tmc2209/2027-01-01-uart-outputs-on/`).
+- The operator ran HOME ALL (all four axes completed, no failed or
+  cancelled lines) and an AX1 double home on v0.1.132 — a span
+  measurement through FastDown/FastUp — without a fault.
+
+The literal serial `span run` acceptance run was never taken; the
+closure is the operator's non-reproduction ruling on the bench evidence
+above (same pattern as the CAN-error-rate closure). The physical
+inspection of the GPIO9 PDN_UART wiring, motor power and grounds was
+not logged; the recovery cause is unknown. If idle `rd_fail`/`wr_fail`
+reappear, reopen with `stats` evidence.
 
 ## Observed
 

@@ -240,6 +240,11 @@ recorded 602.8 s log is the run after that guard.
 
 ## 3. Span fast-move incident
 
+Closed 2027-01-01 by operator ruling: non-reproducible, todo/68 moved
+to done/68 with the evidence (clean UART counters in every later soak,
+the FOLLOWING fault root-caused to show_core, HOME ALL + AX1 double
+home on v0.1.132 without fault). The text below is kept for the record.
+
 Not started. No double-home on the current images has been taken
 through the fast down and the fast up, and no log in this session
 contains `reason=mode`.
