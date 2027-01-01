@@ -804,6 +804,10 @@ void command_gaplog(const char* args) {
 
     Serial.print("gaplog: hz=");
     Serial.print((unsigned)gap_recorder::sample_hz());
+    Serial.print(" pio=");
+    Serial.print((unsigned)gap_recorder::pio_index());
+    Serial.print(" sm=");
+    Serial.print((unsigned)gap_recorder::sm_offset());
     Serial.print(" idle=");
     Serial.print((unsigned)tmc2209::idleBits());
     Serial.print(" sd=");

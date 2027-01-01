@@ -23,12 +23,14 @@ REQUIRED = ["tmc_wire::read_reply", "tmc_wire::send",
             "rp_gpio_irq_events", "rp_gpio_irq_ack", "rp_diag_pin",
             "diag_latch::poll"]
 # can2040 RX IRQ path: core0 stalls XIP fetches; the PIO RX FIFO overflows
-# in ~40 us if any of these runs from flash. The gaplog image does not start
-# CAN, so the linker drops them; they are not required there.
+# in ~40 us if any of these runs from flash. The gap images do not start
+# CAN, so the linker may drop them. A symbol that is present must still be
+# in RAM. A symbol that is absent is allowed only on those images.
 CAN_REQUIRED = ["can_node::(anonymous namespace)::on_can(",
                 "can_core::classify(", "can_core::owns_motion_field(",
                 "can_core::motor_for_field(",
                 "mc_id_valid", "mc_id_type", "mc_id_field", "mc_assign_board"]
+CAN_OPTIONAL_ENVS = ("fly_micro4_gaplog", "fly_micro4_gapstep")
 INLINE_OK = ["wait_start", "sample_at", "wait_until_cycles16", "cycles_now16"]
 
 
@@ -73,9 +75,9 @@ def check(target, source, env):
         print("BSP RAM check: arm-none-eabi-objdump not found")
         env.Exit(1)
         return
+    can_optional = env["PIOENV"] in CAN_OPTIONAL_ENVS
     required = list(REQUIRED)
-    if env["PIOENV"] != "fly_micro4_gaplog":
-        required.extend(CAN_REQUIRED)
+    required.extend(CAN_REQUIRED)
     rows = sections_by_name(objdump, elf)
     found = {name: [] for name in required + INLINE_OK}
     for section, symbol in rows:
@@ -86,6 +88,8 @@ def check(target, source, env):
     for name in required:
         secs = found[name]
         if not secs:
+            if can_optional and name in CAN_REQUIRED:
+                continue
             print("BSP RAM check: %s is missing from the ELF" % name)
             failed = True
             continue

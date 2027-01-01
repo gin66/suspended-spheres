@@ -19,8 +19,8 @@
 // autonomously: it keeps recording through the bit-bang's interrupt-masked
 // sections, which no CPU sampler could.
 //
-// Bench-only. Built by the fly_micro4_gaplog env (SS_GAP_RECORDER); the
-// production image never contains it.
+// Bench-only. Built by the fly_micro4_gaplog and fly_micro4_gapstep envs
+// (SS_GAP_RECORDER); the production image never contains it.
 
 namespace gap_recorder {
 
@@ -59,7 +59,8 @@ uint32_t sample_hz();
 // The recorded words, valid up to the count stop() returned.
 const uint32_t* buffer();
 
-// The state machine offset in use (reporting).
+// PIO block and state machine claimed by begin() (reporting).
+uint8_t pio_index();
 uint8_t sm_offset();
 
 }  // namespace gap_recorder

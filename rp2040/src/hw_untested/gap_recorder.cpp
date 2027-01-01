@@ -150,6 +150,10 @@ uint32_t sample_hz() { return s_sample_hz; }
 
 const uint32_t* buffer() { return s_buffer; }
 
+uint8_t pio_index() {
+    return s_pio != nullptr ? (uint8_t)pio_get_index(s_pio) : 0xFF;
+}
+
 uint8_t sm_offset() { return s_sm; }
 
 }  // namespace gap_recorder

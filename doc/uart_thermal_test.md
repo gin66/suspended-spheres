@@ -7,9 +7,9 @@ running driver heats that die. This plan repeats the same counters cold and
 hot. No timing constant is retuned from the result.
 
 The cold image is `fly_micro4_gaplog` (steppers and CAN off, so the recorder
-takes PIO0 SM0 and samples GPIO9). The hot image is still to build: CAN is
-not started, FastAccelStepper claims PIO0, and `gap_recorder::begin()` runs
-after that so the next free machine is on PIO1.
+takes PIO0 SM0 and samples GPIO9). The hot image is `fly_micro4_gapstep`:
+CAN is not started, FastAccelStepper claims PIO0, and `gap_recorder::begin()`
+runs after that so the next free machine is on PIO1.
 
 | Config | Intention |
 | --- | --- |
@@ -24,6 +24,12 @@ before the axis is left.
 
 Cold row, 2027-01-01: `doc/bench/tmc2209/2027-01-01-uart-cold/note.md`.
 600.4 s, `rd_fail=0`, `wr_fail=0`, `sg_fail=0`, `otpw=0`. One GCONF capture
-matches the 27 Dec gap (100.5 µs, reply +1.7 % versus the request). The
-hot image is not built. The Fly was left on the gaplog image; that load
-removed Katapult.
+matches the 27 Dec gap (100.5 µs, reply +1.7 % versus the request).
+
+Hot row, 2027-01-01: `doc/bench/tmc2209/2027-01-01-uart-hot/note.md`.
+`fly_micro4_gapstep`, recorder on PIO1 SM0. Axis 3 at 300 mA, 600.5 s,
+`rd_fail=0`, `wr_fail=0`, `sg_fail=0`, `otpw=0`. The capture during the
+pattern is gap 100.3 µs, reply +1.4 % versus the request. `otpw` never
+rose, so the die did not report a thermal shift. Axis 3 was left enabled,
+in standstill. The Fly is on the gapstep image. Katapult was already
+removed by the earlier debug load.
